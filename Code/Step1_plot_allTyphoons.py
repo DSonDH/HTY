@@ -183,9 +183,11 @@ def plot_timeseries(df_merge: pd.DataFrame,
 
     # draw typhoon trajectory
     idx = [i for i, item in enumerate(dist) if not np.isnan(item)]
-    draw_map(f'{save_path}/{typhoon}_trajectory.png',
-             df_merge['Lat'][idx].values,
-             df_merge['Lon'][idx].values)
+    draw_map(
+        f'{save_path}/{typhoon}_trajectory.png',
+        df_merge['Lat'][idx].values,
+        df_merge['Lon'][idx].values
+        )
 
     # 파고 최고점과 해일고 최고점 시간 차이 찾기 (!! 1분간격임)
     point_waveH_max = np.nanargmax(waveH)
@@ -274,6 +276,8 @@ def spectrum_analysis(df_merge: pd.DataFrame,
                       haversine:callable, 
                       save_path:str
                       ) -> None:
+    
+    #TODO: 스펙트럼 분석 하라곤 했는데 .. 아직 안하는 중
     
     x = df_merge.index
     
@@ -385,8 +389,9 @@ for csv_typhoon in csvs_typhoon:
     df_typhoon_tmp = df_typhoon[boundary_left : boundary_right]
 
     # merge typhoon and obs with same time interval
-    df_merge = pd.concat([df_obs_tmp, df_typhoon_tmp], axis=1)
     
+    df_merge = pd.concat([df_obs_tmp, df_typhoon_tmp], axis=1)
+
     # add wind from near observatory
     if not 'wind_speed' in df_merge.columns:
         # WARNING !!! 하드코딩 : 부산항신항 조위관측소 자료 받을것임
@@ -400,5 +405,3 @@ for csv_typhoon in csvs_typhoon:
 
     # plot time series        
     plot_timeseries(df_merge, lat, lon, typhoon, year, haversine, save_path)
-
-    #TODO: spectrum analysis
