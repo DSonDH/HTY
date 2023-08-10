@@ -1,0 +1,387 @@
+from typing import Union, Tuple
+from omegaconf import OmegaConf
+import numpy as np
+import pandas as pd
+from sklearn.metrics import (
+    accuracy_score,
+    confusion_matrix,
+    f1_score,
+    jaccard_score,
+    precision_score,
+    recall_score,
+    roc_auc_score,
+    average_precision_score,
+)
+
+from inspect import currentframe, getframeinfo
+
+
+def calculate_metrics_classification(
+    obs: pd.Series = None, pred: np.ndarray = None, num_class: int = 2
+) -> dict:
+    """calculate classification scores
+    # CAUTION !!!
+    1. input obs, pred는 모두 round된 결과만 받음.
+        (확률이 아닌, 라벨을 받음, float아닌 integer)
+        함수 안에서 round, argmax 처리 안함 !
+        assert obs.dtype() is np.int64 해서 제한 하기에는 ...
+        np.float64나 다른 dtype으로 라벨 되어있는것도 허용하고 싶음.
+        다만 확률을 가져다 쓰는거는 user가 알아서 피해야함.
+
+    2. zero_division=1.로 설정함.
+        즉 pred, gt 전부 0이면 f1-score는 100%인것임.
+        다르게 설정해야되면 코드 바꿔야 함.
+
+    3. class성분이 적어서 confusion matrix 일부 성분만 나와도 억지로 성분 채우도록 함.
+        그런데 business logic에 의해 이런 경우는 제끼고자 한다면, 코드 수정할 것.
+    """
+    assert obs is not None, "give observation (ground truth) data"
+    assert pred is not None, "give predicted data"
+    assert len(obs) == len(pred), "obs, pred length do not same !"
+
+    real_classes = set(np.unique(obs)) | set(np.unique(pred))
+
+    if len(real_classes) == 1 and obs[0] == 0:
+        print("Only 0 class exist !!")
+
+    # actually, using average='macro' in binary classification
+    # is not an ordinary way.
+    metrics = dict(
+        ACC=accuracy_score(obs, pred),
+        CSI_macro=jaccard_score(obs, pred, average="macro", zero_division=1.0),
+        PAG_macro=precision_score(obs, pred, average="macro", zero_division=1.0),
+        POD_macro=recall_score(obs, pred, average="macro", zero_division=1.0),
+        F1_macro=f1_score(obs, pred, average="macro", zero_division=1.0),
+    )
+    if num_class <= 2:
+        _metrics = dict(
+            CSI=jaccard_score(obs, pred, average="binary", zero_division=1.0),
+            PAG=precision_score(obs, pred, average="binary", zero_division=1.0),
+            POD=recall_score(obs, pred, average="binary", zero_division=1.0),
+            F1=f1_score(obs, pred, average="binary", zero_division=1.0),
+        )
+    else:
+        _metrics = dict(
+            CSI_micro=jaccard_score(obs, pred, average="micro", zero_division=1.0),
+            PAG_micro=precision_score(obs, pred, average="micro", zero_division=1.0),
+            POD_micro=recall_score(obs, pred, average="micro", zero_division=1.0),
+            F1_micro=f1_score(obs, pred, average="micro", zero_division=1.0),
+        )
+    metrics.update(_metrics)
+
+    # confusion matrix 추가
+    # confusion_matrix함수 안쓰고 직접 cm작성하는게 모든 경우 대처하며 심플하고 빠름
+    _cm = np.zeros([num_class, num_class])
+    for i in range(len(obs)):
+        _cm[obs[i], pred[i]] += 1
+
+    cm = _cm.flatten()
+    # cm1, cm2, cm3, cm4, cm5, cm6, cm7, cm8, cm9 = cm
+    # row1(col1, col2, col3), row2, row3 순서
+
+    # KxK class 모두 반영!
+    for i in range(len(cm)):
+        metrics.update({f"cm{i + 1}": cm[i]})
+
+    return metrics
+    """ 아래 confusion matrix 재생산 테스트 케이스
+    test case 1
+        num_class = 3
+        obs = np.array([0, 0, 0, 0, 0,])
+        pred = np.array([0, 0, 0, 0, 0,])
+        real_classes = set(np.unique(obs)) | set(np.unique(pred))
+
+    test case 2
+        num_class = 3
+        obs = np.array([0, 0, 0, 0, 0,])
+        pred = np.array([2, 2, 2, 2, 2,])
+        real_classes = set(np.unique(obs)) | set(np.unique(pred))
+
+    test case 3
+        num_class = 3
+        obs = np.array([2, 2, 2, 2, 2,])
+        pred = np.array([2, 2, 2, 2, 2,])
+        real_classes = set(np.unique(obs)) | set(np.unique(pred))
+
+    test case 3
+        num_class = 4
+        obs = np.array([1, 2, 2, 2, 2,])
+        pred = np.array([1, 2, 2, 2, 2,])
+        real_classes = set(np.unique(obs)) | set(np.unique(pred))
+
+    test case 4
+        num_class = 3
+        obs = np.array([1, 1, 1, 1, 1,])
+        pred = np.array([0, 0, 0, 0, 0,])
+        real_classes = set(np.unique(obs)) | set(np.unique(pred))
+    
+    test case 5
+        num_class = 4
+        obs = np.array([0, 1, 1, 2, 2,])
+        pred = np.array([0, 0, 0, 0, 0,])
+        real_classes = set(np.unique(obs)) | set(np.unique(pred))
+
+    test case 5
+        num_class = 4
+        obs = np.array([0, 1, 2, 2, 2,])
+        pred = np.array([0, 1, 0, 0, 0,])
+        real_classes = set(np.unique(obs)) | set(np.unique(pred))
+
+    test case 6
+        num_class = 3
+        obs = np.array([0, 0, 0, 2, 2,])
+        pred = np.array([0, 0, 0, 0, 0,])
+        real_classes = set(np.unique(obs)) | set(np.unique(pred))
+
+    test case 7
+        num_class = 5
+        obs = np.array([0, 0, 0, 1, 2, 2, 3, 3, 3])
+        pred = np.array([1, 2, 3, 1, 2, 2, 3, 3, 3])
+        real_classes = set(np.unique(obs)) | set(np.unique(pred))
+    """
+
+
+def calculate_correlation(true: np.ndarray, pred: np.ndarray) -> float:
+    sig_p = np.std(pred, axis=0)
+    sig_g = np.std(true, axis=0)
+    if (sig_p == np.inf) or (sig_g == 0) or (sig_p * sig_g == 0):
+        # prevent zero division and allocate worst score
+        return np.float64(0)
+
+    m_p = pred.mean(0)
+    m_g = true.mean(0)
+    ind = sig_g != 0
+    corr = ((pred - m_p) * (true - m_g)).mean(0) / (sig_p * sig_g)
+    corr = (corr[ind]).mean()
+    return corr
+
+
+def calculate_metrics_regression(
+        true: np.ndarray = None, pred: np.ndarray = None
+    ) -> dict:
+    """true, pred로 성능 계산
+    # CAUTION !!
+    1. pred를 one-hot vector로 받지 않음 (No N x num_class).
+        pred.max(axis=1) 처리하고 받음.
+    Args:
+        true : np.ndarray (N x 1)
+        pred : np.ndarray (N x 1)
+
+    Return:
+        A dictionary containing; mae, mse, rmse, corr
+    """
+    assert (
+        len(true) > 0 and len(pred) > 0
+    ), "Error of metric_all(): true or pred length is zero"
+
+    if type(true) != np.ndarray:
+        true = np.array(true)
+    if type(pred) != np.ndarray:
+        pred = np.array(pred)
+
+    result_dict = dict(
+        mae=np.mean(np.abs(pred - true)),
+        mse=np.mean((pred - true) ** 2),
+        rmse=np.sqrt(np.mean((pred - true) ** 2)),
+        corr=calculate_correlation(true, pred),
+    )
+
+    return result_dict
+
+
+def convert_dict_dtypes(
+    input_dict: dict, regression_metrics_or_None: Union[dict, None]
+) -> dict:
+    """k-fold cv evaluation 마무리 함수. 모든 cv별 성능 합침
+    각 성분별 python int, float로 궂이 바꾸는 이유는 python 고유 데이터 타입이
+    아니면, _main_for_hydra()의 OmegaConf.save에서 AttributeError뱉기 때문임.
+    """
+    scores_dict = {}
+    for metric in input_dict:
+        if "cm" in metric:  # integer values
+            scores_dict[metric] = int(input_dict[metric])
+        elif (regression_metrics_or_None is not None) and (
+            metric in regression_metrics_or_None
+        ):
+            # 원래 None이면 and 뒤에 조건 판별하면서 에러 뜨지만,
+            # short circuit 적용되어 앞에 조건식이 false면 바로 넘어가서 에러 안남.
+            scores_dict[metric] = float(
+                input_dict[metric].round(5)
+            )  # hard coding 하긴 함...
+        else:
+            scores_dict[metric] = float(
+                (input_dict[metric] * 100).round(2)
+            )  # hard coding 하긴 함...
+
+    return scores_dict
+
+
+def calculate_metrics_all(
+        true: np.ndarray = None, pred: np.ndarray = None, num_class: int = 2
+    ) -> dict:
+    """true, pred로 성능 계산
+    1. calculate_metrics_regression()로 regression 먼저 계산
+    2. softmax로 라벨로 바꿈
+    3. calculate_metrics_classification()로 classification 성능 계산
+    4. 1, 3결과 merge and return
+    """
+    assert not np.isnan(true).any(), "there is nan in true label !"
+    assert not np.isnan(pred).any(), "there is nan in pred label or probability !"
+
+    if pred.ndim == 1:  # 이미 label화가 된 경우. ml모델들이 주로 이러함.
+        score_all = calculate_metrics_regression(true=true, pred=pred)
+        score_clsf = calculate_metrics_classification(
+            obs=true, pred=pred, num_class=num_class
+        )
+    else:  # one-hot prediction probability로 반환받은 경우. dl모델들이 주로 이러함.
+        # FIXME: pred.max(axis=1)이 아니라, 해당 gt의 class label에 해당하는거의 확률값이랑 거리비교해야함.
+        score_all = calculate_metrics_regression(true=true, pred=pred.max(axis=1))
+        pred_label = np.argmax(pred, axis=1)
+        score_clsf = calculate_metrics_classification(
+            obs=true, pred=pred_label, num_class=num_class
+        )
+
+    regression_metrics = list(score_all.keys())
+    score_all.update(score_clsf)
+
+    score_all_converted = convert_dict_dtypes(score_all, regression_metrics)
+    return score_all_converted
+
+
+def record_one_cv_score(
+    name: str,
+    score_all: dict,
+    df_debug: pd.DataFrame,
+    scores_3cv_list: list,
+    y_te: pd.Series,
+    pred_test_label: np.ndarray,
+    obs_pred_allCV: list,
+) -> Tuple[pd.DataFrame, list, list]:
+    """k-fold cv evaluation cv별 성능 기록 함수. 성능, obs-pred pair 기록"""
+    # debug 정보 station_code_{pred_hour}H_cv{cv_idx}" 이름 뒤에 기록함
+    for_debug_record = {"name": name}
+    for_debug_record.update(score_all)
+    df_debug = pd.concat(
+        [df_debug, pd.DataFrame([for_debug_record])], ignore_index=True
+    )
+
+    # cv 별 성능 모아서 나중에 합침
+    scores_3cv_list.append(score_all)
+
+    # 실제 정답, 예측 라벨 기록
+    obs_pred = y_te.copy().to_frame(name="obs")
+    obs_pred.loc[y_te.index, "pred"] = pred_test_label
+    obs_pred_allCV.append(obs_pred)
+
+    return df_debug, scores_3cv_list, obs_pred_allCV
+
+
+def merge_all_cv_score(
+    metric_names: list,
+    scores_3cv_list: list,
+    cfg: OmegaConf
+) -> dict:
+    """k-fold cv evaluation 마무리 함수. 모든 cv별 성능 합침
+    각 성분별 python int, float로 궂이 바꾸는 이유는 python 고유 데이터 타입이
+    아니면, _main_for_hydra()의 OmegaConf.save에서 AttributeError뱉기 때문임.
+    """
+    scores_dict = {}
+    for metric in metric_names:
+        values = [scores_3cv_list[i][metric] for i in range(len(cfg.cv_periods))]
+
+        if "cm" in metric:  # integer values
+            scores_dict[metric] = int(sum(values))
+        elif metric in cfg.regression_metrics:
+            # 원래 None이면 and 뒤에 조건 판별하면서 에러 뜨지만,
+            # short circuit 적용되어 앞에 조건식이 false면 바로 넘어가서 에러 안남.
+            scores_dict[metric] = float(np.mean(values).round(5))  # hard coding 하긴 함...
+        else:
+            scores_dict[metric] = float(np.mean(values).round(2))  # hard coding 하긴 함...
+
+    return scores_dict
+
+
+def bootstraping_eval(df, num_iter):
+    """
+    FIXME 다른사람 코드에서 가져온 함수
+    This function samples from the testing dataset to generate a list of
+    performance metrics using bootstraping method
+    """
+    auroc_list = []
+    auprc_list = []
+    for _ in range(num_iter):
+        sample = df.sample(frac=1, replace=True)
+        auprc, auroc = None, None
+        auroc_list.append(auroc)
+        auprc_list.append(auprc)
+    return auprc_list, auroc_list
+
+
+def computing_confidence_intervals(list_, true_value):
+    """
+    FIXME 다른사람 코드에서 가져온 함수
+    This function calcualts the 95% Confidence Intervals
+    """
+    delta = true_value - list_
+    list(np.sort(delta))
+    delta_lower = np.percentile(delta, 97.5)
+    delta_upper = np.percentile(delta, 2.5)
+
+    upper = true_value - delta_upper
+    lower = true_value - delta_lower
+    # print(f"CI 95% {round(true_value, 3)} ( {round(lower, 3)} , {round(upper, 3)} )")
+    return (upper, lower)
+
+
+def computeAUROC(obs, pred):
+    """FIXME 다른사람 코드에서 가져온 함수"""
+    y_true = np.array(y_true)
+    predictions = np.array(predictions)
+
+    auc_scores = roc_auc_score(y_true, predictions, average=None)
+    ave_auc_micro = roc_auc_score(y_true, predictions, average="micro")
+    ave_auc_macro = roc_auc_score(y_true, predictions, average="macro")
+    ave_auc_weighted = roc_auc_score(y_true, predictions, average="weighted")
+
+    auprc = average_precision_score(y_true, predictions, average=None)
+
+    auc_scores = []
+    auprc_scores = []
+    ci_auroc = []
+    ci_auprc = []
+    if len(y_true.shape) == 1:
+        y_true = y_true[:, None]
+        predictions = predictions[:, None]
+    for i in range(y_true.shape[1]):
+        df = pd.DataFrame({"y_truth": y_true[:, i], "y_pred": predictions[:, i]})
+
+        test_auprc, test_auroc = None, None  # evaluate_new(df)
+        auprc_list, auroc_list = bootstraping_eval(df, num_iter=1000)
+        upper_auprc, lower_auprc = computing_confidence_intervals(
+            auprc_list, test_auprc
+        )
+        upper_auroc, lower_auroc = computing_confidence_intervals(
+            auroc_list, test_auroc
+        )
+
+        auc_scores.append(test_auroc)
+        auprc_scores.append(test_auprc)
+
+        ci_auroc.append((lower_auroc, upper_auroc))
+        ci_auprc.append((lower_auprc, upper_auprc))
+
+    auc_scores = np.array(auc_scores)
+    auprc_scores = np.array(auprc_scores)
+
+    return {
+        "auc_scores": auc_scores,
+        "auroc_mean": np.mean(auc_scores),
+        "auprc_mean": np.mean(auprc_scores),
+        "auprc_scores": auprc_scores,
+        "ci_auroc": ci_auroc,
+        "ci_auprc": ci_auprc,
+    }
+
+
+if __name__ == "__main__":
+    ...

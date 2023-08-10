@@ -1,0 +1,133 @@
+# https://omegaconf.readthedocs.io/en/latest/usage.html#variable-interpolation
+# model 관련 설정, tuning 범위 설정 : 별도의 모델별 config에서 설정하고 나중에 합침.
+
+is_singlerun: false
+exp_name: ml_debug_val30percent  # FIXME: experiment name
+
+on_debug: false  # FIXME:  
+debug_N_trial: 2
+# debug면 dl train, val 횟수 1회씩, n_trials 2회로 바꿈.
+
+gpu_index: 2 #FIXME:
+
+# singlerun, multirun 모두 통일해서, main에서 for-loop돌도록 함
+models: [lgb, xgb] # xgb
+stations: [SF_0003, SF_0004] # [SF_0003, SF_0004]
+pred_hours: [1] # [0, 1, 3, 6], 0 for classification
+
+dl_or_ml: # 모델 타입별로 어떤 함수를 call할지 결정하기위해 만듦
+  dl: [dnn, lstm, xbnet, vision_backbone, multimodal, Xception, swin]
+  ml: [cb, lgb, rf, xgb]
+model_using_3d_obs: [lstm, multimodal]
+model_using_3d_img: []
+
+data_obs_suffix: lag2H_60mFW_newObsFeat
+data_img_path: /home/sdh/share/KHOA
+
+modality_to_use: obs  # img, obs, both 중 하나.  # FIXME:
+labeling_by_cctv_or_vis: vis  # cctv, vis 중 하나.  # FIXME:
+is_lag_used: false  # dl모델로 time series 3D 데이터 쓸거면 반드시 true로 해야함.  #FIXME:
+is_trend_used: false
+is_trend_feature_only: false
+is_empirical_feature_used: false # 경험식으로 계산한 값 사용 여부
+is_new_feature_used: true  # 여러 특징 실험
+is_deltaFeatureUesed: false
+
+# location_of_720_size: [
+#   Daesan, Gunsan, Haeundae,
+#   Mokpo, Pohang, Ulsan, Yeosu,
+#   ]
+
+# TODO:FIXME: single-point prediction or time-series forecasting 인지 명시
+# 그러고나서 라벨링 생산 방법도 제어하도록!!
+# multi-class multi-output !!!!!!!!!!
+num_class: 2  # FIXME:
+num_outputs: 1
+
+# -----------------------  machine learning setting
+# below item is only activated when feature experiment is intended.
+# new_obsfeature: # sstMEAN
+
+# -----------------------  deep learning setting
+# deep learning augmentation setting
+resize_len: 256
+random_rotate_angle: 30 # degree
+hflip_proba: 0.5
+img_mean: [0.4715809, 0.48081356, 0.4749074]
+img_std: [0.19019477, 0.18269582, 0.19369064]
+
+# Deep Learning trainig pipeline setting
+batch_size: 64 # 256  # 2048 for obs only   
+# double() 안쓰니까 2.5배 빨라지네 ㄷㄷ
+# batch 64가 이미지 256크기에서의 (아마도) 최대값임.
+# TODO: obs만 쓰면 크게, img 쓰면 작게 자동으로 설정되게 할까? auto 옵션이라 하고
+# debug 모드가 20% 더 느림
+
+num_workers: 20
+train_epochs: 100
+print_per_iter: 50 # TODO 이것도 나중에 적당한 값으로 ...
+early_stop_rounds: 5  # ml에 적용안됨.
+earlyStopVerbose: false
+use_amp: true # automatic mixed precision training.
+
+lrAdjOpt: 1 # learning rate adjust two option (1st: ratio, 2nd: designated value)
+loss_fn: cross_entropy # BCE
+optimizer: AdamW # SGD
+
+# -------------------------------------------------
+# step2 3fold cv output return setting
+
+# TODO 나중에 보고자 하는 성능지표만 뽑으려면, configure와 함수 수정할 것. 
+# 일단은 싹다 저장함.
+# metrics: [
+#   ACC, PAG_macro, POD_macro, F1_macro
+#   ]
+
+# metrics_debug는 삭제함. 모든 metric 자동으로 다 기록하도록 코드 수정함.
+
+val_split_ratio: 3 # 1/N 의 N을 뜻함. default: 5 (20%)  # TODO:
+cv_periods: [  # FIXME:
+  # classification
+  # [2020-03-01, 2021-02-28],
+  
+  # fog prediction
+  # 한 연도의 해무 빈도에 따라 성능 편차가 크므로 3년치 test해서 평균냄
+  [2021-07-01, 2022-06-30],  
+  [2020-07-01, 2021-06-30],
+  [2019-07-01, 2020-06-30],
+  ]
+# -------------------------------------------------
+# step3 result check options
+metrics: [ACC, PAG_macro, POD_macro, F1_macro]
+regression_metrics: [mae, mse, rmse, corr]
+best_criteria: F1_macro
+save_dir: ./results/${exp_name}
+summary_columns: [
+  acc_1, acc_3, acc_6, 
+  f1_macro_1, f1_macro_3, f1_macro_6
+  ]
+
+# -------------------------------------------------
+# configure 작성 문법 관련 참고사항
+# # list 구현
+# A:
+#   - 1
+#   - 2
+#   - 3
+# B:
+#   - apple
+#   - banana  # ''안해도 문자열로 바뀜.
+# # dict 구현
+# C:
+#   key1: 1
+#   key2: 2
+#   key3: 'cherry'
+#   key4: 
+#     D:  # nested dictionary OK
+#       - 10
+#       - 20
+#       - 'mango'
+# D: [1, 2, 3, 4]
+# E: ['one', 
+#     'two', 
+#     'three']
