@@ -1,11 +1,11 @@
 from omegaconf import DictConfig
 from typing import Optional, Dict, Callable
 import optuna
-import catboost
 import lightgbm
 import xgboost as xgb
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
+from sklearn.multioutput import MultiOutputClassifier, MultiOutputRegressor
 from model import (
     dnn,
     XBNet,
@@ -44,14 +44,27 @@ def get_estimator(model_name: str, model_params: Dict = None) -> Callable:
             **model_params
         )
 
-    elif model_name == "cb":
-        return catboost.CatBoostClassifier(
-            # class_weights = [1, weight],
-            **model_params,
-        )
+    # elif model_name == "cb":
+    #     return catboost.CatBoostClassifier(
+    #         # class_weights = [1, weight],
+    #         **model_params,
+    #     )
 
     elif model_name == "xgb":
         return xgb.XGBClassifier(
+            # scale_pos_weight = weight,
+            **model_params,
+        )
+
+    elif model_name == "lgb_rgrs":
+        return lightgbm.LGBMRegressor(
+            # is_unbalance = True,
+            # scale_pos_weight = weight,
+            **model_params
+        )
+
+    elif model_name == "xgb_rgrs":
+        return xgb.XGBRegressor(
             # scale_pos_weight = weight,
             **model_params,
         )
@@ -96,6 +109,12 @@ def get_estimator(model_name: str, model_params: Dict = None) -> Callable:
 # load scikit-learn pipeline
 def load_pipe(model_name: str, params: dict):
     base_model = get_estimator(model_name, params)
+    if params['num_outputs'] > 1:
+        if "rgrs" in model_name:
+            base_model = MultiOutputRegressor(base_model)
+        else:
+            base_model = MultiOutputClassifier(base_model)
+            
     pipe = make_pipeline(
         StandardScaler(),
         base_model,

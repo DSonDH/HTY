@@ -9,7 +9,7 @@ import torch
 from datetime import datetime
 from omegaconf import OmegaConf
 from Step2_pre_train_ml import load_obs_data, load_img_data
-from Step2_3fold_cross_validation import (
+from Step2_kfold_cross_validation import (
     evaluate_kfoldCV_ML,
     evaluate_kfoldCV_DL,
 )
@@ -66,10 +66,14 @@ def _main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
             "fix config.yaml or recheck label data !"
         )
     else:
-        assert cfg.num_class == len(np.unique(y_obs.values)), (
+        real_num_class = len(set([item.split('_')[-1] for item in y_obs.columns]))
+        assert cfg.num_class == real_num_class, (
             "num_class in config.yaml does not match with actual num_classes. \n"
             "fix config.yaml or recheck label data !"
         )
+    
+    # y가 range라면, multi-output으로 cfg수정
+    cfg.num_outputs = len(y_obs.columns)
 
     # scaler 저장 위치 설정 (hydra안쓰면서 cfg 없는 항목 추가 가능해짐)
     cfg.scaler_save_path = f"{cfg.log_path}"
@@ -122,8 +126,8 @@ def main():
         The config file contains all parameters needed for an experiments.
         Additionally read another config for each model.
     2. using values in the config,
-    """
-    parser = argparse.ArgumentParser(description="KHOA tuning code")
+    """ 
+    parser = argparse.ArgumentParser(description="HTY tuning code")
     parser.add_argument(
         "--config_name",
         type=str,
@@ -148,14 +152,17 @@ def main():
 
     # use pre-loaded model configure so that model config change
     # do not ruin current experiment !
+    # FIXME 일단 HTY에서 예측시간은 24시간 range로 고정이니깐.. 하드코딩 함.
+    pred_hour = cfg_base.pred_hours
+
     for station_code in cfg_base.stations:
-        for pred_hour in cfg_base.pred_hours:
+        for feature in cfg_base.features:
             for model_idx, model_name in enumerate(cfg_base.models):
                 # TODO 밑에 변수들 순서가 좀 의식의 흐름인데, 깔끔하게 정리할 수 있을듯...
                 # FIXME 불필요한 config를 함수 호출 깊이 가져갈 필요가 없음.
                 # FIXME 필요한 부분에만 쓰고, 사라지도록 할려면 pop을 써아햠.
                 cfg_model = model_cfgs_to_run[model_idx]
-
+                
                 # 학습의 시간 흐름을 보기 위해서 for loop 안에서 시간 측정 !
                 criteria_time = datetime.today()
                 str_YMD = criteria_time.strftime("%Y-%m-%d")
@@ -169,7 +176,7 @@ def main():
                 if cfg_base.on_debug:
                     run_mode += "_debug"
 
-                log_path = f"{log_prefix}/{model_name}/{run_mode}/{str_YMD}/{str_HMS}"
+                log_path = f"{log_prefix}/{feature}/{model_name}/{run_mode}/{str_YMD}/{str_HMS}"
 
                 study_name = (
                     f"./outputs/log_{cfg_base.exp_name}/"
@@ -179,13 +186,13 @@ def main():
                 if cfg_base.is_singlerun:
                     os.makedirs(log_path)
                 else:
-                    if not os.path.exists(f"{log_prefix}/{model_name}/{run_mode}"):
+                    if not os.path.exists(f"{log_prefix}/{feature}/{model_name}/{run_mode}"):
                         # 시간 빼고 폴더 존재 확인함.
                         os.makedirs(log_path)
                     else:
                         if not cfg_base.on_debug:
                             print(
-                                f"\n{log_prefix}/{model_name}/multirun already done !"
+                                f"\n{log_prefix}/{feature}/{model_name}/multirun already done !"
                             )
                             continue
                         else:
@@ -199,6 +206,7 @@ def main():
                             # shutil.rmtree(f"{log_prefix}/{model}/{run_mode}")
 
                 cfg_base.log_path = log_path
+                cfg_base.feature = feature
 
                 cfg = OmegaConf.merge(cfg_base, cfg_model)
 
@@ -213,7 +221,7 @@ def main():
                 # processed_img = f"data/processed/${station_code}_${cfg.data_img_suffix}.pkl"
 
                 study = optuna.create_study(
-                    study_name=f"{station_code}_{pred_hour}_{model_name}_{run_mode}",
+                    study_name=f"{station_code}_{pred_hour}_{feature}_{model_name}_{run_mode}",
                     direction="maximize",
                     storage=f"sqlite:///{study_name}",
                     load_if_exists=True,

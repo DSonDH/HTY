@@ -458,8 +458,6 @@ def evaluate_kfoldCV_ML(
         X_obs로 코딩한거를 수정해서 X로 일반화 하고,
         img와 obs처리하는 로직 따로 짜야함.
     """
-    scores_3cv_list = []
-    fit_params = {}
 
     if X_obs is not None:
         assert X_obs.dtypes.value_counts().size == 1, "No any feature is remained !"
@@ -471,18 +469,23 @@ def evaluate_kfoldCV_ML(
         # new suggested hparams는 cv밖에서 만들어서 cv별 동일하게 적용
         edited_params = edit_params_to_optuna_style(trial, cfg.tuning_params.copy())
     edited_params.update(cfg.fixed_params)
+    edited_params['num_outputs'] = cfg.num_outputs
 
     # give less weight in y==0 samples
     # !!! 반드시 tuning param update된 이후에 진행해야 함
     class_weight = np.ones_like(y_obs)
     mask = y_obs == 1
-    class_weight[~mask] = (sum(y_obs) + 1) / (
-        (len(y_obs) - sum(y_obs)) * edited_params.pop("class_weight_regulator")
-    )
+    if cfg.num_class > 1:
+        class_weight[~mask] = (sum(y_obs) + 1) / (
+            (len(y_obs) - sum(y_obs)) * edited_params.pop("class_weight_regulator")
+        )
+
+    fit_params = {}
+    obs_pred_allCV = []
+    scores_3cv_list = []
 
     # iterate over split
     cv_idx = 0
-    obs_pred_allCV = []
     for train_idx, valid_idx, test_idx in cv.split(X_obs, y_obs):
         cv_idx += 1
 
@@ -495,7 +498,7 @@ def evaluate_kfoldCV_ML(
             X_val = X_obs.iloc[valid_idx].values
             y_val = y_obs.iloc[valid_idx].values
             X_te = X_obs.iloc[test_idx].values
-            y_te = y_obs[test_idx]
+            y_te = y_obs.iloc[test_idx].values
 
         else:
             X_tr = X_obs.iloc[train_idx]
@@ -505,9 +508,9 @@ def evaluate_kfoldCV_ML(
             X_te = X_obs.iloc[test_idx]
             y_te = y_obs.iloc[test_idx]
 
-        fit_params[f"{model.steps[-1][0]}__sample_weight"] = class_weight[
-            train_idx
-        ]  # when class weight is applied
+        # fit_params[f"{model.steps[-1][0]}__sample_weight"] = class_weight[
+        #     train_idx
+        # ]  # when class weight is applied
         if cfg.model_name in ["lgb", "rf"]:
             fit_params[f"{model.steps[-1][0]}__eval_set"] = [
                 (X_tr, y_tr),
@@ -517,6 +520,12 @@ def evaluate_kfoldCV_ML(
         else:
             fit_params[f"{model.steps[-1][0]}__eval_set"] = [(X_val, y_val)]
 
+        # FIXME: multi-label 방법 확인
+        란ㄹㄴㅇ]
+        ㄴㅇ
+        ㄴㅁ
+        ㅁㄴ
+        
         model.fit(X_tr, y_tr, **fit_params)
         pred_test = model.predict(X_te)
         assert pred_test.ndim == 1

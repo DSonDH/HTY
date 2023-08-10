@@ -6,7 +6,6 @@ import numpy as np
 import argparse
 
 from pathlib import Path
-from hydra.utils import get_original_cwd
 from omegaconf import DictConfig, OmegaConf
 
 

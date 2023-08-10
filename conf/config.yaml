@@ -2,36 +2,39 @@
 # model 관련 설정, tuning 범위 설정 : 별도의 모델별 config에서 설정하고 나중에 합침.
 
 is_singlerun: false
-exp_name: multirun_Xception_clasf_val30percent  # FIXME: experiment name
+exp_name: each_feature_prediciton  # FIXME: experiment name
 
-on_debug: false  # FIXME:  
+on_debug: true  # FIXME:  
 debug_N_trial: 2
 # debug면 dl train, val 횟수 1회씩, n_trials 2회로 바꿈.
 
-gpu_index: 0 #FIXME:
+gpu_index: 1 #FIXME:
 
 # singlerun, multirun 모두 통일해서, main에서 for-loop돌도록 함
-models: [Xception] # xgb
-stations: [SF_0003, SF_0004] # [SF_0003, SF_0004]
-pred_hours: [0, 1] # [0, 1, 3, 6], 0 for classification
+models: [lgb_rgrs, xgb_rgrs] # xgb
+stations: [Namhae, Geoje, Tongyeong] # [SF_0003, SF_0004]
+pred_hours: [range(0_24_1)] 
+# !!! range와 1, 3, 6처럼 각각 있는건 같이 못쓰도록 제한
+# 전처리 할때 1,3,6모은거랑 range로 모은거랑 분간이 안감...
+# 그리고 어차피 range에서 1,3,6뽑아 쓸수 있으니까 !
+# [0, 1, 3, 6], 0 for classification
 
 dl_or_ml: # 모델 타입별로 어떤 함수를 call할지 결정하기위해 만듦
   dl: [dnn, lstm, xbnet, vision_backbone, multimodal, Xception, swin]
-  ml: [cb, lgb, rf, xgb]
+  ml: [cb, lgb, rf, xgb, lgb_rgrs, xbg_rgrs]
+  t_ml: [xarimax]
 model_using_3d_obs: [lstm, multimodal]
 model_using_3d_img: []
 
-data_obs_suffix: lag2H_60mFW_newObsFeat
-data_img_path: /home/sdh/share/KHOA
+processed_obs_path: ./data/processed
+data_obs_suffix: 4feature
+data_img_path:
 
-modality_to_use: img  # img, obs, both 중 하나.  # FIXME:
-labeling_by_cctv_or_vis: cctv  # cctv, vis 중 하나.  # FIXME:
+modality_to_use: obs  # img, obs, both 중 하나.  # FIXME:
+labeling_by_cctv_or_vis: obs  # cctv, vis, obs 중 하나.  # FIXME: 
+# obs는 sequence 자체를 예측하는 task인 경우임.
 is_lag_used: true  # dl모델로 time series 3D 데이터 쓸거면 반드시 true로 해야함.
-is_trend_used: false
-is_trend_feature_only: false
-is_empirical_feature_used: false # 경험식으로 계산한 값 사용 여부
-is_new_feature_used: false # 여러 특징 실험
-is_deltaFeatureUesed: false
+
 # location_of_720_size: [
 #   Daesan, Gunsan, Haeundae,
 #   Mokpo, Pohang, Ulsan, Yeosu,
@@ -40,8 +43,14 @@ is_deltaFeatureUesed: false
 # TODO:FIXME: single-point prediction or time-series forecasting 인지 명시
 # 그러고나서 라벨링 생산 방법도 제어하도록!!
 # multi-class multi-output !!!!!!!!!!
-num_class: 3  # FIXME:
-num_outputs: 1
+features: ["ap", "ws", "wh" , "wp"]
+num_class: 1  # FIXME: 일단 각각 feature 별로. 합치는거는 나중에
+num_outputs: 24 
+
+
+# ============== pre-procesisng setting
+lagging_duration: 48 # 48 hour lagging
+
 
 # -----------------------  machine learning setting
 # below item is only activated when feature experiment is intended.
@@ -86,14 +95,7 @@ optimizer: AdamW # SGD
 
 val_split_ratio: 5 # 1/N 의 N을 뜻함. default: 5 (20%)
 cv_periods: [
-  # classification
-  [2020-03-01, 2021-02-28],
-  
-  # fog prediction
-  # 한 연도의 해무 빈도에 따라 성능 편차가 크므로 3년치 test해서 평균냄
-  # [2021-07-01, 2022-06-30],  
-  # [2020-07-01, 2021-06-30],
-  # [2019-07-01, 2020-06-30],
+  [2021-01-01, 2022-12-31],
   ]
 # -------------------------------------------------
 # step3 result check options

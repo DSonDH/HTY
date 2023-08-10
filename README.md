@@ -3,7 +3,9 @@ written by Doo-Hwan Son
 
 # 특화 해양 예보 총수위 예측 (work of UST21)
 
-1. sea level prediction (time-series forecasting)
+1. sea level(Strom Wave Height) prediction (time-series forecasting)
+Do prediction using observation features.
+24 hour with 1hour interval.
 
 # project structure
 1. conf 

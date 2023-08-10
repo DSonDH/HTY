@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from omegaconf import OmegaConf
-from sklearn.model_selection import StratifiedGroupKFold
+from sklearn.model_selection import StratifiedGroupKFold, train_test_split
 from Step1_preprocessing_sdh import ports_code2en_dict
 
 
@@ -49,9 +49,12 @@ class Custom_kfold_CV:
             test_idx = np.flatnonzero(test_mask)
             trVal_idx = np.flatnonzero(~test_mask)
 
+            # FIXME 그룹설정은 하고싶고, 클래스 비율은 따질 게 없으니까 .. dummy y만들어서 줌.
+            y_dummy = np.random.randint(0, 4, len(y_train))  
             groups = y_train.index.year * 366 + y_train.index.dayofyear
+            
             train_idx, valid_idx = list(
-                self.SGKFold.split(X_train, y_train, groups=groups)
+                self.SGKFold.split(X_train, y_dummy, groups=groups)
             )[0]
 
             train_idx = trVal_idx[train_idx]
@@ -75,58 +78,20 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
 
     X = joblib.load(source)["x"]
     X = X.set_axis([f"{c1}_{c2}" for c1, c2 in X.columns], axis=1)
-    y = joblib.load(source)["y"].reset_index()
-    y = y.set_index("datetime")
-    X.index = y.index
-
-    X = X.join(
-        y[
-            [
-                "time_day_sin",
-                "time_day_cos",
-                "time_year_sin",
-                "time_year_cos",
-            ]
-        ]
-    )
-
+    _y = joblib.load(source)["y"].reset_index()
+    y = _y.filter(like=cfg.feature)
+    y.index = _y.datetime
+    
     if cfg.model_name in cfg.model_using_3d_obs and not cfg.is_lag_used:
         assert 0, (
             "model and input processing description does not match !!! \n "
             "Example : time series 3D data 뽑아야 하는데 lagging 날리는 옵션 넣는 경우"
         )
-
-    X = X[X.columns.drop(list(X.filter(regex="station_code")))]
-
+    
     if not cfg.is_lag_used:
         X = X.filter(like="lag00")
 
-    if not cfg.is_trend_used:
-        X = X[X.columns.drop(list(X.filter(regex="trend")))]
-
-    elif cfg.is_trend_feature_only:
-        X = X.filter(like="trend")
-
-    if not cfg.is_empirical_feature_used:
-        X = X[X.columns.drop(list(X.filter(regex="visRUN")))]
-        X = X[X.columns.drop(list(X.filter(regex="visFSL")))]
-
-    if (cfg.is_new_feature_used) and (cfg.new_obsfeature is not None):
-        new_feat_method = ["mean", "var", "diff1", "diff2"]
-        new_feat_target = ["sst", "temp", "ASTD", "rh", "vis"]
-        for method in new_feat_method:
-            for target in new_feat_target:
-                item = f"{target}{method.upper()}"
-                if item == cfg.new_obsfeature:
-                    continue
-                X = X[X.columns.drop(list(X.filter(regex=item)))]
-                
-    if not cfg.is_deltaFeatureUesed:
-        X = X[X.columns.drop(list(X.filter(regex="delta")))]
-
-    y = y[f"y_{cfg.pred_hour}"]
-
-    drop_mask = X.isna().any(axis=1) | y.isna()
+    drop_mask = X.isna().any(axis=1) | y.isna().any(axis=1)
     X_nonan = X.iloc[np.flatnonzero(~drop_mask)]
     y_nonan = y[~drop_mask]
 
@@ -134,7 +99,7 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
 
     print(
         f"port {cfg.station_code} pred_{cfg.pred_hour} "
-        f"fog count all year: {sum(y_nonan)} (only current time)"
+        f"fog count all year: {len(y_nonan)} (only current time)"
     )
     cv = Custom_kfold_CV(cfg)
 
