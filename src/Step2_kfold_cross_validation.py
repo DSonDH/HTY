@@ -12,12 +12,14 @@ from Step2_pre_train_dl import (
     process_obs_img_3Dreshape_or_merge,
     getDataLoader_and_obs_scaler,
 )
+from sklearn.preprocessing import StandardScaler
 from lightgbm import log_evaluation
 
 # from torch.utils.tensorboard import SummaryWriter
 from model.load_model import (
     get_estimator,
     load_pipe,
+    load_multioutput_ML
 )
 from utils import (
     DotDict,
@@ -458,6 +460,7 @@ def evaluate_kfoldCV_ML(
         X_obs로 코딩한거를 수정해서 X로 일반화 하고,
         img와 obs처리하는 로직 따로 짜야함.
     """
+    is_regressor = "rgrs" in cfg.model_name
 
     if X_obs is not None:
         assert X_obs.dtypes.value_counts().size == 1, "No any feature is remained !"
@@ -472,34 +475,30 @@ def evaluate_kfoldCV_ML(
     edited_params['num_outputs'] = cfg.num_outputs
 
     # give less weight in y==0 samples
-    # !!! 반드시 tuning param update된 이후에 진행해야 함
-    class_weight = np.ones_like(y_obs)
-    mask = y_obs == 1
+    class_weight = np.ones_like(y_obs.iloc[:, 0])
+    mask = y_obs != 0
     if cfg.num_class > 1:
         class_weight[~mask] = (sum(y_obs) + 1) / (
             (len(y_obs) - sum(y_obs)) * edited_params.pop("class_weight_regulator")
         )
 
     fit_params = {}
-    obs_pred_allCV = []
-    scores_3cv_list = []
+    obs_pred_allCV = {}
+    scores_cv_list = []
 
     # iterate over split
     cv_idx = 0
     for train_idx, valid_idx, test_idx in cv.split(X_obs, y_obs):
         cv_idx += 1
 
-        # loop안에서 모델 빌드해야 model cv독립적으로 생성됨
-        model = load_pipe(cfg.model_name, edited_params)
-
-        if cfg.model_name == "xgb":
+        y_te_Series = y_obs.iloc[test_idx]
+        if "xgb" in cfg.model_name or (is_regressor):
             X_tr = X_obs.iloc[train_idx].values
             y_tr = y_obs.iloc[train_idx].values
             X_val = X_obs.iloc[valid_idx].values
             y_val = y_obs.iloc[valid_idx].values
             X_te = X_obs.iloc[test_idx].values
             y_te = y_obs.iloc[test_idx].values
-
         else:
             X_tr = X_obs.iloc[train_idx]
             y_tr = y_obs.iloc[train_idx]
@@ -508,53 +507,90 @@ def evaluate_kfoldCV_ML(
             X_te = X_obs.iloc[test_idx]
             y_te = y_obs.iloc[test_idx]
 
+        # scaler도 cv evaluation loop 안에서 진행해야 독립적으로 생성됨.
+        scaler = StandardScaler()
+        assert X_tr.ndim == 2, "only 2d obs data is considered for ml"
+
+        X_tr = scaler.fit_transform(X_tr)
+        X_val = scaler.transform(X_val)
+        X_te = scaler.transform(X_te)
+
+        if scaler != None:
+            joblib.dump(
+                scaler, f"{cfg.scaler_save_path}/scaler_cv{cv_idx}.h5"
+            )
+
+        # When using sklearn pipeline
         # fit_params[f"{model.steps[-1][0]}__sample_weight"] = class_weight[
         #     train_idx
         # ]  # when class weight is applied
+        # if cfg.model_name in ["lgb", "rf"]:
+        #     fit_params[f"{model.steps[-1][0]}__eval_set"] = [
+        #         (X_tr, y_tr),
+        #         (X_val, y_val),
+        #     ]
+        #     fit_params[f"{model.steps[-1][0]}__callbacks"] = [log_evaluation(-1)]
+        # else:
+        #     fit_params[f"{model.steps[-1][0]}__eval_set"] = [(X_val, y_val)]
+        # model.fit(X_tr, y_tr, **fit_params)
+
+        fit_params["sample_weight"] = class_weight[train_idx]
         if cfg.model_name in ["lgb", "rf"]:
-            fit_params[f"{model.steps[-1][0]}__eval_set"] = [
+            fit_params["eval_set"] = [
                 (X_tr, y_tr),
                 (X_val, y_val),
             ]
-            fit_params[f"{model.steps[-1][0]}__callbacks"] = [log_evaluation(-1)]
+            fit_params[f"callbacks"] = [log_evaluation(-1)]
         else:
-            fit_params[f"{model.steps[-1][0]}__eval_set"] = [(X_val, y_val)]
-
-        # FIXME: multi-label 방법 확인
-        란ㄹㄴㅇ]
-        ㄴㅇ
-        ㄴㅁ
-        ㅁㄴ
+            fit_params[f"eval_set"] = [(X_val, y_val)]
         
-        model.fit(X_tr, y_tr, **fit_params)
+        # loop안에서 모델 빌드해야 model cv독립적으로 생성됨
+        if cfg.num_outputs > 1:
+            model = load_multioutput_ML(cfg.model_name, edited_params)
+        else:
+            model = get_estimator(cfg.model_name, edited_params)
+            # model = load_pipe(cfg.model_name, edited_params)
+
+        # pipeline 안쓰고 하는 방법
+        # 헐 .. multi-output이 단순히 output별로 모델 만들고 그걸 한번에 가지고 있다가 병렬처리하는 개념이었음...
+        model.fit(X_tr, y_tr, **fit_params) 
         pred_test = model.predict(X_te)
-        assert pred_test.ndim == 1
+
+        if cfg.num_outputs > 1:
+            assert pred_test.ndim == 2
+        else:
+            assert pred_test.ndim == 1
 
         # get test score
         assert ~np.isnan(y_te).any(), "nan wasn't removed !"
 
         # TODO 이 밑에 코드는 dl과 같아서, 나중에 dl과 합치는 접점 중 하나임.
-        # regression먼저, classification 나중에 평가해야 함.
-        # 일단 ml은 regression 정보 안뽑음. 나중에 config로 받게 하거나 ...
-        # 모델이 ml모델이면 regression 안하게 if추가하거나 ...
-        score_all = calculate_metrics_all(
-            true=y_te.values, pred=pred_test, num_class=cfg.num_class
-        )
+        
+        if is_regressor:
+            scores = calculate_metrics_regression(true=y_te, pred=pred_test)
+        else:
+            scores = calculate_metrics_classification(
+                obs=y_te, pred=pred_test, num_class=cfg.num_class, 
+            )
 
-        df_debug, scores_3cv_list, obs_pred_allCV = record_one_cv_score(
+        df_debug, scores_cv_list, obs_pred_allCV = record_one_cv_score(
             f"{cfg.station_code}_{cfg.pred_hour}H_cv{cv_idx}",
-            score_all,
+            scores,
             df_debug,
-            scores_3cv_list,
-            y_te,
+            scores_cv_list,
+            y_te_Series,
             pred_test,
             obs_pred_allCV,
         )
 
-        # early stop when f1-macro <= (100 / num_class)%
-        if score_all["F1_macro"] <= (1 / cfg.num_class) * 100:
+        if is_regressor and (scores["mae"] >= 0.99):
+            ...
+            # FIXME: regression일때 early stop 기준??
+
+        elif not is_regressor and (scores["F1_macro"] <= (1 / cfg.num_class) * 100):
+            # early stop when f1-macro <= (100 / num_class)%
             print("performance not good !! do ML early stop !!")
-            return df_debug, score_all, obs_pred_allCV
+            return df_debug, scores, obs_pred_allCV
 
     # 3 fold evaluation done. merge cross validation results.
     """ df_debug과 scores_dict의 차이점
@@ -566,6 +602,6 @@ def evaluate_kfoldCV_ML(
         즉 나중에 다시 train refitting 돌리지 않고 yaml에서 성능 뽑아 확인 함. 
         config에서 제어받아야 할 것임.
     """
-    scores_dict = merge_all_cv_score(list(score_all.keys()), scores_3cv_list, cfg)
+    scores_dict = merge_all_cv_score(list(scores.keys()), scores_cv_list, cfg)
 
     return df_debug, scores_dict, obs_pred_allCV

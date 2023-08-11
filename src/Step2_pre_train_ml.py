@@ -97,10 +97,6 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
 
     assert not X_nonan.isna().sum().sum()
 
-    print(
-        f"port {cfg.station_code} pred_{cfg.pred_hour} "
-        f"fog count all year: {len(y_nonan)} (only current time)"
-    )
     cv = Custom_kfold_CV(cfg)
 
     return X_nonan, y_nonan, cv

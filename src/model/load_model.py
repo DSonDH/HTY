@@ -6,6 +6,7 @@ import xgboost as xgb
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.multioutput import MultiOutputClassifier, MultiOutputRegressor
+from utils_ml import MyMultiOutputRegressor
 from model import (
     dnn,
     XBNet,
@@ -106,14 +107,22 @@ def get_estimator(model_name: str, model_params: Dict = None) -> Callable:
         assert 0, "Error in model.load_model.py: no such model name !"
 
 
+# load scikit-learn multi-output model
+def load_multioutput_ML(model_name: str, params: dict):
+    base_model = get_estimator(model_name, params)
+    assert params['num_outputs'] > 1, "single output model should call get_estimator()!"
+
+    return MyMultiOutputRegressor(base_model)
+
+    # if "rgrs" in model_name:
+    #     return MultiOutputRegressor(base_model)
+    # else:
+    #     return MultiOutputClassifier(base_model)
+
+
 # load scikit-learn pipeline
 def load_pipe(model_name: str, params: dict):
     base_model = get_estimator(model_name, params)
-    if params['num_outputs'] > 1:
-        if "rgrs" in model_name:
-            base_model = MultiOutputRegressor(base_model)
-        else:
-            base_model = MultiOutputClassifier(base_model)
             
     pipe = make_pipeline(
         StandardScaler(),

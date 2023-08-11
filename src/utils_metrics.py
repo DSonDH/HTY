@@ -142,18 +142,34 @@ def calculate_metrics_classification(
 
 
 def calculate_correlation(true: np.ndarray, pred: np.ndarray) -> float:
-    sig_p = np.std(pred, axis=0)
-    sig_g = np.std(true, axis=0)
-    if (sig_p == np.inf) or (sig_g == 0) or (sig_p * sig_g == 0):
-        # prevent zero division and allocate worst score
-        return np.float64(0)
 
-    m_p = pred.mean(0)
-    m_g = true.mean(0)
-    ind = sig_g != 0
-    corr = ((pred - m_p) * (true - m_g)).mean(0) / (sig_p * sig_g)
-    corr = (corr[ind]).mean()
-    return corr
+    def calc_an_intance(true: np.ndarray, pred: np.ndarray) -> float:
+        sig_p = np.std(pred, axis=0)
+        sig_g = np.std(true, axis=0)
+
+        if (sig_p == np.inf) or (sig_g == 0) or (sig_p * sig_g == 0):
+            # prevent zero division and allocate worst score
+            return np.float64(0)
+
+        m_p = pred.mean(0)
+        m_g = true.mean(0)
+        ind = sig_g != 0
+        corr = ((pred - m_p) * (true - m_g)).mean(0) / (sig_p * sig_g)
+        corr = (corr[ind]).mean()
+
+        return corr
+
+    # calculation
+    if true.ndim > 1:
+        corrs = []
+        for i in range(true.shape[1]):
+            corrs.append(
+                calc_an_intance(true[:, i], pred[:, i])
+            )
+        return np.mean(corrs)
+    
+    else:
+        return calc_an_intance(true, pred)
 
 
 def calculate_metrics_regression(
@@ -250,28 +266,38 @@ def calculate_metrics_all(
 
 def record_one_cv_score(
     name: str,
-    score_all: dict,
+    scores: dict,
     df_debug: pd.DataFrame,
     scores_3cv_list: list,
-    y_te: pd.Series,
+    y_te: Union[pd.Series, pd.DataFrame],
     pred_test_label: np.ndarray,
-    obs_pred_allCV: list,
+    obs_pred_allCV: dict,
 ) -> Tuple[pd.DataFrame, list, list]:
     """k-fold cv evaluation cv별 성능 기록 함수. 성능, obs-pred pair 기록"""
     # debug 정보 station_code_{pred_hour}H_cv{cv_idx}" 이름 뒤에 기록함
     for_debug_record = {"name": name}
-    for_debug_record.update(score_all)
+    for_debug_record.update(scores)
+
     df_debug = pd.concat(
         [df_debug, pd.DataFrame([for_debug_record])], ignore_index=True
     )
 
     # cv 별 성능 모아서 나중에 합침
-    scores_3cv_list.append(score_all)
+    scores_3cv_list.append(scores)
 
     # 실제 정답, 예측 라벨 기록
-    obs_pred = y_te.copy().to_frame(name="obs")
-    obs_pred.loc[y_te.index, "pred"] = pred_test_label
-    obs_pred_allCV.append(obs_pred)
+    if y_te.ndim > 1:
+        for i in range(y_te.shape[1]):
+            column_name = y_te.columns[i]
+            obs_pred = y_te[column_name].copy().to_frame(
+                name=column_name.replace("pred", "obs")
+            )
+            obs_pred.loc[y_te.index, column_name] = pred_test_label[:, i]
+    else:
+        obs_pred = y_te.copy().to_frame(name="obs")
+        obs_pred.loc[y_te.index, "pred"] = pred_test_label
+
+    obs_pred_allCV.update({name:obs_pred})
 
     return df_debug, scores_3cv_list, obs_pred_allCV
 

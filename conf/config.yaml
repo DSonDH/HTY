@@ -8,7 +8,7 @@ on_debug: true  # FIXME:
 debug_N_trial: 2
 # debug면 dl train, val 횟수 1회씩, n_trials 2회로 바꿈.
 
-gpu_index: 1 #FIXME:
+gpu_index: [0, 1] #FIXME:
 
 # singlerun, multirun 모두 통일해서, main에서 for-loop돌도록 함
 models: [lgb_rgrs, xgb_rgrs] # xgb
