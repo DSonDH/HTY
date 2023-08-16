@@ -16,11 +16,7 @@ from sklearn.preprocessing import StandardScaler
 from lightgbm import log_evaluation
 
 # from torch.utils.tensorboard import SummaryWriter
-from model.load_model import (
-    get_estimator,
-    load_pipe,
-    load_multioutput_ML
-)
+from model.load_model import get_estimator, load_pipe, load_multioutput_ML
 from utils import (
     DotDict,
     edit_params_to_optuna_style,
@@ -38,7 +34,6 @@ from utils_metrics import (
     calculate_metrics_classification,
     calculate_metrics_regression,
     convert_dict_dtypes,
-    calculate_metrics_all,
     record_one_cv_score,
     merge_all_cv_score,
 )
@@ -63,7 +58,8 @@ def evaluate_kfoldCV_DL(
 
     if X_obs is not None:
         assert X_obs.dtypes.value_counts().size == 1, "No any feature is remained !"
-        y_obs = y_obs.astype(int)
+        if not cfg.is_regressor:
+            y_obs = y_obs.astype(int)
 
     # 3D시계열로 만들기 혹은 obs, img 합쳐서 가져오거나 개별로 가져오는 작업
     print("dl additional data processing start")
@@ -260,10 +256,12 @@ def evaluate_kfoldCV_DL(
                     batch_y,
                     accessories,
                 )
+                # FIXME: regression 이면 loss계산 전에 scaler로 inverse_transform
+                # 해놔야함. rip pred에서는 어떻게 구현했었는지 다시 참고하기 !!
 
                 # torch loss는 pred true순서임. true pred순서아님.
                 loss = loss_fn(pred_train, batch_y.to(device))
-                
+
                 # loss.isnan()이면 retrun trash results and skip tuning trial
                 if loss.isnan():
                     print("This model returns nan :( What a waste !\n\n")
@@ -272,10 +270,10 @@ def evaluate_kfoldCV_DL(
                         "this_score_is_dummy_trash": "neglect_this_trial",
                     }
                     return df_debug, trashScore_dict, obs_pred_allCV
-                
+
                 # pred: one-hot probabilities, obs: label scalar or onehot
                 train_losses.append(loss.item())
-            
+
                 if (i + 1) % print_per_iter == 0:
                     speed = (time.time() - time_now) / print_per_iter
                     print(
@@ -325,7 +323,7 @@ def evaluate_kfoldCV_DL(
                 batch normalization 쓰면 debug모드에서 training 조금만 돌리고 break
                 해서 validation set이랑 training set이랑 data mean/str분포가 달라서
                 validation normalization이 덜되는듯 했음. 근데 trainnig 과정동안
-                batch norm이 실제로 학습하는 파라미터 찍어보니깐 일정하게 커지거나 
+                batch norm이 실제로 학습하는 파라미터 찍어보니깐 일정하게 커지거나
                 작아지거나 하지는 않네 ? 그냥 최근 어떤 데이터를 봤는지에 따라 다른듯.
                 그와중에 training 오래할수록 validaion output이 안정적으로 나온다는
                 말은 데이터셋이 많을수록 분포가 일반화가 잘되는 ..건가
@@ -337,7 +335,7 @@ def evaluate_kfoldCV_DL(
                     "this_score_is_dummy_trash": "neglect_this_trial",
                 }
                 return df_debug, trashScore_dict, obs_pred_allCV
-            
+
             val_loss = loss_fn(
                 pred_val, torch.tensor(y_val).to(device)
             )  # input target order
@@ -370,7 +368,9 @@ def evaluate_kfoldCV_DL(
             cv1, cv2, cv3 모두 종료하고 다음 tiral로 넘어감 (return함)
             """
             pred_val = pred_val.detach().cpu().numpy()
-            val_metrics = calculate_metrics_all(
+
+            # FIXME: clsf 인지 rgrs인지 따라 자동으로 성능계산 함수 정하게 바꾸기
+            val_metrics = calculate_metrics_classification(
                 true=y_val.values, pred=pred_val, num_class=cfg.num_class
             )
 
@@ -407,7 +407,8 @@ def evaluate_kfoldCV_DL(
         )
         pred_test = pred_test.detach().cpu().numpy()
 
-        score_all = calculate_metrics_all(
+        # FIXME: clsf 인지 rgrs인지 따라 자동으로 성능계산 함수 정하게 바꾸기
+        score_all = calculate_metrics_classification(
             true=y_te.values, pred=pred_test, num_class=cfg.num_class
         )
 
@@ -460,11 +461,12 @@ def evaluate_kfoldCV_ML(
         X_obs로 코딩한거를 수정해서 X로 일반화 하고,
         img와 obs처리하는 로직 따로 짜야함.
     """
-    is_regressor = "rgrs" in cfg.model_name
 
     if X_obs is not None:
         assert X_obs.dtypes.value_counts().size == 1, "No any feature is remained !"
-        y_obs = y_obs.astype(int)
+
+        if not cfg.is_regressor:
+            y_obs = y_obs.astype(int)
 
     if cfg.is_singlerun:
         edited_params = cfg.default_params
@@ -472,7 +474,8 @@ def evaluate_kfoldCV_ML(
         # new suggested hparams는 cv밖에서 만들어서 cv별 동일하게 적용
         edited_params = edit_params_to_optuna_style(trial, cfg.tuning_params.copy())
     edited_params.update(cfg.fixed_params)
-    edited_params['num_outputs'] = cfg.num_outputs
+    edited_params["num_outputs"] = cfg.num_outputs
+    edited_params["is_regressor"] = cfg.is_regressor
 
     # give less weight in y==0 samples
     class_weight = np.ones_like(y_obs.iloc[:, 0])
@@ -483,7 +486,7 @@ def evaluate_kfoldCV_ML(
         )
 
     fit_params = {}
-    obs_pred_allCV = {}
+    obs_pred_allCV = pd.DataFrame()
     scores_cv_list = []
 
     # iterate over split
@@ -491,8 +494,8 @@ def evaluate_kfoldCV_ML(
     for train_idx, valid_idx, test_idx in cv.split(X_obs, y_obs):
         cv_idx += 1
 
-        y_te_Series = y_obs.iloc[test_idx]
-        if "xgb" in cfg.model_name or (is_regressor):
+        y_te_dummy = y_obs.iloc[test_idx]
+        if "xgb" in cfg.model_name or (cfg.is_regressor):
             X_tr = X_obs.iloc[train_idx].values
             y_tr = y_obs.iloc[train_idx].values
             X_val = X_obs.iloc[valid_idx].values
@@ -508,17 +511,26 @@ def evaluate_kfoldCV_ML(
             y_te = y_obs.iloc[test_idx]
 
         # scaler도 cv evaluation loop 안에서 진행해야 독립적으로 생성됨.
-        scaler = StandardScaler()
+        scaler_X = StandardScaler()
         assert X_tr.ndim == 2, "only 2d obs data is considered for ml"
 
-        X_tr = scaler.fit_transform(X_tr)
-        X_val = scaler.transform(X_val)
-        X_te = scaler.transform(X_te)
+        X_tr = scaler_X.fit_transform(X_tr)
+        X_val = scaler_X.transform(X_val)
+        X_te = scaler_X.transform(X_te)
 
-        if scaler != None:
-            joblib.dump(
-                scaler, f"{cfg.scaler_save_path}/scaler_cv{cv_idx}.h5"
-            )
+        if scaler_X != None:
+            joblib.dump(scaler_X, f"{cfg.scaler_save_path}/scaler_X_cv{cv_idx}.h5")
+
+        if cfg.is_regressor:
+            scaler_y = StandardScaler()
+            assert y_tr.ndim == 2, "only 2d obs data is considered for ml"
+
+            y_tr = scaler_y.fit_transform(y_tr)
+            y_val = scaler_y.transform(y_val)
+            y_te = scaler_y.transform(y_te)
+
+            if scaler_y != None:
+                joblib.dump(scaler_y, f"{cfg.scaler_save_path}/scaler_y_cv{cv_idx}.h5")
 
         # When using sklearn pipeline
         # fit_params[f"{model.steps[-1][0]}__sample_weight"] = class_weight[
@@ -535,15 +547,24 @@ def evaluate_kfoldCV_ML(
         # model.fit(X_tr, y_tr, **fit_params)
 
         fit_params["sample_weight"] = class_weight[train_idx]
-        if cfg.model_name in ["lgb", "rf"]:
-            fit_params["eval_set"] = [
-                (X_tr, y_tr),
-                (X_val, y_val),
-            ]
-            fit_params[f"callbacks"] = [log_evaluation(-1)]
+        if cfg.is_regressor:
+            fit_params["eval_set"] = [(X_val, y_val)]
         else:
-            fit_params[f"eval_set"] = [(X_val, y_val)]
-        
+            # classifier
+            if cfg.model_name in ["lgb", "rf"]:
+                fit_params["eval_set"] = [
+                    (X_tr, y_tr),
+                    (X_val, y_val),
+                ]
+            else:
+                fit_params["eval_set"] = [(X_val, y_val)]
+
+        if not cfg.watch_validation_log_ml:
+            if cfg.model_name == "lgb":
+                fit_params["callbacks"] = [log_evaluation(-1)]
+            elif cfg.model_name == "xgb":
+                fit_params[f"verbose"] = False
+
         # loop안에서 모델 빌드해야 model cv독립적으로 생성됨
         if cfg.num_outputs > 1:
             model = load_multioutput_ML(cfg.model_name, edited_params)
@@ -553,7 +574,19 @@ def evaluate_kfoldCV_ML(
 
         # pipeline 안쓰고 하는 방법
         # 헐 .. multi-output이 단순히 output별로 모델 만들고 그걸 한번에 가지고 있다가 병렬처리하는 개념이었음...
-        model.fit(X_tr, y_tr, **fit_params) 
+        try:
+            model.fit(X_tr, y_tr, **fit_params)
+        except:
+            """
+            File "/home/sdh/miniconda3/envs/hty/lib/python3.9/site-packages/lightgbm/basic.py", line 237, in _safe_call
+            raise LightGBMError(_LIB.LGBM_GetLastError().decode('utf-8'))
+            lightgbm.basic.LightGBMError: Check failed: (best_split_info.left_count) > (0) at /__w/1/s/lightgbm-python/src/treelearner/serial_tree_learner.cpp, line 845 .
+            """
+            print("ML learning got error! skip this case")
+            if cfg.is_regressor:
+                return df_debug, {cfg.best_criteria: np.inf}, obs_pred_allCV
+            return df_debug, {cfg.best_criteria: 0}, obs_pred_allCV
+
         pred_test = model.predict(X_te)
 
         if cfg.num_outputs > 1:
@@ -565,12 +598,17 @@ def evaluate_kfoldCV_ML(
         assert ~np.isnan(y_te).any(), "nan wasn't removed !"
 
         # TODO 이 밑에 코드는 dl과 같아서, 나중에 dl과 합치는 접점 중 하나임.
-        
-        if is_regressor:
-            scores = calculate_metrics_regression(true=y_te, pred=pred_test)
+
+        if cfg.is_regressor:
+            # y_te_scale = scaler_y.inverse_transform(y_te)
+            pred_test_scale = scaler_y.inverse_transform(pred_test)
+
+            scores = calculate_metrics_regression(true=y_te_dummy, pred=pred_test_scale)
         else:
             scores = calculate_metrics_classification(
-                obs=y_te, pred=pred_test, num_class=cfg.num_class, 
+                obs=y_te,
+                pred=pred_test,
+                num_class=cfg.num_class,
             )
 
         df_debug, scores_cv_list, obs_pred_allCV = record_one_cv_score(
@@ -578,16 +616,16 @@ def evaluate_kfoldCV_ML(
             scores,
             df_debug,
             scores_cv_list,
-            y_te_Series,
-            pred_test,
+            y_te_dummy,
+            pred_test if not cfg.is_regressor else pred_test_scale,
             obs_pred_allCV,
         )
 
-        if is_regressor and (scores["mae"] >= 0.99):
+        if cfg.is_regressor and (scores["mae"] >= 0.99):
             ...
-            # FIXME: regression일때 early stop 기준??
+            # FIXME regression early stop 기준 ??
 
-        elif not is_regressor and (scores["F1_macro"] <= (1 / cfg.num_class) * 100):
+        elif not cfg.is_regressor and (scores["F1_macro"] <= (1 / cfg.num_class) * 100):
             # early stop when f1-macro <= (100 / num_class)%
             print("performance not good !! do ML early stop !!")
             return df_debug, scores, obs_pred_allCV

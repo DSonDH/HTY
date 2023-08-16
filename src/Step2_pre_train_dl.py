@@ -154,7 +154,12 @@ class Dataset_multimodal(Dataset):
         if self.modality_to_use in ["img", "both"]:
             self.X_img_path = X_img_path
 
-        self.y = y.values.astype(np.int64)
+        # FIXME:
+        if is_regressor:
+            self.y = y.values.astype(np.float32)
+        else:
+            self.y = y.values.astype(np.int64)
+
         self.len = self.y.shape[0]
         self.transform = transform
 
@@ -291,6 +296,11 @@ def getDataLoader_and_obs_scaler(
             X_te_obs = apply_3d_obs_scaler(X_te_obs, scaler)
         else:
             raise Exception(f"Unexpected X_tr_obs dimension : {X_tr_obs.ndim}")
+        
+        # FIXME: regressor의 경우에는 y도 scaler 적용해야함. 
+        # scaler2d, scaler3d 함수로 구현해서 ml에 scaler2d적용하기
+
+
     else:
         scaler = None
 

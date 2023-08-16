@@ -36,7 +36,7 @@ class MyMultiOutputRegressor(MultiOutputRegressor):
         """
 
         if not hasattr(self.estimator, "fit"):
-            raise ValueError("The base estimator should implement" " a fit method")
+            raise ValueError("The base estimator should implement a fit method")
 
         X, y = self._validate_data(
             X, y, force_all_finite=False, multi_output=True, accept_sparse=True
@@ -54,10 +54,10 @@ class MyMultiOutputRegressor(MultiOutputRegressor):
         if sample_weight is not None and not has_fit_parameter(
             self.estimator, "sample_weight"
         ):
-            raise ValueError("Underlying estimator does not support" " sample weights.")
+            raise ValueError("Underlying estimator does not support sample weights.")
 
         fit_params_validated = _check_fit_params(X, fit_params)
-        [(X_test, Y_test)] = fit_params_validated.pop("eval_set")
+        X_val, Y_val = fit_params_validated.pop("eval_set")[0]
         self.estimators_ = Parallel(n_jobs=self.n_jobs)(
             delayed(_fit_estimator)(
                 self.estimator,
@@ -65,7 +65,7 @@ class MyMultiOutputRegressor(MultiOutputRegressor):
                 y[:, i],
                 sample_weight,
                 **fit_params_validated,
-                eval_set=[(X_test, Y_test[:, i])]
+                eval_set=[(X_val, Y_val[:, i])]
             )
             for i in range(y.shape[1])
         )

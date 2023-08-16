@@ -45,4 +45,8 @@ step 3. get final performance or visualize results
 
 ## TODOs
 
-0. each 4 feature prediction
+regression이면, y_pred, y_gt도 모두 inverse_transform해야함. 성능평가 전에 !
+HTY는 일단 ML부분만 multioutput으로 바꾼 상태임.
+(sklearn regressor_chain 구현가능하도록 옵션 넣기)
+
+

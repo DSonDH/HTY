@@ -4,7 +4,6 @@ import optuna
 import pandas as pd
 import numpy as np
 import shutil
-import torch
 
 from datetime import datetime
 from omegaconf import OmegaConf
@@ -14,19 +13,23 @@ from Step2_kfold_cross_validation import (
     evaluate_kfoldCV_DL,
 )
 from utils import logging_callback
+from utils_metrics import is_improved_score
 from Step3_save_summary_reading_log import record_results_using_log
+
 # torch.autograd.detect_anomaly(True)
 
 
 def _main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
+    """ tuning pipeline specificatoin """
+
     if cfg.on_debug:  # trial number는 0아니라 1부터 시작함.
         print("\n\n###### running on debug mode ! ###### \n\n")
-    
+
     if cfg.is_singlerun:
         trial_number = trial
     else:
         trial_number = trial.number
-    
+
     os.makedirs(f"{cfg.log_path}/{trial_number}")
 
     # configure setting revision
@@ -66,12 +69,12 @@ def _main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
             "fix config.yaml or recheck label data !"
         )
     else:
-        real_num_class = len(set([item.split('_')[-1] for item in y_obs.columns]))
+        real_num_class = len(set([item.split("_")[-1] for item in y_obs.columns]))
         assert cfg.num_class == real_num_class, (
             "num_class in config.yaml does not match with actual num_classes. \n"
             "fix config.yaml or recheck label data !"
         )
-    
+
     # y가 range라면, multi-output으로 cfg수정
     cfg.num_outputs = len(y_obs.columns)
 
@@ -115,6 +118,24 @@ def _main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
         OmegaConf.save(trial.params, params_save_dir)
     OmegaConf.save(OmegaConf.create(scores_dict), metrics_save_path)
 
+    # trial 0이거나, 
+    # trial중 best보다 scores_dict[cfg.best_criteria] 가 더 높으면 
+    #   기존꺼 삭제하고 내꺼 저장하고
+    if cfg.save_obs_pred:
+        if trial_number == 0:
+            obs_pred_allCV.to_csv(
+                f"{cfg.log_path}/obs_pred_allCV_best.csv"
+            )
+        elif is_improved_score(
+            direction=cfg.direction, 
+            before=trial.study.best_value,
+            after=scores_dict[cfg.best_criteria]
+        ):
+            os.remove(f"{cfg.log_path}/obs_pred_allCV_best.csv")
+            obs_pred_allCV.to_csv(
+                f"{cfg.log_path}/obs_pred_allCV_best.csv"
+            )
+
     return scores_dict[cfg.best_criteria]
 
 
@@ -126,7 +147,7 @@ def main():
         The config file contains all parameters needed for an experiments.
         Additionally read another config for each model.
     2. using values in the config,
-    """ 
+    """
     parser = argparse.ArgumentParser(description="HTY tuning code")
     parser.add_argument(
         "--config_name",
@@ -153,16 +174,34 @@ def main():
     # use pre-loaded model configure so that model config change
     # do not ruin current experiment !
     # FIXME 일단 HTY에서 예측시간은 24시간 range로 고정이니깐.. 하드코딩 함.
-    pred_hour = cfg_base.pred_hours
+    pred_hour = cfg_base.pred_hours[0]
 
+    # regressor or classifier flag
+    if cfg_base.is_regressor:
+        roc = "rgrs"
+    else:
+        roc = "clsf"
+    
+    cfg_base.best_criteria = cfg_base.best_criteria[roc]
+    
+    if cfg_base.best_criteria in cfg_base.metrics[roc]:
+        cfg_base.direction = "minimize"
+    else:
+        cfg_base.direction = "maximize"
+
+    # FIXME for loop도 원하는 인자별로 돌게 하드코딩 하고 있는데, 이를 자동으로 
+    # 돌도록 할 수 있을까 ? 어딴 for loop 조합으로 돌아야 하는지는 cfg로 인자만
+    # 지정해주면 K-fold loop도는건 알아서 자동으로 되도록 ... 
+    # 그러면 코드도 간단해질지도?
     for station_code in cfg_base.stations:
         for feature in cfg_base.features:
             for model_idx, model_name in enumerate(cfg_base.models):
                 # TODO 밑에 변수들 순서가 좀 의식의 흐름인데, 깔끔하게 정리할 수 있을듯...
                 # FIXME 불필요한 config를 함수 호출 깊이 가져갈 필요가 없음.
                 # FIXME 필요한 부분에만 쓰고, 사라지도록 할려면 pop을 써아햠.
+
                 cfg_model = model_cfgs_to_run[model_idx]
-                
+
                 # 학습의 시간 흐름을 보기 위해서 for loop 안에서 시간 측정 !
                 criteria_time = datetime.today()
                 str_YMD = criteria_time.strftime("%Y-%m-%d")
@@ -176,7 +215,10 @@ def main():
                 if cfg_base.on_debug:
                     run_mode += "_debug"
 
-                log_path = f"{log_prefix}/{feature}/{model_name}/{run_mode}/{str_YMD}/{str_HMS}"
+                log_path = (
+                    f"{log_prefix}/{feature}/{model_name}_{roc}/{run_mode}/"
+                    + f"{str_YMD}/{str_HMS}"
+                )
 
                 study_name = (
                     f"./outputs/log_{cfg_base.exp_name}/"
@@ -186,13 +228,16 @@ def main():
                 if cfg_base.is_singlerun:
                     os.makedirs(log_path)
                 else:
-                    if not os.path.exists(f"{log_prefix}/{feature}/{model_name}/{run_mode}"):
+                    if not os.path.exists(
+                        f"{log_prefix}/{feature}/{model_name}_{roc}/{run_mode}"
+                    ):
                         # 시간 빼고 폴더 존재 확인함.
                         os.makedirs(log_path)
                     else:
                         if not cfg_base.on_debug:
                             print(
-                                f"\n{log_prefix}/{feature}/{model_name}/multirun already done !"
+                                f"\n{log_prefix}/{feature}/{model_name}_{roc}/"
+                                +"multirun already done !"
                             )
                             continue
                         else:
@@ -210,6 +255,7 @@ def main():
 
                 cfg = OmegaConf.merge(cfg_base, cfg_model)
 
+                # overwrite configure
                 if cfg.on_debug:
                     cfg.n_trials = cfg.debug_N_trial
                 cfg.station_code = station_code
@@ -221,8 +267,11 @@ def main():
                 # processed_img = f"data/processed/${station_code}_${cfg.data_img_suffix}.pkl"
 
                 study = optuna.create_study(
-                    study_name=f"{station_code}_{pred_hour}_{feature}_{model_name}_{run_mode}",
-                    direction="maximize",
+                    study_name=(
+                        f"{station_code}_{pred_hour}_{feature}_{model_name}_{roc}"
+                        + f"_{run_mode}"
+                    ),
+                    direction=cfg.direction,
                     storage=f"sqlite:///{study_name}",
                     load_if_exists=True,
                 )
@@ -274,7 +323,9 @@ def main():
                     # 그래서, cv1 돌고나서 early stop 다르게 한번 더 체크하는 코드 추가함.
 
     # Step3: after tuning, summarize performances
-    record_results_using_log(cfg)
+    # HTY는 이코드 아마 안돌아갈거임. 예측시간 대신 feature 이름이 들어가서 ..
+    # record_results_using_log(cfg)
+
 
 if __name__ == "__main__":
     main()

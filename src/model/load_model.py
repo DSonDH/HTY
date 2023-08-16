@@ -28,22 +28,32 @@ def get_estimator(model_name: str, model_params: Dict = None) -> Callable:
         model_params = {}
 
     if model_name == "rf":
-        return lightgbm.LGBMClassifier(
-            #  gbdt, traditional Gradient Boosting Decision Tree.
-            #  dart, Dropouts meet Multiple Additive Regression Trees.
-            #  goss, Gradient-based One-Side Sampling.
-            #  rf, Random Forest.
-            # is_unbalance = True,
-            # scale_pos_weight = weight,
-            **model_params,
-        )
+        if model_params["is_regressor"]:
+            ...
+        else:
+            return lightgbm.LGBMClassifier(
+                #  gbdt, traditional Gradient Boosting Decision Tree.
+                #  dart, Dropouts meet Multiple Additive Regression Trees.
+                #  goss, Gradient-based One-Side Sampling.
+                #  rf, Random Forest.
+                # is_unbalance = True,
+                # scale_pos_weight = weight,
+                **model_params,
+            )
 
     elif model_name == "lgb":
-        return lightgbm.LGBMClassifier(
-            # is_unbalance = True,
-            # scale_pos_weight = weight,
-            **model_params
-        )
+        if model_params["is_regressor"]:
+            return lightgbm.LGBMRegressor(
+                # is_unbalance = True,
+                # scale_pos_weight = weight,
+                **model_params
+            )
+        else:
+            return lightgbm.LGBMClassifier(
+                # is_unbalance = True,
+                # scale_pos_weight = weight,
+                **model_params
+            )
 
     # elif model_name == "cb":
     #     return catboost.CatBoostClassifier(
@@ -52,37 +62,42 @@ def get_estimator(model_name: str, model_params: Dict = None) -> Callable:
     #     )
 
     elif model_name == "xgb":
-        return xgb.XGBClassifier(
-            # scale_pos_weight = weight,
-            **model_params,
-        )
-
-    elif model_name == "lgb_rgrs":
-        return lightgbm.LGBMRegressor(
-            # is_unbalance = True,
-            # scale_pos_weight = weight,
-            **model_params
-        )
-
-    elif model_name == "xgb_rgrs":
-        return xgb.XGBRegressor(
-            # scale_pos_weight = weight,
-            **model_params,
-        )
+        if model_params["is_regressor"]:
+            return xgb.XGBRegressor(
+                # scale_pos_weight = weight,
+                **model_params,
+            )
+        else:
+            return xgb.XGBClassifier(
+                # scale_pos_weight = weight,
+                **model_params,
+            )
 
     elif model_name == "dnn":
-        return dnn.DNN_Model(model_params)
+        if model_params["is_regressor"]:
+            ...
+        else:
+            return dnn.DNN_Model(model_params)
 
     elif model_name == "xbnet":
-        return XBNet.XBNETClassifier(model_params)
+        if model_params["is_regressor"]:
+            ...
+        else:
+            return XBNet.XBNETClassifier(model_params)
 
     elif model_name == "vision_backbone":
-        return ImageNetwork_using_torch_vision_backbone.ImageNetwork(
-            model_params, is_multimodal=False
-        )
+        if model_params["is_regressor"]:
+            ...
+        else:
+            return ImageNetwork_using_torch_vision_backbone.ImageNetwork(
+                model_params, is_multimodal=False
+            )
 
     elif model_name == "Xception":
-        return Xception.Xception(model_params, init_weights=True)
+        if model_params["is_regressor"]:
+            ...
+        else:
+            return Xception.Xception(model_params, init_weights=True)
 
     elif model_name == "multimodal":
         param_lstm = model_params.copy()
@@ -101,7 +116,9 @@ def get_estimator(model_name: str, model_params: Dict = None) -> Callable:
         image_backbone_model = ImageNetwork_using_torch_vision_backbone.ImageNetwork(
             param_img, is_multimodal=True
         )
-        return multimodal_fusion.Fusion(model_params, lstm_model, image_backbone_model)
+        return multimodal_fusion.Fusion(
+            model_params, lstm_model, image_backbone_model
+        )
 
     else:
         assert 0, "Error in model.load_model.py: no such model name !"
@@ -110,7 +127,7 @@ def get_estimator(model_name: str, model_params: Dict = None) -> Callable:
 # load scikit-learn multi-output model
 def load_multioutput_ML(model_name: str, params: dict):
     base_model = get_estimator(model_name, params)
-    assert params['num_outputs'] > 1, "single output model should call get_estimator()!"
+    assert params["num_outputs"] > 1, "single output model should call get_estimator()!"
 
     return MyMultiOutputRegressor(base_model)
 
@@ -123,7 +140,7 @@ def load_multioutput_ML(model_name: str, params: dict):
 # load scikit-learn pipeline
 def load_pipe(model_name: str, params: dict):
     base_model = get_estimator(model_name, params)
-            
+
     pipe = make_pipeline(
         StandardScaler(),
         base_model,

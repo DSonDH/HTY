@@ -1,0 +1,125 @@
+from typing import Union
+
+import os
+import pandas as pd
+import numpy as np
+import argparse
+
+from pathlib import Path
+from omegaconf import DictConfig, OmegaConf
+
+# from Step3-2_vi
+from Step3_2_visualize_HTY import (
+    typhoon_times,
+    plot_and_save_timeseries,
+    plot_and_save_scatterPlot,
+)
+
+
+def visualize_timeSeries_using_log(cfg: Union[DictConfig, OmegaConf]) -> None:
+    pred_hours = cfg.pred_hours
+    models = cfg.models
+    ports = cfg.stations
+
+    if cfg.is_regressor:
+        roc = "rgrs"
+    else:
+        roc = "clsf"
+    metrics = cfg.metrics[roc]
+
+    df = pd.DataFrame(
+        columns=metrics + ["model"],
+    )
+
+    cfg.best_criteria = cfg.best_criteria[roc]
+
+    save_dir = cfg.save_dir
+    if not os.path.exists(save_dir):
+        os.makedirs(save_dir)
+
+    for port in ports:
+        for feature in cfg.features:
+            # for pred_hour in pred_hours:
+            #     cfg.pred_hour = pred_hour
+            pred_hour = pred_hours[0]
+            cfg.station_code = port
+
+            best_value = np.inf
+            best_model_name = None
+            best_metrics = None
+            for model in models:
+                target = (
+                    f"./outputs/log_{cfg.exp_name}/{port}/{pred_hour}/"
+                    + f"{feature}/{model}_{roc}"
+                )
+                all_metric_yamls = list((Path(target)).glob("**/metrics.yaml"))
+
+                # TODO best model, best param 존재하면 그거 읽고 넘기기.
+
+                value_all_trials = []
+                for metric_file in all_metric_yamls:
+                    value = OmegaConf.load(metric_file)[cfg.best_criteria]
+                    value_all_trials.append(value)
+
+                assert len(value_all_trials) > 0, "no output metrics found!"
+
+                if np.max(value_all_trials) < best_value:
+                    best_model_name = model
+                    best_trial = np.argmax(value_all_trials)
+                    best_metric_yaml = all_metric_yamls[best_trial]
+                    best_value = np.max(value_all_trials)
+                    best_metrics = OmegaConf.load(best_metric_yaml)
+
+            # assert best_value > 0, "f1 score is strange T_T"
+            assert best_model_name is not None, "best model name is strange !!!"
+            assert best_metrics is not None, "best model metrics is strange !!!"
+
+            best_csv_str = (
+                f"{str(best_metric_yaml.parent.parent)}/obs_pred_allCV_best.csv"
+            )
+            best_csv = pd.read_csv(best_csv_str)
+            best_csv = best_csv.set_index("datetime")
+
+            # filter metrics with metrics specified on configure file
+            selected_metrics = [best_metrics[item] for item in metrics]
+
+            df.loc[str(pred_hour), :] = selected_metrics + [best_model_name]
+
+            # show one port-result
+            print(f"\n---- {port} ----")
+            print(df)
+
+            for typhoon in typhoon_times.keys():
+                bool1 = pd.to_datetime(typhoon_times[typhoon][0]) <= pd.to_datetime(
+                    best_csv.index
+                )
+                bool2 = pd.to_datetime(best_csv.index) <= pd.to_datetime(
+                    typhoon_times[typhoon][1]
+                )
+                select = bool1 & bool2
+                if sum(select) > 0:
+                    plot_and_save_timeseries(port, best_csv[select], cfg)
+
+            # obs, pred scatter plot
+            plot_and_save_scatterPlot(
+                port,
+                feature,
+                best_csv,
+                # best_csv.loc[:, columns[2 * idx : 2 * (idx + 1)]],
+                cfg,
+            )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="HTY result visualization code")
+    parser.add_argument(
+        "--config_name",
+        type=str,
+        default=f"config.yaml",
+        help="config for an experiment",
+    )
+    args = parser.parse_args()
+
+    cfg = OmegaConf.load(f"./conf/{args.config_name}")
+
+    visualize_timeSeries_using_log(cfg)

@@ -142,7 +142,6 @@ def calculate_metrics_classification(
 
 
 def calculate_correlation(true: np.ndarray, pred: np.ndarray) -> float:
-
     def calc_an_intance(true: np.ndarray, pred: np.ndarray) -> float:
         sig_p = np.std(pred, axis=0)
         sig_g = np.std(true, axis=0)
@@ -163,18 +162,16 @@ def calculate_correlation(true: np.ndarray, pred: np.ndarray) -> float:
     if true.ndim > 1:
         corrs = []
         for i in range(true.shape[1]):
-            corrs.append(
-                calc_an_intance(true[:, i], pred[:, i])
-            )
+            corrs.append(calc_an_intance(true[:, i], pred[:, i]))
         return np.mean(corrs)
-    
+
     else:
         return calc_an_intance(true, pred)
 
 
 def calculate_metrics_regression(
-        true: np.ndarray = None, pred: np.ndarray = None
-    ) -> dict:
+    true: np.ndarray = None, pred: np.ndarray = None
+) -> dict:
     """true, pred로 성능 계산
     # CAUTION !!
     1. pred를 one-hot vector로 받지 않음 (No N x num_class).
@@ -232,36 +229,36 @@ def convert_dict_dtypes(
     return scores_dict
 
 
-def calculate_metrics_all(
-        true: np.ndarray = None, pred: np.ndarray = None, num_class: int = 2
-    ) -> dict:
-    """true, pred로 성능 계산
-    1. calculate_metrics_regression()로 regression 먼저 계산
-    2. softmax로 라벨로 바꿈
-    3. calculate_metrics_classification()로 classification 성능 계산
-    4. 1, 3결과 merge and return
-    """
-    assert not np.isnan(true).any(), "there is nan in true label !"
-    assert not np.isnan(pred).any(), "there is nan in pred label or probability !"
+# def calculate_metrics_all(
+#     true: np.ndarray = None, pred: np.ndarray = None, num_class: int = 2
+# ) -> dict:
+#     """true, pred로 성능 계산
+#     1. calculate_metrics_regression()로 regression 먼저 계산
+#     2. softmax로 라벨로 바꿈
+#     3. calculate_metrics_classification()로 classification 성능 계산
+#     4. 1, 3결과 merge and return
+#     """
+#     assert not np.isnan(true).any(), "there is nan in true label !"
+#     assert not np.isnan(pred).any(), "there is nan in pred label or probability !"
 
-    if pred.ndim == 1:  # 이미 label화가 된 경우. ml모델들이 주로 이러함.
-        score_all = calculate_metrics_regression(true=true, pred=pred)
-        score_clsf = calculate_metrics_classification(
-            obs=true, pred=pred, num_class=num_class
-        )
-    else:  # one-hot prediction probability로 반환받은 경우. dl모델들이 주로 이러함.
-        # FIXME: pred.max(axis=1)이 아니라, 해당 gt의 class label에 해당하는거의 확률값이랑 거리비교해야함.
-        score_all = calculate_metrics_regression(true=true, pred=pred.max(axis=1))
-        pred_label = np.argmax(pred, axis=1)
-        score_clsf = calculate_metrics_classification(
-            obs=true, pred=pred_label, num_class=num_class
-        )
+#     if pred.ndim == 1:  # 이미 label화가 된 경우. ml모델들이 주로 이러함.
+#         score_all = calculate_metrics_regression(true=true, pred=pred)
+#         score_clsf = calculate_metrics_classification(
+#             obs=true, pred=pred, num_class=num_class
+#         )
+#     else:  # one-hot prediction probability로 반환받은 경우. dl모델들이 주로 이러함.
+#         # FIXME: pred.max(axis=1)이 아니라, 해당 gt의 class label에 해당하는거의 확률값이랑 거리비교해야함.
+#         score_all = calculate_metrics_regression(true=true, pred=pred.max(axis=1))
+#         pred_label = np.argmax(pred, axis=1)
+#         score_clsf = calculate_metrics_classification(
+#             obs=true, pred=pred_label, num_class=num_class
+#         )
 
-    regression_metrics = list(score_all.keys())
-    score_all.update(score_clsf)
+#     regression_metrics = list(score_all.keys())
+#     score_all.update(score_clsf)
 
-    score_all_converted = convert_dict_dtypes(score_all, regression_metrics)
-    return score_all_converted
+#     score_all_converted = convert_dict_dtypes(score_all, regression_metrics)
+#     return score_all_converted
 
 
 def record_one_cv_score(
@@ -271,7 +268,7 @@ def record_one_cv_score(
     scores_3cv_list: list,
     y_te: Union[pd.Series, pd.DataFrame],
     pred_test_label: np.ndarray,
-    obs_pred_allCV: dict,
+    obs_pred_allCV: pd.DataFrame,
 ) -> Tuple[pd.DataFrame, list, list]:
     """k-fold cv evaluation cv별 성능 기록 함수. 성능, obs-pred pair 기록"""
     # debug 정보 station_code_{pred_hour}H_cv{cv_idx}" 이름 뒤에 기록함
@@ -289,23 +286,25 @@ def record_one_cv_score(
     if y_te.ndim > 1:
         for i in range(y_te.shape[1]):
             column_name = y_te.columns[i]
-            obs_pred = y_te[column_name].copy().to_frame(
-                name=column_name.replace("pred", "obs")
+            obs_pred = (
+                y_te[column_name]
+                .copy()
+                .to_frame(name=column_name.replace("pred", "obs"))
             )
             obs_pred.loc[y_te.index, column_name] = pred_test_label[:, i]
+
+            obs_pred_allCV = pd.concat([obs_pred_allCV, obs_pred], axis=1)
     else:
         obs_pred = y_te.copy().to_frame(name="obs")
         obs_pred.loc[y_te.index, "pred"] = pred_test_label
 
-    obs_pred_allCV.update({name:obs_pred})
+        obs_pred_allCV = pd.concat([obs_pred_allCV, obs_pred], axis=1)
 
     return df_debug, scores_3cv_list, obs_pred_allCV
 
 
 def merge_all_cv_score(
-    metric_names: list,
-    scores_3cv_list: list,
-    cfg: OmegaConf
+    metric_names: list, scores_3cv_list: list, cfg: OmegaConf
 ) -> dict:
     """k-fold cv evaluation 마무리 함수. 모든 cv별 성능 합침
     각 성분별 python int, float로 궂이 바꾸는 이유는 python 고유 데이터 타입이
@@ -317,7 +316,7 @@ def merge_all_cv_score(
 
         if "cm" in metric:  # integer values
             scores_dict[metric] = int(sum(values))
-        elif metric in cfg.regression_metrics:
+        elif metric in cfg.metrics["rgrs"]:
             # 원래 None이면 and 뒤에 조건 판별하면서 에러 뜨지만,
             # short circuit 적용되어 앞에 조건식이 false면 바로 넘어가서 에러 안남.
             scores_dict[metric] = float(np.mean(values).round(5))  # hard coding 하긴 함...
@@ -407,6 +406,16 @@ def computeAUROC(obs, pred):
         "ci_auroc": ci_auroc,
         "ci_auprc": ci_auprc,
     }
+
+
+def is_improved_score(
+    direction: str = "maximize", before: float = None, after: float = None
+) -> bool:
+    assert (before is not None) and (after is not None)
+
+    return (direction == "maximize" and after > before) or (
+        (direction == "minimize" and after < before)
+    )
 
 
 if __name__ == "__main__":

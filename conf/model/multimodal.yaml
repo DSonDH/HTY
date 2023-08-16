@@ -1,5 +1,5 @@
 # 모델 별 tuning setting파일.
-direction: maximize
+# direction: maximize # clsf인지 rgrs인지 따라 자동 결정됨
 # metric이 낮은게 좋은 성능인지 나쁜 성능인지에 따라 minimize or maximize 설정.
 
 n_trials: 5  

@@ -2,18 +2,19 @@
 # model 관련 설정, tuning 범위 설정 : 별도의 모델별 config에서 설정하고 나중에 합침.
 
 is_singlerun: false
-exp_name: each_feature_prediciton  # FIXME: experiment name
+exp_name: removeit  # FIXME: experiment name
 
 on_debug: true  # FIXME:  
 debug_N_trial: 2
 # debug면 dl train, val 횟수 1회씩, n_trials 2회로 바꿈.
 
-gpu_index: [0, 1] #FIXME:
+gpu_index: 2 #FIXME:
 
 # singlerun, multirun 모두 통일해서, main에서 for-loop돌도록 함
-models: [lgb_rgrs, xgb_rgrs] # xgb
-stations: [Namhae, Geoje, Tongyeong] # [SF_0003, SF_0004]
-pred_hours: [range(0_24_1)] 
+models: [lgb, xgb]
+is_regressor: true  # FIXME:
+stations: [Namhae, Geoje, Tongyeong]
+pred_hours: [range(1_24_1)] 
 # !!! range와 1, 3, 6처럼 각각 있는건 같이 못쓰도록 제한
 # 전처리 할때 1,3,6모은거랑 range로 모은거랑 분간이 안감...
 # 그리고 어차피 range에서 1,3,6뽑아 쓸수 있으니까 !
@@ -21,7 +22,7 @@ pred_hours: [range(0_24_1)]
 
 dl_or_ml: # 모델 타입별로 어떤 함수를 call할지 결정하기위해 만듦
   dl: [dnn, lstm, xbnet, vision_backbone, multimodal, Xception, swin]
-  ml: [cb, lgb, rf, xgb, lgb_rgrs, xbg_rgrs]
+  ml: [cb, lgb, rf, xgb, lgb, xbg]
   t_ml: [xarimax]
 model_using_3d_obs: [lstm, multimodal]
 model_using_3d_img: []
@@ -43,7 +44,7 @@ is_lag_used: true  # dl모델로 time series 3D 데이터 쓸거면 반드시 tr
 # TODO:FIXME: single-point prediction or time-series forecasting 인지 명시
 # 그러고나서 라벨링 생산 방법도 제어하도록!!
 # multi-class multi-output !!!!!!!!!!
-features: ["ap", "ws", "wh" , "wp"]
+features: ["ap", "ws", "wh" , "wp"] # "ap", "ws", "wh" , "wp"
 num_class: 1  # FIXME: 일단 각각 feature 별로. 합치는거는 나중에
 num_outputs: 24 
 
@@ -55,6 +56,7 @@ lagging_duration: 48 # 48 hour lagging
 # -----------------------  machine learning setting
 # below item is only activated when feature experiment is intended.
 # new_obsfeature: # sstMEAN
+watch_validation_log_ml: false
 
 # -----------------------  deep learning setting
 # deep learning augmentation setting
@@ -97,11 +99,16 @@ val_split_ratio: 5 # 1/N 의 N을 뜻함. default: 5 (20%)
 cv_periods: [
   [2021-01-01, 2022-12-31],
   ]
+
+save_obs_pred: true
 # -------------------------------------------------
 # step3 result check options
-metrics: [ACC, PAG_macro, POD_macro, F1_macro]
-regression_metrics: [mae, mse, rmse, corr]
-best_criteria: F1_macro
+metrics: 
+  clsf: [ACC, PAG_macro, POD_macro, F1_macro]
+  rgrs: [mae, mse, rmse, corr]
+best_criteria:
+  clsf: F1_macro
+  rgrs: mae
 save_dir: ./results/${exp_name}
 summary_columns: [
   acc_1, acc_3, acc_6, 
@@ -129,6 +136,4 @@ summary_columns: [
 #       - 20
 #       - 'mango'
 # D: [1, 2, 3, 4]
-# E: ['one', 
-#     'two', 
-#     'three']
+# E: ['one', 'two', 'three']

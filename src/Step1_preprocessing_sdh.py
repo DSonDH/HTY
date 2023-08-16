@@ -133,7 +133,7 @@ def preprocess(cfg: OmegaConf) -> None:
         from_ = int(values.split('_')[0])
         to_ = int(values.split('_')[1])
         interval_ = int(values.split('_')[2])
-        pred_hours = np.arange(from_, to_, interval_)
+        pred_hours = np.arange(from_, to_ + 1, interval_)
     else:
         pred_hours = cfg.pred_hours
     y = pd.concat(
