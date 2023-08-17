@@ -50,8 +50,8 @@ def plot_and_save_scatterPlot(
 
         idx += 1
 
+    plt.suptitle(f"{port_name}_{feature_name}_pred[{cfg.pred_hours[0]}]", fontsize=60)
     fig.tight_layout()
-
     plt.savefig(
         f"{cfg.save_dir}/{port_name}_{feature_name}_pred[{cfg.pred_hours[0]}].jpg",
         dpi=200,

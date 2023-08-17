@@ -86,19 +86,19 @@ def visualize_timeSeries_using_log(cfg: Union[DictConfig, OmegaConf]) -> None:
             df.loc[str(pred_hour), :] = selected_metrics + [best_model_name]
 
             # show one port-result
-            print(f"\n---- {port} ----")
+            print(f"\n---- {port}-{feature} ----")
             print(df)
 
-            for typhoon in typhoon_times.keys():
-                bool1 = pd.to_datetime(typhoon_times[typhoon][0]) <= pd.to_datetime(
-                    best_csv.index
-                )
-                bool2 = pd.to_datetime(best_csv.index) <= pd.to_datetime(
-                    typhoon_times[typhoon][1]
-                )
-                select = bool1 & bool2
-                if sum(select) > 0:
-                    plot_and_save_timeseries(port, best_csv[select], cfg)
+            # for typhoon in typhoon_times.keys():
+            #     bool1 = pd.to_datetime(typhoon_times[typhoon][0]) <= pd.to_datetime(
+            #         best_csv.index
+            #     )
+            #     bool2 = pd.to_datetime(best_csv.index) <= pd.to_datetime(
+            #         typhoon_times[typhoon][1]
+            #     )
+            #     select = bool1 & bool2
+            #     if sum(select) > 0:
+            #         plot_and_save_timeseries(port, best_csv[select], cfg)
 
             # obs, pred scatter plot
             plot_and_save_scatterPlot(

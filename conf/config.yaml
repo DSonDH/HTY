@@ -2,27 +2,34 @@
 # model 관련 설정, tuning 범위 설정 : 별도의 모델별 config에서 설정하고 나중에 합침.
 
 is_singlerun: false
-exp_name: removeit  # FIXME: experiment name
+exp_name: each_feature_prediciton_each_input  # FIXME: experiment name
 
 on_debug: true  # FIXME:  
 debug_N_trial: 2
 # debug면 dl train, val 횟수 1회씩, n_trials 2회로 바꿈.
 
-gpu_index: 2 #FIXME:
+n_trials: 150  
+# n_trials: hyper-parameter tuning 몇번 돌릴지 설정.
+timeout: null  # python의 None
 
-# singlerun, multirun 모두 통일해서, main에서 for-loop돌도록 함
-models: [lgb, xgb]
+gpu_index: 1 #FIXME:
+
 is_regressor: true  # FIXME:
+# ============== iteration lists
+for_loop_items: [stations, features, models, pred_hours]
 stations: [Namhae, Geoje, Tongyeong]
+features: ["ap", "ws", "wh" , "wp"] # "ap", "ws", "wh" , "wp"
+models: [lgb, xgb]
 pred_hours: [range(1_24_1)] 
 # !!! range와 1, 3, 6처럼 각각 있는건 같이 못쓰도록 제한
 # 전처리 할때 1,3,6모은거랑 range로 모은거랑 분간이 안감...
 # 그리고 어차피 range에서 1,3,6뽑아 쓸수 있으니까 !
 # [0, 1, 3, 6], 0 for classification
+# ============== 
 
 dl_or_ml: # 모델 타입별로 어떤 함수를 call할지 결정하기위해 만듦
   dl: [dnn, lstm, xbnet, vision_backbone, multimodal, Xception, swin]
-  ml: [cb, lgb, rf, xgb, lgb, xbg]
+  ml: [cb, lgb, rf, xgb]
   t_ml: [xarimax]
 model_using_3d_obs: [lstm, multimodal]
 model_using_3d_img: []
@@ -35,7 +42,8 @@ modality_to_use: obs  # img, obs, both 중 하나.  # FIXME:
 labeling_by_cctv_or_vis: obs  # cctv, vis, obs 중 하나.  # FIXME: 
 # obs는 sequence 자체를 예측하는 task인 경우임.
 is_lag_used: true  # dl모델로 time series 3D 데이터 쓸거면 반드시 true로 해야함.
-
+do_distribution_convert: true
+dist_transform_fn: box-cox  # box-cox, yeo-johnson, quantile 중 하나
 # location_of_720_size: [
 #   Daesan, Gunsan, Haeundae,
 #   Mokpo, Pohang, Ulsan, Yeosu,
@@ -44,14 +52,14 @@ is_lag_used: true  # dl모델로 time series 3D 데이터 쓸거면 반드시 tr
 # TODO:FIXME: single-point prediction or time-series forecasting 인지 명시
 # 그러고나서 라벨링 생산 방법도 제어하도록!!
 # multi-class multi-output !!!!!!!!!!
-features: ["ap", "ws", "wh" , "wp"] # "ap", "ws", "wh" , "wp"
 num_class: 1  # FIXME: 일단 각각 feature 별로. 합치는거는 나중에
-num_outputs: 24 
+# num_outputs: 24 # 일단은 pred_hours에 range스타일로 설정하는것으로 대체함.
 
 
 # ============== pre-procesisng setting
 lagging_duration: 48 # 48 hour lagging
-
+each_input_feature: true # true: target과 동일한 feature만 입력으로 사용
+# false: y in X. X안에 없는 변수는 y로 쓰지 않음... 일단은 그렇게 제한함.
 
 # -----------------------  machine learning setting
 # below item is only activated when feature experiment is intended.

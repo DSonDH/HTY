@@ -7,6 +7,7 @@ import joblib
 import optuna
 
 from omegaconf import OmegaConf
+from Step1_preprocessing_sdh import get_dist_transformer, apply_dist_transformer
 from Step2_pre_train_ml import Custom_kfold_CV
 from Step2_pre_train_dl import (
     process_obs_img_3Dreshape_or_merge,
@@ -16,7 +17,7 @@ from sklearn.preprocessing import StandardScaler
 from lightgbm import log_evaluation
 
 # from torch.utils.tensorboard import SummaryWriter
-from model.load_model import get_estimator, load_pipe, load_multioutput_ML
+from model.load_model import get_estimator, load_multioutput_ML
 from utils import (
     DotDict,
     edit_params_to_optuna_style,
@@ -33,7 +34,6 @@ from utils_dl import (
 from utils_metrics import (
     calculate_metrics_classification,
     calculate_metrics_regression,
-    convert_dict_dtypes,
     record_one_cv_score,
     merge_all_cv_score,
 )
@@ -165,8 +165,8 @@ def evaluate_kfoldCV_DL(
         # image model파라미터 추가
         ...
 
-    """ 3fold cv start"""
-    scores_3cv_list = []
+    """ kfold cv evaluation start"""
+    scores_cv_list = []
     obs_pred_allCV = []
     # iterate through cv 3split
     cv_idx = 0
@@ -417,11 +417,11 @@ def evaluate_kfoldCV_DL(
             f"cv{cv_idx} F1-macro: {score_all['F1_macro']:.2f}% //\n"
         )
 
-        df_debug, scores_3cv_list, obs_pred_allCV = record_one_cv_score(
+        df_debug, scores_cv_list, obs_pred_allCV = record_one_cv_score(
             f"{cfg.station_code}_{cfg.pred_hour}H_cv{cv_idx}",
             score_all,
             df_debug,
-            scores_3cv_list,
+            scores_cv_list,
             y_te,
             np.argmax(pred_test, axis=1),
             obs_pred_allCV,
@@ -438,7 +438,7 @@ def evaluate_kfoldCV_DL(
         config에서 제어받아야 할 것임.
     """
     all_metrics = list(score_all.keys())
-    scores_dict = merge_all_cv_score(all_metrics, scores_3cv_list, cfg)
+    scores_dict = merge_all_cv_score(all_metrics, scores_cv_list, cfg)
 
     return df_debug, scores_dict, obs_pred_allCV
 
@@ -509,6 +509,62 @@ def evaluate_kfoldCV_ML(
             y_val = y_obs.iloc[valid_idx]
             X_te = X_obs.iloc[test_idx]
             y_te = y_obs.iloc[test_idx]
+
+        # distribution conversion
+        if cfg.is_regressor and cfg.do_distribution_convert:
+            y_features = set(
+                [item.split("_")[-1] for item in y_obs.filter(like="01").columns]
+            )
+            X_features = set(
+                [item.split("_")[0] for item in X_obs.filter(like="00").columns]
+            )
+
+            assert len(y_features) == 1, "We assuming only one feature for y ..."
+            assert y_features.issubset(
+                X_features
+            ), "y is not included in X. Is it right to apply distribution transformer?"
+
+            if cfg.each_input_feature:
+                # apply distribution convert each time point, X and y
+                dist_transformer = get_dist_transformer(
+                    np.expand_dims(X_tr[:, 0], axis=1), cfg.dist_transform_fn
+                )
+
+                X_tr, X_val, X_te = apply_dist_transformer(
+                    dist_transformer, X_tr, X_val, X_te
+                )
+                y_tr, y_val, y_te = apply_dist_transformer(
+                    dist_transformer, y_tr, y_val, y_te
+                )
+
+            else:
+                # When multiple feature is included in not y. but X
+                # 근데 y 특징이 X에 없는 특수한 경우라면 ... 이 경우는 일단 제외.
+
+                # 특징별로 따로 떼서 적용함.
+                for feat in list(X_features):
+                    # cfg.features로 하면 안됨. 실제 X 안에 있는 특징값으로 해야함.
+                    idxes = [i for i, item in enumerate(X_obs.columns) if feat in item]
+                    dist_transformer_dummy = get_dist_transformer(
+                        np.expand_dims(X_tr[:, idxes[0]], axis=1), cfg.dist_transform_fn
+                    )
+
+                    X_tr_, X_val_, X_te_ = apply_dist_transformer(
+                        dist_transformer_dummy,
+                        X_tr[:, idxes],
+                        X_val[:, idxes],
+                        X_te[:, idxes],
+                    )
+                    X_tr[:, idxes] = X_tr_
+                    X_val[:, idxes] = X_val_
+                    X_te[:, idxes] = X_te_
+
+                    # y 가 single feature 이라는 가정.
+                    if feat in y_obs.columns[0]:
+                        y_tr, y_val, y_te = apply_dist_transformer(
+                            dist_transformer_dummy, y_tr, y_val, y_te
+                        )
+                        dist_transformer = dist_transformer_dummy
 
         # scaler도 cv evaluation loop 안에서 진행해야 독립적으로 생성됨.
         scaler_X = StandardScaler()
@@ -601,9 +657,17 @@ def evaluate_kfoldCV_ML(
 
         if cfg.is_regressor:
             # y_te_scale = scaler_y.inverse_transform(y_te)
-            pred_test_scale = scaler_y.inverse_transform(pred_test)
+            pred_test = scaler_y.inverse_transform(pred_test)
 
-            scores = calculate_metrics_regression(true=y_te_dummy, pred=pred_test_scale)
+            # scale 먼저 dist_transform 나중에.
+            if cfg.do_distribution_convert:
+                for i in range(pred_test.shape[1]):
+                    pred_test[:, i] = dist_transformer.inverse_transform(
+                        np.expand_dims(pred_test[:, i], axis=1)
+                    ).squeeze()
+
+            scores = calculate_metrics_regression(true=y_te_dummy, pred=pred_test)
+
         else:
             scores = calculate_metrics_classification(
                 obs=y_te,
@@ -617,7 +681,7 @@ def evaluate_kfoldCV_ML(
             df_debug,
             scores_cv_list,
             y_te_dummy,
-            pred_test if not cfg.is_regressor else pred_test_scale,
+            pred_test,
             obs_pred_allCV,
         )
 

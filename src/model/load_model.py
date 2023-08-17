@@ -5,7 +5,6 @@ import lightgbm
 import xgboost as xgb
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
-from sklearn.multioutput import MultiOutputClassifier, MultiOutputRegressor
 from utils_ml import MyMultiOutputRegressor
 from model import (
     dnn,

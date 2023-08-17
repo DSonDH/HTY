@@ -78,6 +78,11 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
 
     X = joblib.load(source)["x"]
     X = X.set_axis([f"{c1}_{c2}" for c1, c2 in X.columns], axis=1)
+    
+    if cfg.each_input_feature:
+        # target과 동일한 feature만 입력으로 사용
+        X = X.filter(like=cfg.feature)
+    
     _y = joblib.load(source)["y"].reset_index()
     _y = _y[_y.columns.drop(list(_y.filter(regex="pred_00")))]
     y = _y.filter(like=cfg.feature)

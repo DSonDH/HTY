@@ -2,13 +2,6 @@
 # direction: maximize # clsf인지 rgrs인지 따라 자동 결정됨
 # metric이 낮은게 좋은 성능인지 나쁜 성능인지에 따라 minimize or maximize 설정.
 
-n_trials: 150  
-timeout: null  # python의 None
-
-# n_trials: hyper-parameter tuning 몇번 돌릴지 설정.
-# main config.yaml에서 on_debug: true로 하면 자동으로 작은 숫자로 바뀜.
-# 즉 여기서 일일이 안바꿔도 됨
-
 # ==== model options ====
 # https://lightgbm.readthedocs.io/en/stable/Parameters.html
 
