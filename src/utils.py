@@ -9,6 +9,12 @@ import pandas as pd
 import torchvision.transforms as transforms
 from tqdm.contrib.concurrent import process_map
 
+from sklearn.preprocessing import (
+    PowerTransformer,
+    QuantileTransformer,
+    StandardScaler,
+    MinMaxScaler,
+)
 # miscellaneous util files
 
 
@@ -178,3 +184,141 @@ def calculate_img_dataset_mean_std(dataset: list) -> tuple:
 
     return (mean_r, mean_g, mean_b), (std_r, std_g, std_b)
 
+
+def get_transformer(X_train, fn_name: str) -> object:
+    """With sklearn preprocessing, convert distribution
+    using scaler or distribution transformer
+    """
+
+    # distribution converter
+    if fn_name == "box-cox":
+        transformer = PowerTransformer(method="box-cox")
+    elif fn_name == "yeo-johnson":
+        transformer = PowerTransformer(method="yeo-johnson")
+    elif fn_name == "quantile":
+        transformer = QuantileTransformer(
+            n_quantiles=1000, output_distribution="normal"
+        )
+    # scaler
+    elif fn_name == "standard":
+        transformer = StandardScaler()
+    elif fn_name == "minmax":
+        transformer = MinMaxScaler()
+    else:
+        raise NameError
+
+    return transformer.fit(X_train)
+
+
+def apply_fn_each_feature_inverse(
+    fn: object,
+    d_te: np.ndarray,
+) -> tuple:
+    """Apply inverse transform for each feature only for test y set"""
+    assert d_te is not None, "invalid inverse target"
+
+    for i in range(d_te.shape[1]):
+        d_te[:, i] = fn.inverse_transform(np.expand_dims(d_te[:, i], axis=1)).squeeze()
+
+    return d_te
+
+
+def apply_fn_each_feature(
+    fn: object,
+    d_tr: np.ndarray,
+    d_val: np.ndarray,
+    d_te: np.ndarray,
+) -> tuple:
+    """Apply distribution transformer for each feature
+    왜 design matrix 통째로 안하냐고?
+        train, test time 기간이 달라서 각각 만드는 non-sensical한 상황을 피하고,
+        나중에 시계열3d자료나 여러 feature 동시에 사용할 때에도 쓸 수 있게
+        확장 가능성 열어놓을려고.
+    """
+    assert (
+        (d_tr is not None) and (d_val is not None) and (d_te is not None)
+    ), "invalid transform target"
+
+    for i in range(d_tr.shape[1]):
+        d_tr[:, i] = fn.transform(np.expand_dims(d_tr[:, i], axis=1)).squeeze()
+        d_val[:, i] = fn.transform(np.expand_dims(d_val[:, i], axis=1)).squeeze()
+        d_te[:, i] = fn.transform(np.expand_dims(d_te[:, i], axis=1)).squeeze()
+
+    return d_tr, d_val, d_te
+
+
+def apply_transformer(
+    cfg: OmegaConf,
+    mode: str,
+    X_obs: pd.DataFrame,
+    y_obs: pd.DataFrame,
+    X_tr: np.ndarray,
+    X_val: np.ndarray,
+    X_te: np.ndarray,
+    y_tr: np.ndarray,
+    y_val: np.ndarray,
+    y_te: np.ndarray,
+) -> tuple:
+    """Apply scaler or distribution-transformer
+    scaler, dist-transformer 둘 다 transformer 또는 fn로 지칭함.
+    Case:
+        classifier : X 만 변형, y는 라벨이니까 안건드림
+        regressor : X, y 둘 다 바꾸는데, y를 X의 transformer로 바꿈.
+            time lagging이 있다면, lag00으로 모든 lag time point를 변형함.
+                y도 lag00으로 일괄 처리함.
+    """
+    y_features = set([item.split("_")[-1] for item in y_obs.filter(like="01").columns])
+    X_features = set([item.split("_")[0] for item in X_obs.filter(like="00").columns])
+
+    assert len(y_features) == 1, "We assuming only one feature for y ..."
+    assert y_features.issubset(
+        X_features
+    ), "y is not included in X. Is it right to apply distribution transformer?"
+
+    if mode == "distribution_convert":
+        transformer_name = cfg.dist_transform_fn
+    elif mode == "scaling":
+        transformer_name = cfg.scaler
+
+    """ X의 하나의 feature에 대해, 처음 시간을 기준 분포로 잡음.
+        이 기준 분포를 모든 시간대, 같은 특징의 y에 대해 일괄적용함 """
+    if cfg.each_input_feature:
+        # apply distribution convert each time point, X and y
+        transformer = get_transformer(
+            np.expand_dims(X_tr[:, 0], axis=1), transformer_name
+        )
+
+        X_tr, X_val, X_te = apply_fn_each_feature(transformer, X_tr, X_val, X_te)
+        if cfg.is_regressor:
+            y_tr, y_val, y_te = apply_fn_each_feature(transformer, y_tr, y_val, y_te)
+    else:
+        # When multiple feature is included in not y. but X
+        # 근데 y 특징이 X에 없는 특수한 경우라면 ... 이 경우는 일단 제외.
+
+        # 특징별로 따로 떼서 적용함.
+        for feat in list(X_features):
+            # cfg.features로 하면 안됨. 실제 X 안에 있는 특징값으로 해야함.
+            idxes = [i for i, item in enumerate(X_obs.columns) if feat in item]
+            transformer_tmp = get_transformer(
+                np.expand_dims(X_tr[:, idxes[0]], axis=1), transformer_name
+            )
+
+            X_tr_, X_val_, X_te_ = apply_fn_each_feature(
+                transformer_tmp,
+                X_tr[:, idxes],
+                X_val[:, idxes],
+                X_te[:, idxes],
+            )
+            X_tr[:, idxes] = X_tr_
+            X_val[:, idxes] = X_val_
+            X_te[:, idxes] = X_te_
+
+            # y 가 single feature이고, X안에 있는 특징이라는 가정.
+            if cfg.is_regressor and feat in y_obs.columns[0]:
+                y_tr, y_val, y_te = apply_fn_each_feature(
+                    transformer_tmp, y_tr, y_val, y_te
+                )
+                transformer = transformer_tmp
+
+    # classifier면 y는 변형 안되고 그대로 반환.
+    return transformer, X_tr, X_val, X_te, y_tr, y_val, y_te

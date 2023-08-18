@@ -5,7 +5,6 @@ import pandas as pd
 import numpy as np
 import joblib
 
-from sklearn.preprocessing import PowerTransformer, QuantileTransformer
 
 # global variables; accepting import from other scripts
 
@@ -101,39 +100,6 @@ renamer = {
     "시정(3km)": "vis3",
     "시정(20km)": "vis20",
 }
-
-
-def get_dist_transformer(X_train, dist_transform_fn: str) -> object:
-    """With sklearn preprocessing, convert to normal distribution"""
-    if dist_transform_fn == "box-cox":
-        dist_transformer = PowerTransformer(method="box-cox")
-    elif dist_transform_fn == "yeo-johnson":
-        dist_transformer = PowerTransformer(method="yeo-johnson")
-    elif dist_transform_fn == "quantile":
-        dist_transformer = QuantileTransformer(
-            n_quantiles=500, output_distribution="normal"
-        )
-    else:
-        raise NameError
-
-    return dist_transformer.fit(X_train)
-
-
-def apply_dist_transformer(
-    fn: object, d_tr: np.ndarray, d_val: np.ndarray, d_te: np.ndarray
-) -> tuple:
-    """Apply distribution transformer for each feature
-    왜 design matrix 통째로 안하냐고?
-        train, test time 기간이 달라서 각각 만드는 non-sensical한 상황을 피하고,
-        나중에 시계열3d자료나 여러 feature 동시에 사용할 때에도 쓸 수 있게
-        확장 가능성 열어놓을려고.
-    """
-    for i in range(d_tr.shape[1]):
-        d_tr[:, i] = fn.transform(np.expand_dims(d_tr[:, i], axis=1)).squeeze()
-        d_val[:, i] = fn.transform(np.expand_dims(d_val[:, i], axis=1)).squeeze()
-        d_te[:, i] = fn.transform(np.expand_dims(d_te[:, i], axis=1)).squeeze()
-
-    return d_tr, d_val, d_te
 
 
 def preprocess(cfg: OmegaConf) -> None:

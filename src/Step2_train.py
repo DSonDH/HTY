@@ -248,7 +248,6 @@ def main():
                         os.remove(study_name)
                     # shutil.rmtree(f"{log_prefix}/{model}/{run_mode}")
 
-
         cfg = OmegaConf.merge(cfg_base, cfg_model)
         cfg.log_path = log_path
         cfg.station_code = i_var.station

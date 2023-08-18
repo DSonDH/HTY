@@ -7,13 +7,11 @@ import joblib
 import optuna
 
 from omegaconf import OmegaConf
-from Step1_preprocessing_sdh import get_dist_transformer, apply_dist_transformer
 from Step2_pre_train_ml import Custom_kfold_CV
 from Step2_pre_train_dl import (
     process_obs_img_3Dreshape_or_merge,
     getDataLoader_and_obs_scaler,
 )
-from sklearn.preprocessing import StandardScaler
 from lightgbm import log_evaluation
 
 # from torch.utils.tensorboard import SummaryWriter
@@ -21,6 +19,8 @@ from model.load_model import get_estimator, load_multioutput_ML
 from utils import (
     DotDict,
     edit_params_to_optuna_style,
+    apply_transformer, 
+    apply_fn_each_feature_inverse
 )
 from utils_dl import (
     save_model,
@@ -494,8 +494,7 @@ def evaluate_kfoldCV_ML(
     for train_idx, valid_idx, test_idx in cv.split(X_obs, y_obs):
         cv_idx += 1
 
-        y_te_dummy = y_obs.iloc[test_idx]
-        if "xgb" in cfg.model_name or (cfg.is_regressor):
+        if cfg.is_regressor or ("xgb" in cfg.model_name):
             X_tr = X_obs.iloc[train_idx].values
             y_tr = y_obs.iloc[train_idx].values
             X_val = X_obs.iloc[valid_idx].values
@@ -509,84 +508,49 @@ def evaluate_kfoldCV_ML(
             y_val = y_obs.iloc[valid_idx]
             X_te = X_obs.iloc[test_idx]
             y_te = y_obs.iloc[test_idx]
+        
+        # extra original test label with timestamp, label name informations
+        y_te_dummy = y_obs.iloc[test_idx]
 
         # distribution conversion
-        if cfg.is_regressor and cfg.do_distribution_convert:
-            y_features = set(
-                [item.split("_")[-1] for item in y_obs.filter(like="01").columns]
-            )
-            X_features = set(
-                [item.split("_")[0] for item in X_obs.filter(like="00").columns]
-            )
 
-            assert len(y_features) == 1, "We assuming only one feature for y ..."
-            assert y_features.issubset(
-                X_features
-            ), "y is not included in X. Is it right to apply distribution transformer?"
-
-            if cfg.each_input_feature:
-                # apply distribution convert each time point, X and y
-                dist_transformer = get_dist_transformer(
-                    np.expand_dims(X_tr[:, 0], axis=1), cfg.dist_transform_fn
-                )
-
-                X_tr, X_val, X_te = apply_dist_transformer(
-                    dist_transformer, X_tr, X_val, X_te
-                )
-                y_tr, y_val, y_te = apply_dist_transformer(
-                    dist_transformer, y_tr, y_val, y_te
-                )
-
-            else:
-                # When multiple feature is included in not y. but X
-                # 근데 y 특징이 X에 없는 특수한 경우라면 ... 이 경우는 일단 제외.
-
-                # 특징별로 따로 떼서 적용함.
-                for feat in list(X_features):
-                    # cfg.features로 하면 안됨. 실제 X 안에 있는 특징값으로 해야함.
-                    idxes = [i for i, item in enumerate(X_obs.columns) if feat in item]
-                    dist_transformer_dummy = get_dist_transformer(
-                        np.expand_dims(X_tr[:, idxes[0]], axis=1), cfg.dist_transform_fn
-                    )
-
-                    X_tr_, X_val_, X_te_ = apply_dist_transformer(
-                        dist_transformer_dummy,
-                        X_tr[:, idxes],
-                        X_val[:, idxes],
-                        X_te[:, idxes],
-                    )
-                    X_tr[:, idxes] = X_tr_
-                    X_val[:, idxes] = X_val_
-                    X_te[:, idxes] = X_te_
-
-                    # y 가 single feature 이라는 가정.
-                    if feat in y_obs.columns[0]:
-                        y_tr, y_val, y_te = apply_dist_transformer(
-                            dist_transformer_dummy, y_tr, y_val, y_te
-                        )
-                        dist_transformer = dist_transformer_dummy
-
-        # scaler도 cv evaluation loop 안에서 진행해야 독립적으로 생성됨.
-        scaler_X = StandardScaler()
+        # transform도 cv evaluation loop 안에서 진행해야 독립적으로 생성됨.
         assert X_tr.ndim == 2, "only 2d obs data is considered for ml"
 
-        X_tr = scaler_X.fit_transform(X_tr)
-        X_val = scaler_X.transform(X_val)
-        X_te = scaler_X.transform(X_te)
+        if not cfg.do_distribution_convert and not cfg.do_scaling:
+            assert False, "At least one transform for regressor is needed!"
 
-        if scaler_X != None:
-            joblib.dump(scaler_X, f"{cfg.scaler_save_path}/scaler_X_cv{cv_idx}.h5")
 
-        if cfg.is_regressor:
-            scaler_y = StandardScaler()
-            assert y_tr.ndim == 2, "only 2d obs data is considered for ml"
+        # aaply_transformer : scaler or distribution-transformer
+        transformer_stack = []
+        if cfg.do_distribution_convert:
+            fn_dist, X_tr, X_val, X_te, y_tr, y_val, y_te = apply_transformer(
+                cfg,
+                "distribution_convert",
+                X_obs,
+                y_obs,
+                X_tr,
+                X_val,
+                X_te,
+                y_tr,
+                y_val,
+                y_te,
+            )
+            joblib.dump(
+                fn_dist,
+                f"{cfg.scaler_save_path}/dist_transformer_X_cv{cv_idx}.h5",
+            )
+            transformer_stack.append(fn_dist)
 
-            y_tr = scaler_y.fit_transform(y_tr)
-            y_val = scaler_y.transform(y_val)
-            y_te = scaler_y.transform(y_te)
-
-            if scaler_y != None:
-                joblib.dump(scaler_y, f"{cfg.scaler_save_path}/scaler_y_cv{cv_idx}.h5")
+        if cfg.do_scaling:
+            fn_scale, X_tr, X_val, X_te, y_tr, y_val, y_te = apply_transformer(
+                cfg, "scaling", X_obs, y_obs, X_tr, X_val, X_te, y_tr, y_val, y_te
+            )
+            joblib.dump(
+                fn_scale,
+                f"{cfg.scaler_save_path}/scaler_X_cv{cv_idx}.h5",
+            )
+            transformer_stack.append(fn_scale)
 
         # When using sklearn pipeline
         # fit_params[f"{model.steps[-1][0]}__sample_weight"] = class_weight[
@@ -654,18 +618,16 @@ def evaluate_kfoldCV_ML(
         assert ~np.isnan(y_te).any(), "nan wasn't removed !"
 
         # TODO 이 밑에 코드는 dl과 같아서, 나중에 dl과 합치는 접점 중 하나임.
-
         if cfg.is_regressor:
-            # y_te_scale = scaler_y.inverse_transform(y_te)
-            pred_test = scaler_y.inverse_transform(pred_test)
-
-            # scale 먼저 dist_transform 나중에.
-            if cfg.do_distribution_convert:
-                for i in range(pred_test.shape[1]):
-                    pred_test[:, i] = dist_transformer.inverse_transform(
-                        np.expand_dims(pred_test[:, i], axis=1)
-                    ).squeeze()
-
+            # X 는 일단 건드리는 task 없다고 가정
+            # inverse transform scaler 먼저, dist_transform 나중에 하도록 구현하기
+            for _ in range(len(transformer_stack)):
+                # y 가 single feature이고, X안에 있는 특징이라는 가정.
+                pred_test = apply_fn_each_feature_inverse(
+                    transformer_stack.pop(-1), 
+                    pred_test
+                )
+                    
             scores = calculate_metrics_regression(true=y_te_dummy, pred=pred_test)
 
         else:

@@ -2,7 +2,8 @@
 # model 관련 설정, tuning 범위 설정 : 별도의 모델별 config에서 설정하고 나중에 합침.
 
 is_singlerun: false
-exp_name: each_feature_prediciton_each_input  # FIXME: experiment name
+exp_name: each_out_4input_distTransform  # FIXME: experiment name
+gpu_index: 1 #FIXME:
 
 on_debug: true  # FIXME:  
 debug_N_trial: 2
@@ -12,9 +13,14 @@ n_trials: 150
 # n_trials: hyper-parameter tuning 몇번 돌릴지 설정.
 timeout: null  # python의 None
 
-gpu_index: 1 #FIXME:
-
 is_regressor: true  # FIXME:
+
+# TODO:FIXME: single-point prediction or time-series forecasting 인지 명시
+# 그러고나서 라벨링 생산 방법도 제어하도록!!
+# multi-class multi-output !!!!!!!!!!
+num_class: 1  # FIXME: 일단 각각 feature 별로. 합치는거는 나중에
+# num_outputs: 24 # 일단은 pred_hours에 range스타일로 설정하는것으로 대체함.
+
 # ============== iteration lists
 for_loop_items: [stations, features, models, pred_hours]
 stations: [Namhae, Geoje, Tongyeong]
@@ -27,6 +33,36 @@ pred_hours: [range(1_24_1)]
 # [0, 1, 3, 6], 0 for classification
 # ============== 
 
+# ============== pre-procesisng setting
+modality_to_use: obs  # img, obs, both 중 하나.  # FIXME:
+labeling_by_cctv_or_vis: obs  # cctv, vis, obs 중 하나.  # FIXME: 
+# obs는 sequence 자체를 예측하는 task인 경우임.
+is_lag_used: true  # dl모델로 time series 3D 데이터 쓸거면 반드시 true로 해야함.
+
+lagging_duration: 48 # 48 hour lagging
+each_input_feature: false # true: target과 동일한 feature만 입력으로 사용
+# false: y in X. X안에 없는 변수는 y로 쓰지 않음... 일단은 그렇게 제한함.
+
+# input distribution changing / normalizing
+do_distribution_convert: true  # FIXME:
+dist_transform_fn: quantile  # box-cox, yeo-johnson, quantile 중 하나
+do_scaling: false # FIXME:
+scaler: standard  # standard, minmax 중 하나
+# location_of_720_size: [
+#   Daesan, Gunsan, Haeundae,
+#   Mokpo, Pohang, Ulsan, Yeosu,
+#   ]
+
+val_split_ratio: 5 # 1/N 의 N을 뜻함. default: 5 (20%)
+cv_periods: [
+  [2021-01-01, 2022-12-31],
+  ]
+
+processed_obs_path: ./data/processed
+data_obs_suffix: 4feature
+data_img_path:
+# ==============
+
 dl_or_ml: # 모델 타입별로 어떤 함수를 call할지 결정하기위해 만듦
   dl: [dnn, lstm, xbnet, vision_backbone, multimodal, Xception, swin]
   ml: [cb, lgb, rf, xgb]
@@ -34,35 +70,8 @@ dl_or_ml: # 모델 타입별로 어떤 함수를 call할지 결정하기위해 �
 model_using_3d_obs: [lstm, multimodal]
 model_using_3d_img: []
 
-processed_obs_path: ./data/processed
-data_obs_suffix: 4feature
-data_img_path:
-
-modality_to_use: obs  # img, obs, both 중 하나.  # FIXME:
-labeling_by_cctv_or_vis: obs  # cctv, vis, obs 중 하나.  # FIXME: 
-# obs는 sequence 자체를 예측하는 task인 경우임.
-is_lag_used: true  # dl모델로 time series 3D 데이터 쓸거면 반드시 true로 해야함.
-do_distribution_convert: true
-dist_transform_fn: box-cox  # box-cox, yeo-johnson, quantile 중 하나
-# location_of_720_size: [
-#   Daesan, Gunsan, Haeundae,
-#   Mokpo, Pohang, Ulsan, Yeosu,
-#   ]
-
-# TODO:FIXME: single-point prediction or time-series forecasting 인지 명시
-# 그러고나서 라벨링 생산 방법도 제어하도록!!
-# multi-class multi-output !!!!!!!!!!
-num_class: 1  # FIXME: 일단 각각 feature 별로. 합치는거는 나중에
-# num_outputs: 24 # 일단은 pred_hours에 range스타일로 설정하는것으로 대체함.
-
-
-# ============== pre-procesisng setting
-lagging_duration: 48 # 48 hour lagging
-each_input_feature: true # true: target과 동일한 feature만 입력으로 사용
-# false: y in X. X안에 없는 변수는 y로 쓰지 않음... 일단은 그렇게 제한함.
-
 # -----------------------  machine learning setting
-# below item is only activated when feature experiment is intended.
+# a item below is only activated when feature experiment is intended.
 # new_obsfeature: # sstMEAN
 watch_validation_log_ml: false
 
@@ -102,11 +111,6 @@ optimizer: AdamW # SGD
 #   ]
 
 # metrics_debug는 삭제함. 모든 metric 자동으로 다 기록하도록 코드 수정함.
-
-val_split_ratio: 5 # 1/N 의 N을 뜻함. default: 5 (20%)
-cv_periods: [
-  [2021-01-01, 2022-12-31],
-  ]
 
 save_obs_pred: true
 # -------------------------------------------------

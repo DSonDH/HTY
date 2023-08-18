@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from omegaconf import OmegaConf
-from sklearn.model_selection import StratifiedGroupKFold, train_test_split
+from sklearn.model_selection import StratifiedGroupKFold
 from Step1_preprocessing_sdh import ports_code2en_dict
 
 

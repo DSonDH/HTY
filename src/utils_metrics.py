@@ -13,8 +13,6 @@ from sklearn.metrics import (
     average_precision_score,
 )
 
-from inspect import currentframe, getframeinfo
-
 
 def calculate_metrics_classification(
     obs: pd.Series = None, pred: np.ndarray = None, num_class: int = 2
@@ -247,7 +245,7 @@ def convert_dict_dtypes(
 #             obs=true, pred=pred, num_class=num_class
 #         )
 #     else:  # one-hot prediction probability로 반환받은 경우. dl모델들이 주로 이러함.
-#         # FIXME: pred.max(axis=1)이 아니라, 해당 gt의 class label에 해당하는거의 확률값이랑 거리비교해야함.
+#         # FIXME pred.max(axis=1)이 아니라, 해당 gt의 class label에 해당하는거의 확률값이랑 거리비교해야함.
 #         score_all = calculate_metrics_regression(true=true, pred=pred.max(axis=1))
 #         pred_label = np.argmax(pred, axis=1)
 #         score_clsf = calculate_metrics_classification(
