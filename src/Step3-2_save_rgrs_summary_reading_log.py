@@ -1,6 +1,7 @@
 from typing import Union
 
 import os
+import joblib
 import pandas as pd
 import numpy as np
 import argparse
@@ -38,6 +39,15 @@ def visualize_timeSeries_using_log(cfg: Union[DictConfig, OmegaConf]) -> None:
         os.makedirs(save_dir)
 
     for port in ports:
+        source = f"{cfg.processed_obs_path}/{port}_{cfg.data_obs_suffix}.pkl"
+        
+        X_input = joblib.load(source)["x"]
+        X_input = X_input.set_axis([f"{c1}_{c2}" for c1, c2 in X_input.columns], axis=1)
+
+        if cfg.each_input_feature:
+            # target과 동일한 feature만 입력으로 사용
+            X_input = X_input.filter(like=cfg.feature)
+
         for feature in cfg.features:
             # for pred_hour in pred_hours:
             #     cfg.pred_hour = pred_hour
@@ -89,16 +99,16 @@ def visualize_timeSeries_using_log(cfg: Union[DictConfig, OmegaConf]) -> None:
             print(f"\n---- {port}-{feature} ----")
             print(df)
 
-            # for typhoon in typhoon_times.keys():
-            #     bool1 = pd.to_datetime(typhoon_times[typhoon][0]) <= pd.to_datetime(
-            #         best_csv.index
-            #     )
-            #     bool2 = pd.to_datetime(best_csv.index) <= pd.to_datetime(
-            #         typhoon_times[typhoon][1]
-            #     )
-            #     select = bool1 & bool2
-            #     if sum(select) > 0:
-            #         plot_and_save_timeseries(port, best_csv[select], cfg)
+            for typhoon in typhoon_times.keys():
+                bool1 = pd.to_datetime(typhoon_times[typhoon][0]) <= pd.to_datetime(
+                    best_csv.index
+                )
+                bool2 = pd.to_datetime(best_csv.index) <= pd.to_datetime(
+                    typhoon_times[typhoon][1]
+                )
+                select = bool1 & bool2
+                if sum(select) > 0:
+                    plot_and_save_timeseries(port, best_csv[select], cfg, X_input)
 
             # obs, pred scatter plot
             plot_and_save_scatterPlot(

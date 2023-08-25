@@ -63,29 +63,58 @@ def plot_and_save_timeseries(
     port_name: str,
     df: pd.DataFrame,
     cfg: OmegaConf,
+    X_input: pd.DataFrame,
 ) -> None:
+    NROWS = 5
+    FIG_SIZE = (10, 15)
+
+
     time_indices = df.index
     feature_name = df.columns[0].split("_")[-1]
 
     x = np.arange(len(df.filter(like="obs").columns))
 
+
     for idx in time_indices:
+        x_input = X_input.loc[idx, :]
         obs = df.filter(like="obs").loc[idx, :]
         pred = df.filter(like="pred").loc[idx, :]
 
+        fig, axs = plt.subplots(nrows=NROWS, sharex=True, figsize=FIG_SIZE)
+        axs[0].set_title(f"{feature_name} prediction from {idx}")
+        axs[0].scatter(x, pred, label=f"{feature_name}_pred", c="k")
+        axs[0].plot(x, obs, label=f"{feature_name}_obs", c="b")
+        axs[0].set_ylabel(feature_name)
+        axs[0].legend(loc="lower left")
+        axs[0].grid(which="major", linestyle="-", linewidth="0.5", color="gray")
+        axs[0].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
+        axs[0].minorticks_on()
+
+        # draw x input features each        
+        for i, feat_str in enumerate(cfg.features):
+            x_input_feat = x_input.filter(like=feat_str)[25:]
+            # axs[i + 1].set_title(f"input ")
+            # axs[i + 1].scatter(x, pred, label=f"{feature_name}_pred", c="k")
+            axs[i + 1].plot(x, x_input_feat, label=f"{feat_str}_input", c="b")
+            axs[i + 1].set_ylabel(feat_str)
+            axs[i + 1].legend(loc="lower left")
+            axs[i + 1].grid(which="major", linestyle="-", linewidth="0.5", color="gray")
+            axs[i + 1].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
+            axs[i + 1].minorticks_on()
+
         # draw time series
-        fig, axs = plt.subplots(nrows=1, sharex=True)
+        # fig, axs = plt.subplots(nrows=1, sharex=True)
         
-        plt.title(f"prediction from {idx}")
+        # plt.title(f"prediction from {idx}")
 
-        plt.scatter(x, pred, label=f"{feature_name}_pred", c="k")
-        plt.plot(x, obs, label=f"{feature_name}_obs", c="b")
+        # plt.scatter(x, pred, label=f"{feature_name}_pred", c="k")
+        # plt.plot(x, obs, label=f"{feature_name}_obs", c="b")
 
-        plt.ylabel(feature_name)
-        plt.legend(loc="lower left")
-        plt.grid(which="major", linestyle="-", linewidth="0.5", color="gray")
-        plt.grid(which="minor", linestyle=":", linewidth="0.1", color="black")
-        plt.minorticks_on()
+        # plt.ylabel(feature_name)
+        # plt.legend(loc="lower left")
+        # plt.grid(which="major", linestyle="-", linewidth="0.5", color="gray")
+        # plt.grid(which="minor", linestyle=":", linewidth="0.1", color="black")
+        # plt.minorticks_on()
 
         plt.tight_layout()
         plt.savefig(

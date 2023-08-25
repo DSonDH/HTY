@@ -57,7 +57,7 @@ def evaluate_kfoldCV_DL(
     model_name = cfg.model_name
 
     if X_obs is not None:
-        assert X_obs.dtypes.value_counts().size == 1, "No any feature is remained !"
+        assert X_obs.dtypes.value_counts().size > 0, "No any feature is remained !"
         if not cfg.is_regressor:
             y_obs = y_obs.astype(int)
 
@@ -463,7 +463,7 @@ def evaluate_kfoldCV_ML(
     """
 
     if X_obs is not None:
-        assert X_obs.dtypes.value_counts().size == 1, "No any feature is remained !"
+        assert X_obs.dtypes.value_counts().size > 0, "No any feature is remained !"
 
         if not cfg.is_regressor:
             y_obs = y_obs.astype(int)
@@ -479,8 +479,16 @@ def evaluate_kfoldCV_ML(
 
     # give less weight in y==0 samples
     class_weight = np.ones_like(y_obs.iloc[:, 0])
-    mask = y_obs != 0
+    if cfg.give_weight_by is not None:
+        key = list(cfg.give_weight_by.keys())[0]
+        weight = cfg.give_weight_by[key]
+        mask = X_obs[key] != 0
+        class_weight[mask] = weight
+    else:
+        mask = y_obs != 0
+
     if cfg.num_class > 1:
+        
         class_weight[~mask] = (sum(y_obs) + 1) / (
             (len(y_obs) - sum(y_obs)) * edited_params.pop("class_weight_regulator")
         )
@@ -517,7 +525,7 @@ def evaluate_kfoldCV_ML(
         # transform도 cv evaluation loop 안에서 진행해야 독립적으로 생성됨.
         assert X_tr.ndim == 2, "only 2d obs data is considered for ml"
 
-        if not cfg.do_distribution_convert and not cfg.do_scaling:
+        if cfg.is_regressor and not cfg.do_distribution_convert and not cfg.do_scaling:
             assert False, "At least one transform for regressor is needed!"
 
 

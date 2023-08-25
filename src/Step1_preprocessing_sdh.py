@@ -1,3 +1,4 @@
+import os
 import argparse
 from omegaconf import OmegaConf
 
@@ -5,35 +6,6 @@ import pandas as pd
 import numpy as np
 import joblib
 
-
-# global variables; accepting import from other scripts
-
-old_port_kor_names = [
-    "인천항",
-    "평택당진항",
-    "목포항",
-    "군산항",
-    "부산항(북항)",
-    "부산항신항",
-    "대산항",
-    "여수광양항",
-    "해운대",
-    "울산항",
-    "포항항",
-]
-new_port_kor_names = [
-    "인천항",
-    "평택당진항",
-    "목포항",
-    "군산항",
-    "부산항(북항)",
-    "부산항(부산신항)",
-    "대산항",
-    "여수항",
-    "해운대",
-    "울산항",
-    "포항항",
-]
 
 ports_code2en_dict = {
     "SF_0001": "Busan",
@@ -48,59 +20,6 @@ ports_code2en_dict = {
     "SF_0010": "Ulsan",
     "SF_0011": "Pohang",
 }
-ports_code2kor_dict = {
-    "SF_0001": "부산항(북항)",
-    "SF_0002": "부산항(신항)",
-    "SF_0003": "인천항",
-    "SF_0004": "평택당진항",
-    "SF_0005": "군산항",
-    "SF_0006": "대산항",
-    "SF_0007": "목포항",
-    "SF_0008": "여수항",
-    "SF_0009": "해운대",
-    "SF_0010": "울산항",
-    "SF_0011": "포항항",
-}
-ports_kor2code_dict = {
-    "부산항(북항)": "SF_0001",
-    "부산항(부산신항)": "SF_0002",
-    "부산항신항": "SF_0002",
-    "인천항": "SF_0003",
-    "평택당진항": "SF_0004",
-    "군산항": "SF_0005",
-    "대산항": "SF_0006",
-    "목포항": "SF_0007",
-    "여수항": "SF_0008",
-    "여수광양항": "SF_0008",
-    "해운대": "SF_0009",
-    "울산항": "SF_0010",
-    "포항항": "SF_0011",
-}
-dtypes = {
-    "항": str,
-    "풍향(수치)": float,
-    "풍속(m/s)": float,
-    "기온(℃)": float,
-    "수온(℃)": float,
-    "기압(hPa)": float,
-    "습도(%)": float,
-    "시정(3km)": float,
-    "시정(20km)": float,
-    "source": str,
-}
-renamer = {
-    "항": "station",
-    "풍향(수치)": "wd",
-    "풍속(m/s)": "ws",
-    "기온(℃)": "temp",
-    "수온(℃)": "sst",
-    "기압(hPa)": "qff",
-    "습도(%)": "rh",
-    "강수량(mm)": "precipitation",
-    "시정(3km)": "vis3",
-    "시정(20km)": "vis20",
-}
-
 
 def preprocess(cfg: OmegaConf) -> None:
     _csv = pd.read_csv(f"./data/csv_merged/merged_data_{cfg.station}.csv")
@@ -138,6 +57,7 @@ def preprocess(cfg: OmegaConf) -> None:
         pred_hours = np.arange(from_, to_ + 1, interval_)
     else:
         pred_hours = cfg.pred_hours
+        
     y = pd.concat(
         [df.shift(-1 * pred).add_prefix(f"pred_{pred:02d}_") for pred in pred_hours],
         axis=1,  # column이 늘어남
@@ -150,6 +70,23 @@ def preprocess(cfg: OmegaConf) -> None:
     col1 = [index[i][1] for i in range(len(index))]
     col2 = [index[i][0] for i in range(len(index))]
     x.columns = [col1, col2]  # 2중 column
+
+    if cfg.add_typhoon_info:
+        """
+        TODO:
+        연도별 불러올 csv 정하는 로직
+        불러와서 정보 가공해서 time point에 넣는 로직
+        정보가 없는 기간은 0같은 값으로 채워넣는 로직
+        """
+        x["is_typhoon"] = 0
+
+        typhoon_csv_path = "./data/typhoon_10year_forecast"
+        csvs = os.listdir(typhoon_csv_path)
+        for csv_name in csvs:
+            csv = pd.read_csv(f"{typhoon_csv_path}/{csv_name}", encoding="euc-kr")
+            time_idx = pd.date_range(csv["분석시간"].min(), csv["분석시간"].max(), freq="60T")
+            x.loc[time_idx, "is_typhoon"] = 1
+            print(f"{len(time_idx)} hours of typhoon informations updated !")
 
     save_fullPath = f"{cfg.processed_obs_path}/{cfg.station}_{cfg.data_obs_suffix}.pkl"
 

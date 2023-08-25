@@ -70,14 +70,18 @@ def _main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
             "fix config.yaml or recheck label data !"
         )
     else:
-        real_num_class = len(set([item.split("_")[-1] for item in y_obs.columns]))
+        if y_obs.ndim == 1:
+            real_num_class = len(y_obs.unique())
+        else:
+            real_num_class = len(set([item.split("_")[-1] for item in y_obs.columns]))
         assert cfg.num_class == real_num_class, (
             "num_class in config.yaml does not match with actual num_classes. \n"
             "fix config.yaml or recheck label data !"
         )
 
     # y가 range라면, multi-output으로 cfg수정
-    cfg.num_outputs = len(y_obs.columns)
+    if cfg.is_regressor:
+        cfg.num_outputs = len(y_obs.columns)
 
     # scaler 저장 위치 설정 (hydra안쓰면서 cfg 없는 항목 추가 가능해짐)
     cfg.scaler_save_path = f"{cfg.log_path}"
@@ -168,9 +172,6 @@ def main():
         _cfg_model = OmegaConf.load(f"./conf/model/{model_name}.yaml")
         model_cfgs_to_run.append(_cfg_model)
 
-    # use pre-loaded model configure so that model config change
-    # do not ruin current experiment !
-
     # regressor or classifier flag
     if cfg_base.is_regressor:
         roc = "rgrs"
@@ -254,7 +255,9 @@ def main():
         cfg.feature = i_var.feature
         cfg.model_name = i_var.model
         cfg.pred_hour = i_var.pred_hour
-        cfg.processed_obs = f"data/processed/{i_var.station}_{cfg.data_obs_suffix}.pkl"
+        cfg.processed_obs_path = (
+            f"data/processed/{i_var.station}_{cfg.data_obs_suffix}.pkl"
+        )
         # processed_img = f"data/processed/${station_code}_${cfg.data_img_suffix}.pkl"
 
         study = optuna.create_study(

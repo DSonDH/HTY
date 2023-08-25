@@ -44,7 +44,9 @@ step 2. do trainig / tuning
 step 3. get final performance or visualize results
 
 ## TODOs
-4feature-in -> 4feature-out 혹은 4feature-in -> 1feature-out 구현
+
+typhoon 정보 합치는 전처리 step1 추가
+ml학습
 
 (sklearn regressor_chain 구현가능하도록 옵션 넣기)
 

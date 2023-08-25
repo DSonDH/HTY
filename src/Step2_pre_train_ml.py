@@ -20,6 +20,7 @@ class Custom_kfold_CV:
         split
     """
     def __init__(self, cfg: OmegaConf):
+        self.cfg = cfg
         self.cv_periods = cfg.cv_periods
         self.SGKFold = StratifiedGroupKFold(n_splits=cfg.val_split_ratio)
         # for validation set extraction
@@ -74,10 +75,17 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     """load preprocessed observation data, remove nan instances and return cv object
     Args:
     """
-    source = cfg.processed_obs
+    source = cfg.processed_obs_path
 
     X = joblib.load(source)["x"]
-    X = X.set_axis([f"{c1}_{c2}" for c1, c2 in X.columns], axis=1)
+
+    names = []
+    for c1, c2 in X.columns:
+        if c2 != '':
+            names.append(f"{c1}_{c2}")
+        else: 
+            names.append(f"{c1}")
+    X = X.set_axis(names, axis=1)
     
     if cfg.each_input_feature:
         # target과 동일한 feature만 입력으로 사용
@@ -97,7 +105,9 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     if not cfg.is_lag_used:
         X = X.filter(like="lag00")
 
-    drop_mask = X.isna().any(axis=1) | y.isna().any(axis=1)
+    bool1 = X.isna().any(axis=1) if X.ndim > 1 else X.isna()
+    bool2 = y.isna().any(axis=1) if y.ndim > 1 else y.isna()
+    drop_mask = bool1 | bool2
     X_nonan = X.iloc[np.flatnonzero(~drop_mask)]
     y_nonan = y[~drop_mask]
 
