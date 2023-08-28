@@ -2,8 +2,8 @@
 # model 관련 설정, tuning 범위 설정 : 별도의 모델별 config에서 설정하고 나중에 합침.
 
 is_singlerun: false
-exp_name: each_out_4input_typhoon_weighted  # FIXME: experiment name
-gpu_index: 3 #FIXME:
+exp_name: each_out_4input_typhoonDist_weighted  # FIXME: experiment name
+gpu_index: 4 #FIXME:
 
 on_debug: false  # FIXME:  
 debug_N_trial: 2

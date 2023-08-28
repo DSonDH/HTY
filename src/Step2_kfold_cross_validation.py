@@ -484,14 +484,15 @@ def evaluate_kfoldCV_ML(
         weight = cfg.give_weight_by[key]
         mask = X_obs[key] != 0
         class_weight[mask] = weight
-    else:
-        mask = y_obs != 0
+    # HTY는 clsf 안하니깐 ...
+    # else:
+    #     mask = y_obs != 0
 
-    if cfg.num_class > 1:
+    # if cfg.num_class > 1:
         
-        class_weight[~mask] = (sum(y_obs) + 1) / (
-            (len(y_obs) - sum(y_obs)) * edited_params.pop("class_weight_regulator")
-        )
+    #     class_weight[~mask] = (sum(y_obs) + 1) / (
+    #         (len(y_obs) - sum(y_obs)) * edited_params.pop("class_weight_regulator")
+    #     )
 
     fit_params = {}
     obs_pred_allCV = pd.DataFrame()

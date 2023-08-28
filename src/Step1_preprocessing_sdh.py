@@ -21,6 +21,18 @@ ports_code2en_dict = {
     "SF_0011": "Pohang",
 }
 
+LAT_LON_DICT = {
+    "Namhae": (34.41, 127.59),
+    "Geoje": (34.46, 128.54),
+    "Tongyeong": (34.23, 128.13),
+}
+
+
+def calc_typhoon_dist(latlon: tuple, lat: pd.Series, lon: pd.Series) -> list:
+    dist = np.sqrt((latlon[0] - lat) ** 2 + (latlon[1] - lon) ** 2)
+    return dist
+
+
 def preprocess(cfg: OmegaConf) -> None:
     _csv = pd.read_csv(f"./data/csv_merged/merged_data_{cfg.station}.csv")
     _csv = _csv.rename(columns={"일시": "time"})
@@ -57,7 +69,7 @@ def preprocess(cfg: OmegaConf) -> None:
         pred_hours = np.arange(from_, to_ + 1, interval_)
     else:
         pred_hours = cfg.pred_hours
-        
+
     y = pd.concat(
         [df.shift(-1 * pred).add_prefix(f"pred_{pred:02d}_") for pred in pred_hours],
         axis=1,  # column이 늘어남
@@ -79,14 +91,34 @@ def preprocess(cfg: OmegaConf) -> None:
         정보가 없는 기간은 0같은 값으로 채워넣는 로직
         """
         x["is_typhoon"] = 0
+        x["typhoon_dist"] = -100
 
         typhoon_csv_path = "./data/typhoon_10year_forecast"
         csvs = os.listdir(typhoon_csv_path)
         for csv_name in csvs:
             csv = pd.read_csv(f"{typhoon_csv_path}/{csv_name}", encoding="euc-kr")
-            time_idx = pd.date_range(csv["분석시간"].min(), csv["분석시간"].max(), freq="60T")
-            x.loc[time_idx, "is_typhoon"] = 1
-            print(f"{len(time_idx)} hours of typhoon informations updated !")
+            time_indices = pd.date_range(
+                csv["분석시간"].min(), csv["분석시간"].max(), freq="60T"
+            )
+
+            # 태풍 여부 boolean
+            x.loc[time_indices, "is_typhoon"] = 1
+
+            # change time interval (interpolation)
+            typhoon_dist = calc_typhoon_dist(
+                LAT_LON_DICT[cfg.station], csv["위도"], csv["경도"]
+            )
+            csv["typhoon_dist"] = typhoon_dist
+
+            
+            csv["분석시간"] = pd.to_datetime(csv["분석시간"])
+            idx = 0
+            for i, time_idx in enumerate(time_indices):
+                if time_idx in csv["분석시간"].unique():
+                    idx += 1
+                x.loc[time_idx, "typhoon_dist"] = typhoon_dist[idx]
+
+            print(f"{len(time_indices)} hours of typhoon informations updated !")
 
     save_fullPath = f"{cfg.processed_obs_path}/{cfg.station}_{cfg.data_obs_suffix}.pkl"
 
