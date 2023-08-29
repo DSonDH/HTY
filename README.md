@@ -45,8 +45,8 @@ step 3. get final performance or visualize results
 
 ## TODOs
 
-typhoon 정보 합치는 전처리 step1 추가
-ml학습
+1. 시간별 성능지표 시계열 그림. output feature별로 따로
+2. r2 추가하기
 
 (sklearn regressor_chain 구현가능하도록 옵션 넣기)
 

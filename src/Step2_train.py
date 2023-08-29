@@ -215,7 +215,7 @@ def main():
             run_mode += "_debug"
 
         log_path = (
-            f"{log_prefix}/{i_var.feature}/{i_var.model}_{roc}/{run_mode}/"
+            f"{log_prefix}/{i_var.feature}/{i_var.model_version}/{i_var.model}_{roc}/{run_mode}/"
             + f"{str_YMD}/{str_HMS}"
         )
 
@@ -228,14 +228,14 @@ def main():
             os.makedirs(log_path)
         else:
             if not os.path.exists(
-                f"{log_prefix}/{i_var.feature}/{i_var.model}_{roc}/{run_mode}"
+                f"{log_prefix}/{i_var.feature}/{i_var.model_version}/{i_var.model}_{roc}/{run_mode}"
             ):
                 # 시간 빼고 폴더 존재 확인함.
                 os.makedirs(log_path)
             else:
                 if not cfg_base.on_debug:
                     print(
-                        f"\n{log_prefix}/{i_var.feature}/{i_var.model}_{roc}"
+                        f"\n{log_prefix}/{i_var.feature}/{i_var.model_version}/{i_var.model}_{roc}"
                         + "multirun already done !"
                     )
                     continue
@@ -251,26 +251,27 @@ def main():
 
         cfg = OmegaConf.merge(cfg_base, cfg_model)
         cfg.log_path = log_path
-        cfg.station_code = i_var.station
+        cfg.station = i_var.station
         cfg.feature = i_var.feature
+        cfg.model_version = i_var.model_version
         cfg.model_name = i_var.model
         cfg.pred_hour = i_var.pred_hour
         cfg.processed_obs_path = (
             f"data/processed/{i_var.station}_{cfg.data_obs_suffix}.pkl"
         )
-        # processed_img = f"data/processed/${station_code}_${cfg.data_img_suffix}.pkl"
+        # processed_img = f"data/processed/${station}_${cfg.data_img_suffix}.pkl"
 
         study = optuna.create_study(
             study_name=(
-                f"{i_var.station}_{i_var.pred_hour}_{i_var.feature}_{i_var.model}_{roc}"
-                + f"_{run_mode}"
+                f"{i_var.station}_{i_var.pred_hour}_{i_var.feature}_"
+                + f"{i_var.model_version}_{i_var.model}_{roc}_{run_mode}"
             ),
             direction=cfg.direction,
             storage=f"sqlite:///{study_name}",
             load_if_exists=True,
         )
         # loaded_study = optuna.load_study(
-        #     study_name=f"{station_code}_{pred_hour}_{iter_var.model}_{run_mode}",
+        #     study_name=f"{station}_{pred_hour}_{iter_var.model}_{run_mode}",
         #     storage=f"sqlite:///{study_name}",
         # )
         # for i in range(len(loaded_study.trials)):

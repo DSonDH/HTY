@@ -11,6 +11,7 @@ from sklearn.metrics import (
     recall_score,
     roc_auc_score,
     average_precision_score,
+    r2_score,
 )
 
 
@@ -144,9 +145,9 @@ def calculate_correlation(true: np.ndarray, pred: np.ndarray) -> float:
         sig_p = np.std(pred, axis=0)
         sig_g = np.std(true, axis=0)
 
-        if (sig_p == np.inf) or (sig_g == 0) or (sig_p * sig_g == 0):
+        if (sig_g == 0) or (sig_p * sig_g == 0):
             # prevent zero division and allocate worst score
-            return np.float64(0)
+            return np.float64(1)
 
         m_p = pred.mean(0)
         m_g = true.mean(0)
@@ -193,9 +194,15 @@ def calculate_metrics_regression(
     result_dict = dict(
         mae=np.mean(np.abs(pred - true)),
         mse=np.mean((pred - true) ** 2),
+        # rmse는 개별로 루트 씌우는게 아님.
         rmse=np.sqrt(np.mean((pred - true) ** 2)),
         corr=calculate_correlation(true, pred),
+        r2=r2_score(y_true=true, y_pred=pred),
     )
+
+    for i in range(true.shape[1]):
+        print(true[:, i], pred[:, i], "\n")
+        print(r2_score(y_true=true[:, i], y_pred=pred[:, i]))
 
     return result_dict
 
@@ -269,7 +276,7 @@ def record_one_cv_score(
     obs_pred_allCV: pd.DataFrame,
 ) -> Tuple[pd.DataFrame, list, list]:
     """k-fold cv evaluation cv별 성능 기록 함수. 성능, obs-pred pair 기록"""
-    # debug 정보 station_code_{pred_hour}H_cv{cv_idx}" 이름 뒤에 기록함
+    # debug 정보 station_{pred_hour}H_cv{cv_idx}" 이름 뒤에 기록함
     for_debug_record = {"name": name}
     for_debug_record.update(scores)
 

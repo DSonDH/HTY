@@ -14,6 +14,7 @@ from Step3_2_visualize_HTY import (
     typhoon_times,
     plot_and_save_timeseries,
     plot_and_save_scatterPlot,
+    plot_score_per_prediciton_time,
 )
 
 
@@ -52,7 +53,7 @@ def visualize_timeSeries_using_log(cfg: Union[DictConfig, OmegaConf]) -> None:
             # for pred_hour in pred_hours:
             #     cfg.pred_hour = pred_hour
             pred_hour = pred_hours[0]
-            cfg.station_code = port
+            cfg.station = port
 
             best_value = np.inf
             best_model_name = None
@@ -73,11 +74,11 @@ def visualize_timeSeries_using_log(cfg: Union[DictConfig, OmegaConf]) -> None:
 
                 assert len(value_all_trials) > 0, "no output metrics found!"
 
-                if np.max(value_all_trials) < best_value:
+                if np.min(value_all_trials) < best_value:
                     best_model_name = model
-                    best_trial = np.argmax(value_all_trials)
+                    best_trial = np.argmin(value_all_trials)
                     best_metric_yaml = all_metric_yamls[best_trial]
-                    best_value = np.max(value_all_trials)
+                    best_value = np.min(value_all_trials)
                     best_metrics = OmegaConf.load(best_metric_yaml)
 
             # assert best_value > 0, "f1 score is strange T_T"
@@ -99,16 +100,16 @@ def visualize_timeSeries_using_log(cfg: Union[DictConfig, OmegaConf]) -> None:
             print(f"\n---- {port}-{feature} ----")
             print(df)
 
-            for typhoon in typhoon_times.keys():
-                bool1 = pd.to_datetime(typhoon_times[typhoon][0]) <= pd.to_datetime(
-                    best_csv.index
-                )
-                bool2 = pd.to_datetime(best_csv.index) <= pd.to_datetime(
-                    typhoon_times[typhoon][1]
-                )
-                select = bool1 & bool2
-                if sum(select) > 0:
-                    plot_and_save_timeseries(port, best_csv[select], cfg, X_input)
+            # for typhoon in typhoon_times.keys():
+            #     bool1 = pd.to_datetime(typhoon_times[typhoon][0]) <= pd.to_datetime(
+            #         best_csv.index
+            #     )
+            #     bool2 = pd.to_datetime(best_csv.index) <= pd.to_datetime(
+            #         typhoon_times[typhoon][1]
+            #     )
+            #     select = bool1 & bool2
+            #     if sum(select) > 0:
+            #         plot_and_save_timeseries(port, best_csv[select], cfg, X_input)
 
             # obs, pred scatter plot
             plot_and_save_scatterPlot(
@@ -118,6 +119,9 @@ def visualize_timeSeries_using_log(cfg: Union[DictConfig, OmegaConf]) -> None:
                 # best_csv.loc[:, columns[2 * idx : 2 * (idx + 1)]],
                 cfg,
             )
+
+            # 예측시간 별 성능지표 시계열
+            plot_score_per_prediciton_time(cfg, feature, best_csv)
 
 
 if __name__ == "__main__":

@@ -32,7 +32,7 @@ def record_results_using_log(cfg: Union[DictConfig, OmegaConf]) -> None:
 
             for pred_hour in pred_hours:
                 cfg.pred_hour = pred_hour
-                cfg.station_code = port
+                cfg.station = port
 
                 best_f1 = -np.inf
                 best_model_name = None

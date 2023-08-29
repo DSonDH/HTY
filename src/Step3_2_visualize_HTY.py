@@ -3,7 +3,7 @@ import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 from omegaconf import OmegaConf
-
+from Step1_preprocessing_sdh import LAT_LON_DICT, calc_typhoon_dist
 
 typhoon_times = {  # 상륙 전후 3일로 보는게 좋음
     "BAVI": ["20200825", "20200828"],
@@ -23,6 +23,31 @@ typhoon_times = {  # 상륙 전후 3일로 보는게 좋음
 }
 
 
+def get_typhoon_indices(typhoon_csv_path: str, station: str) -> pd.Index:
+    csvs = os.listdir(typhoon_csv_path)
+
+    indices = []
+    for csv_name in csvs:
+        csv = pd.read_csv(f"{typhoon_csv_path}/{csv_name}", encoding="euc-kr")
+        time_indices = pd.date_range(csv["분석시간"].min(), csv["분석시간"].max(), freq="60T")
+
+        # change time interval (interpolation)
+        typhoon_dist = calc_typhoon_dist(LAT_LON_DICT[station], csv["위도"], csv["경도"])
+        csv["typhoon_dist"] = typhoon_dist
+        typhoon_center_time = pd.to_datetime(
+            csv.iloc[np.argmin(typhoon_dist), :]["분석시간"]
+        )
+        typhoon_time_start = typhoon_center_time - pd.Timedelta("12H")
+        typhoon_time_end = typhoon_center_time + pd.Timedelta("12H")
+
+        time_indices_ver2 = pd.date_range(
+            typhoon_time_start, typhoon_time_end, freq="60T"
+        )
+        indices.extend(time_indices_ver2)
+
+    return indices
+
+
 def plot_and_save_scatterPlot(
     feature_name: str,
     port_name: str,
@@ -31,18 +56,38 @@ def plot_and_save_scatterPlot(
 ):
     n_rows = 4
     n_cols = (len(df.columns) // 2) // n_rows
+    typhoon_indices = get_typhoon_indices(cfg.typhoon_csv_path, cfg.station)
+    df.index = pd.to_datetime(df.index)
 
     fig, axes = plt.subplots(n_rows, n_cols, figsize=(42, 21))  # figsize(width, height)
 
     idx = 1
     for row_idx in range(n_rows):
         for col_idx in range(n_cols):
-            x = np.arange(0, len(df.index))
             obs = df.filter(like=f"obs_{idx:02d}")
             pred = df.filter(like=f"pred_{idx:02d}")
 
+            intersection = obs.index.intersection(typhoon_indices)
+
+            obs_non_typhoon = obs.drop(intersection, axis=0)
+            pred_non_typhoon = pred.drop(intersection, axis=0)
+
+            obs_typhoon = obs.loc[intersection, :]
+            pred_typhoon = pred.loc[intersection, :]
+
+            # non-typhoon
             axes[row_idx, col_idx].scatter(
-                obs, pred, color="gray", s=10, alpha=1.0, zorder=10
+                obs_non_typhoon,
+                pred_non_typhoon,
+                color="gray",
+                s=10,
+                alpha=1.0,
+                zorder=10,
+            )
+
+            # typhoon
+            axes[row_idx, col_idx].scatter(
+                obs_typhoon, pred_typhoon, color="red", s=10, alpha=1.0, zorder=10
             )
 
             # x, y label setting
@@ -68,12 +113,10 @@ def plot_and_save_timeseries(
     NROWS = 5
     FIG_SIZE = (10, 15)
 
-
     time_indices = df.index
     feature_name = df.columns[0].split("_")[-1]
 
     x = np.arange(len(df.filter(like="obs").columns))
-
 
     for idx in time_indices:
         x_input = X_input.loc[idx, :]
@@ -90,7 +133,7 @@ def plot_and_save_timeseries(
         axs[0].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
         axs[0].minorticks_on()
 
-        # draw x input features each        
+        # draw x input features each
         for i, feat_str in enumerate(cfg.features):
             x_input_feat = x_input.filter(like=feat_str)[25:]
             # axs[i + 1].set_title(f"input ")
@@ -99,12 +142,14 @@ def plot_and_save_timeseries(
             axs[i + 1].set_ylabel(feat_str)
             axs[i + 1].legend(loc="lower left")
             axs[i + 1].grid(which="major", linestyle="-", linewidth="0.5", color="gray")
-            axs[i + 1].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
+            axs[i + 1].grid(
+                which="minor", linestyle=":", linewidth="0.1", color="black"
+            )
             axs[i + 1].minorticks_on()
 
         # draw time series
         # fig, axs = plt.subplots(nrows=1, sharex=True)
-        
+
         # plt.title(f"prediction from {idx}")
 
         # plt.scatter(x, pred, label=f"{feature_name}_pred", c="k")
@@ -122,3 +167,10 @@ def plot_and_save_timeseries(
             dpi=200,
         )
         plt.close()
+
+
+def plot_score_per_prediciton_time(
+    cfg: OmegaConf, feature: str, best_csv: pd.DataFrame
+):
+    ...
+    print()

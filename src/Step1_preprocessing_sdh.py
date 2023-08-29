@@ -52,6 +52,11 @@ def preprocess(cfg: OmegaConf) -> None:
     # do pre-processing if you need it
     df = df.fillna(method="ffill", limit=2).fillna(method="bfill", limit=2)
 
+    if cfg.preprocess_ws_window_in_hour is not None:
+        df.ws = df.ws.rolling(
+            f"{cfg.preprocess_ws_window_in_hour * 60}T", min_periods=cfg.min_periods
+        ).mean()
+
     # instance extraction
     x = pd.concat(
         [
@@ -101,26 +106,56 @@ def preprocess(cfg: OmegaConf) -> None:
                 csv["분석시간"].min(), csv["분석시간"].max(), freq="60T"
             )
 
-            # 태풍 여부 boolean
-            x.loc[time_indices, "is_typhoon"] = 1
-
             # change time interval (interpolation)
             typhoon_dist = calc_typhoon_dist(
                 LAT_LON_DICT[cfg.station], csv["위도"], csv["경도"]
             )
             csv["typhoon_dist"] = typhoon_dist
+            typhoon_center_time = pd.to_datetime(
+                csv.iloc[np.argmin(typhoon_dist), :]["분석시간"]
+            )
+            typhoon_time_start = typhoon_center_time - pd.Timedelta("12H")
+            typhoon_time_end = typhoon_center_time + pd.Timedelta("12H")
 
-            
+            time_indices_ver2 = pd.date_range(
+                typhoon_time_start, typhoon_time_end, freq="60T"
+            )
+
+            # 태풍 여부 boolean
+            x.loc[time_indices_ver2, "is_typhoon"] = 1
+
             csv["분석시간"] = pd.to_datetime(csv["분석시간"])
+            intersection = time_indices.intersection(time_indices_ver2)
+            exclude = time_indices_ver2.difference(time_indices)
+            check_exclude = len(exclude) > 0
+
             idx = 0
-            for i, time_idx in enumerate(time_indices):
+            for i, time_idx in enumerate(intersection):
                 if time_idx in csv["분석시간"].unique():
                     idx += 1
+
+                    if check_exclude and exclude[-1] < intersection[0] and idx == 1:
+                        for time_idx_side in exclude:
+                            x.loc[time_idx_side, "typhoon_dist"] = typhoon_dist[idx]
+
                 x.loc[time_idx, "typhoon_dist"] = typhoon_dist[idx]
 
-            print(f"{len(time_indices)} hours of typhoon informations updated !")
+            if (
+                check_exclude
+                and exclude[-1] < intersection[0]
+                and idx == len(intersection)
+            ):
+                for time_idx_side in exclude:
+                    x.loc[time_idx_side, "typhoon_dist"] = typhoon_dist[idx]
 
-    save_fullPath = f"{cfg.processed_obs_path}/{cfg.station}_{cfg.data_obs_suffix}.pkl"
+            print(f"{len(time_indices_ver2)} hours of typhoon informations updated !")
+
+    if not cfg.processed_obs_path.endswith(".pkl"):
+        save_fullPath = (
+            f"{cfg.processed_obs_path}/{cfg.station}_{cfg.data_obs_suffix}.pkl"
+        )
+    else:
+        save_fullPath = cfg.processed_obs_path
 
     joblib.dump({"x": x, "y": y}, save_fullPath)
 

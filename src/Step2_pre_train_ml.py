@@ -7,7 +7,7 @@ import pandas as pd
 
 from omegaconf import OmegaConf
 from sklearn.model_selection import StratifiedGroupKFold
-from Step1_preprocessing_sdh import ports_code2en_dict
+from Step1_preprocessing_sdh import ports_code2en_dict, preprocess
 
 
 class Custom_kfold_CV:
@@ -77,6 +77,10 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     """
     source = cfg.processed_obs_path
 
+    if not os.path.exists(source):
+        print("Dataset do not exist. Preprocess first!")
+        preprocess(cfg)
+
     X = joblib.load(source)["x"]
 
     names = []
@@ -120,11 +124,11 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
 
 def load_img_data(cfg: OmegaConf) -> tuple:
     """laod image data list
-    TODO 3fold cv를 적용할 수 있을까 ... ?
+    이미지만 쓸 때 kfold cv를 적용할 수 있을까 ... ?
     multimodal에서는 obs, img 교집합 timepoint를 선택하는 방법을 사용 중.
     """
-    station_code = cfg.station_code
-    port_name = ports_code2en_dict[station_code]
+    station = cfg.station
+    port_name = ports_code2en_dict[station]
     # if cfg.catalogue.processed_img != None:
     #     # laod processed image data
     #     assert 0, "write your elegant code here !"
