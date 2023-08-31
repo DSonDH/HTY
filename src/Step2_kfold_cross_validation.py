@@ -84,11 +84,16 @@ def evaluate_kfoldCV_ML(
     # give less weight in y==0 samples
     class_weight = np.ones_like(y_obs.iloc[:, 0])
     if cfg.give_weight_by is not None:
-        key = list(cfg.give_weight_by.keys())[0]
-        weight = cfg.give_weight_by[key]
-        mask = X_obs[key] != 0
-        class_weight[mask] = weight
-    
+        # key = list(cfg.give_weight_by.keys())[0]
+        # weight = cfg.give_weight_by[key]
+        # mask = X_obs[key] != 0
+        # class_weight[mask] = weight
+
+        mask = X_obs["is_typhoon"] != 0
+        class_weight[mask] = (
+            1 / X_obs[mask]["typhoon_dist"] * cfg.give_weight_by.weight_numerator
+        )
+
     if cfg.model_version == "typhoon_version":
         mask = X_obs["is_typhoon"] == 1
         X_obs = X_obs[mask]
@@ -100,12 +105,14 @@ def evaluate_kfoldCV_ML(
 
         # add month onehot
         df_month_onehot = pd.DataFrame(
-            data=pd.get_dummies(X_obs.index.month), index=X_obs.index, 
+            data=pd.get_dummies(X_obs.index.month),
+            index=X_obs.index,
+        )
+        df_month_onehot = df_month_onehot.rename(
+            columns={item: f"month{item}" for item in df_month_onehot.columns}
         )
 
         X_obs = pd.concat([X_obs, df_month_onehot], axis=1)
-    else:
-        raise ValueError
 
     fit_params = {}
     obs_pred_allCV = pd.DataFrame()
@@ -188,9 +195,28 @@ def evaluate_kfoldCV_ML(
         # model.fit(X_tr, y_tr, **fit_params)
 
         if cfg.do_diff_input:
-            assert False, "Write your elegant code here!"
+            idx = [
+                i
+                for i, item in enumerate(X_obs.columns)
+                if item == f"{cfg.feature}_lag00"
+            ][0]
+            
+            base_tr = np.expand_dims(X_tr[:, idx], axis=1)
+            base_val = np.expand_dims(X_val[:, idx], axis=1)
+            base_te = np.expand_dims(X_te[:, idx], axis=1)
+    
+            # y_tr_pad = np.pad(y_tr, ((0, 0), (1, 0)), constant_values=0)  # 위, 아래, 좌, 우
+            y_tr_pad = np.concatenate([base_tr, y_tr], axis=1)
+            y_tr = np.diff(y_tr_pad, axis=1)
+
+            y_val_pad = np.concatenate([base_val, y_val], axis=1)
+            y_val = np.diff(y_val_pad, axis=1)
+
+            # 이건 궂이 만들 필요 없음
+            # y_te_pad = np.concatenate([base_te, y_te], axis=1)
+            # y_te_scaled = y_te
+            # y_te = np.diff(y_te_pad, axis=1)
             """
-            FIXME: 
             time series forecasting : 
                 X_tr, y_tr, X_val, y_val, X_te, y_te 모두 diff 계산.
             multi-output regression :
@@ -248,6 +274,11 @@ def evaluate_kfoldCV_ML(
         # get test score
         assert ~np.isnan(y_te).any(), "nan wasn't removed !"
 
+        if cfg.do_diff_input:
+            pred_test_dummy = pred_test
+            pred_test_cumsum = np.cumsum(pred_test_dummy, axis=1)
+            pred_test= pred_test_cumsum + base_te
+                        
         # TODO 이 밑에 코드는 dl과 같아서, 나중에 dl과 합치는 접점 중 하나임.
         if cfg.is_regressor:
             # X 는 일단 건드리는 task 없다고 가정

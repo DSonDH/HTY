@@ -200,10 +200,6 @@ def calculate_metrics_regression(
         r2=r2_score(y_true=true, y_pred=pred),
     )
 
-    for i in range(true.shape[1]):
-        print(true[:, i], pred[:, i], "\n")
-        print(r2_score(y_true=true[:, i], y_pred=pred[:, i]))
-
     return result_dict
 
 

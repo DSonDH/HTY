@@ -15,6 +15,7 @@ from Step3_2_visualize_HTY import (
     plot_and_save_timeseries,
     plot_and_save_scatterPlot,
     plot_score_per_prediciton_time,
+    get_typhoon_indices,
 )
 
 
@@ -39,89 +40,101 @@ def visualize_timeSeries_using_log(cfg: Union[DictConfig, OmegaConf]) -> None:
     if not os.path.exists(save_dir):
         os.makedirs(save_dir)
 
-    for port in ports:
-        source = f"{cfg.processed_obs_path}/{port}_{cfg.data_obs_suffix}.pkl"
-        
-        X_input = joblib.load(source)["x"]
-        X_input = X_input.set_axis([f"{c1}_{c2}" for c1, c2 in X_input.columns], axis=1)
+    for model_version in cfg.model_versions:
+        for port in ports:
+            source = f"{cfg.processed_obs_path}/{port}_{cfg.data_obs_suffix}.pkl"
 
-        if cfg.each_input_feature:
-            # target과 동일한 feature만 입력으로 사용
-            X_input = X_input.filter(like=cfg.feature)
+            X_input = joblib.load(source)["x"]
+            X_input = X_input.set_axis(
+                [f"{c1}_{c2}" for c1, c2 in X_input.columns], axis=1
+            )
 
-        for feature in cfg.features:
-            # for pred_hour in pred_hours:
-            #     cfg.pred_hour = pred_hour
-            pred_hour = pred_hours[0]
-            cfg.station = port
+            if cfg.each_input_feature:
+                # target과 동일한 feature만 입력으로 사용
+                X_input = X_input.filter(like=cfg.feature)
 
-            best_value = np.inf
-            best_model_name = None
-            best_metrics = None
-            for model in models:
-                target = (
-                    f"./outputs/log_{cfg.exp_name}/{port}/{pred_hour}/"
-                    + f"{feature}/{model}_{roc}"
+            for feature in cfg.features:
+                # for pred_hour in pred_hours:
+                #     cfg.pred_hour = pred_hour
+                pred_hour = pred_hours[0]
+                cfg.station = port
+
+                best_value = np.inf
+                best_model_name = None
+                best_metrics = None
+                for model in models:
+                    target = (
+                        f"./outputs/log_{cfg.exp_name}/{port}/{pred_hour}/"
+                        + f"{feature}/{model_version}/{model}_{roc}"
+                    )
+                    all_metric_yamls = list((Path(target)).glob("**/metrics.yaml"))
+
+                    # TODO best model, best param 존재하면 그거 읽고 넘기기.
+
+                    value_all_trials = []
+                    for metric_file in all_metric_yamls:
+                        value = OmegaConf.load(metric_file)[cfg.best_criteria]
+                        value_all_trials.append(value)
+
+                    assert len(value_all_trials) > 0, "no output metrics found!"
+
+                    if np.min(value_all_trials) < best_value:
+                        best_model_name = model
+                        best_trial = np.argmin(value_all_trials)
+                        best_metric_yaml = all_metric_yamls[best_trial]
+                        best_value = np.min(value_all_trials)
+                        best_metrics = OmegaConf.load(best_metric_yaml)
+
+                # assert best_value > 0, "f1 score is strange T_T"
+                assert best_model_name is not None, "best model name is strange !!!"
+                assert best_metrics is not None, "best model metrics is strange !!!"
+
+                best_csv_str = (
+                    f"{str(best_metric_yaml.parent.parent)}/obs_pred_allCV_best.csv"
                 )
-                all_metric_yamls = list((Path(target)).glob("**/metrics.yaml"))
+                best_csv = pd.read_csv(best_csv_str)
+                best_csv = best_csv.set_index("datetime")
 
-                # TODO best model, best param 존재하면 그거 읽고 넘기기.
+                # filter metrics with metrics specified on configure file
+                selected_metrics = [best_metrics[item] for item in metrics]
 
-                value_all_trials = []
-                for metric_file in all_metric_yamls:
-                    value = OmegaConf.load(metric_file)[cfg.best_criteria]
-                    value_all_trials.append(value)
+                df.loc[str(pred_hour), :] = selected_metrics + [best_model_name]
 
-                assert len(value_all_trials) > 0, "no output metrics found!"
+                # show one port-result
+                print(f"\n----{model_version} {port}-{feature} ----")
+                print(df)
 
-                if np.min(value_all_trials) < best_value:
-                    best_model_name = model
-                    best_trial = np.argmin(value_all_trials)
-                    best_metric_yaml = all_metric_yamls[best_trial]
-                    best_value = np.min(value_all_trials)
-                    best_metrics = OmegaConf.load(best_metric_yaml)
+                best_csv.index = pd.to_datetime(best_csv.index)
+                typhoon_indices = get_typhoon_indices(cfg.typhoon_csv_path, cfg.station)
+                intersection = best_csv.index.intersection(typhoon_indices)
+                plot_and_save_timeseries(
+                    port, model_version, best_csv.loc[intersection, :], cfg, X_input
+                )
+                # for typhoon in typhoon_times.keys():
+                #     bool1 = pd.to_datetime(typhoon_times[typhoon][0]) <= pd.to_datetime(
+                #         best_csv.index
+                #     )
+                #     bool2 = pd.to_datetime(best_csv.index) <= pd.to_datetime(
+                #         typhoon_times[typhoon][1]
+                #     )
+                #     select = bool1 & bool2
+                #     if sum(select) > 0:
+                #         plot_and_save_timeseries(port, best_csv[select], cfg, X_input)
 
-            # assert best_value > 0, "f1 score is strange T_T"
-            assert best_model_name is not None, "best model name is strange !!!"
-            assert best_metrics is not None, "best model metrics is strange !!!"
+                # obs, pred scatter plot
+                plot_and_save_scatterPlot(
+                    port,
+                    feature,
+                    model_version,
+                    best_csv,
+                    # best_csv.loc[:, columns[2 * idx : 2 * (idx + 1)]],
+                    cfg,
+                )
 
-            best_csv_str = (
-                f"{str(best_metric_yaml.parent.parent)}/obs_pred_allCV_best.csv"
-            )
-            best_csv = pd.read_csv(best_csv_str)
-            best_csv = best_csv.set_index("datetime")
-
-            # filter metrics with metrics specified on configure file
-            selected_metrics = [best_metrics[item] for item in metrics]
-
-            df.loc[str(pred_hour), :] = selected_metrics + [best_model_name]
-
-            # show one port-result
-            print(f"\n---- {port}-{feature} ----")
-            print(df)
-
-            # for typhoon in typhoon_times.keys():
-            #     bool1 = pd.to_datetime(typhoon_times[typhoon][0]) <= pd.to_datetime(
-            #         best_csv.index
-            #     )
-            #     bool2 = pd.to_datetime(best_csv.index) <= pd.to_datetime(
-            #         typhoon_times[typhoon][1]
-            #     )
-            #     select = bool1 & bool2
-            #     if sum(select) > 0:
-            #         plot_and_save_timeseries(port, best_csv[select], cfg, X_input)
-
-            # obs, pred scatter plot
-            plot_and_save_scatterPlot(
-                port,
-                feature,
-                best_csv,
-                # best_csv.loc[:, columns[2 * idx : 2 * (idx + 1)]],
-                cfg,
-            )
-
-            # 예측시간 별 성능지표 시계열
-            plot_score_per_prediciton_time(cfg, feature, best_csv)
+                # 예측시간 별 성능지표 시계열
+                plot_score_per_prediciton_time(
+                    cfg, port, feature, model_version, best_csv
+                )
 
 
 if __name__ == "__main__":

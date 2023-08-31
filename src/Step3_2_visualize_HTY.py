@@ -4,6 +4,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from omegaconf import OmegaConf
 from Step1_preprocessing_sdh import LAT_LON_DICT, calc_typhoon_dist
+from utils_metrics import calculate_metrics_regression
 
 typhoon_times = {  # 상륙 전후 3일로 보는게 좋음
     "BAVI": ["20200825", "20200828"],
@@ -49,8 +50,9 @@ def get_typhoon_indices(typhoon_csv_path: str, station: str) -> pd.Index:
 
 
 def plot_and_save_scatterPlot(
-    feature_name: str,
     port_name: str,
+    feature_name: str,
+    model_version: str,
     df: pd.DataFrame,
     cfg: OmegaConf,
 ):
@@ -95,10 +97,10 @@ def plot_and_save_scatterPlot(
 
         idx += 1
 
-    plt.suptitle(f"{port_name}_{feature_name}_pred[{cfg.pred_hours[0]}]", fontsize=60)
+    plt.suptitle(f"{port_name}_{feature_name}_pred[{cfg.pred_hours}]", fontsize=60)
     fig.tight_layout()
     plt.savefig(
-        f"{cfg.save_dir}/{port_name}_{feature_name}_pred[{cfg.pred_hours[0]}].jpg",
+        f"{cfg.save_dir}/{port_name}_{feature_name}_{model_version}_pred[{cfg.pred_hours}].jpg",
         dpi=200,
     )
     plt.close()
@@ -106,6 +108,7 @@ def plot_and_save_scatterPlot(
 
 def plot_and_save_timeseries(
     port_name: str,
+    model_version: str,
     df: pd.DataFrame,
     cfg: OmegaConf,
     X_input: pd.DataFrame,
@@ -118,8 +121,11 @@ def plot_and_save_timeseries(
 
     x = np.arange(len(df.filter(like="obs").columns))
 
-    for idx in time_indices:
-        x_input = X_input.loc[idx, :]
+    for i, idx in enumerate(time_indices):
+        # 인접한 시간 너무 많이 뽑아봤자 안보니깐 추출 간격 줄임.
+        if not i % (cfg.num_outputs // 2) == 0:
+            continue
+
         obs = df.filter(like="obs").loc[idx, :]
         pred = df.filter(like="pred").loc[idx, :]
 
@@ -133,19 +139,26 @@ def plot_and_save_timeseries(
         axs[0].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
         axs[0].minorticks_on()
 
+        x_input = X_input.loc[idx, :]
         # draw x input features each
-        for i, feat_str in enumerate(cfg.features):
-            x_input_feat = x_input.filter(like=feat_str)[25:]
+        for ii, feat_str in enumerate(cfg.features):
+            x_input_feat = x_input.filter(like=feat_str)
+
+            # 과거 -> 현재순서로
+            x_input_feat = x_input_feat[::-1]
+
             # axs[i + 1].set_title(f"input ")
             # axs[i + 1].scatter(x, pred, label=f"{feature_name}_pred", c="k")
-            axs[i + 1].plot(x, x_input_feat, label=f"{feat_str}_input", c="b")
-            axs[i + 1].set_ylabel(feat_str)
-            axs[i + 1].legend(loc="lower left")
-            axs[i + 1].grid(which="major", linestyle="-", linewidth="0.5", color="gray")
-            axs[i + 1].grid(
+            axs[ii + 1].plot(x, x_input_feat[1:], label=f"{feat_str}_input", c="b")
+            axs[ii + 1].set_ylabel(feat_str)
+            axs[ii + 1].legend(loc="lower left")
+            axs[ii + 1].grid(
+                which="major", linestyle="-", linewidth="0.5", color="gray"
+            )
+            axs[ii + 1].grid(
                 which="minor", linestyle=":", linewidth="0.1", color="black"
             )
-            axs[i + 1].minorticks_on()
+            axs[ii + 1].minorticks_on()
 
         # draw time series
         # fig, axs = plt.subplots(nrows=1, sharex=True)
@@ -163,14 +176,73 @@ def plot_and_save_timeseries(
 
         plt.tight_layout()
         plt.savefig(
-            f"{cfg.save_dir}/{port_name}_{feature_name}_timeSeries_from{idx}_pred[{cfg.pred_hours[0]}].jpg",
+            f"{cfg.save_dir}/{port_name}_{feature_name}_{model_version}_timeSeries_from{idx}_pred[{cfg.pred_hours}].jpg",
             dpi=200,
         )
         plt.close()
 
 
 def plot_score_per_prediciton_time(
-    cfg: OmegaConf, feature: str, best_csv: pd.DataFrame
+    cfg: OmegaConf,
+    port_name: str,
+    feature_name: str,
+    model_version: str,
+    best_csv: pd.DataFrame,
 ):
-    ...
-    print()
+    scatter_size = 24
+    suptitle_size = 20
+    label_size = 15
+    r2_list = []
+    rmse_list = []
+
+    for i in range(cfg.num_outputs):
+        df_tmp = best_csv.filter(like=f"{i + 1:02d}")
+        obs = df_tmp.filter(like="obs")
+        pred = df_tmp.filter(like="pred")
+
+        score = calculate_metrics_regression(true=obs, pred=pred)
+        r2_list.append(score["r2"])
+        rmse_list.append(score["rmse"])
+
+    x = np.arange(cfg.num_outputs)
+    fig, axs = plt.subplots(1, 1, figsize=(10, 5))  # figsize(width, height)
+    # axs.set_title("rmse, r2 plot")
+    axs.scatter(
+        x, rmse_list, label="rmse", c="gray", alpha=1.0, zorder=1.0, s=scatter_size
+    )
+    
+    # FIXME: legend 위치 수정
+    
+    axs2 = axs.twinx()
+    axs2.scatter(x, r2_list, label="r2", c="b", alpha=1.0, zorder=1.0, s=scatter_size)
+    # axs2.plot(x, r2_list, "*", c="b", ms=10, label=None)
+    axs2.set_ylabel("r2", fontsize=label_size)
+    axs2.legend(loc="center right")
+    axs.set_ylabel("rmse", fontsize=label_size)
+    axs.legend(loc="center right")
+    axs.grid(which="major", linestyle="-", linewidth="0.5", color="gray")
+    axs.grid(which="minor", linestyle=":", linewidth="0.1", color="black")
+    axs.minorticks_on()
+
+    # axs.plot(x, r2_list)
+    # axs.plot(x, rmse_list)
+
+    feature_name_fullname = {
+        "ap": "atmospheric pressure",
+        "wh": "wave height",
+        "ws": "wind speed",
+        "wp": "wave period",
+    }
+
+    fn = feature_name_fullname[feature_name]
+
+    plt.suptitle(f"{port_name} {fn}", fontsize=suptitle_size)
+    fig.tight_layout()
+    plt.savefig(
+        (
+            f"{cfg.save_dir}/metrics_timeSeries_{port_name}_{feature_name}_"
+            + f"{model_version}_pred[{cfg.pred_hours}].jpg"
+        ),
+        dpi=200,
+    )
+    plt.close()

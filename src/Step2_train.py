@@ -187,6 +187,11 @@ def main():
     if cfg_base.on_debug:
         cfg_base.n_trials = cfg_base.debug_N_trial
 
+    if "diff" in cfg_base.exp_name:
+        cfg_base.do_diff_input = True
+    else:
+        cfg_base.do_diff_input = False
+
     var_names = [item[:-1] for item in cfg_base.for_loop_items]
 
     iteration_items = [cfg_base[item] for item in cfg_base.for_loop_items]

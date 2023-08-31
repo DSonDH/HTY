@@ -44,10 +44,9 @@ step 2. do trainig / tuning
 step 3. get final performance or visualize results
 
 ## TODOs
-
-1. 시간별 성능지표 시계열 그림. output feature별로 따로
-2. r2 추가하기
-
+  1. diff 데이터셋 후처리 방안
+  2. 테스트 후 복원 방안 
+  3. iterative ml 코드 
 (sklearn regressor_chain 구현가능하도록 옵션 넣기)
 
 
