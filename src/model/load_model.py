@@ -5,7 +5,12 @@ import lightgbm
 import xgboost as xgb
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
-from utils_ml import MyMultiOutputRegressor
+from utils_ml import (
+    MyMultiOutputRegressor,
+    MyIterativeML,
+    MyRegressorChain,
+    MyClassifierChain,
+)
 from model import (
     dnn,
     XBNet,
@@ -115,9 +120,7 @@ def get_estimator(model_name: str, model_params: Dict = None) -> Callable:
         image_backbone_model = ImageNetwork_using_torch_vision_backbone.ImageNetwork(
             param_img, is_multimodal=True
         )
-        return multimodal_fusion.Fusion(
-            model_params, lstm_model, image_backbone_model
-        )
+        return multimodal_fusion.Fusion(model_params, lstm_model, image_backbone_model)
 
     else:
         assert 0, "Error in model.load_model.py: no such model name !"
@@ -134,6 +137,21 @@ def load_multioutput_ML(model_name: str, params: dict):
     #     return MultiOutputRegressor(base_model)
     # else:
     #     return MultiOutputClassifier(base_model)
+
+
+def load_chain_ML(model_name: str, params: dict):
+    base_model = get_estimator(model_name, params)
+
+    if params["is_regressor"]:
+        return MyRegressorChain(base_model)
+    else:
+        return MyClassifierChain(base_model)
+
+
+def load_iterative_ML(model_name: str, params: dict):
+    base_model = get_estimator(model_name, params)
+
+    return MyIterativeML(base_model)
 
 
 # load scikit-learn pipeline

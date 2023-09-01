@@ -75,6 +75,7 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     """load preprocessed observation data, remove nan instances and return cv object
     Args:
     """
+    meta = {}  # accessory informations for miscellaneous processing.
     source = cfg.processed_obs_path
 
     if not os.path.exists(source):
@@ -91,13 +92,26 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
             names.append(f"{c1}")
     X = X.set_axis(names, axis=1)
     
+    # give meta typhoon informations
+    meta["is_typhoon"] = X.is_typhoon
+
     if cfg.each_input_feature:
         # target과 동일한 feature만 입력으로 사용
         X = X.filter(like=cfg.feature)
     
     _y = joblib.load(source)["y"].reset_index()
     _y = _y[_y.columns.drop(list(_y.filter(regex="pred_00")))]
+    # TODO:
+    # FIXME: time-series forecasting이고, len(pred_h) > 1이고, num_output도 여러개인 3d 데이터가
+    # 출력되어야 한다면, 이 코드 수정해야하고,
+    # config validity check assert문 추가되야하고,
+    # scaler 적용 방식도 바껴야하고
+    # iteration 도는 fitting 함수도 로직이 조금 바껴야하고
+    if cfg.is_timeseries_forecast and cfg.num_outputs > 1:
+        assert False, "Write your elegant code here!"
+
     y = _y.filter(like=cfg.feature)
+    # y = _y.filter(regex=r"(ws|ap)")  # multiple regular expression
     y.index = _y.datetime
     
     if cfg.model_name in cfg.model_using_3d_obs and not cfg.is_lag_used:
@@ -115,11 +129,14 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     X_nonan = X.iloc[np.flatnonzero(~drop_mask)]
     y_nonan = y[~drop_mask]
 
+    # apply to meta typhoon informations
+    meta["is_typhoon"] = meta["is_typhoon"][~drop_mask]
+
     assert not X_nonan.isna().sum().sum()
 
     cv = Custom_kfold_CV(cfg)
 
-    return X_nonan, y_nonan, cv
+    return X_nonan, y_nonan, cv, meta
 
 
 def load_img_data(cfg: OmegaConf) -> tuple:
@@ -136,8 +153,8 @@ def load_img_data(cfg: OmegaConf) -> tuple:
 
     img_path = cfg.data_img_path
 
-    # TODO: CCTV 이미지 경로는 나중에 잘 합쳐놔야함 !
-    # FIXME: 일단 4년치 합쳐지기 전에는 하드코딩 해놓겠음
+    # CCTV 이미지 경로는 나중에 잘 합쳐놔야함 !
+    # 일단 4년치 합쳐지기 전에는 하드코딩 해놓겠음
 
     full_names = []
     full_labels = []

@@ -2,20 +2,20 @@
 # model 관련 설정, tuning 범위 설정 : 별도의 모델별 config에서 설정하고 나중에 합침.
 
 is_singlerun: false
-exp_name: each_out_4input_lag24_diff
+exp_name: each_out_4input_lag24_diff_iter
 # FIXME: experiment name
-gpu_index: 1 #FIXME:
+gpu_index: 2 #FIXME:
 
 on_debug: false  # FIXME:  
 debug_N_trial: 2
 # debug면 dl train, val 횟수 1회씩, n_trials 2회로 바꿈.
 
-n_trials: 30
+n_trials: 10
 # n_trials: hyper-parameter tuning 몇번 돌릴지 설정.
 timeout: null  # python의 None
 give_weight_by:
   default_dist: -100
-  weight_numerator: 300
+  weight: 30
   # is_typhoon: 1
   
 is_regressor: true  # FIXME:
@@ -23,8 +23,14 @@ is_regressor: true  # FIXME:
 # TODO:FIXME: single-point prediction or time-series forecasting 인지 명시
 # 그러고나서 라벨링 생산 방법도 제어하도록!!
 # multi-class multi-output !!!!!!!!!!
-num_class: 1  # FIXME:
-num_outputs: 24 # 
+num_class: 1  # only for classifier
+num_outputs: 1 # timeseries_forecast에서 output은 input feature 중에 있는 아이로 제한
+# 대신 그 중에 어떤 아이들을 예측할건지 선택하도록.
+
+# output sequence 반환 스타일
+is_timeseries_forecast: true
+head_mechanism: iterative  # 기본은 once
+# [once, chain, iterative]
 
 # ============== iteration lists
 for_loop_items: [stations, features, model_versions, models, pred_hours]
@@ -44,9 +50,10 @@ modality_to_use: obs  # img, obs, both 중 하나.  # FIXME:
 labeling_by_cctv_or_vis: obs  # cctv, vis, obs 중 하나.  # FIXME: 
 # obs는 sequence 자체를 예측하는 task인 경우임.
 is_lag_used: true  # dl모델로 time series 3D 데이터 쓸거면 반드시 true로 해야함.
+do_diff_input: true # main에서 study name보고 자동으로 true false 바꿈
 
 lagging_duration: 24 # 48 hour lagging
-each_input_feature: false # true: target과 동일한 feature만 입력으로 사용
+each_input_feature: true # true: target과 동일한 feature만 입력으로 사용
 # false: y in X. X안에 없는 변수는 y로 쓰지 않음... 일단은 그렇게 제한함.
 
 add_typhoon_info: true
@@ -57,7 +64,6 @@ do_distribution_convert: false  # FIXME:
 dist_transform_fn: quantile  # box-cox, yeo-johnson, quantile 중 하나
 do_scaling: true # FIXME:
 scaler: standard  # standard, minmax 중 하나
-do_diff_input: true # main에서 study name보고 자동으로 true false 바꿈
 
 # location_of_720_size: [
 #   Daesan, Gunsan, Haeundae,

@@ -15,7 +15,12 @@ from Step2_pre_train_dl import (
 from lightgbm import log_evaluation
 
 # from torch.utils.tensorboard import SummaryWriter
-from model.load_model import get_estimator, load_multioutput_ML
+from model.load_model import (
+    get_estimator,
+    load_multioutput_ML,
+    load_iterative_ML,
+    load_chain_ML,
+)
 from utils import (
     DotDict,
     edit_params_to_optuna_style,
@@ -46,6 +51,7 @@ def evaluate_kfoldCV_DL(
     y_obs: Union[pd.Series, None],
     X_img: Union[pd.DataFrame, None],
     y_img: Union[pd.DataFrame, None],
+    meta: dict,
     cv: Custom_kfold_CV,
     df_debug: pd.DataFrame,
 ) -> tuple:
@@ -59,6 +65,7 @@ def evaluate_kfoldCV_ML(
     y_obs: pd.Series,
     X_img: pd.DataFrame,
     y_img: pd.DataFrame,
+    meta: dict,
     cv: Custom_kfold_CV,
     df_debug: pd.DataFrame,
 ) -> tuple:
@@ -78,28 +85,31 @@ def evaluate_kfoldCV_ML(
         # new suggested hparams는 cv밖에서 만들어서 cv별 동일하게 적용
         edited_params = edit_params_to_optuna_style(trial, cfg.tuning_params.copy())
     edited_params.update(cfg.fixed_params)
-    edited_params["num_outputs"] = cfg.num_outputs
+
+    if cfg.head_mechanism in ["chain", "iterative"]:
+        edited_params["num_outputs"] = 1  # 1개씩 iteration 돌거니까
+    else:
+        edited_params["num_outputs"] = cfg.num_outputs
+        
     edited_params["is_regressor"] = cfg.is_regressor
 
     # give less weight in y==0 samples
     class_weight = np.ones_like(y_obs.iloc[:, 0])
     if cfg.give_weight_by is not None:
-        # key = list(cfg.give_weight_by.keys())[0]
-        # weight = cfg.give_weight_by[key]
-        # mask = X_obs[key] != 0
-        # class_weight[mask] = weight
-
-        mask = X_obs["is_typhoon"] != 0
-        class_weight[mask] = (
-            1 / X_obs[mask]["typhoon_dist"] * cfg.give_weight_by.weight_numerator
-        )
+        mask = meta["is_typhoon"] != 0
+        class_weight[mask] = cfg.give_weight_by.weight
+        # mask = X_obs["is_typhoon"] != 0
+        # class_weight[mask] = (
+        #     1 / X_obs[mask]["typhoon_dist"] * cfg.give_weight_by.weight_numerator
+        # )
 
     if cfg.model_version == "typhoon_version":
-        mask = X_obs["is_typhoon"] == 1
+        mask = meta["is_typhoon"] == 1
         X_obs = X_obs[mask]
         y_obs = y_obs[mask]
+
     elif cfg.model_version == "non_typhoon_version":
-        mask = X_obs["is_typhoon"] == 0
+        mask = meta["is_typhoon"] == 0
         X_obs = X_obs[mask]
         y_obs = y_obs[mask]
 
@@ -200,11 +210,11 @@ def evaluate_kfoldCV_ML(
                 for i, item in enumerate(X_obs.columns)
                 if item == f"{cfg.feature}_lag00"
             ][0]
-            
+
             base_tr = np.expand_dims(X_tr[:, idx], axis=1)
             base_val = np.expand_dims(X_val[:, idx], axis=1)
             base_te = np.expand_dims(X_te[:, idx], axis=1)
-    
+
             # y_tr_pad = np.pad(y_tr, ((0, 0), (1, 0)), constant_values=0)  # 위, 아래, 좌, 우
             y_tr_pad = np.concatenate([base_tr, y_tr], axis=1)
             y_tr = np.diff(y_tr_pad, axis=1)
@@ -243,8 +253,18 @@ def evaluate_kfoldCV_ML(
                 fit_params[f"verbose"] = False
 
         # loop안에서 모델 빌드해야 model cv독립적으로 생성됨
-        if cfg.num_outputs > 1:
+        # FIXME: regressor, time_series, multi-output 분류계통에 따라 모델불러오기
+        # FIXME: fogTotal의 로직을 빨리 반영해야 안헷갈릴듯...
+        # TODO: chain이 multioutput까지 할려면 nested가 되어야할거같은데 모델 호출 순서가 중요할듯함.
+        if cfg.head_mechanism == "iterative":
+            model = load_iterative_ML(cfg.model_name, edited_params)
+
+        elif cfg.head_mechanism == "chain":
+            model = load_chain_ML(cfg.model_name, edited_params)
+
+        elif cfg.num_outputs > 1:
             model = load_multioutput_ML(cfg.model_name, edited_params)
+
         else:
             model = get_estimator(cfg.model_name, edited_params)
             # model = load_pipe(cfg.model_name, edited_params)
@@ -266,19 +286,25 @@ def evaluate_kfoldCV_ML(
 
         pred_test = model.predict(X_te)
 
-        if cfg.num_outputs > 1:
-            assert pred_test.ndim == 2
+        if cfg.is_timeseries_forecast:
+            if cfg.num_outputs > 1:
+                assert pred_test.ndim == 3
+            else:
+                assert pred_test.ndim == 2
         else:
-            assert pred_test.ndim == 1
-
+            if cfg.num_outputs > 1:
+                assert pred_test.ndim == 2
+            else:
+                assert pred_test.ndim == 1
+        
         # get test score
         assert ~np.isnan(y_te).any(), "nan wasn't removed !"
 
         if cfg.do_diff_input:
             pred_test_dummy = pred_test
             pred_test_cumsum = np.cumsum(pred_test_dummy, axis=1)
-            pred_test= pred_test_cumsum + base_te
-                        
+            pred_test = pred_test_cumsum + base_te
+
         # TODO 이 밑에 코드는 dl과 같아서, 나중에 dl과 합치는 접점 중 하나임.
         if cfg.is_regressor:
             # X 는 일단 건드리는 task 없다고 가정

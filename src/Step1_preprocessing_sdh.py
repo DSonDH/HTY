@@ -33,6 +33,37 @@ def calc_typhoon_dist(latlon: tuple, lat: pd.Series, lon: pd.Series) -> list:
     return dist
 
 
+def get_interpolated_csv(
+    csv: pd.DataFrame,
+    criteria_time_index_str: str,
+    items: list = ["typhoon_dist", "중심기압", "최대풍속"],
+) -> pd.DataFrame:
+    """태풍정보 일치하는곳 추출해서 그 정보를 바탕으로 1시간 간격 interpolate"""
+    bool_ = csv["분석시간"] == criteria_time_index_str
+    indices_ = csv.index[bool_]
+    csv_tmp = csv.iloc[indices_]
+
+    time_indices_interpolated_pred = pd.date_range(
+        csv_tmp["예측시간"].min(), csv_tmp["예측시간"].max(), freq="60T"
+    )
+
+    df_typhoon_pred_interped = pd.DataFrame(
+        index=time_indices_interpolated_pred,
+        columns=items,
+    )
+
+    for i, idx_ in enumerate(csv_tmp["예측시간"]):
+        df_typhoon_pred_interped.loc[idx_, :] = csv_tmp[items].iloc[i]
+
+    # csv_tmp를 보간해서 idx가 포함되는 시간 찾아서 정보 넣기
+    df_typhoon_pred_interped = df_typhoon_pred_interped.astype("float64")
+    df_typhoon_pred_interped = df_typhoon_pred_interped.interpolate(
+        method="linear", limit_direction="forward", axis=0
+    )
+
+    return df_typhoon_pred_interped
+
+
 def preprocess(cfg: OmegaConf) -> None:
     _csv = pd.read_csv(f"./data/csv_merged/merged_data_{cfg.station}.csv")
     _csv = _csv.rename(columns={"일시": "time"})
@@ -97,31 +128,31 @@ def preprocess(cfg: OmegaConf) -> None:
         """
         x["is_typhoon"] = 0
         x["typhoon_dist"] = cfg.give_weight_by.default_dist
+        x["center_pressure"] = -100
+        x["maxWS"] = -100
 
         typhoon_csv_path = "./data/typhoon_10year_forecast"
         csvs = os.listdir(typhoon_csv_path)
         for csv_name in csvs:
             csv = pd.read_csv(f"{typhoon_csv_path}/{csv_name}", encoding="euc-kr")
 
+            typhoon_dist = calc_typhoon_dist(
+                LAT_LON_DICT[cfg.station], csv["위도"], csv["경도"]
+            )
+            csv["typhoon_dist"] = typhoon_dist
+
             time_indices_real_data = pd.date_range(
                 csv["분석시간"].min(), csv["분석시간"].max(), freq="360T"
             )
-
-            time_indices_interpolated_data = pd.date_range(
+            time_indices_interpolated_pred = pd.date_range(
                 csv["분석시간"].min(), csv["분석시간"].max(), freq="60T"
             )
 
             real_data_bool = csv["예측간격"] == 0
-            lat_real_data = csv["위도"][real_data_bool]
-            lon_real_data = csv["경도"][real_data_bool]
-
-            # change time interval (interpolation)
-            typhoon_dist = calc_typhoon_dist(
-                LAT_LON_DICT[cfg.station], lat_real_data, lon_real_data
-            )
+            typhoon_dist_real_data = csv["typhoon_dist"][real_data_bool]
 
             df_typhoon_dist = pd.DataFrame(
-                index=time_indices_interpolated_data, columns=["typhoon_dist"]
+                index=time_indices_interpolated_pred, columns=["typhoon_dist"]
             )
 
             for i, idx in enumerate(time_indices_real_data):
@@ -151,53 +182,40 @@ def preprocess(cfg: OmegaConf) -> None:
             for i, idx in enumerate(time_indices_v2):
                 if idx in df_typhoon_dist.index:
                     x.loc[idx, "typhoon_dist"] = df_typhoon_dist.loc[idx, :].values[0]
+                    # TODO: add 중심기압, 최대풍속
+                    df_typhoon_pred_interped = get_interpolated_csv(
+                        csv, str(csv["분석시간"][i])
+                    )
+                    x.loc[idx, "center_pressure"] = df_typhoon_pred_interped["중심기압"][
+                        idx
+                    ]
+                    x.loc[idx, "maxWS"] = df_typhoon_pred_interped["최대풍속"][idx]
                     real_count += 1
+
                 else:
                     if real_count == 0:
                         x.loc[idx, "typhoon_dist"] = df_typhoon_dist.iloc[0][
                             "typhoon_dist"
                         ]
+                        # 이전 정보는 interpolation할 소스가 하나 없으므로, nearest neighbor로.
+                        bool_ = csv["분석시간"] == str(df_typhoon_dist.index[0])
+                        index_ = csv.index[bool_][0]
+                        x.loc[idx, "center_pressure"] = csv["중심기압"][index_]
+                        x.loc[idx, "maxWS"] = csv["최대풍속"][index_]
+
                     else:
                         x.loc[idx, "typhoon_dist"] = df_typhoon_dist.iloc[-1][
                             "typhoon_dist"
                         ]
-            # csv["typhoon_dist"] = typhoon_dist
-            # typhoon_center_time = pd.to_datetime(
-            #     csv.iloc[np.argmin(typhoon_dist), :]["분석시간"]
-            # )
-            # typhoon_time_start = typhoon_center_time - pd.Timedelta("12H")
-            # typhoon_time_end = typhoon_center_time + pd.Timedelta("12H")
 
-            # time_indices_ver2 = pd.date_range(
-            #     typhoon_time_start, typhoon_time_end, freq="60T"
-            # )
+                        df_typhoon_pred_interped = get_interpolated_csv(
+                            csv, str(df_typhoon_dist.index[-1])
+                        )
 
-            # # 태풍 여부 boolean
-            # x.loc[time_indices_ver2, "is_typhoon"] = 1
-
-            # csv["분석시간"] = pd.to_datetime(csv["분석시간"])
-            # intersection = time_indices.intersection(time_indices_ver2)
-            # exclude = time_indices_ver2.difference(time_indices)
-            # check_exclude = len(exclude) > 0
-
-            # idx = 0
-            # for i, time_idx in enumerate(intersection):
-            #     if time_idx in csv["분석시간"].unique():
-            #         idx += 1
-
-            #         if check_exclude and exclude[-1] < intersection[0] and idx == 1:
-            #             for time_idx_side in exclude:
-            #                 x.loc[time_idx_side, "typhoon_dist"] = typhoon_dist[idx]
-
-            #     x.loc[time_idx, "typhoon_dist"] = typhoon_dist[idx]
-
-            # if (
-            #     check_exclude
-            #     and exclude[-1] < intersection[0]
-            #     and idx == len(intersection)
-            # ):
-            #     for time_idx_side in exclude:
-            #         x.loc[time_idx_side, "typhoon_dist"] = typhoon_dist[idx]
+                        x.loc[idx, "center_pressure"] = df_typhoon_pred_interped[
+                            "중심기압"
+                        ][idx]
+                        x.loc[idx, "maxWS"] = df_typhoon_pred_interped["최대풍속"][idx]
 
             print(f"{len(time_indices_v2)} hours of typhoon informations updated !")
 

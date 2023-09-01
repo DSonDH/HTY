@@ -44,9 +44,25 @@ step 2. do trainig / tuning
 step 3. get final performance or visualize results
 
 ## TODOs
-  1. diff 데이터셋 후처리 방안
-  2. 테스트 후 복원 방안 
-  3. iterative ml 코드 
+  step2 assert 코드 삽입 (? 이는 fogTotal과 합쳐봐야할거같은데)  
+  지금은 output별로 각각 나오는게 다지만 C개 한번에 나오도록(비록 모델은 각각이지만)
+  구현하기 ?
+
+  * metadata (시계열 아닌 데이터, typhoon인지 아닌지 boolean, 특정 조건일때만 나오는 값)
+  이들은 시계열이 아니므로, 시계열 window처리시 빠져야하고,  
+  처리 후에 따로 함께 합쳐져야 함. 이게 class안에 fit 메서드에 구현이 되야함.  
+  꽤 복잡하게 구현이 될듯 함.  
+  
+  * 일단은 X에 태풍정보 추가는 제외하고, 가중치 주는 부분까지만 쓰도록 하자.
+
+  1. iterative ml 코드 
+  2. 중심기압, 최대풍속 넣었으니 이 두 값을 태풍거리로 나누기
+  3. 샘플별 가중치 다시 is_typhoon 으로 바꾸기
+  4. 태풍 전후 +-2일에 대해 최대조위잔차 스칼라값을 태풍별로 그려서 통계내기
+  5. 실제 데이터 갯수, tr, test 기간 정리해서 어떤 태풍 학습하는지 체크
+  6. 기압 갑자기 낮아지는 기압점프 기간 반영?
+  7. 파고, 풍속 로그 스케일로 바꾸기?
+
 (sklearn regressor_chain 구현가능하도록 옵션 넣기)
 
 

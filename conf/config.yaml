@@ -4,13 +4,13 @@
 is_singlerun: false
 exp_name: each_out_4input_lag24_diff
 # FIXME: experiment name
-gpu_index: 1 #FIXME:
+gpu_index: 3 #FIXME:
 
 on_debug: false  # FIXME:  
 debug_N_trial: 2
 # debug면 dl train, val 횟수 1회씩, n_trials 2회로 바꿈.
 
-n_trials: 30
+n_trials: 10
 # n_trials: hyper-parameter tuning 몇번 돌릴지 설정.
 timeout: null  # python의 None
 give_weight_by:
@@ -44,7 +44,6 @@ modality_to_use: obs  # img, obs, both 중 하나.  # FIXME:
 labeling_by_cctv_or_vis: obs  # cctv, vis, obs 중 하나.  # FIXME: 
 # obs는 sequence 자체를 예측하는 task인 경우임.
 is_lag_used: true  # dl모델로 time series 3D 데이터 쓸거면 반드시 true로 해야함.
-do_diff_input: true # main에서 study name보고 자동으로 true false 바꿈
 
 lagging_duration: 24 # 48 hour lagging
 each_input_feature: false # true: target과 동일한 feature만 입력으로 사용
@@ -58,6 +57,7 @@ do_distribution_convert: false  # FIXME:
 dist_transform_fn: quantile  # box-cox, yeo-johnson, quantile 중 하나
 do_scaling: true # FIXME:
 scaler: standard  # standard, minmax 중 하나
+do_diff_input: true # main에서 study name보고 자동으로 true false 바꿈
 
 # location_of_720_size: [
 #   Daesan, Gunsan, Haeundae,

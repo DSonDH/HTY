@@ -49,7 +49,7 @@ def _main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     # load preprocessed(step1) data
     print(f"[trial #{trial_number}] \nstep1 data loading start")
     if cfg.modality_to_use in ["obs", "both"]:
-        X_obs, y_obs, cv = load_obs_data(cfg)
+        X_obs, y_obs, cv, meta = load_obs_data(cfg)
     else:
         X_obs, y_obs = None, None
 
@@ -79,9 +79,9 @@ def _main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
             "fix config.yaml or recheck label data !"
         )
 
-    # y가 range라면, multi-output으로 cfg수정
-    if cfg.is_regressor:
-        cfg.num_outputs = len(y_obs.columns)
+    # # y가 range라면, multi-output으로 cfg수정
+    # if cfg.is_regressor:
+    #     cfg.num_outputs = len(y_obs.columns)
 
     # scaler 저장 위치 설정 (hydra안쓰면서 cfg 없는 항목 추가 가능해짐)
     cfg.scaler_save_path = f"{cfg.log_path}"
@@ -103,11 +103,11 @@ def _main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     print("custom cv start")
     if cfg.model_name in cfg.dl_or_ml["ml"]:
         df_debug, scores_dict, obs_pred_allCV = evaluate_kfoldCV_ML(
-            cfg, trial, X_obs, y_obs, X_img, y_img, cv, df_debug
+            cfg, trial, X_obs, y_obs, X_img, y_img, meta, cv, df_debug
         )
     elif cfg.model_name in cfg.dl_or_ml["dl"]:
         df_debug, scores_dict, obs_pred_allCV = evaluate_kfoldCV_DL(
-            cfg, trial, X_obs, y_obs, X_img, y_img, cv, df_debug
+            cfg, trial, X_obs, y_obs, X_img, y_img, meta, cv, df_debug
         )
     else:
         assert False, (
