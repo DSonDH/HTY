@@ -107,7 +107,7 @@ def visualize_timeSeries_using_log(cfg: Union[DictConfig, OmegaConf]) -> None:
                 best_metrics = None
                 for model in models:
                     target = (
-                        f"./outputs/{cfg.exp_name}/{station}/{pred_hour}/"
+                        f"./outputs/log_{cfg.exp_name}/{station}/{pred_hour}/"
                         + f"{feature}/{model_version}/{model}_{roc}"
                     )
                     all_metric_yamls = list((Path(target)).glob("**/metrics.yaml"))
@@ -153,9 +153,7 @@ def visualize_timeSeries_using_log(cfg: Union[DictConfig, OmegaConf]) -> None:
                 cfg.model_version = model_version
                 cfg.model_name = model
                 cfg.pred_hour = pred_hour
-                cfg.scaler_save_path = (
-                    f"{str(best_metric_yaml.parent.parent)}/scaler_X_cv1.h5"
-                )
+                cfg.scaler_save_path = f"{str(best_metric_yaml.parent.parent)}"
 
                 if cfg.modality_to_use in ["obs", "both"]:
                     X_obs, y_obs, cv, meta = load_obs_data(cfg)
@@ -190,7 +188,8 @@ def visualize_timeSeries_using_log(cfg: Union[DictConfig, OmegaConf]) -> None:
                 print(df)
 
                 # train set testing work ...
-                scaler = joblib.load(cfg.scaler_save_path)
+                cv_idx = 1
+                scaler = joblib.load(f"{cfg.scaler_save_path}/scaler_X_cv{cv_idx}.h5")
                 X_obs_one_feature = X_obs.filter(like=feature)
                 X_obs2 = X_obs_one_feature
 

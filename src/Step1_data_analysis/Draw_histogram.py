@@ -7,9 +7,43 @@ import numpy as np
 import matplotlib.pyplot as plt
 
 
+def draw_histogram_base(
+    feature_name: str,
+    data: pd.DataFrame,
+    site_name: str,
+    save_path: str,
+    num_bins:int = 20,
+    is_log_scale:bool = False,
+):
+    plt.close("all")
+    fig, ax = plt.subplots(figsize=(13, 7))
+    # ax2 = ax.twinx()
+
+    bins = np.linspace(min(data), max(data), num_bins)
+    counts, b, patches = ax.hist(
+        data,  # bins=bins,
+        edgecolor="black",
+        bins=bins,
+        color="b",
+        alpha=0.5,
+        linewidth=1,
+        align="left",
+        log=is_log_scale
+    )
+
+    ax.set_xlabel(f"{feature_name}")
+    # ax.set_ylabel("all times", color="b")
+    # ax2.set_ylabel("typhoon times", color="gray")
+
+    plt.rc("font", size=22)
+    ax.set_title(f"{site_name} {feature_name}", fontsize=25, fontweight="bold")
+
+    plt.savefig(f"{save_path}")
+
+
 def draw_histogram(
     feature_name: str,
-    data: any,
+    data: pd.DataFrame,
     site_name: str,
     save_path: str,
 ) -> None:
@@ -22,23 +56,27 @@ def draw_histogram(
     fig, ax = plt.subplots(figsize=(13, 7))
     ax2 = ax.twinx()
 
-    bins = np.linspace(0, 40, 41)  # bin 경계선 설정. X range설정 효과도 있음
+    bins = np.linspace(min(data_all), max(data_all), 20)  # bin 경계선 설정. X range설정 효과도 있음
     counts, b, patches = ax.hist(
         data_all,  # bins=bins,
         edgecolor="black",
+        bins=bins,
         color="b",
         alpha=0.5,
         linewidth=1,
         align="left",
+        # log=True
     )
 
     counts, b, patches = ax2.hist(
         data_typhoon,  # bins=bins,
         edgecolor=None,
+        bins=bins,
         color="gray",
         alpha=0.8,
         linewidth=0.5,
         align="left",
+        # log=True
     )
 
     ax.set_xlabel(f"{feature_name}")
@@ -215,14 +253,16 @@ def preprocess(cfg: OmegaConf) -> None:
             foi_for_histogram[f"{feature_name}_all"].extend(
                 list(x_nonan[f"{feature_name}"]["lag00"].values)
             )
+
     for feature_name in cfg.features:
         draw_histogram(
             feature_name,
             foi_for_histogram,
             cfg.station,
             (
-            "/home/sdh/HTY/results/statistical_analysis/histogram_typhoonPeriod_"
-            +f"{cfg.station}_{feature_name}.jpg"),
+                "/home/sdh/HTY/results/statistical_analysis/histogram_typhoonPeriod_"
+                + f"{cfg.station}_{feature_name}.jpg"
+            ),
         )
 
 

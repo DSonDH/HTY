@@ -92,7 +92,7 @@ TWH:
 preprocess_ws_window_in_hour: 6
 min_periods: 1
 processed_obs_path: ./data/processed
-data_obs_suffix: 4feature_lag${lagging_duration}_interpolate
+data_obs_suffix: 4feature_lag${lagging_duration}_interpolate_QCv2
 data_img_path:
 # ==============
 

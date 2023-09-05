@@ -157,7 +157,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--config_name",
         type=str,
-        default=f"config_chain.yaml",
+        default=f"config.yaml",
         # default=f"config_iter.yaml",
         help="config for an experiment",
     )

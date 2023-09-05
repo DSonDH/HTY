@@ -203,7 +203,7 @@ def evaluate_kfoldCV_ML(
             transformer_stack.append(fn_dist)
         
         if cfg.do_scaling:
-            if os.path.exists(f"{cfg.scaler_save_path}"):
+            if os.path.exists(f"{cfg.scaler_save_path}/scaler_X_cv{cv_idx}.h5"):
                 # FIXME: apply_transformer함수는 이미 있는 scaler / transformer를 적용하는건 아니라...
                 # 이 경우에 사용이 불편하네
                 # fn_scale = joblib.load(f"./{cfg.scaler_save_path}")

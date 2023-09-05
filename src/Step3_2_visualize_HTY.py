@@ -11,6 +11,7 @@ from Step1_preprocessing_sdh import LAT_LON_DICT, calc_typhoon_dist
 from utils_metrics import calculate_metrics_regression
 from HTY.data.tsunami_dates import METEO
 
+
 typhoon_times = {  # 상륙 전후 3일로 보는게 좋음
     "BAVI": ["20200825", "20200828"],
     "CHABA": ["20160927", "20161007"],
@@ -132,42 +133,65 @@ def plot_and_save_timeseries(
 ) -> None:
     assert len(X_input.columns) > 0, "strange X_input"
 
-    NROWS = len(set([item.split("_")[0] for item in X_input.columns])) + 1
+    NROWS = len(set([item.split('_')[0] for item in X_input.columns])) + 1
     FIG_SIZE = (10, NROWS * 3)
+    Y_RANGE = {"ap": [985, 1035], "wh": [0, 10], "ws": [0, 18], "wp": [0, 13]}
+    legend_loc = "upper center"
 
     time_indices = df.index
-    feature_name = df.columns[0].split("_")[-1]
+    feature_name = df.columns[0].split('_')[-1]
 
     x = np.arange(len(df.filter(like="obs").columns))
+    x_ticks = x[::4]
+    xticklabels_lag = [f"-{i}h" for i in x_ticks[::-1]]
+    xticklabels_pred = [f"{i + 1}h" for i in x_ticks]
 
     for i, idx in enumerate(time_indices):
         # 인접한 시간 너무 많이 뽑아봤자 안보니깐 추출 간격 줄임.
         if not i % (len(cfg.pred_hours_decoded[0]) // 2) == 0:
             continue
 
-        obs = df.filter(like="obs").loc[idx, :]
-        pred = df.filter(like="pred").loc[idx, :]
+        obs = df.filter(like="obs").loc[idx, ::-1]
+        pred = df.filter(like="pred").loc[idx, ::-1]
 
-        fig, axs = plt.subplots(nrows=NROWS, sharex=True, figsize=FIG_SIZE)
-        axs[0].set_title(f"{feature_name} prediction from {idx}")
+        # if feature == "ws" and (pred < 0).any():
+        #     print("")
+
+        assert int(obs.index[0].split('_')[1]) < int(obs.index[-1].split('_')[1]
+        ), "TimeSeries order seems to be reversed!"
+
+        assert int(pred.index[0].split('_')[1]) < int(pred.index[-1].split('_')[1]
+        ), "TimeSeries order seems to be reversed!"
+
+        fig, axs = plt.subplots(nrows=NROWS, figsize=FIG_SIZE) # , sharex=True
+
+        axs[0].set_title(f"{port_name} {feature_name} prediction from {idx}")
         axs[0].scatter(x, pred, label=f"{feature_name}_pred", c="k")
         axs[0].plot(x, obs, label=f"{feature_name}_obs", c="b")
         axs[0].set_ylabel(feature_name)
-        axs[0].legend(loc="lower left")
+        axs[0].set_ylim(Y_RANGE[feature])
+        axs[0].set_xticks(x_ticks)
+        axs[0].set_xticklabels(xticklabels_pred) # fontsize=12
+        axs[0].legend(loc=legend_loc)
         axs[0].grid(which="major", linestyle="-", linewidth="0.5", color="gray")
         axs[0].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
         axs[0].minorticks_on()
 
         x_input = X_input.loc[idx, :]
+
         # draw x input features each
         if cfg.each_input_feature:
             ii = 0
             x_input_feat = x_input.filter(like=feature)
-
-            # 과거 -> 현재순서로
             x_input_feat = x_input_feat[::-1]
+            assert int(x_input_feat.index[0][-2:]) > int(x_input_feat.index[-1][-2:]
+            ), "TimeSeries order seems to be reversed!"
+
             axs[ii + 1].plot(x, x_input_feat[1:], label=f"{feature}_input", c="b")
             axs[ii + 1].set_ylabel(feature)
+            axs[ii + 1].set_ylim(Y_RANGE[feature])
+            axs[ii + 1].set_xticks(x_ticks)
+            axs[ii + 1].set_xticklabels(xticklabels_lag) # fontsize=12
             axs[ii + 1].legend(loc="lower left")
             axs[ii + 1].grid(
                 which="major", linestyle="-", linewidth="0.5", color="gray"
@@ -179,15 +203,18 @@ def plot_and_save_timeseries(
         else:
             for ii, feat_str in enumerate(cfg.features):
                 x_input_feat = x_input.filter(like=feat_str)
-
-                # 과거 -> 현재순서로
                 x_input_feat = x_input_feat[::-1]
+                assert int(x_input_feat.index[0][-2:]) > int(x_input_feat.index[-1][-2:]
+                ), "TimeSeries order seems to be reversed!"
 
                 # axs[i + 1].set_title(f"input ")
                 # axs[i + 1].scatter(x, pred, label=f"{feature_name}_pred", c="k")
                 axs[ii + 1].plot(x, x_input_feat[1:], label=f"{feat_str}_input", c="b")
                 axs[ii + 1].set_ylabel(feat_str)
-                axs[ii + 1].legend(loc="lower left")
+                axs[ii + 1].set_ylim(Y_RANGE[feat_str])
+                axs[ii + 1].set_xticks(x_ticks)
+                axs[ii + 1].set_xticklabels(xticklabels_lag) # fontsize=12
+                axs[ii + 1].legend(loc=legend_loc)
                 axs[ii + 1].grid(
                     which="major", linestyle="-", linewidth="0.5", color="gray"
                 )

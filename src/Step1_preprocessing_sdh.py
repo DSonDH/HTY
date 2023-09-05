@@ -103,7 +103,7 @@ def preprocess(cfg: OmegaConf) -> None:
         y = y.rename(
             columns={
                 "관측시간": "datetime",
-                "조위(cm)": "wh",
+                "조위(cm)": "wh",  # FIXME: 단위 체크 센티미터인지 미터인지
                 "풍속(m/s)": "ws",
                 "기압(hPa)": "ap",
             }
@@ -143,7 +143,7 @@ def preprocess(cfg: OmegaConf) -> None:
         
     else:
         # 보통 전처리 방법 : raw 데이터 가공, lagging 변수 추가 등
-        _csv = pd.read_csv(f"./data/csv_merged/merged_data_{cfg.station}.csv")
+        _csv = pd.read_csv(f"./data/csv_qc_ver2/{cfg.station}.csv")
         _csv = _csv.rename(columns={"일시": "time"})
         _csv = _csv.set_index("time")
         _csv.index = pd.to_datetime(_csv.index)
@@ -151,6 +151,7 @@ def preprocess(cfg: OmegaConf) -> None:
         df = pd.DataFrame(index=_csv.index)
 
         renamer = cfg.features
+        # 미터 단위
         for i, feature in enumerate(["기압", "풍속", "파고", "파주기"]):
             csv_dummy = _csv.filter(like=feature)
             csv_dummy = csv_dummy.rename(columns={csv_dummy.columns[0]: renamer[i]})
@@ -205,19 +206,19 @@ def preprocess(cfg: OmegaConf) -> None:
         정보가 없는 기간은 0같은 값으로 채워넣는 로직
         """
         x["is_typhoon"] = 0
-        x["typhoon_dist"] = cfg.give_weight_by.default_dist
-        x["center_pressure"] = -100
-        x["maxWS"] = -100
+        # x["typhoon_dist"] = cfg.give_weight_by.default_dist
+        # x["center_pressure"] = -100
+        # x["maxWS"] = -100
 
         typhoon_csv_path = "./data/typhoon_10year_forecast"
         csvs = os.listdir(typhoon_csv_path)
         for csv_name in csvs:
             csv = pd.read_csv(f"{typhoon_csv_path}/{csv_name}", encoding="euc-kr")
 
-            typhoon_dist = calc_typhoon_dist(
-                LAT_LON_DICT[cfg.station], csv["위도"], csv["경도"]
-            )
-            csv["typhoon_dist"] = typhoon_dist
+            # typhoon_dist = calc_typhoon_dist(
+            #     LAT_LON_DICT[cfg.station], csv["위도"], csv["경도"]
+            # )
+            # csv["typhoon_dist"] = typhoon_dist
 
             time_indices_real_data = pd.date_range(
                 csv["분석시간"].min(), csv["분석시간"].max(), freq="360T"
@@ -227,11 +228,11 @@ def preprocess(cfg: OmegaConf) -> None:
             )
 
             real_data_bool = csv["예측간격"] == 0
-            typhoon_dist_real_data = csv["typhoon_dist"][real_data_bool]
+            # typhoon_dist_real_data = csv["typhoon_dist"][real_data_bool]
 
-            df_typhoon_dist = pd.DataFrame(
-                index=time_indices_interpolated_pred, columns=["typhoon_dist"]
-            )
+            # df_typhoon_dist = pd.DataFrame(
+            #     index=time_indices_interpolated_pred, columns=["typhoon_dist"]
+            # )
 
             # feature of interest
             # 태풍시기 가장 높은 파고 기준
@@ -241,14 +242,14 @@ def preprocess(cfg: OmegaConf) -> None:
                 else:
                     intersect = x.index.intersection(time_indices_interpolated_pred)
                     foi = x.loc[intersect][f"pred_01_wh"]
-
             else:
                 foi = x.loc[time_indices_interpolated_pred]["wh"]["lag00"]
+
             if len(foi) > 0:
                 criteria_time = foi.index[foi.argmax()]
 
-                for i, idx in enumerate(time_indices_real_data):
-                    df_typhoon_dist.loc[idx, :] = typhoon_dist.values[i]
+                # for i, idx in enumerate(time_indices_real_data):
+                #     df_typhoon_dist.loc[idx, :] = typhoon_dist.values[i]
                 """ nearest dist 기준 criteria time
                 # interpolate distance
                 # df_typhoon_dist = df_typhoon_dist.reset_index()
