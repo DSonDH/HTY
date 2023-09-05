@@ -5,6 +5,7 @@ import pandas as pd
 import numpy as np
 import shutil
 import itertools
+import joblib
 
 from datetime import datetime
 from omegaconf import OmegaConf
@@ -84,7 +85,8 @@ def _main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     #     cfg.num_outputs = len(y_obs.columns)
 
     # scaler 저장 위치 설정 (hydra안쓰면서 cfg 없는 항목 추가 가능해짐)
-    cfg.scaler_save_path = f"{cfg.log_path}"
+    if cfg.scaler_save_path is None:
+        cfg.scaler_save_path = f"{cfg.log_path}"
 
     # result save 저장 위치 설정
     if cfg.is_singlerun:
@@ -102,7 +104,7 @@ def _main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     # 주의 : python list같은경우는 call-by-reference라 다른 함수가 내 변수 바꿔놓음 !
     print("custom cv start")
     if cfg.model_name in cfg.dl_or_ml["ml"]:
-        df_debug, scores_dict, obs_pred_allCV = evaluate_kfoldCV_ML(
+        df_debug, scores_dict, obs_pred_allCV, best_model = evaluate_kfoldCV_ML(
             cfg, trial, X_obs, y_obs, X_img, y_img, meta, cv, df_debug
         )
     elif cfg.model_name in cfg.dl_or_ml["dl"]:
@@ -129,6 +131,7 @@ def _main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     if cfg.save_obs_pred:
         if trial_number == 0:
             obs_pred_allCV.to_csv(f"{cfg.log_path}/obs_pred_allCV_best.csv")
+
         elif is_improved_score(
             direction=cfg.direction,
             before=trial.study.best_value,
@@ -136,6 +139,17 @@ def _main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
         ):
             os.remove(f"{cfg.log_path}/obs_pred_allCV_best.csv")
             obs_pred_allCV.to_csv(f"{cfg.log_path}/obs_pred_allCV_best.csv")
+
+    if cfg.save_model:
+        if trial_number == 0:
+            joblib.dump(best_model, f"{cfg.log_path}/model.h5")
+        elif is_improved_score(
+            direction=cfg.direction,
+            before=trial.study.best_value,
+            after=scores_dict[cfg.best_criteria],
+        ):
+            joblib.dump(best_model, f"{cfg.log_path}/model.h5")
+
 
     return scores_dict[cfg.best_criteria]
 
@@ -177,6 +191,7 @@ def main():
         roc = "rgrs"
     else:
         roc = "clsf"
+    cfg_base.roc = roc
     cfg_base.best_criteria = cfg_base.best_criteria[roc]
 
     if cfg_base.best_criteria in cfg_base.metrics[roc]:
@@ -187,10 +202,18 @@ def main():
     if cfg_base.on_debug:
         cfg_base.n_trials = cfg_base.debug_N_trial
 
-    if "diff" in cfg_base.exp_name:
-        cfg_base.do_diff_input = True
-    else:
-        cfg_base.do_diff_input = False
+    # total wave height 예측하는 모델이면 바뀌는 / 간단해지는 부분들 !
+    if "TWH" in cfg_base.exp_name:
+        cfg_base.data_obs_suffix = cfg_base.TWH.data_obs_suffix
+        cfg_base.cv_periods = cfg_base.cv_periods_TWH
+        # predict only waveheight !
+        cfg_base.features = ["wh"]
+
+    # output은 diff일지라도 input은 아닐수도 있잖아 .. ?
+    # if "diff" in cfg_base.exp_name:
+    #     cfg_base.do_diff_input = True
+    # else:
+    #     cfg_base.do_diff_input = False
 
     var_names = [item[:-1] for item in cfg_base.for_loop_items]
 
@@ -198,6 +221,12 @@ def main():
     for item in itertools.product(*iteration_items):
         # iteration variable setting
         i_var = DotDict(dict(zip(var_names, item)))
+
+        print(f"\n\n{'=' * 20} now experimenting {'=' * 20}")
+        print(f"exp_name : {cfg_base.exp_name}")
+        for k, v in i_var.items():
+            print(f"{k} : {v}")
+        print(f"{'=' * 60}")
 
         # TODO 밑에 변수들 순서가 좀 의식의 흐름인데, 깔끔하게 정리할 수 있을듯...
         # FIXME 불필요한 config를 함수 호출 깊이 가져갈 필요가 없음.
@@ -282,6 +311,7 @@ def main():
         # for i in range(len(loaded_study.trials)):
         #     print(loaded_study.trials[i].datetime_start)
 
+        OmegaConf.save(cfg, f"{cfg.log_path}/config_params.yaml")
         if cfg.is_singlerun:
             _main_for_optuna(0, cfg)
         else:
@@ -314,7 +344,7 @@ def main():
                     f"{cfg.log_path}/{study.best_trial.number}/best_model.pt",
                     f"{cfg.log_path}/best_model.pt",
                 )
-
+            
             # pruning 옵션?
             # pruning은 early stop과 거의 유사한듯 함.
             # 더 나은 파라미터 도와주는게 아니라, 엉터리 trial을 빨리 종료하는게 다인듯?

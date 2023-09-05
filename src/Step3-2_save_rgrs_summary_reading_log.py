@@ -9,7 +9,8 @@ import argparse
 from pathlib import Path
 from omegaconf import DictConfig, OmegaConf
 
-# from Step3-2_vi
+from utils import convert_pred_hours
+
 from Step3_2_visualize_HTY import (
     typhoon_times,
     plot_and_save_timeseries,
@@ -21,6 +22,10 @@ from Step3_2_visualize_HTY import (
 
 def visualize_timeSeries_using_log(cfg: Union[DictConfig, OmegaConf]) -> None:
     pred_hours = cfg.pred_hours
+
+    pred_hours_decoded = convert_pred_hours(pred_hours)
+    cfg.pred_hours_decoded = pred_hours_decoded
+
     models = cfg.models
     ports = cfg.stations
 
@@ -44,16 +49,16 @@ def visualize_timeSeries_using_log(cfg: Union[DictConfig, OmegaConf]) -> None:
         for port in ports:
             source = f"{cfg.processed_obs_path}/{port}_{cfg.data_obs_suffix}.pkl"
 
-            X_input = joblib.load(source)["x"]
-            X_input = X_input.set_axis(
-                [f"{c1}_{c2}" for c1, c2 in X_input.columns], axis=1
-            )
-
-            if cfg.each_input_feature:
-                # target과 동일한 feature만 입력으로 사용
-                X_input = X_input.filter(like=cfg.feature)
-
             for feature in cfg.features:
+                X_input = joblib.load(source)["x"]
+                X_input = X_input.set_axis(
+                    [f"{c1}_{c2}" for c1, c2 in X_input.columns], axis=1
+                )
+                if cfg.each_input_feature:
+                    # target과 동일한 feature만 입력으로 사용
+                    X_input = X_input.filter(like=feature)
+                assert len(X_input.columns) > 0, "no features remained !"
+
                 # for pred_hour in pred_hours:
                 #     cfg.pred_hour = pred_hour
                 pred_hour = pred_hours[0]
@@ -86,8 +91,13 @@ def visualize_timeSeries_using_log(cfg: Union[DictConfig, OmegaConf]) -> None:
                         best_metrics = OmegaConf.load(best_metric_yaml)
 
                 # assert best_value > 0, "f1 score is strange T_T"
-                assert best_model_name is not None, "best model name is strange !!!"
-                assert best_metrics is not None, "best model metrics is strange !!!"
+                if best_model_name is None:
+                    print("best model name is strange !!!")
+                    continue
+
+                if best_metrics is None:
+                    print("best model metrics is strange !!!")
+                    continue
 
                 best_csv_str = (
                     f"{str(best_metric_yaml.parent.parent)}/obs_pred_allCV_best.csv"
@@ -108,7 +118,12 @@ def visualize_timeSeries_using_log(cfg: Union[DictConfig, OmegaConf]) -> None:
                 typhoon_indices = get_typhoon_indices(cfg.typhoon_csv_path, cfg.station)
                 intersection = best_csv.index.intersection(typhoon_indices)
                 plot_and_save_timeseries(
-                    port, model_version, best_csv.loc[intersection, :], cfg, X_input
+                    port,
+                    model_version,
+                    feature,
+                    best_csv.loc[intersection, :],
+                    cfg,
+                    X_input,
                 )
                 # for typhoon in typhoon_times.keys():
                 #     bool1 = pd.to_datetime(typhoon_times[typhoon][0]) <= pd.to_datetime(
@@ -142,7 +157,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "--config_name",
         type=str,
-        default=f"config.yaml",
+        default=f"config_chain.yaml",
+        # default=f"config_iter.yaml",
         help="config for an experiment",
     )
     args = parser.parse_args()

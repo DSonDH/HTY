@@ -50,7 +50,7 @@ modality_to_use: obs  # img, obs, both 중 하나.  # FIXME:
 labeling_by_cctv_or_vis: obs  # cctv, vis, obs 중 하나.  # FIXME: 
 # obs는 sequence 자체를 예측하는 task인 경우임.
 is_lag_used: true  # dl모델로 time series 3D 데이터 쓸거면 반드시 true로 해야함.
-do_diff_input: true # main에서 study name보고 자동으로 true false 바꿈
+do_diff_input: false # main에서 study name보고 자동으로 true false 바꿈
 
 lagging_duration: 24 # 48 hour lagging
 each_input_feature: true # true: target과 동일한 feature만 입력으로 사용

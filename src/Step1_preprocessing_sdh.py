@@ -1,6 +1,7 @@
 import os
 import argparse
 from omegaconf import OmegaConf
+from pathlib import Path
 
 import pandas as pd
 import numpy as np
@@ -65,60 +66,137 @@ def get_interpolated_csv(
 
 
 def preprocess(cfg: OmegaConf) -> None:
-    _csv = pd.read_csv(f"./data/csv_merged/merged_data_{cfg.station}.csv")
-    _csv = _csv.rename(columns={"일시": "time"})
-    _csv = _csv.set_index("time")
-    _csv.index = pd.to_datetime(_csv.index)
 
-    df = pd.DataFrame(index=_csv.index)
+    if "TWH" in cfg.exp_name:
+        x = None
+        for feature in cfg.features:
+            target = (
+                f"./outputs/{cfg.TWH.csv_as_input_exp_name}/{cfg.station}/"
+                + f"{cfg.pred_hour}/{feature}/{cfg.model_version}/"
+                + f"{cfg.model_name}_{cfg.roc}"
+            )
+            csv_path = list((Path(target)).glob("**/obs_pred_allCV_best.csv"))[0]
+            csv = pd.read_csv(str(csv_path))
+            assert len(csv) > 0, "recorded csv has no informations !"
 
-    renamer = cfg.features
-    for i, feature in enumerate(["기압", "풍속", "파고", "파주기"]):
-        csv_dummy = _csv.filter(like=feature)
-        csv_dummy = csv_dummy.rename(columns={csv_dummy.columns[0]: renamer[i]})
-        df = pd.concat([df, csv_dummy], axis=1)
+            csv = csv.set_index(pd.to_datetime(csv.datetime))
+            csv = csv.drop(columns=["datetime"])
 
-    df = df.sort_index()
+            feature_tmp = csv.filter(like=f"{feature}")
+            feature_pred = feature_tmp.filter(like="pred")
+            feature_obs = feature_tmp.filter(like="obs")
 
-    # do pre-processing if you need it
-    df = df.fillna(method="ffill", limit=2).fillna(method="bfill", limit=2)
+            if x is None:
+                x = pd.DataFrame(index=csv.index)
 
-    if cfg.preprocess_ws_window_in_hour is not None:
-        df.ws = df.ws.rolling(
-            f"{cfg.preprocess_ws_window_in_hour * 60}T", min_periods=cfg.min_periods
-        ).mean()
+            # obs로 채워서 pred랑 비교하고싶으면 코드 바꾸기
+            x = pd.concat([x, feature_pred], axis=1)
 
-    # instance extraction
-    x = pd.concat(
-        [
-            df.shift(lag).add_prefix(f"lag_{lag:02d}_")
-            for lag in range(0, cfg.lagging_duration + 1)
-        ],
-        axis=1,  # column이 늘어남
-    )
+        y = pd.read_csv(cfg.TWH.tide_obs)
 
-    if isinstance(cfg.pred_hours[0], str):
-        values = cfg.pred_hours[0][6:-1]
-        from_ = int(values.split("_")[0])
-        to_ = int(values.split("_")[1])
-        interval_ = int(values.split("_")[2])
-        pred_hours = np.arange(from_, to_ + 1, interval_)
+        # 안쓰는거. 파주기가 있었어야 함.
+        y = y.drop(columns=["풍향(deg)", "풍속(m/s)", "기압(hPa)"])
+
+        # 1시간 간격 resampling
+        y = y[::60]
+
+        y = y.rename(
+            columns={
+                "관측시간": "datetime",
+                "조위(cm)": "wh",
+                "풍속(m/s)": "ws",
+                "기압(hPa)": "ap",
+            }
+        )
+
+        # 얘 시간이 이상하게 기록되어서 하드코딩 조치함.
+        test = [item.replace("/", "-") if "/" in item else item for item in y.datetime]
+        test[2880] = '2' + test[2880]
+        y.datetime = pd.to_datetime(test)
+        # for i in range(len(test)):
+        #     if len(test[i].split(" ")[0]) < 10:
+        #         print(i, test[i])
+        y = y.set_index(y.datetime)
+        y = y.drop(columns=["datetime"])
+
+        # X 는 2년치 학습기간에서 추출한거고,
+        # y 는 10년치 모은 자료라
+        # y를 2년치로 줄인다.
+        y = y.loc[x.index]
+        y = y.replace('-', np.nan)
+        y = y.astype(float)
+
+        if isinstance(cfg.pred_hours[0], str):
+            values = cfg.pred_hours[0][6:-1]
+            from_ = int(values.split("_")[0])
+            to_ = int(values.split("_")[1])
+            interval_ = int(values.split("_")[2])
+            pred_hours = np.arange(from_, to_ + 1, interval_)
+        else:
+            pred_hours = cfg.pred_hours
+
+        y = pd.concat(
+            [y.shift(-1 * pred).add_prefix(f"pred_{pred:02d}_") for pred in pred_hours],
+            axis=1,  # column이 늘어남
+        )
+        assert len(x) == len(y), "TWH data X, y length mismatch !"
+        
     else:
-        pred_hours = cfg.pred_hours
+        # 보통 전처리 방법 : raw 데이터 가공, lagging 변수 추가 등
+        _csv = pd.read_csv(f"./data/csv_merged/merged_data_{cfg.station}.csv")
+        _csv = _csv.rename(columns={"일시": "time"})
+        _csv = _csv.set_index("time")
+        _csv.index = pd.to_datetime(_csv.index)
 
-    y = pd.concat(
-        [df.shift(-1 * pred).add_prefix(f"pred_{pred:02d}_") for pred in pred_hours],
-        axis=1,  # column이 늘어남
-    )
+        df = pd.DataFrame(index=_csv.index)
 
-    x.index.name = "datetime"
-    y.index.name = "datetime"
+        renamer = cfg.features
+        for i, feature in enumerate(["기압", "풍속", "파고", "파주기"]):
+            csv_dummy = _csv.filter(like=feature)
+            csv_dummy = csv_dummy.rename(columns={csv_dummy.columns[0]: renamer[i]})
+            df = pd.concat([df, csv_dummy], axis=1)
 
-    index = [(i.split("_")[0] + i.split("_")[1], i.split("_")[2]) for i in x.columns]
-    col1 = [index[i][1] for i in range(len(index))]
-    col2 = [index[i][0] for i in range(len(index))]
-    x.columns = [col1, col2]  # 2중 column
+        df = df.sort_index()
 
+        # do pre-processing if you need it
+        df = df.fillna(method="ffill", limit=2).fillna(method="bfill", limit=2)
+
+        if cfg.preprocess_ws_window_in_hour is not None:
+            df.ws = df.ws.rolling(
+                f"{cfg.preprocess_ws_window_in_hour * 60}T", min_periods=cfg.min_periods
+            ).mean()
+
+        # instance extraction
+        x = pd.concat(
+            [
+                df.shift(lag).add_prefix(f"lag_{lag:02d}_")
+                for lag in range(0, cfg.lagging_duration + 1)
+            ],
+            axis=1,  # column이 늘어남
+        )
+
+        if isinstance(cfg.pred_hours[0], str):
+            values = cfg.pred_hours[0][6:-1]
+            from_ = int(values.split("_")[0])
+            to_ = int(values.split("_")[1])
+            interval_ = int(values.split("_")[2])
+            pred_hours = np.arange(from_, to_ + 1, interval_)
+        else:
+            pred_hours = cfg.pred_hours
+
+        y = pd.concat(
+            [df.shift(-1 * pred).add_prefix(f"pred_{pred:02d}_") for pred in pred_hours],
+            axis=1,  # column이 늘어남
+        )
+
+        x.index.name = "datetime"
+        y.index.name = "datetime"
+
+        index = [(i.split("_")[0] + i.split("_")[1], i.split("_")[2]) for i in x.columns]
+        col1 = [index[i][1] for i in range(len(index))]
+        col2 = [index[i][0] for i in range(len(index))]
+        x.columns = [col1, col2]  # 2중 column
+    
     if cfg.add_typhoon_info:
         """
         TODO:
@@ -155,69 +233,91 @@ def preprocess(cfg: OmegaConf) -> None:
                 index=time_indices_interpolated_pred, columns=["typhoon_dist"]
             )
 
-            for i, idx in enumerate(time_indices_real_data):
-                df_typhoon_dist.loc[idx, :] = typhoon_dist.values[i]
-
-            # interpolate distance
-            # df_typhoon_dist = df_typhoon_dist.reset_index()
-            # df_typhoon_dist.drop(columns=["index"], inplace=True)
-            df_typhoon_dist = df_typhoon_dist.astype("float64")
-            df_typhoon_dist = df_typhoon_dist.interpolate(
-                method="linear", limit_direction="forward", axis=0
-            )
-
-            critetia_time = df_typhoon_dist.index[
-                df_typhoon_dist["typhoon_dist"].argmin()
-            ]
-
-            time_indices_v2 = pd.date_range(
-                critetia_time - pd.Timedelta("12H"),
-                critetia_time + pd.Timedelta("12H"),
-                freq="60T",
-            )
-
-            x.loc[time_indices_v2, "is_typhoon"] = 1
-
-            real_count = 0
-            for i, idx in enumerate(time_indices_v2):
-                if idx in df_typhoon_dist.index:
-                    x.loc[idx, "typhoon_dist"] = df_typhoon_dist.loc[idx, :].values[0]
-                    # TODO: add 중심기압, 최대풍속
-                    df_typhoon_pred_interped = get_interpolated_csv(
-                        csv, str(csv["분석시간"][i])
-                    )
-                    x.loc[idx, "center_pressure"] = df_typhoon_pred_interped["중심기압"][
-                        idx
-                    ]
-                    x.loc[idx, "maxWS"] = df_typhoon_pred_interped["최대풍속"][idx]
-                    real_count += 1
-
+            # feature of interest
+            # 태풍시기 가장 높은 파고 기준
+            if "TWH" in cfg.exp_name:
+                if not x.index.isin(time_indices_interpolated_pred).any():
+                    foi = pd.DataFrame([])
                 else:
-                    if real_count == 0:
-                        x.loc[idx, "typhoon_dist"] = df_typhoon_dist.iloc[0][
-                            "typhoon_dist"
-                        ]
-                        # 이전 정보는 interpolation할 소스가 하나 없으므로, nearest neighbor로.
-                        bool_ = csv["분석시간"] == str(df_typhoon_dist.index[0])
-                        index_ = csv.index[bool_][0]
-                        x.loc[idx, "center_pressure"] = csv["중심기압"][index_]
-                        x.loc[idx, "maxWS"] = csv["최대풍속"][index_]
+                    intersect = x.index.intersection(time_indices_interpolated_pred)
+                    foi = x.loc[intersect][f"pred_01_wh"]
 
-                    else:
-                        x.loc[idx, "typhoon_dist"] = df_typhoon_dist.iloc[-1][
-                            "typhoon_dist"
-                        ]
+            else:
+                foi = x.loc[time_indices_interpolated_pred]["wh"]["lag00"]
+            if len(foi) > 0:
+                criteria_time = foi.index[foi.argmax()]
 
-                        df_typhoon_pred_interped = get_interpolated_csv(
-                            csv, str(df_typhoon_dist.index[-1])
-                        )
+                for i, idx in enumerate(time_indices_real_data):
+                    df_typhoon_dist.loc[idx, :] = typhoon_dist.values[i]
+                """ nearest dist 기준 criteria time
+                # interpolate distance
+                # df_typhoon_dist = df_typhoon_dist.reset_index()
+                # df_typhoon_dist.drop(columns=["index"], inplace=True)
+                df_typhoon_dist = df_typhoon_dist.astype("float64")
+                df_typhoon_dist = df_typhoon_dist.interpolate(
+                    method="linear", limit_direction="forward", axis=0
+                )
 
-                        x.loc[idx, "center_pressure"] = df_typhoon_pred_interped[
-                            "중심기압"
-                        ][idx]
-                        x.loc[idx, "maxWS"] = df_typhoon_pred_interped["최대풍속"][idx]
+                critetia_time = df_typhoon_dist.index[
+                    df_typhoon_dist["typhoon_dist"].argmin()
+                ]
+                """
+                time_indices_v2 = pd.date_range(
+                    criteria_time - pd.Timedelta("12H"),
+                    criteria_time + pd.Timedelta("12H"),
+                    freq="60T",
+                )
 
-            print(f"{len(time_indices_v2)} hours of typhoon informations updated !")
+                x.loc[time_indices_v2, "is_typhoon"] = 1
+
+                # dist 범위랑, 파고 기준 인덱스랑 달라서 없는 시간을 참조하는 일이 발생하는 듯 함.
+                # 어차피 성능 얼마 오르지도 않을거, 말도 안되는 방식 고민하느니 그냥 
+                # 빼버리는게 나을것임...
+                # 즉 typhoon dist는 파고 고려하는 순간 뺀다.
+                # center_pressure, max wind speed도 동일한 이유로 
+                # 구할 수 없는(태풍기록 보다 이른 시기) 시기가 += 12시간 범위에 잡히므로
+                # 뺀다!
+
+                # real_count = 0
+                # for i, idx in enumerate(time_indices_v2):
+                #     if idx in df_typhoon_dist.index:
+                #         x.loc[idx, "typhoon_dist"] = df_typhoon_dist.loc[idx, :].values[0]
+                #         # TODO: add 중심기압, 최대풍속
+                #         df_typhoon_pred_interped = get_interpolated_csv(
+                #             csv, str(csv["분석시간"][i])
+                #         )
+                #         x.loc[idx, "center_pressure"] = df_typhoon_pred_interped["중심기압"][
+                #             idx
+                #         ]
+                #         x.loc[idx, "maxWS"] = df_typhoon_pred_interped["최대풍속"][idx]
+                #         real_count += 1
+
+                #     else:
+                #         if real_count == 0:
+                #             x.loc[idx, "typhoon_dist"] = df_typhoon_dist.iloc[0][
+                #                 "typhoon_dist"
+                #             ]
+                #             # 이전 정보는 interpolation할 소스가 하나 없으므로, nearest neighbor로.
+                #             bool_ = csv["분석시간"] == str(df_typhoon_dist.index[0])
+                #             index_ = csv.index[bool_][0]
+                #             x.loc[idx, "center_pressure"] = csv["중심기압"][index_]
+                #             x.loc[idx, "maxWS"] = csv["최대풍속"][index_]
+
+                #         else:
+                #             x.loc[idx, "typhoon_dist"] = df_typhoon_dist.iloc[-1][
+                #                 "typhoon_dist"
+                #             ]
+
+                #             df_typhoon_pred_interped = get_interpolated_csv(
+                #                 csv, str(df_typhoon_dist.index[-1])
+                #             )
+
+                #             x.loc[idx, "center_pressure"] = df_typhoon_pred_interped[
+                #                 "중심기압"
+                #             ][idx]
+                #             x.loc[idx, "maxWS"] = df_typhoon_pred_interped["최대풍속"][idx]
+
+                print(f"{len(time_indices_v2)} hours of typhoon informations updated !")
 
     if not cfg.processed_obs_path.endswith(".pkl"):
         save_fullPath = (

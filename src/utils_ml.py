@@ -16,7 +16,12 @@ from sklearn.utils.metadata_routing import (
 )
 from sklearn.utils._param_validation import HasMethods, StrOptions
 from sklearn.model_selection import cross_val_predict
-from sklearn.multioutput import _fit_estimator, MultiOutputRegressor
+from sklearn.multioutput import _fit_estimator, MultiOutputRegressor, MultiOutputClassifier
+
+
+class MyMultiOutputClassifier(MultiOutputClassifier):
+    def __init__(self) -> None:
+        assert False, "Write your elegant code here !"
 
 
 class MyMultiOutputRegressor(MultiOutputRegressor):

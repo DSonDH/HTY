@@ -1,4 +1,4 @@
-from typing import Union, Tuple
+from typing import List, Union, Tuple
 from PIL import Image
 from omegaconf import OmegaConf, DictConfig
 
@@ -15,7 +15,49 @@ from sklearn.preprocessing import (
     StandardScaler,
     MinMaxScaler,
 )
+
 # miscellaneous util files
+
+
+def convert_pred_hours(pred_hour_cfg: List[Union[str, int]]) -> Union[int, np.ndarray]:
+    """range나 category로 여러 시간대 표기한 것 시간 정보 뽑아내기.
+    그냥 숫자 표기했으면 그 숫자 반환
+
+    test case 1
+        pred_hour_cfg = ["category(1_2_4_8)", 1, 3, 6, "range(0_24_1)"]
+
+    test case 2
+        pred_hour_cfg = ["category(0_1_3_6)", "category(1_3_6)", 1, 3, 6, "range(1_24_1)"]
+    """
+    all_times = []
+    for values in pred_hour_cfg:
+        if isinstance(values, str):
+            if "range" in values:
+                values_edit = values[6:-1]
+                from_ = int(values_edit.split("_")[0])
+                to_ = int(values_edit.split("_")[1])
+                interval_ = int(values_edit.split("_")[2])
+                pred_hours = np.arange(from_, to_ + 1, interval_)
+
+            elif "category" in values:
+                values_edit = values[9:-1]
+                splits = values_edit.split("_")
+                items_ = [int(item) for item in splits]
+                pred_hours = np.array(items_)
+            else:
+                raise ValueError
+        else:
+            pred_hours = values
+
+        if isinstance(pred_hours, int):
+            pred_hours = [pred_hours]
+
+        if isinstance(pred_hours, np.ndarray):
+            pred_hours = [int(item) for item in pred_hours]
+
+        all_times.append(pred_hours)
+
+    return all_times
 
 
 class DotDict(dict):
@@ -268,12 +310,15 @@ def apply_transformer(
                 y도 lag00으로 일괄 처리함.
     """
     y_features = set([item.split("_")[-1] for item in y_obs.filter(like="01").columns])
-    X_features = set([item.split("_")[0] for item in X_obs.filter(like="00").columns])
+    if "TWH" in cfg.exp_name:
+        X_features = set([item.split("_")[-1] for item in X_obs.filter(like="01").columns])
+    else:
+        X_features = set([item.split("_")[0] for item in X_obs.filter(like="00").columns])
 
     assert len(y_features) == 1, "We assuming only one feature for y ..."
-    assert y_features.issubset(
-        X_features
-    ), "y is not included in X. Is it right to apply distribution transformer?"
+    assert y_features.issubset(X_features), (
+        "y is not included in X. Is it right to apply distribution transformer?"
+    )
 
     if mode == "distribution_convert":
         transformer_name = cfg.dist_transform_fn

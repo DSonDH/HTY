@@ -19,6 +19,7 @@ class Custom_kfold_CV:
     Method:
         split
     """
+
     def __init__(self, cfg: OmegaConf):
         self.cfg = cfg
         self.cv_periods = cfg.cv_periods
@@ -51,9 +52,9 @@ class Custom_kfold_CV:
             trVal_idx = np.flatnonzero(~test_mask)
 
             # FIXME 그룹설정은 하고싶고, 클래스 비율은 따질 게 없으니까 .. dummy y만들어서 줌.
-            y_dummy = np.random.randint(0, 4, len(y_train))  
+            y_dummy = np.random.randint(0, 4, len(y_train))
             groups = y_train.index.year * 366 + y_train.index.dayofyear
-            
+
             train_idx, valid_idx = list(
                 self.SGKFold.split(X_train, y_dummy, groups=groups)
             )[0]
@@ -77,30 +78,32 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     """
     meta = {}  # accessory informations for miscellaneous processing.
     source = cfg.processed_obs_path
-
+    
     if not os.path.exists(source):
         print("Dataset do not exist. Preprocess first!")
         preprocess(cfg)
 
     X = joblib.load(source)["x"]
 
-    names = []
-    for c1, c2 in X.columns:
-        if c2 != '':
-            names.append(f"{c1}_{c2}")
-        else: 
-            names.append(f"{c1}")
-    X = X.set_axis(names, axis=1)
-    
+    if not "TWH" in cfg.exp_name:
+        names = []
+        for c1, c2 in X.columns:
+            if c2 != "":
+                names.append(f"{c1}_{c2}")
+            else:
+                names.append(f"{c1}")
+        X = X.set_axis(names, axis=1)
+
     # give meta typhoon informations
     meta["is_typhoon"] = X.is_typhoon
 
     if cfg.each_input_feature:
         # target과 동일한 feature만 입력으로 사용
         X = X.filter(like=cfg.feature)
-    
+
     _y = joblib.load(source)["y"].reset_index()
     _y = _y[_y.columns.drop(list(_y.filter(regex="pred_00")))]
+
     # TODO:
     # FIXME: time-series forecasting이고, len(pred_h) > 1이고, num_output도 여러개인 3d 데이터가
     # 출력되어야 한다면, 이 코드 수정해야하고,
@@ -111,15 +114,16 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
         assert False, "Write your elegant code here!"
 
     y = _y.filter(like=cfg.feature)
+
     # y = _y.filter(regex=r"(ws|ap)")  # multiple regular expression
     y.index = _y.datetime
-    
+
     if cfg.model_name in cfg.model_using_3d_obs and not cfg.is_lag_used:
         assert 0, (
             "model and input processing description does not match !!! \n "
             "Example : time series 3D data 뽑아야 하는데 lagging 날리는 옵션 넣는 경우"
         )
-    
+
     if not cfg.is_lag_used:
         X = X.filter(like="lag00")
 
@@ -189,7 +193,7 @@ def load_img_data(cfg: OmegaConf) -> tuple:
     # 각 timepoint별로, 미래 예측시간이 있으면 그 timepoint select.
     select_idx = []
     new_labels = []
-    for i in range(len(y_img)): 
+    for i in range(len(y_img)):
         future = y_img.index[i] + pd.Timedelta(hours=cfg.pred_hour)
         if future in y_img.index:
             select_idx.append(i)
@@ -202,7 +206,7 @@ def load_img_data(cfg: OmegaConf) -> tuple:
     X_img2 = X_img.iloc[select_idx]
     y_img2 = y_img.iloc[select_idx].copy()
     y_img2["cctv_gt"] = new_labels
-    
+
     cv = Custom_kfold_CV(cfg)
 
     return X_img2, y_img2, cv

@@ -140,83 +140,120 @@ def calculate_metrics_classification(
     """
 
 
-def calculate_correlation(true: np.ndarray, pred: np.ndarray) -> float:
-    def calc_an_intance(true: np.ndarray, pred: np.ndarray) -> float:
-        sig_p = np.std(pred, axis=0)
-        sig_g = np.std(true, axis=0)
+def calculate_correlation(obs: np.ndarray, pred: np.ndarray) -> float:
+    """calculate Pearson Correlation Coefficient"""
 
-        if (sig_g == 0) or (sig_p * sig_g == 0):
-            # prevent zero division and allocate worst score
+    def calc_an_intance(obs: np.ndarray, pred: np.ndarray) -> float:
+        """this actual correlation calculating function takes 1d data and returns a scalar"""
+        assert (
+            obs.ndim == 1
+        ), "observation shape should be 1d array for correlation calculation"
+        assert (
+            pred.ndim == 1
+        ), "prediction shape should be 1d array for correlation calculation"
+
+        std_pred = pred.std()
+        std_obs = obs.std()
+
+        # prevent zero division and allocate dummy score
+        if (std_obs == 0) or (std_pred * std_obs == 0):
             return np.float64(1)
 
-        m_p = pred.mean(0)
-        m_g = true.mean(0)
-        ind = sig_g != 0
-        corr = ((pred - m_p) * (true - m_g)).mean(0) / (sig_p * sig_g)
-        corr = (corr[ind]).mean()
+        mean_pred = pred.mean()
+        mean_obs = obs.mean()
+        corr = ((pred - mean_pred) * (obs - mean_obs)).mean() / (std_pred * std_obs)
 
         return corr
 
-    # calculation
-    if true.ndim > 1:
-        corrs = []
-        for i in range(true.shape[1]):
-            corrs.append(calc_an_intance(true[:, i], pred[:, i]))
-        return np.mean(corrs)
+    # 각 instance별로 all time point합쳐서 corr계산
+    # output도 여러개면 각각 계산함.
+    if obs.ndim == 1:
+        return calc_an_intance(obs, pred)
+
+    elif obs.ndim == 2:
+        corrs = np.zeros(obs.shape[0])
+        for i in range(len(obs)):
+            corrs[i] = calc_an_intance(obs[i, :], pred[i, :])
+        return corrs.mean()
+    
+    elif obs.ndim == 3:
+        corrs = np.zeros(obs.shape[0] * obs.shape[1])
+
+        count = 0
+        for i in range(obs.shape[0]):
+            for j in range(obs.shape[1]):
+                corrs[count] = calc_an_intance(obs[i, j, :], pred[i, j, :])
+                count += 1
+        return corrs.mean()
 
     else:
-        return calc_an_intance(true, pred)
+        return ValueError
 
 
 def calculate_metrics_regression(
-    true: np.ndarray = None, pred: np.ndarray = None
+    obs: np.ndarray = None, pred: np.ndarray = None
 ) -> dict:
     """true, pred로 성능 계산
+    https://sequence-data.tistory.com/5
     # CAUTION !!
-    1. pred를 one-hot vector로 받지 않음 (No N x num_class).
-        pred.max(axis=1) 처리하고 받음.
     Args:
-        true : np.ndarray (N x 1)
-        pred : np.ndarray (N x 1)
+        true : np.ndarray (N x M)
+        pred : np.ndarray (N x M)
 
     Return:
         A dictionary containing; mae, mse, rmse, corr
+
+    test case 1d TS forecasting
+        obs = np.array([1., 1., 1., 1.])
+        pred = np.array([1.1, 1.1, 1.1, 1.1])
+
+    test case 1d TS forecasting2
+        obs = np.array([0, 0, 1., 2.1, 2.1])
+        pred = np.array([1, 1, 0.5, 2.1, 2.1])
+
+    test case 2d TS forecasting
+        obs = np.array([[0, 0, 1, 1], [0, 0, 2.1, 2.1]])
+        pred = np.array([[0, 0, 1, 1], [1, 1, 1.1, 1.1]])
+
+    test case 2d multi-output regression
+        obs = np.array([[0, 1, 2, 3], [0, 0, 0., 0.]])
+        pred = np.array([[0, 1., 2, 3], [1, 1, 1.1, 1.1]])
+
+    test case 3d multi-output TSforecasting
+        obs = np.array([[[0, 1, 2, 3], [0, 0, 0., 0.]], [[0, 1, 2, 3], [0, 0, 0., 0.]]])
+        pred = np.array([[[0, 1., 2, 3], [1, 1, 1.1, 1.1]], [[0, 1, 2, 3], [1., 1., 1., 1.]]])
     """
     assert (
-        len(true) > 0 and len(pred) > 0
+        len(obs) > 0 and len(pred) > 0
     ), "Error of metric_all(): true or pred length is zero"
+    assert len(obs) == len(pred), "obs, pred length do not same !"
 
-    if type(true) != np.ndarray:
-        true = np.array(true)
+    if type(obs) != np.ndarray:
+        obs = np.array(obs).squeeze()
     if type(pred) != np.ndarray:
-        pred = np.array(pred)
+        pred = np.array(pred).squeeze()
 
     result_dict = dict(
-        mae=np.mean(np.abs(pred - true)),
-        mse=np.mean((pred - true) ** 2),
+        mae=np.mean(np.abs(pred - obs)),
+        mse=np.mean((pred - obs) ** 2),
         # rmse는 개별로 루트 씌우는게 아님.
-        rmse=np.sqrt(np.mean((pred - true) ** 2)),
-        corr=calculate_correlation(true, pred),
-        r2=r2_score(y_true=true, y_pred=pred),
+        rmse=np.sqrt(np.mean((pred - obs) ** 2)),
+        corr=calculate_correlation(obs, pred),
+        r2=r2_score(y_true=obs, y_pred=pred),
     )
 
     return result_dict
 
 
-def convert_dict_dtypes(
-    input_dict: dict, regression_metrics_or_None: Union[dict, None]
-) -> dict:
-    """k-fold cv evaluation 마무리 함수. 모든 cv별 성능 합침
-    각 성분별 python int, float로 궂이 바꾸는 이유는 python 고유 데이터 타입이
+def convert_dict_dtypes(input_dict: dict, cfg: OmegaConf) -> dict:
+    """성분별 python int, float로 궂이 바꾸는 이유는 python 고유 데이터 타입이
     아니면, _main_for_hydra()의 OmegaConf.save에서 AttributeError뱉기 때문임.
     """
     scores_dict = {}
     for metric in input_dict:
         if "cm" in metric:  # integer values
             scores_dict[metric] = int(input_dict[metric])
-        elif (regression_metrics_or_None is not None) and (
-            metric in regression_metrics_or_None
-        ):
+        elif metric in cfg.metrics["rgrs"]:
             # 원래 None이면 and 뒤에 조건 판별하면서 에러 뜨지만,
             # short circuit 적용되어 앞에 조건식이 false면 바로 넘어가서 에러 안남.
             scores_dict[metric] = float(
@@ -224,10 +261,11 @@ def convert_dict_dtypes(
             )  # hard coding 하긴 함...
         else:
             scores_dict[metric] = float(
-                (input_dict[metric] * 100).round(2)
+                (input_dict[metric]).round(4)
             )  # hard coding 하긴 함...
 
     return scores_dict
+
 
 
 # def calculate_metrics_all(

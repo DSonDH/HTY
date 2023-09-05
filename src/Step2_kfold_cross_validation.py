@@ -1,6 +1,5 @@
 from typing import Union
-import time
-import torch
+import os
 import numpy as np
 import pandas as pd
 import joblib
@@ -84,6 +83,7 @@ def evaluate_kfoldCV_ML(
     else:
         # new suggested hparams는 cv밖에서 만들어서 cv별 동일하게 적용
         edited_params = edit_params_to_optuna_style(trial, cfg.tuning_params.copy())
+
     edited_params.update(cfg.fixed_params)
 
     if cfg.head_mechanism in ["chain", "iterative"]:
@@ -133,6 +133,12 @@ def evaluate_kfoldCV_ML(
     for train_idx, valid_idx, test_idx in cv.split(X_obs, y_obs):
         cv_idx += 1
 
+        # lagging 순서가 중요한 iter, chain 모드에서는
+        # lagging끝이 맨 왼쪽, lagging00이 맨 오른쪽에 있어야함.
+        if cfg.head_mechanism in ["chain", "iterative"]:
+            X_obs = X_obs.iloc[:, ::-1]
+            y_obs = y_obs.iloc[:, ::-1]
+
         if cfg.is_regressor or ("xgb" in cfg.model_name):
             X_tr = X_obs.iloc[train_idx].values
             y_tr = y_obs.iloc[train_idx].values
@@ -152,7 +158,6 @@ def evaluate_kfoldCV_ML(
         y_te_dummy = y_obs.iloc[test_idx]
 
         # distribution conversion
-
         # transform도 cv evaluation loop 안에서 진행해야 독립적으로 생성됨.
         assert X_tr.ndim == 2, "only 2d obs data is considered for ml"
 
@@ -162,32 +167,58 @@ def evaluate_kfoldCV_ML(
         # aaply_transformer : scaler or distribution-transformer
         transformer_stack = []
         if cfg.do_distribution_convert:
-            fn_dist, X_tr, X_val, X_te, y_tr, y_val, y_te = apply_transformer(
-                cfg,
-                "distribution_convert",
-                X_obs,
-                y_obs,
-                X_tr,
-                X_val,
-                X_te,
-                y_tr,
-                y_val,
-                y_te,
-            )
-            joblib.dump(
-                fn_dist,
-                f"{cfg.scaler_save_path}/dist_transformer_X_cv{cv_idx}.h5",
-            )
+            if os.path.exists(f"{cfg.dist_transformer_save_path}/dist_transformer_X_cv{cv_idx}.h5"):
+                # FIXME: apply_transformer함수는 이미 있는 scaler / transformer를 적용하는건 아니라...
+                # 이 경우에 사용이 불편하네
+                # fn_scale = joblib.load(f"./{cfg.scaler_save_path}")
+                fn_dist, X_tr, X_val, X_te, y_tr, y_val, y_te = apply_transformer(
+                    cfg,
+                    "distribution_convert",
+                    X_obs,
+                    y_obs,
+                    X_tr,
+                    X_val,
+                    X_te,
+                    y_tr,
+                    y_val,
+                    y_te,
+                )
+            else:
+                fn_dist, X_tr, X_val, X_te, y_tr, y_val, y_te = apply_transformer(
+                    cfg,
+                    "distribution_convert",
+                    X_obs,
+                    y_obs,
+                    X_tr,
+                    X_val,
+                    X_te,
+                    y_tr,
+                    y_val,
+                    y_te,
+                )
+                joblib.dump(
+                    fn_dist,
+                    f"{cfg.dist_transformer_save_path}/dist_transformer_X_cv{cv_idx}.h5",
+                )
             transformer_stack.append(fn_dist)
-
+        
         if cfg.do_scaling:
-            fn_scale, X_tr, X_val, X_te, y_tr, y_val, y_te = apply_transformer(
-                cfg, "scaling", X_obs, y_obs, X_tr, X_val, X_te, y_tr, y_val, y_te
-            )
-            joblib.dump(
-                fn_scale,
-                f"{cfg.scaler_save_path}/scaler_X_cv{cv_idx}.h5",
-            )
+            if os.path.exists(f"{cfg.scaler_save_path}"):
+                # FIXME: apply_transformer함수는 이미 있는 scaler / transformer를 적용하는건 아니라...
+                # 이 경우에 사용이 불편하네
+                # fn_scale = joblib.load(f"./{cfg.scaler_save_path}")
+                fn_scale, X_tr, X_val, X_te, y_tr, y_val, y_te = apply_transformer(
+                    cfg, "scaling", X_obs, y_obs, X_tr, X_val, X_te, y_tr, y_val, y_te
+                )
+            else:
+                fn_scale, X_tr, X_val, X_te, y_tr, y_val, y_te = apply_transformer(
+                    cfg, "scaling", X_obs, y_obs, X_tr, X_val, X_te, y_tr, y_val, y_te
+                )
+                joblib.dump(
+                    fn_scale,
+                    f"{cfg.scaler_save_path}/scaler_X_cv{cv_idx}.h5",
+                )
+
             transformer_stack.append(fn_scale)
 
         # When using sklearn pipeline
@@ -205,11 +236,14 @@ def evaluate_kfoldCV_ML(
         # model.fit(X_tr, y_tr, **fit_params)
 
         if cfg.do_diff_input:
-            idx = [
-                i
-                for i, item in enumerate(X_obs.columns)
-                if item == f"{cfg.feature}_lag00"
-            ][0]
+            if "TWH" in cfg.exp_name:
+                assert False, "It needs lag00 data !"
+            else:
+                idx = [
+                    i
+                    for i, item in enumerate(X_obs.columns)
+                    if item == f"{cfg.feature}_lag00"
+                ][0]
 
             base_tr = np.expand_dims(X_tr[:, idx], axis=1)
             base_val = np.expand_dims(X_val[:, idx], axis=1)
@@ -281,8 +315,8 @@ def evaluate_kfoldCV_ML(
             """
             print("ML learning got error! skip this case")
             if cfg.is_regressor:
-                return df_debug, {cfg.best_criteria: np.inf}, obs_pred_allCV
-            return df_debug, {cfg.best_criteria: 0}, obs_pred_allCV
+                return df_debug, {cfg.best_criteria: np.inf}, obs_pred_allCV, model
+            return df_debug, {cfg.best_criteria: 0}, obs_pred_allCV, model
 
         pred_test = model.predict(X_te)
 
@@ -315,7 +349,7 @@ def evaluate_kfoldCV_ML(
                     transformer_stack.pop(-1), pred_test
                 )
 
-            scores = calculate_metrics_regression(true=y_te_dummy, pred=pred_test)
+            scores = calculate_metrics_regression(obs=y_te_dummy, pred=pred_test)
 
         else:
             scores = calculate_metrics_classification(
@@ -341,7 +375,7 @@ def evaluate_kfoldCV_ML(
         elif not cfg.is_regressor and (scores["F1_macro"] <= (1 / cfg.num_class) * 100):
             # early stop when f1-macro <= (100 / num_class)%
             print("performance not good !! do ML early stop !!")
-            return df_debug, scores, obs_pred_allCV
+            return df_debug, scores, obs_pred_allCV, 
 
     # 3 fold evaluation done. merge cross validation results.
     """ df_debug과 scores_dict의 차이점
@@ -355,4 +389,4 @@ def evaluate_kfoldCV_ML(
     """
     scores_dict = merge_all_cv_score(list(scores.keys()), scores_cv_list, cfg)
 
-    return df_debug, scores_dict, obs_pred_allCV
+    return df_debug, scores_dict, obs_pred_allCV, model
