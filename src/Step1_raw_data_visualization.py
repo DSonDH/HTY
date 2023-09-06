@@ -20,7 +20,7 @@ def diff_fn(x: pd.Series):
     return x.iloc[-1] - x.iloc[0]
 
 
-def preprocess(cfg: OmegaConf) -> None:
+def preprocess_raw_data(cfg: OmegaConf) -> None:
     if not os.path.exists(f"data/Raw_data_{cfg.station}.csv"):
         return
 
@@ -80,6 +80,41 @@ def preprocess(cfg: OmegaConf) -> None:
     # )
 
 
+# def preprocess_QCver2_data(cfg: OmegaConf) -> None:
+#     if not os.path.exists(f"data/csv_qc_ver2/{cfg.station}.csv"):
+#         return
+
+#     csv = pd.read_csv(f"data/csv_qc_ver2/{cfg.station}.csv")
+#     assert len(csv) > 0, "recorded csv has no informations !"
+
+#     renamer = {
+#         "일시": "datetime",
+#         "풍속": "ws",
+#         "기압": "ap",
+#         "파고": "wh",
+#         "파주기": "wp",
+#     }
+#     csv = csv.rename(columns=renamer)[renamer.values()]
+#     csv = csv.set_index(pd.to_datetime(csv.datetime))
+#     csv = csv.drop(columns=["datetime"])
+#     csv = csv.sort_index()
+
+#     csv_wh = csv.filter(like="wh")
+
+#     csv_wh_diff = csv.wh.diff().replace(np.nan, 0)
+    
+#     mean = csv_wh_diff.abs().mean()
+#     std = csv_wh_diff.abs().std()
+
+#     draw_histogram_base(
+#         "wh",
+#         csv_wh_diff,
+#         f"3sigma :{mean - 3 * std :.2f} ~ {mean + 3 * std :.2f}",
+#         "results/statistical_analysis/hist_diff_logscale.jpg",
+#         is_log_scale=True,
+#     )
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="HTY tuning code")
     parser.add_argument(
@@ -95,4 +130,5 @@ if __name__ == "__main__":
     for station in cfg.stations:
         cfg.station = station
 
-        preprocess(cfg)
+        preprocess_raw_data(cfg)
+        # preprocess_QCver2_data(cfg)

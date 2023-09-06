@@ -44,9 +44,6 @@ step 2. do trainig / tuning
 step 3. get final performance or visualize results
 
 ## TODOs
-  step2 assert 코드 삽입 (? 이는 fogTotal과 합쳐봐야할거같은데)  
-  지금은 output별로 각각 나오는게 다지만 C개 한번에 나오도록(비록 모델은 각각이지만)
-  구현하기 ?
 
   * metadata (시계열 아닌 데이터, typhoon인지 아닌지 boolean, 특정 조건일때만 나오는 값)
   이들은 시계열이 아니므로, 시계열 window처리시 빠져야하고,  

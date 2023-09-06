@@ -46,6 +46,7 @@ def draw_histogram(
     data: pd.DataFrame,
     site_name: str,
     save_path: str,
+    is_logScale: bool = False,
 ) -> None:
     plt.close("all")
 
@@ -65,7 +66,7 @@ def draw_histogram(
         alpha=0.5,
         linewidth=1,
         align="left",
-        # log=True
+        log=is_logScale
     )
 
     counts, b, patches = ax2.hist(
@@ -76,7 +77,7 @@ def draw_histogram(
         alpha=0.8,
         linewidth=0.5,
         align="left",
-        # log=True
+        log=is_logScale
     )
 
     ax.set_xlabel(f"{feature_name}")
@@ -133,7 +134,8 @@ def get_interpolated_csv(
 
 
 def preprocess(cfg: OmegaConf) -> None:
-    _csv = pd.read_csv(f"./data/csv_merged/merged_data_{cfg.station}.csv")
+    # _csv = pd.read_csv(f"./data/csv_merged/merged_data_{cfg.station}.csv")
+    _csv = pd.read_csv(f"./data/csv_qc_ver2/{cfg.station}.csv")
     _csv = _csv.rename(columns={"일시": "time"})
     _csv = _csv.set_index("time")
     _csv.index = pd.to_datetime(_csv.index)
@@ -253,6 +255,9 @@ def preprocess(cfg: OmegaConf) -> None:
             foi_for_histogram[f"{feature_name}_all"].extend(
                 list(x_nonan[f"{feature_name}"]["lag00"].values)
             )
+            
+    test = x_nonan[f"{feature_name}"]["lag00"]
+    x_nonan.iloc[test.argmax()]
 
     for feature_name in cfg.features:
         draw_histogram(
@@ -261,8 +266,9 @@ def preprocess(cfg: OmegaConf) -> None:
             cfg.station,
             (
                 "/home/sdh/HTY/results/statistical_analysis/histogram_typhoonPeriod_"
-                + f"{cfg.station}_{feature_name}.jpg"
+                + f"{cfg.station}_{feature_name}_QCver2_logScale.jpg"
             ),
+            is_logScale=True
         )
 
 

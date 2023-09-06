@@ -150,7 +150,6 @@ def _main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
         ):
             joblib.dump(best_model, f"{cfg.log_path}/model.h5")
 
-
     return scores_dict[cfg.best_criteria]
 
 
@@ -232,14 +231,6 @@ def main():
         # FIXME 불필요한 config를 함수 호출 깊이 가져갈 필요가 없음.
         # FIXME 필요한 부분에만 쓰고, 사라지도록 할려면 pop을 써아햠.
 
-        model_idx = cfg_base.models.index(i_var.model)
-        cfg_model = model_cfgs_to_run[model_idx]
-
-        # 학습의 시간 흐름을 보기 위해서 for loop 안에서 시간 측정 !
-        criteria_time = datetime.today()
-        str_YMD = criteria_time.strftime("%Y-%m-%d")
-        str_HMS = criteria_time.strftime("%H-%M-%S")
-
         log_prefix = (
             f"./outputs/log_{cfg_base.exp_name}/{i_var.station}/{i_var.pred_hour}"
         )
@@ -247,6 +238,11 @@ def main():
         run_mode = "singlerun" if cfg_base.is_singlerun else "multirun"
         if cfg_base.on_debug:
             run_mode += "_debug"
+
+        # 학습의 시간 흐름을 보기 위해서 for loop 안에서 시간 측정 !
+        criteria_time = datetime.today()
+        str_YMD = criteria_time.strftime("%Y-%m-%d")
+        str_HMS = criteria_time.strftime("%H-%M-%S")
 
         log_path = (
             f"{log_prefix}/{i_var.feature}/{i_var.model_version}/{i_var.model}_{roc}/{run_mode}/"
@@ -283,6 +279,8 @@ def main():
                         os.remove(study_name)
                     # shutil.rmtree(f"{log_prefix}/{model}/{run_mode}")
 
+        model_idx = cfg_base.models.index(i_var.model)
+        cfg_model = model_cfgs_to_run[model_idx]
         cfg = OmegaConf.merge(cfg_base, cfg_model)
         cfg.log_path = log_path
         cfg.station = i_var.station
@@ -311,7 +309,9 @@ def main():
         # for i in range(len(loaded_study.trials)):
         #     print(loaded_study.trials[i].datetime_start)
 
+        # save current running config.
         OmegaConf.save(cfg, f"{cfg.log_path}/config_params.yaml")
+
         if cfg.is_singlerun:
             _main_for_optuna(0, cfg)
         else:
@@ -344,7 +344,7 @@ def main():
                     f"{cfg.log_path}/{study.best_trial.number}/best_model.pt",
                     f"{cfg.log_path}/best_model.pt",
                 )
-            
+
             # pruning 옵션?
             # pruning은 early stop과 거의 유사한듯 함.
             # 더 나은 파라미터 도와주는게 아니라, 엉터리 trial을 빨리 종료하는게 다인듯?

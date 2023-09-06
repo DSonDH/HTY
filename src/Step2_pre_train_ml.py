@@ -86,6 +86,7 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     X = joblib.load(source)["x"]
 
     if not "TWH" in cfg.exp_name:
+        # 이중 column 처리
         names = []
         for c1, c2 in X.columns:
             if c2 != "":
@@ -95,7 +96,10 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
         X = X.set_axis(names, axis=1)
 
     # give meta typhoon informations
-    meta["is_typhoon"] = X.is_typhoon
+    # meta["is_typhoon"] = X.is_typhoon
+    weight_by = cfg.give_weight_by.criteria
+    weight_name = f"weight_by_{weight_by.split('_')[0]}"
+    meta[weight_name] = X[weight_name]
 
     if cfg.each_input_feature:
         # target과 동일한 feature만 입력으로 사용
@@ -104,7 +108,6 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     _y = joblib.load(source)["y"].reset_index()
     _y = _y[_y.columns.drop(list(_y.filter(regex="pred_00")))]
 
-    # TODO:
     # FIXME: time-series forecasting이고, len(pred_h) > 1이고, num_output도 여러개인 3d 데이터가
     # 출력되어야 한다면, 이 코드 수정해야하고,
     # config validity check assert문 추가되야하고,
@@ -134,8 +137,8 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     y_nonan = y[~drop_mask]
 
     # apply to meta typhoon informations
-    meta["is_typhoon"] = meta["is_typhoon"][~drop_mask]
-
+    meta[weight_name] = meta[weight_name][~drop_mask]
+    
     assert not X_nonan.isna().sum().sum()
 
     cv = Custom_kfold_CV(cfg)

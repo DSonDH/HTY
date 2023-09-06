@@ -198,6 +198,15 @@ def preprocess(cfg: OmegaConf) -> None:
         col2 = [index[i][0] for i in range(len(index))]
         x.columns = [col1, col2]  # 2중 column
     
+    if cfg.give_weight_by is not None:
+        dummy = cfg.give_weight_by.criteria
+        criteria = dummy.split('_')[0]
+        threshold = float(dummy.split('_')[-1])
+        boolean = x[criteria]["lag00"] >= threshold
+
+        x[f"weight_by_{criteria}"] = 0
+        x.loc[boolean.index, f"weight_by_{criteria}"] = 1
+        
     if cfg.add_typhoon_info:
         """
         TODO:

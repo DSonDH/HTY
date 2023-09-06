@@ -253,19 +253,28 @@ def get_transformer(X_train, fn_name: str) -> object:
 
 
 def apply_fn_each_feature_inverse(
-    fn: object,
+    transformers: dict,
     d_te: np.ndarray,
+    y_features: list,
 ) -> tuple:
     """Apply inverse transform for each feature only for test y set"""
     assert d_te is not None, "invalid inverse target"
 
-    for i in range(d_te.shape[1]):
-        d_te[:, i] = fn.inverse_transform(np.expand_dims(d_te[:, i], axis=1)).squeeze()
+    y_features_unique = set([item.split('_')[-1] for item in y_features])
+    for feat_name in y_features_unique:
+        transformer_tmp = transformers[feat_name]
+
+        idxes_y = [i for i, item in enumerate(y_features) if feat_name in item]
+
+        for tmp_idx in idxes_y:
+            d_te[:, tmp_idx] = transformer_tmp.inverse_transform(
+                np.expand_dims(d_te[:, tmp_idx], axis=1)
+            ).squeeze()
 
     return d_te
 
 
-def apply_fn_each_feature(
+def transform_one_feature_each_timePoint(
     fn: object,
     d_tr: np.ndarray,
     d_val: np.ndarray,
@@ -273,7 +282,10 @@ def apply_fn_each_feature(
 ) -> tuple:
     """Apply distribution transformer for each feature
     왜 design matrix 통째로 안하냐고?
-        train, test time 기간이 달라서 각각 만드는 non-sensical한 상황을 피하고,
+        train transformer, test transformer 각각 만드는 non-sensical한 상황을 피하고,
+        (왜냐면 학습 lagging시간, test gt시계열 길이가 달라서 ml같이 모든 시간이
+        column에 우겨져 있는경우 column 갯수가 달라서 train transformer를 적용할 수
+        없는 경우가 있음.)
         나중에 시계열3d자료나 여러 feature 동시에 사용할 때에도 쓸 수 있게
         확장 가능성 열어놓을려고.
     """
@@ -300,8 +312,10 @@ def apply_transformer(
     y_tr: np.ndarray,
     y_val: np.ndarray,
     y_te: np.ndarray,
+    given_transformers: dict = None,
 ) -> tuple:
     """Apply scaler or distribution-transformer
+    TODO: dl에서 3차원 시계열 자료 transformer 적용
     scaler, dist-transformer 둘 다 transformer 또는 fn로 지칭함.
     Case:
         classifier : X 만 변형, y는 라벨이니까 안건드림
@@ -309,61 +323,70 @@ def apply_transformer(
             time lagging이 있다면, lag00으로 모든 lag time point를 변형함.
                 y도 lag00으로 일괄 처리함.
     """
-    y_features = set([item.split("_")[-1] for item in y_obs.filter(like="01").columns])
+    y_features_unique = set([item.split("_")[-1] for item in y_obs.filter(like="01").columns])
     if "TWH" in cfg.exp_name:
-        X_features = set([item.split("_")[-1] for item in X_obs.filter(like="01").columns])
+        X_features_unique = set(
+            [item.split("_")[-1] for item in X_obs.filter(like="01").columns]
+        )
     else:
-        X_features = set([item.split("_")[0] for item in X_obs.filter(like="00").columns])
+        X_features_unique = set(
+            [item.split("_")[0] for item in X_obs.filter(like="00").columns]
+        )
 
-    assert len(y_features) == 1, "We assuming only one feature for y ..."
-    assert y_features.issubset(X_features), (
-        "y is not included in X. Is it right to apply distribution transformer?"
-    )
+    assert y_features_unique.issubset(
+        X_features_unique
+    ), "y is not included in X. Is it right to apply distribution transformer?"
 
     if mode == "distribution_convert":
         transformer_name = cfg.dist_transform_fn
     elif mode == "scaling":
         transformer_name = cfg.scaler
 
-    """ X의 하나의 feature에 대해, 처음 시간을 기준 분포로 잡음.
-        이 기준 분포를 모든 시간대, 같은 특징의 y에 대해 일괄적용함 """
-    if cfg.each_input_feature:
-        # apply distribution convert each time point, X and y
-        transformer = get_transformer(
-            np.expand_dims(X_tr[:, 0], axis=1), transformer_name
-        )
+    """ 
+        X의 하나의 feature에 대해, 처음 시간을 기준 분포로 잡음.
+        이 기준 분포를 모든 시간대, 같은 특징의 y에 대해 일괄적용함 
+        y 특징이 X에 없는 특수한 경우라면 ... 이 경우는 일단 제외.
+    """
 
-        X_tr, X_val, X_te = apply_fn_each_feature(transformer, X_tr, X_val, X_te)
-        if cfg.is_regressor:
-            y_tr, y_val, y_te = apply_fn_each_feature(transformer, y_tr, y_val, y_te)
-    else:
-        # When multiple feature is included in not y. but X
-        # 근데 y 특징이 X에 없는 특수한 경우라면 ... 이 경우는 일단 제외.
+    # 특징별로 따로 떼서 적용함.
+    all_transformers = {}
+    for idx, feat_x in enumerate(list(X_features_unique)):
+        # cfg.features로 하면 안됨. 실제 X 안에 있는 특징값으로 해야함.
+        idxes_x = [i for i, item in enumerate(X_obs.columns) if feat_x in item]
 
-        # 특징별로 따로 떼서 적용함.
-        for feat in list(X_features):
-            # cfg.features로 하면 안됨. 실제 X 안에 있는 특징값으로 해야함.
-            idxes = [i for i, item in enumerate(X_obs.columns) if feat in item]
+        if given_transformers is not None:
+            transformer_tmp = given_transformers[feat_x]
+        else:
             transformer_tmp = get_transformer(
-                np.expand_dims(X_tr[:, idxes[0]], axis=1), transformer_name
+                np.expand_dims(X_tr[:, idxes_x[0]], axis=1), transformer_name
             )
 
-            X_tr_, X_val_, X_te_ = apply_fn_each_feature(
+        X_tr_, X_val_, X_te_ = transform_one_feature_each_timePoint(
+            transformer_tmp,
+            X_tr[:, idxes_x],
+            X_val[:, idxes_x],
+            X_te[:, idxes_x],
+        )
+        X_tr[:, idxes_x] = X_tr_
+        X_val[:, idxes_x] = X_val_
+        X_te[:, idxes_x] = X_te_
+
+        # regressor면 y에도 scaler 적용!
+        # multi-output y 면 각각의 output 종류별로 각각의 시간에 transform 적용
+        # X에 없는 feature / output이 y에 있지 않다는 가정!
+        if cfg.is_regressor:
+            idxes_y = [i for i, item in enumerate(y_obs.columns) if feat_x in item]
+            y_tr_, y_val_, y_te_ = transform_one_feature_each_timePoint(
                 transformer_tmp,
-                X_tr[:, idxes],
-                X_val[:, idxes],
-                X_te[:, idxes],
+                y_tr[:, idxes_y],
+                y_val[:, idxes_y],
+                y_te[:, idxes_y],
             )
-            X_tr[:, idxes] = X_tr_
-            X_val[:, idxes] = X_val_
-            X_te[:, idxes] = X_te_
+            y_tr[:, idxes_y] = y_tr_
+            y_val[:, idxes_y] = y_val_
+            y_te[:, idxes_y] = y_te_
 
-            # y 가 single feature이고, X안에 있는 특징이라는 가정.
-            if cfg.is_regressor and feat in y_obs.columns[0]:
-                y_tr, y_val, y_te = apply_fn_each_feature(
-                    transformer_tmp, y_tr, y_val, y_te
-                )
-                transformer = transformer_tmp
+        all_transformers.update({feat_x: transformer_tmp})
 
     # classifier면 y는 변형 안되고 그대로 반환.
-    return transformer, X_tr, X_val, X_te, y_tr, y_val, y_te
+    return all_transformers, X_tr, X_val, X_te, y_tr, y_val, y_te

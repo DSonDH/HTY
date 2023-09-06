@@ -85,18 +85,15 @@ def evaluate_kfoldCV_ML(
         edited_params = edit_params_to_optuna_style(trial, cfg.tuning_params.copy())
 
     edited_params.update(cfg.fixed_params)
-
-    if cfg.head_mechanism in ["chain", "iterative"]:
-        edited_params["num_outputs"] = 1  # 1개씩 iteration 돌거니까
-    else:
-        edited_params["num_outputs"] = cfg.num_outputs
-        
+    edited_params["num_outputs"] = cfg.num_outputs
     edited_params["is_regressor"] = cfg.is_regressor
 
     # give less weight in y==0 samples
     class_weight = np.ones_like(y_obs.iloc[:, 0])
     if cfg.give_weight_by is not None:
-        mask = meta["is_typhoon"] != 0
+        weight_item = cfg.give_weight_by.criteria.split('_')[0]
+        weight_name = f"weight_by_{weight_item}"
+        mask = meta[weight_name] != 0
         class_weight[mask] = cfg.give_weight_by.weight
         # mask = X_obs["is_typhoon"] != 0
         # class_weight[mask] = (
@@ -167,8 +164,10 @@ def evaluate_kfoldCV_ML(
         # aaply_transformer : scaler or distribution-transformer
         transformer_stack = []
         if cfg.do_distribution_convert:
-            if os.path.exists(f"{cfg.dist_transformer_save_path}/dist_transformer_X_cv{cv_idx}.h5"):
-                # FIXME: apply_transformer함수는 이미 있는 scaler / transformer를 적용하는건 아니라...
+            if os.path.exists(
+                f"{cfg.dist_transformer_save_path}/dist_transformer_X_cv{cv_idx}.h5"
+            ):
+                # FIXME apply_transformer함수는 이미 있는 scaler / transformer를 적용하는건 아니라...
                 # 이 경우에 사용이 불편하네
                 # fn_scale = joblib.load(f"./{cfg.scaler_save_path}")
                 fn_dist, X_tr, X_val, X_te, y_tr, y_val, y_te = apply_transformer(
@@ -201,10 +200,10 @@ def evaluate_kfoldCV_ML(
                     f"{cfg.dist_transformer_save_path}/dist_transformer_X_cv{cv_idx}.h5",
                 )
             transformer_stack.append(fn_dist)
-        
+
         if cfg.do_scaling:
             if os.path.exists(f"{cfg.scaler_save_path}/scaler_X_cv{cv_idx}.h5"):
-                # FIXME: apply_transformer함수는 이미 있는 scaler / transformer를 적용하는건 아니라...
+                # FIXME apply_transformer함수는 이미 있는 scaler / transformer를 적용하는건 아니라...
                 # 이 경우에 사용이 불편하네
                 # fn_scale = joblib.load(f"./{cfg.scaler_save_path}")
                 fn_scale, X_tr, X_val, X_te, y_tr, y_val, y_te = apply_transformer(
@@ -330,7 +329,7 @@ def evaluate_kfoldCV_ML(
                 assert pred_test.ndim == 2
             else:
                 assert pred_test.ndim == 1
-        
+
         # get test score
         assert ~np.isnan(y_te).any(), "nan wasn't removed !"
 
@@ -341,12 +340,12 @@ def evaluate_kfoldCV_ML(
 
         # TODO 이 밑에 코드는 dl과 같아서, 나중에 dl과 합치는 접점 중 하나임.
         if cfg.is_regressor:
-            # X 는 일단 건드리는 task 없다고 가정
             # inverse transform scaler 먼저, dist_transform 나중에 하도록 구현하기
+            
             for _ in range(len(transformer_stack)):
                 # y 가 single feature이고, X안에 있는 특징이라는 가정.
                 pred_test = apply_fn_each_feature_inverse(
-                    transformer_stack.pop(-1), pred_test
+                    transformer_stack.pop(-1), pred_test, y_obs.columns
                 )
 
             scores = calculate_metrics_regression(obs=y_te_dummy, pred=pred_test)
@@ -375,7 +374,11 @@ def evaluate_kfoldCV_ML(
         elif not cfg.is_regressor and (scores["F1_macro"] <= (1 / cfg.num_class) * 100):
             # early stop when f1-macro <= (100 / num_class)%
             print("performance not good !! do ML early stop !!")
-            return df_debug, scores, obs_pred_allCV, 
+            return (
+                df_debug,
+                scores,
+                obs_pred_allCV,
+            )
 
     # 3 fold evaluation done. merge cross validation results.
     """ df_debug과 scores_dict의 차이점

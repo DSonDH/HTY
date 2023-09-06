@@ -3,7 +3,7 @@
 
 is_singlerun: false
 # exp_name: TWH_lag24_diff
-exp_name: lag24_diff_chainMode
+exp_name: lag24_diff_chainMode_QCv2
 
 # FIXME: experiment name
 gpu_index: 1 #FIXME:
@@ -16,7 +16,8 @@ n_trials: 10
 # n_trials: hyper-parameter tuning 몇번 돌릴지 설정.
 timeout: null  # python의 None
 give_weight_by:
-  default_dist: -100
+  # default_dist: -100
+  criteria: wh_over_5
   weight: 30
   # is_typhoon: 1
   
@@ -38,8 +39,8 @@ for_loop_items: [stations, features, model_versions, models, pred_hours]
 stations: [Tongyeong] #[Namhae, Geoje, Tongyeong]
 features: ["ap", "ws", "wh", "wp"] # "ap", "ws", "wh" , "wp"
 models: [lgb] #[lgb, xgb]
-model_versions: [both_version, typhoon_version, non_typhoon_version]
-# model_versions: [both_version]
+# model_versions: [both_version, typhoon_version, non_typhoon_version]
+model_versions: [both_version]
 pred_hours: [range(1_24_1)] 
 # !!! range와 1, 3, 6처럼 각각 있는건 같이 못쓰도록 제한
 # 전처리 할때 1,3,6모은거랑 range로 모은거랑 분간이 안감...

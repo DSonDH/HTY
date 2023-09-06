@@ -133,9 +133,12 @@ def plot_and_save_timeseries(
 ) -> None:
     assert len(X_input.columns) > 0, "strange X_input"
 
+    # remove meta data ... 
+    X_input = X_input[X_input.columns.drop(list(X_input.filter(regex="weight_by")))]
+    
     NROWS = len(set([item.split('_')[0] for item in X_input.columns])) + 1
     FIG_SIZE = (10, NROWS * 3)
-    Y_RANGE = {"ap": [985, 1035], "wh": [0, 10], "ws": [0, 18], "wp": [0, 13]}
+    Y_RANGE = {"ap": [950, 1040], "wh": [0, 14], "ws": [0, 24], "wp": [0, 16]}
     legend_loc = "upper center"
 
     time_indices = df.index
@@ -184,6 +187,7 @@ def plot_and_save_timeseries(
             ii = 0
             x_input_feat = x_input.filter(like=feature)
             x_input_feat = x_input_feat[::-1]
+
             assert int(x_input_feat.index[0][-2:]) > int(x_input_feat.index[-1][-2:]
             ), "TimeSeries order seems to be reversed!"
 
@@ -261,37 +265,45 @@ def plot_score_per_prediciton_time(
     r2_list = []
     rmse_list = []
 
-    for i in range(cfg.num_outputs):
-        df_tmp = best_csv.filter(like=f"{i + 1:02d}")
-        obs = df_tmp.filter(like="obs")
-        pred = df_tmp.filter(like="pred")
+    # FIXME 일단은 단일 특징 예측임을 알고 있으니깐 ...
+    # for i in range(cfg.num_outputs):
+    df_one_feature = best_csv.filter(like=f"{feature_name}")
+    obs = df_one_feature.filter(like="obs")
+    pred = df_one_feature.filter(like="pred")
 
-        score = calculate_metrics_regression(obs=obs, pred=pred)
+    for i in range(len(pred.columns)):
+        obs_one_time = obs.filter(like=f"{i + 1:02d}")
+        pred_one_time = pred.filter(like=f"{i + 1:02d}")
+        score = calculate_metrics_regression(obs=obs_one_time, pred=pred_one_time)
         r2_list.append(score["r2"])
         rmse_list.append(score["rmse"])
 
-    x = np.arange(cfg.num_outputs)
-    fig, axs = plt.subplots(1, 1, figsize=(10, 5))  # figsize(width, height)
+    x = np.arange(len(pred.columns))
+    x_ticks = x[::4]
+    xticklabels_lag = [f"{i + 1}h" for i in x_ticks]
+
+    fig, axs = plt.subplots(2, 1, figsize=(10, 7))  # figsize(width, height)
     # axs.set_title("rmse, r2 plot")
-    axs.scatter(
+    axs[0].scatter(
         x, rmse_list, label="rmse", c="gray", alpha=1.0, zorder=1.0, s=scatter_size
     )
+    # axs2 = axs.twinx()
+    axs[0].set_ylabel("rmse", fontsize=label_size)
+    axs[0].legend(loc="center left")
+    axs[0].grid(which="major", linestyle="-", linewidth="0.5", color="gray")
+    axs[0].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
+    axs[0].minorticks_on()
+    axs[0].set_xticks(x_ticks)
+    axs[0].set_xticklabels(xticklabels_lag) # fontsize=12
 
-    # FIXME: legend 위치 수정
-
-    axs2 = axs.twinx()
-    axs2.scatter(x, r2_list, label="r2", c="b", alpha=1.0, zorder=1.0, s=scatter_size)
-    # axs2.plot(x, r2_list, "*", c="b", ms=10, label=None)
-    axs2.set_ylabel("r2", fontsize=label_size)
-    axs2.legend(loc="center right")
-    axs.set_ylabel("rmse", fontsize=label_size)
-    axs.legend(loc="center right")
-    axs.grid(which="major", linestyle="-", linewidth="0.5", color="gray")
-    axs.grid(which="minor", linestyle=":", linewidth="0.1", color="black")
-    axs.minorticks_on()
-
-    # axs.plot(x, r2_list)
-    # axs.plot(x, rmse_list)
+    axs[1].scatter(x, r2_list, label="r2", c="b", alpha=1.0, zorder=1.0, s=scatter_size)
+    axs[1].set_ylabel("r2", fontsize=label_size)
+    axs[1].legend(loc="center left")
+    axs[1].grid(which="major", linestyle="-", linewidth="0.5", color="gray")
+    axs[1].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
+    axs[1].minorticks_on()
+    axs[1].set_xticks(x_ticks)
+    axs[1].set_xticklabels(xticklabels_lag) # fontsize=12
 
     feature_name_fullname = {
         "ap": "atmospheric pressure",
