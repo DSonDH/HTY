@@ -3,10 +3,10 @@
 
 is_singlerun: false
 # exp_name: TWH_lag24_diff
-exp_name: lag24_diff_chainMode_QCv2
+exp_name: lag24_diff_chainMode_QCv2_typhoonV2
 
 # FIXME: experiment name
-gpu_index: 7 #FIXME:
+gpu_index: 4 #FIXME:
 
 on_debug: false  # FIXME:  
 debug_N_trial: 2
@@ -18,7 +18,7 @@ timeout: null  # python의 None
 give_weight_by:
   # default_dist: -100
   criteria: wh_over_5
-  weight: 300
+  weight: 3000
   # is_typhoon: 1
   
 is_regressor: true  # FIXME:
@@ -59,6 +59,7 @@ each_input_feature: true  # true: target과 동일한 feature만 입력으로 �
 # false: y in X. X안에 없는 변수는 y로 쓰지 않음... 일단은 그렇게 제한함.
 
 add_typhoon_info: true
+typhoon_by: RSMC
 typhoon_csv_path: ./data/typhoon_10year_forecast
 
 # input distribution changing / normalizing
@@ -93,7 +94,7 @@ TWH:
 preprocess_ws_window_in_hour: 6
 min_periods: 1
 processed_obs_path: ./data/processed
-data_obs_suffix: 4feature_lag${lagging_duration}_interpolate_QCv2
+data_obs_suffix: 4feature_lag${lagging_duration}_interpolate_QCv2_typhoonV2
 data_img_path:
 # ==============
 

@@ -76,23 +76,54 @@ def get_typhoon_indices(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
         "pred" not in x.columns[0]
     ), "test output should not be here for typhoon judgement. 이미 만들어진거 쓰렴."
 
+    rsmc_info = joblib.load("data/typhoon_10year_forecast/typhoon_info.pkl")
+
     indices = []
+    csvs = [item for item in csvs if item.endswith("csv")]
     for csv_name in csvs:
-        csv = pd.read_csv(f"{cfg.typhoon_csv_path}/{csv_name}", encoding="euc-kr")
+        name = csv_name.split("_")[-1][:-4]
 
-        # typhoon_dist = calc_typhoon_dist(
-        #     LAT_LON_DICT[cfg.station], csv["위도"], csv["경도"]
-        # )
-        # csv["typhoon_dist"] = typhoon_dist
+        if cfg.typhoon_by == "RSMC":
+            idx = [i for i in range(len(rsmc_info)) if rsmc_info[i][1] == name][0]
 
-        time_indices_real_data = pd.date_range(
-            csv["분석시간"].min(), csv["분석시간"].max(), freq="360T"
-        )
-        time_indices_interpolated_pred = pd.date_range(
-            csv["분석시간"].min(), csv["분석시간"].max(), freq="60T"
-        )
+            # year / name / info
+            info = np.array(rsmc_info[idx][2])
+            # Time of analysis / Indicator / Grade / Latitude / Longitude / ...
+            # Central pressure(hPa) / Maximum sustained wind speed(knot)
 
-        real_data_bool = csv["예측간격"] == 0
+            # 풍속 0 아닌것으로 추출: 하니까 파고 높은 시기도 날라가네 .. 없애지 말고 길~게 봐야겠다
+            # info = np.array([item for item in info if item[-1] != 0])
+            df_info = pd.DataFrame(
+                columns=["datetime", "lat", "lon", "pressure", "ws"],
+                data=info[:, [0, 3, 4, 5, 6]],
+            )
+            df_info.datetime = pd.to_datetime(df_info.datetime, format="%y%m%d%H")
+            df_info.lat = df_info.lat / 10
+            df_info.lon = df_info.lon / 10
+            df_info.ws = df_info.ws * 0.514444  # knot to m/s
+
+            time_indices_interpolated_pred = pd.date_range(
+                df_info.datetime.min(), df_info.datetime.max(), freq="60T"
+            )
+
+        elif cfg.typhoon_by == "KMA":
+            csv = pd.read_csv(f"{cfg.typhoon_csv_path}/{csv_name}", encoding="euc-kr")
+
+            # typhoon_dist = calc_typhoon_dist(
+            #     LAT_LON_DICT[cfg.station], csv["위도"], csv["경도"]
+            # )
+            # csv["typhoon_dist"] = typhoon_dist
+
+            # time_indices_real_data = pd.date_range(
+            #     csv["분석시간"].min(), csv["분석시간"].max(), freq="360T"
+            # )
+            time_indices_interpolated_pred = pd.date_range(
+                csv["분석시간"].min(), csv["분석시간"].max(), freq="60T"
+            )
+        else:
+            raise ValueError("specify correct typhoon information source !")
+
+        # real_data_bool = csv["예측간격"] == 0
         # typhoon_dist_real_data = csv["typhoon_dist"][real_data_bool]
 
         # df_typhoon_dist = pd.DataFrame(
@@ -111,6 +142,8 @@ def get_typhoon_indices(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
             intersect = x.index.intersection(time_indices_interpolated_pred)
             if len(intersect) > 0:
                 foi = x.loc[intersect]["wh"]["lag00"]
+                # x.iloc[59162 : 59199]["wh"]["lag00"]
+                # x.index.get_loc(intersect[-1])
             else:
                 foi = []
 
@@ -291,6 +324,8 @@ def get_xy_from_raw(cfg: OmegaConf) -> tuple:
     col1 = [index[i][1] for i in range(len(index))]
     col2 = [index[i][0] for i in range(len(index))]
     x.columns = [col1, col2]  # 2중 column
+
+    return x, y
 
 
 def preprocess_pipeline(cfg: OmegaConf) -> None:

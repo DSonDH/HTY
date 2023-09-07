@@ -142,6 +142,7 @@ def calculate_metrics_classification(
 
 def calculate_correlation(obs: np.ndarray, pred: np.ndarray) -> float:
     """calculate Pearson Correlation Coefficient"""
+    # FIXME: 뭔가 ... 값이 이상한것같이 나옴
 
     def calc_an_intance(obs: np.ndarray, pred: np.ndarray) -> float:
         """this actual correlation calculating function takes 1d data and returns a scalar"""
