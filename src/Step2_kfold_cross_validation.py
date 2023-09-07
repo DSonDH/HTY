@@ -67,6 +67,7 @@ def evaluate_kfoldCV_ML(
     meta: dict,
     cv: Custom_kfold_CV,
     df_debug: pd.DataFrame,
+    trained_model: object = None,
 ) -> tuple:
     """
     kfold evaluation 방식이므로, k개 연도를 돌아가면서 평가함
@@ -78,15 +79,16 @@ def evaluate_kfoldCV_ML(
         if not cfg.is_regressor:
             y_obs = y_obs.astype(int)
 
-    if cfg.is_singlerun:
-        edited_params = cfg.default_params
-    else:
-        # new suggested hparams는 cv밖에서 만들어서 cv별 동일하게 적용
-        edited_params = edit_params_to_optuna_style(trial, cfg.tuning_params.copy())
+    if trained_model is None:
+        if cfg.is_singlerun:
+            edited_params = cfg.default_params
+        else:
+            # new suggested hparams는 cv밖에서 만들어서 cv별 동일하게 적용
+            edited_params = edit_params_to_optuna_style(trial, cfg.tuning_params.copy())
 
-    edited_params.update(cfg.fixed_params)
-    edited_params["num_outputs"] = cfg.num_outputs
-    edited_params["is_regressor"] = cfg.is_regressor
+        edited_params.update(cfg.fixed_params)
+        edited_params["num_outputs"] = cfg.num_outputs
+        edited_params["is_regressor"] = cfg.is_regressor
 
     # give less weight in y==0 samples
     class_weight = np.ones_like(y_obs.iloc[:, 0])
@@ -153,6 +155,7 @@ def evaluate_kfoldCV_ML(
 
         # extra original test label with timestamp, label name informations
         y_te_dummy = y_obs.iloc[test_idx]
+        y_tr_dummy = y_obs.iloc[train_idx]
         if "TWH" in cfg.exp_name:
             y_te_dummy = y_te_dummy.drop(columns=[f"gt_00_{cfg.feature}"])
 
@@ -243,7 +246,7 @@ def evaluate_kfoldCV_ML(
                     for i, item in enumerate(y_obs.columns)
                     if item == f"gt_00_{cfg.feature}"
                 ][0]
-                
+
                 # 나중에 y_obs로 inverse-transform하므로 lag00있으면 안됨
                 y_obs = y_obs.drop(columns=[f"gt_00_{cfg.feature}"])
 
@@ -304,35 +307,49 @@ def evaluate_kfoldCV_ML(
         # FIXME: regressor, time_series, multi-output 분류계통에 따라 모델불러오기
         # FIXME: fogTotal의 로직을 빨리 반영해야 안헷갈릴듯...
         # TODO: chain이 multioutput까지 할려면 nested가 되어야할거같은데 모델 호출 순서가 중요할듯함.
-        if cfg.head_mechanism == "iterative":
-            model = load_iterative_ML(cfg.model_name, edited_params)
+        if cfg.analyze_trainSet:
+            # use trained model!
+            model = trained_model
+        else:
+            # load model and try training from scratch!
+            if cfg.head_mechanism == "iterative":
+                model = load_iterative_ML(cfg.model_name, edited_params)
 
-        elif cfg.head_mechanism == "chain":
-            model = load_chain_ML(cfg.model_name, edited_params)
+            elif cfg.head_mechanism == "chain":
+                model = load_chain_ML(cfg.model_name, edited_params)
 
-        elif cfg.num_outputs > 1 or cfg.head_mechanism == "once":
-            model = load_multioutput_ML(cfg.model_name, edited_params)
+            elif cfg.num_outputs > 1 or cfg.head_mechanism == "once":
+                model = load_multioutput_ML(cfg.model_name, edited_params)
+
+            else:
+                model = get_estimator(cfg.model_name, edited_params)
+                # model = load_pipe(cfg.model_name, edited_params)
+
+            # pipeline 안쓰고 하는 방법
+
+            # 헐 .. multi-output이 단순히 output별로 모델 만들고 그걸 한번에 가지고 있다가 병렬처리하는 개념이었음...
+            try:
+                model.fit(X_tr, y_tr, **fit_params)
+            except:
+                """
+                File "/home/sdh/miniconda3/envs/hty/lib/python3.9/site-packages/lightgbm/basic.py", line 237, in _safe_call
+                raise LightGBMError(_LIB.LGBM_GetLastError().decode('utf-8'))
+                lightgbm.basic.LightGBMError: Check failed: (best_split_info.left_count) > (0) at /__w/1/s/lightgbm-python/src/treelearner/serial_tree_learner.cpp, line 845 .
+                """
+                print("ML learning got error! skip this case")
+                if cfg.is_regressor:
+                    return df_debug, {cfg.best_criteria: np.inf}, obs_pred_allCV, model
+                return df_debug, {cfg.best_criteria: 0}, obs_pred_allCV, model
+
+        if cfg.analyze_trainSet:
+            # if else 블록 천지가 된게 옳은 프로그래밍 전략인지는 의문임.
+            pred_test = model.predict(X_tr)
+            y_te = y_tr
+            base_te = base_tr
+            y_te_dummy = y_tr_dummy
 
         else:
-            model = get_estimator(cfg.model_name, edited_params)
-            # model = load_pipe(cfg.model_name, edited_params)
-
-        # pipeline 안쓰고 하는 방법
-        # 헐 .. multi-output이 단순히 output별로 모델 만들고 그걸 한번에 가지고 있다가 병렬처리하는 개념이었음...
-        try:
-            model.fit(X_tr, y_tr, **fit_params)
-        except:
-            """
-            File "/home/sdh/miniconda3/envs/hty/lib/python3.9/site-packages/lightgbm/basic.py", line 237, in _safe_call
-            raise LightGBMError(_LIB.LGBM_GetLastError().decode('utf-8'))
-            lightgbm.basic.LightGBMError: Check failed: (best_split_info.left_count) > (0) at /__w/1/s/lightgbm-python/src/treelearner/serial_tree_learner.cpp, line 845 .
-            """
-            print("ML learning got error! skip this case")
-            if cfg.is_regressor:
-                return df_debug, {cfg.best_criteria: np.inf}, obs_pred_allCV, model
-            return df_debug, {cfg.best_criteria: 0}, obs_pred_allCV, model
-
-        pred_test = model.predict(X_te)
+            pred_test = model.predict(X_te)
 
         if cfg.is_timeseries_forecast:
             if cfg.num_outputs > 1:
@@ -389,11 +406,7 @@ def evaluate_kfoldCV_ML(
         elif not cfg.is_regressor and (scores["F1_macro"] <= (1 / cfg.num_class) * 100):
             # early stop when f1-macro <= (100 / num_class)%
             print("performance not good !! do ML early stop !!")
-            return (
-                df_debug,
-                scores,
-                obs_pred_allCV,
-            )
+            return df_debug, scores, obs_pred_allCV, model
 
     # 3 fold evaluation done. merge cross validation results.
     """ df_debug과 scores_dict의 차이점

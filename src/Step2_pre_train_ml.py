@@ -77,13 +77,12 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     Args:
     """
     meta = {}  # accessory informations for miscellaneous processing.
-    source = cfg.processed_obs_path
     
-    if not os.path.exists(source):
+    if not os.path.exists(cfg.processed_obs_path):
         print("Dataset do not exist. Preprocess first!")
         preprocess_pipeline(cfg)
 
-    X = joblib.load(source)["x"]
+    X = joblib.load(cfg.processed_obs_path)["x"]
 
     if not "TWH" in cfg.exp_name:
         # 이중 column 처리
@@ -105,7 +104,7 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
         # target과 동일한 feature만 입력으로 사용
         X = X.filter(like=cfg.feature)
 
-    _y = joblib.load(source)["y"].reset_index()
+    _y = joblib.load(cfg.processed_obs_path)["y"].reset_index()
     _y = _y[_y.columns.drop(list(_y.filter(regex="pred_00")))]
 
     # FIXME time-series forecasting이고, len(pred_h) > 1이고, num_output도 여러개인 3d 데이터가

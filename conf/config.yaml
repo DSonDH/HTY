@@ -161,7 +161,7 @@ summary_columns: [
 watch_typhoon: true
 watch_meteo: true
 analyze_trainSet: true
-refit: true
+refit: false
 # -------------------------------------------------
 # configure 작성 문법 관련 참고사항
 # # list 구현

@@ -30,6 +30,7 @@ def plot_and_save_scatterPlot(
     df_typhoon: pd.DataFrame,
     df_non_typhoon: pd.DataFrame,
     cfg: OmegaConf,
+    save_suffix: str = "",
 ):
     n_rows = 4
     n_cols = (len(df_typhoon.columns) // 2) // n_rows
@@ -70,7 +71,10 @@ def plot_and_save_scatterPlot(
     plt.suptitle(f"{port_name}_{feature_name}_pred[{cfg.pred_hours}]", fontsize=60)
     fig.tight_layout()
     plt.savefig(
-        f"{cfg.save_dir}/{port_name}_{feature_name}_{model_version}_pred[{cfg.pred_hours}].jpg",
+        (
+            f"{cfg.save_dir}/{port_name}_{feature_name}_{model_version}_"
+            + f"pred[{cfg.pred_hours}]{save_suffix}.jpg"
+        ),
         dpi=200,
     )
     plt.close()
@@ -102,7 +106,7 @@ def plot_and_save_timeseries(
 
     for i, idx in enumerate(time_indices):
         # 인접한 시간 너무 많이 뽑아봤자 안보니깐 추출 간격 줄임.
-        if not i % (len(cfg.pred_hours_decoded[0]) // 2) == 0:
+        if not i % (len(cfg.pred_hours_decoded[0]) // 3) == 0:
             continue
 
         obs = df.filter(like="obs").loc[idx, ::-1]
@@ -215,6 +219,7 @@ def plot_score_per_prediciton_time(
     feature_name: str,
     model_version: str,
     best_csv: pd.DataFrame,
+    save_suffix: str = "",
 ):
     scatter_size = 24
     suptitle_size = 20
@@ -276,7 +281,7 @@ def plot_score_per_prediciton_time(
     plt.savefig(
         (
             f"{cfg.save_dir}/metrics_timeSeries_{port_name}_{feature_name}_"
-            + f"{model_version}_pred[{cfg.pred_hours}].jpg"
+            + f"{model_version}_pred[{cfg.pred_hours}]{save_suffix}.jpg"
         ),
         dpi=200,
     )

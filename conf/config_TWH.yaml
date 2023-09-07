@@ -12,7 +12,7 @@ on_debug: false  # FIXME:
 debug_N_trial: 2
 # debug면 dl train, val 횟수 1회씩, n_trials 2회로 바꿈.
 
-n_trials: 10
+n_trials: 100
 # n_trials: hyper-parameter tuning 몇번 돌릴지 설정.
 timeout: null  # python의 None
 give_weight_by:
