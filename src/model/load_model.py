@@ -129,7 +129,7 @@ def get_estimator(model_name: str, model_params: Dict = None) -> Callable:
 # load scikit-learn multi-output model
 def load_multioutput_ML(model_name: str, params: dict):
     base_model = get_estimator(model_name, params)
-    assert params["num_outputs"] > 1, "single output model should call get_estimator()!"
+    # assert params["num_outputs"] > 1, "single output model should call get_estimator()!"
 
     return MyMultiOutputRegressor(base_model)
 

@@ -91,7 +91,7 @@ def evaluate_kfoldCV_ML(
     # give less weight in y==0 samples
     class_weight = np.ones_like(y_obs.iloc[:, 0])
     if cfg.give_weight_by is not None:
-        weight_item = cfg.give_weight_by.criteria.split('_')[0]
+        weight_item = cfg.give_weight_by.criteria.split("_")[0]
         weight_name = f"weight_by_{weight_item}"
         mask = meta[weight_name] != 0
         class_weight[mask] = cfg.give_weight_by.weight
@@ -153,6 +153,8 @@ def evaluate_kfoldCV_ML(
 
         # extra original test label with timestamp, label name informations
         y_te_dummy = y_obs.iloc[test_idx]
+        if "TWH" in cfg.exp_name:
+            y_te_dummy = y_te_dummy.drop(columns=[f"gt_00_{cfg.feature}"])
 
         # distribution conversion
         # transform도 cv evaluation loop 안에서 진행해야 독립적으로 생성됨.
@@ -236,7 +238,20 @@ def evaluate_kfoldCV_ML(
 
         if cfg.do_diff_input:
             if "TWH" in cfg.exp_name:
-                assert False, "It needs lag00 data !"
+                idx = [
+                    i
+                    for i, item in enumerate(y_obs.columns)
+                    if item == f"gt_00_{cfg.feature}"
+                ][0]
+                
+                # 나중에 y_obs로 inverse-transform하므로 lag00있으면 안됨
+                y_obs = y_obs.drop(columns=[f"gt_00_{cfg.feature}"])
+
+                base_tr = np.expand_dims(y_tr[:, idx], axis=1)
+                base_val = np.expand_dims(y_val[:, idx], axis=1)
+                base_te = np.expand_dims(y_te[:, idx], axis=1)
+                y_tr = np.diff(y_tr, axis=1)
+                y_val = np.diff(y_val, axis=1)
             else:
                 idx = [
                     i
@@ -244,16 +259,16 @@ def evaluate_kfoldCV_ML(
                     if item == f"{cfg.feature}_lag00"
                 ][0]
 
-            base_tr = np.expand_dims(X_tr[:, idx], axis=1)
-            base_val = np.expand_dims(X_val[:, idx], axis=1)
-            base_te = np.expand_dims(X_te[:, idx], axis=1)
+                base_tr = np.expand_dims(X_tr[:, idx], axis=1)
+                base_val = np.expand_dims(X_val[:, idx], axis=1)
+                base_te = np.expand_dims(X_te[:, idx], axis=1)
 
-            # y_tr_pad = np.pad(y_tr, ((0, 0), (1, 0)), constant_values=0)  # 위, 아래, 좌, 우
-            y_tr_pad = np.concatenate([base_tr, y_tr], axis=1)
-            y_tr = np.diff(y_tr_pad, axis=1)
+                # y_tr_pad = np.pad(y_tr, ((0, 0), (1, 0)), constant_values=0)  # 위, 아래, 좌, 우
+                y_tr_pad = np.concatenate([base_tr, y_tr], axis=1)
+                y_tr = np.diff(y_tr_pad, axis=1)
 
-            y_val_pad = np.concatenate([base_val, y_val], axis=1)
-            y_val = np.diff(y_val_pad, axis=1)
+                y_val_pad = np.concatenate([base_val, y_val], axis=1)
+                y_val = np.diff(y_val_pad, axis=1)
 
             # 이건 궂이 만들 필요 없음
             # y_te_pad = np.concatenate([base_te, y_te], axis=1)
@@ -295,7 +310,7 @@ def evaluate_kfoldCV_ML(
         elif cfg.head_mechanism == "chain":
             model = load_chain_ML(cfg.model_name, edited_params)
 
-        elif cfg.num_outputs > 1:
+        elif cfg.num_outputs > 1 or cfg.head_mechanism == "once":
             model = load_multioutput_ML(cfg.model_name, edited_params)
 
         else:
@@ -341,7 +356,7 @@ def evaluate_kfoldCV_ML(
         # TODO 이 밑에 코드는 dl과 같아서, 나중에 dl과 합치는 접점 중 하나임.
         if cfg.is_regressor:
             # inverse transform scaler 먼저, dist_transform 나중에 하도록 구현하기
-            
+
             for _ in range(len(transformer_stack)):
                 # y 가 single feature이고, X안에 있는 특징이라는 가정.
                 pred_test = apply_fn_each_feature_inverse(

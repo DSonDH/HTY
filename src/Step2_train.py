@@ -292,7 +292,11 @@ def main():
             f"data/processed/{i_var.station}_{cfg.data_obs_suffix}.pkl"
         )
         # processed_img = f"data/processed/${station}_${cfg.data_img_suffix}.pkl"
-
+        assert "TWH" in cfg.exp_name and cfg.do_diff_input, (
+            "TWH은 4가지 특징으로 1가지 특징 예측하는건데, iter / chain 방식으로는 불가능함 !"
+            +"즉 each model로 4to1하던지, each feature로 wh2wh하던지"
+        )
+        
         study = optuna.create_study(
             study_name=(
                 f"{i_var.station}_{i_var.pred_hour}_{i_var.feature}_"

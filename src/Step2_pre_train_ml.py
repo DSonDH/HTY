@@ -7,7 +7,7 @@ import pandas as pd
 
 from omegaconf import OmegaConf
 from sklearn.model_selection import StratifiedGroupKFold
-from Step1_preprocessing_sdh import ports_code2en_dict, preprocess
+from Step1_preprocessing_sdh import ports_code2en_dict, preprocess_pipeline
 
 
 class Custom_kfold_CV:
@@ -81,7 +81,7 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     
     if not os.path.exists(source):
         print("Dataset do not exist. Preprocess first!")
-        preprocess(cfg)
+        preprocess_pipeline(cfg)
 
     X = joblib.load(source)["x"]
 
@@ -108,7 +108,7 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     _y = joblib.load(source)["y"].reset_index()
     _y = _y[_y.columns.drop(list(_y.filter(regex="pred_00")))]
 
-    # FIXME: time-series forecasting이고, len(pred_h) > 1이고, num_output도 여러개인 3d 데이터가
+    # FIXME time-series forecasting이고, len(pred_h) > 1이고, num_output도 여러개인 3d 데이터가
     # 출력되어야 한다면, 이 코드 수정해야하고,
     # config validity check assert문 추가되야하고,
     # scaler 적용 방식도 바껴야하고

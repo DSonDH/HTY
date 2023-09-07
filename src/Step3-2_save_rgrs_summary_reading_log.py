@@ -11,12 +11,11 @@ from omegaconf import DictConfig, OmegaConf
 
 from utils import convert_pred_hours
 
+from Step1_preprocessing_sdh import get_typhoon_indices, get_meteoTsunami_indices
 from Step3_2_visualize_HTY import (
-    typhoon_times,
     plot_and_save_timeseries,
     plot_and_save_scatterPlot,
     plot_score_per_prediciton_time,
-    get_typhoon_indices,
 )
 
 
@@ -50,7 +49,17 @@ def visualize_timeSeries_using_log(cfg: Union[DictConfig, OmegaConf]) -> None:
             source = f"{cfg.processed_obs_path}/{port}_{cfg.data_obs_suffix}.pkl"
 
             for feature in cfg.features:
+                if feature == "wp":
+                    continue
+
+                cfg.station = port
+                cfg.feature = feature
+                cfg.model_version = model_version
+
                 X_input = joblib.load(source)["x"]
+                is_typhoon = X_input.is_typhoon
+                wh_weight = X_input.weight_by_wh
+
                 X_input = X_input.set_axis(
                     [f"{c1}_{c2}" for c1, c2 in X_input.columns], axis=1
                 )
@@ -62,8 +71,6 @@ def visualize_timeSeries_using_log(cfg: Union[DictConfig, OmegaConf]) -> None:
                 # for pred_hour in pred_hours:
                 #     cfg.pred_hour = pred_hour
                 pred_hour = pred_hours[0]
-                cfg.station = port
-
                 best_value = np.inf
                 best_model_name = None
                 best_metrics = None
@@ -102,7 +109,14 @@ def visualize_timeSeries_using_log(cfg: Union[DictConfig, OmegaConf]) -> None:
                 best_csv_str = (
                     f"{str(best_metric_yaml.parent.parent)}/obs_pred_allCV_best.csv"
                 )
-                best_csv = pd.read_csv(best_csv_str)
+
+                if cfg.analyze_trainSet:
+                    best_csv = pd.read_csv(best_csv_str)
+                    
+                else:
+                    best_csv = pd.read_csv(best_csv_str)
+
+
                 best_csv = best_csv.set_index("datetime")
 
                 # filter metrics with metrics specified on configure file
@@ -115,15 +129,40 @@ def visualize_timeSeries_using_log(cfg: Union[DictConfig, OmegaConf]) -> None:
                 print(df)
 
                 best_csv.index = pd.to_datetime(best_csv.index)
-                typhoon_indices = get_typhoon_indices(cfg.typhoon_csv_path, cfg.station)
-                intersection = best_csv.index.intersection(typhoon_indices)
+
+                typhoon_indices = is_typhoon[is_typhoon > 0].index
+                meteo_indices = get_meteoTsunami_indices()
+                intersection_typhoon = best_csv.index.intersection(typhoon_indices)
+                intersection_noTyphoon = best_csv.drop(intersection_typhoon).index
+                intersection_meteo = best_csv.index.intersection(meteo_indices)
+
+                # 현재시간이 파고 5이상인 것들...
+                wh_high = wh_weight.index[wh_weight > 0]
+
+                intersection_wh_high = best_csv.index.intersection(wh_high)
+                intersection_typhoon_highWH = intersection_typhoon.intersection(wh_high)
+                intersection_noTyphoon_highWH = best_csv.drop(
+                    intersection_typhoon_highWH
+                ).index
+                intersection_meteo_highWH = intersection_meteo.intersection(wh_high)
+
+                # best_csv_typhoon_to_plot = best_csv.loc[intersection_typhoon_highWH, :]
+                # 일단 태풍시기가 이상하니깐, 높은 파고 시기만 그리자
+                best_csv_highWH_to_plot = best_csv.loc[intersection_wh_high, :]
+                # 추가로 높은 파고 기간 필터링 할건지
+                # idx = best_csv_meteo_to_plot.
+
+                best_csv_meteo_to_plot = best_csv.loc[intersection_meteo, :]
+
                 plot_and_save_timeseries(
-                    port,
-                    model_version,
-                    feature,
-                    best_csv.loc[intersection, :],
-                    cfg,
-                    X_input,
+                    cfg, best_csv_highWH_to_plot, X_input, save_suffix="_typhoon"
+                )
+                # plot_and_save_timeseries(
+                #     cfg, best_csv_typhoon_to_plot, X_input, save_suffix="_typhoon"
+                # )
+
+                plot_and_save_timeseries(
+                    cfg, best_csv_meteo_to_plot, X_input, save_suffix="_meteo"
                 )
                 # for typhoon in typhoon_times.keys():
                 #     bool1 = pd.to_datetime(typhoon_times[typhoon][0]) <= pd.to_datetime(
@@ -141,8 +180,8 @@ def visualize_timeSeries_using_log(cfg: Union[DictConfig, OmegaConf]) -> None:
                     port,
                     feature,
                     model_version,
-                    best_csv,
-                    # best_csv.loc[:, columns[2 * idx : 2 * (idx + 1)]],
+                    best_csv.loc[intersection_typhoon, :],
+                    best_csv.loc[intersection_noTyphoon, :],
                     cfg,
                 )
 

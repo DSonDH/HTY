@@ -6,7 +6,7 @@ is_singlerun: false
 exp_name: lag24_diff_chainMode_QCv2
 
 # FIXME: experiment name
-gpu_index: 1 #FIXME:
+gpu_index: 7 #FIXME:
 
 on_debug: false  # FIXME:  
 debug_N_trial: 2
@@ -18,7 +18,7 @@ timeout: null  # python의 None
 give_weight_by:
   # default_dist: -100
   criteria: wh_over_5
-  weight: 30
+  weight: 300
   # is_typhoon: 1
   
 is_regressor: true  # FIXME:
@@ -158,6 +158,10 @@ summary_columns: [
   f1_macro_1, f1_macro_3, f1_macro_6
   ]
 
+watch_typhoon: true
+watch_meteo: true
+analyze_trainSet: true
+refit: true
 # -------------------------------------------------
 # configure 작성 문법 관련 참고사항
 # # list 구현

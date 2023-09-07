@@ -1,16 +1,9 @@
-import os
-import sys
-
-sys.path.append("..")
-
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 from omegaconf import OmegaConf
-from Step1_preprocessing_sdh import LAT_LON_DICT, calc_typhoon_dist
 from utils_metrics import calculate_metrics_regression
-from HTY.data.tsunami_dates import METEO
-
+from Step1_preprocessing_sdh import get_typhoon_indices
 
 typhoon_times = {  # 상륙 전후 3일로 보는게 좋음
     "BAVI": ["20200825", "20200828"],
@@ -30,68 +23,29 @@ typhoon_times = {  # 상륙 전후 3일로 보는게 좋음
 }
 
 
-def get_typhoon_indices(typhoon_csv_path: str, station: str) -> pd.Index:
-    csvs = os.listdir(typhoon_csv_path)
-
-    indices = []
-    for csv_name in csvs:
-        csv = pd.read_csv(f"{typhoon_csv_path}/{csv_name}", encoding="euc-kr")
-        time_indices = pd.date_range(csv["분석시간"].min(), csv["분석시간"].max(), freq="60T")
-
-        # change time interval (interpolation)
-        typhoon_dist = calc_typhoon_dist(LAT_LON_DICT[station], csv["위도"], csv["경도"])
-        csv["typhoon_dist"] = typhoon_dist
-        typhoon_center_time = pd.to_datetime(
-            csv.iloc[np.argmin(typhoon_dist), :]["분석시간"]
-        )
-        typhoon_time_start = typhoon_center_time - pd.Timedelta("12H")
-        typhoon_time_end = typhoon_center_time + pd.Timedelta("12H")
-
-        time_indices_ver2 = pd.date_range(
-            typhoon_time_start, typhoon_time_end, freq="60T"
-        )
-        indices.extend(time_indices_ver2)
-
-    return indices
-
-
-def get_tsunami_indices() -> list:
-    indices = []
-    for i in range(len(METEO)):
-        start, end = METEO[i]
-        time_indices_ver2 = pd.date_range(start, end, freq="60T")
-        indices.extend(time_indices_ver2)
-
-    return indices
-
-
 def plot_and_save_scatterPlot(
     port_name: str,
     feature_name: str,
     model_version: str,
-    df: pd.DataFrame,
+    df_typhoon: pd.DataFrame,
+    df_non_typhoon: pd.DataFrame,
     cfg: OmegaConf,
 ):
     n_rows = 4
-    n_cols = (len(df.columns) // 2) // n_rows
-    typhoon_indices = get_typhoon_indices(cfg.typhoon_csv_path, cfg.station)
-    df.index = pd.to_datetime(df.index)
+    n_cols = (len(df_typhoon.columns) // 2) // n_rows
+
+    df_typhoon.index = pd.to_datetime(df_typhoon.index)
 
     fig, axes = plt.subplots(n_rows, n_cols, figsize=(42, 21))  # figsize(width, height)
 
     idx = 1
     for row_idx in range(n_rows):
         for col_idx in range(n_cols):
-            obs = df.filter(like=f"obs_{idx:02d}")
-            pred = df.filter(like=f"pred_{idx:02d}")
+            obs_typhoon = df_typhoon.filter(like=f"obs_{idx:02d}")
+            pred_typhoon = df_typhoon.filter(like=f"pred_{idx:02d}")
 
-            intersection = obs.index.intersection(typhoon_indices)
-
-            obs_non_typhoon = obs.drop(intersection, axis=0)
-            pred_non_typhoon = pred.drop(intersection, axis=0)
-
-            obs_typhoon = obs.loc[intersection, :]
-            pred_typhoon = pred.loc[intersection, :]
+            obs_non_typhoon = df_non_typhoon.filter(like=f"obs_{idx:02d}")
+            pred_non_typhoon = df_non_typhoon.filter(like=f"pred_{idx:02d}")
 
             # non-typhoon
             axes[row_idx, col_idx].scatter(
@@ -109,7 +63,7 @@ def plot_and_save_scatterPlot(
             )
 
             # x, y label setting
-            axes[row_idx, col_idx].set_ylabel(df.columns[idx - 1], fontsize=13)
+            axes[row_idx, col_idx].set_ylabel(df_typhoon.columns[idx - 1], fontsize=13)
 
         idx += 1
 
@@ -123,26 +77,23 @@ def plot_and_save_scatterPlot(
 
 
 def plot_and_save_timeseries(
-    port_name: str,
-    model_version: str,
-    feature: str,
-    df: pd.DataFrame,
     cfg: OmegaConf,
+    df: pd.DataFrame,
     X_input: pd.DataFrame,
     save_suffix: str = "",
 ) -> None:
     assert len(X_input.columns) > 0, "strange X_input"
 
-    # remove meta data ... 
+    # remove meta data ...
     X_input = X_input[X_input.columns.drop(list(X_input.filter(regex="weight_by")))]
-    
-    NROWS = len(set([item.split('_')[0] for item in X_input.columns])) + 1
+
+    NROWS = len(set([item.split("_")[0] for item in X_input.columns])) + 1
     FIG_SIZE = (10, NROWS * 3)
     Y_RANGE = {"ap": [950, 1040], "wh": [0, 14], "ws": [0, 24], "wp": [0, 16]}
     legend_loc = "upper center"
 
     time_indices = df.index
-    feature_name = df.columns[0].split('_')[-1]
+    feature_name = df.columns[0].split("_")[-1]
 
     x = np.arange(len(df.filter(like="obs").columns))
     x_ticks = x[::4]
@@ -160,21 +111,25 @@ def plot_and_save_timeseries(
         # if feature == "ws" and (pred < 0).any():
         #     print("")
 
-        assert int(obs.index[0].split('_')[1]) < int(obs.index[-1].split('_')[1]
+        assert int(obs.index[0].split("_")[1]) < int(
+            obs.index[-1].split("_")[1]
         ), "TimeSeries order seems to be reversed!"
 
-        assert int(pred.index[0].split('_')[1]) < int(pred.index[-1].split('_')[1]
+        assert int(pred.index[0].split("_")[1]) < int(
+            pred.index[-1].split("_")[1]
         ), "TimeSeries order seems to be reversed!"
 
-        fig, axs = plt.subplots(nrows=NROWS, figsize=FIG_SIZE) # , sharex=True
+        fig, axs = plt.subplots(nrows=NROWS, figsize=FIG_SIZE)  # , sharex=True
 
-        axs[0].set_title(f"{port_name} {feature_name} prediction from {idx}")
+        axs[0].set_title(
+            f"{cfg.station}_{save_suffix} {feature_name} prediction from {idx}"
+        )
         axs[0].scatter(x, pred, label=f"{feature_name}_pred", c="k")
         axs[0].plot(x, obs, label=f"{feature_name}_obs", c="b")
         axs[0].set_ylabel(feature_name)
-        axs[0].set_ylim(Y_RANGE[feature])
+        axs[0].set_ylim(Y_RANGE[cfg.feature])
         axs[0].set_xticks(x_ticks)
-        axs[0].set_xticklabels(xticklabels_pred) # fontsize=12
+        axs[0].set_xticklabels(xticklabels_pred)  # fontsize=12
         axs[0].legend(loc=legend_loc)
         axs[0].grid(which="major", linestyle="-", linewidth="0.5", color="gray")
         axs[0].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
@@ -185,17 +140,18 @@ def plot_and_save_timeseries(
         # draw x input features each
         if cfg.each_input_feature:
             ii = 0
-            x_input_feat = x_input.filter(like=feature)
+            x_input_feat = x_input.filter(like=cfg.feature)
             x_input_feat = x_input_feat[::-1]
 
-            assert int(x_input_feat.index[0][-2:]) > int(x_input_feat.index[-1][-2:]
+            assert int(x_input_feat.index[0][-2:]) > int(
+                x_input_feat.index[-1][-2:]
             ), "TimeSeries order seems to be reversed!"
 
-            axs[ii + 1].plot(x, x_input_feat[1:], label=f"{feature}_input", c="b")
-            axs[ii + 1].set_ylabel(feature)
-            axs[ii + 1].set_ylim(Y_RANGE[feature])
+            axs[ii + 1].plot(x, x_input_feat[1:], label=f"{cfg.feature}_input", c="b")
+            axs[ii + 1].set_ylabel(cfg.feature)
+            axs[ii + 1].set_ylim(Y_RANGE[cfg.feature])
             axs[ii + 1].set_xticks(x_ticks)
-            axs[ii + 1].set_xticklabels(xticklabels_lag) # fontsize=12
+            axs[ii + 1].set_xticklabels(xticklabels_lag)  # fontsize=12
             axs[ii + 1].legend(loc="lower left")
             axs[ii + 1].grid(
                 which="major", linestyle="-", linewidth="0.5", color="gray"
@@ -208,7 +164,8 @@ def plot_and_save_timeseries(
             for ii, feat_str in enumerate(cfg.features):
                 x_input_feat = x_input.filter(like=feat_str)
                 x_input_feat = x_input_feat[::-1]
-                assert int(x_input_feat.index[0][-2:]) > int(x_input_feat.index[-1][-2:]
+                assert int(x_input_feat.index[0][-2:]) > int(
+                    x_input_feat.index[-1][-2:]
                 ), "TimeSeries order seems to be reversed!"
 
                 # axs[i + 1].set_title(f"input ")
@@ -217,7 +174,7 @@ def plot_and_save_timeseries(
                 axs[ii + 1].set_ylabel(feat_str)
                 axs[ii + 1].set_ylim(Y_RANGE[feat_str])
                 axs[ii + 1].set_xticks(x_ticks)
-                axs[ii + 1].set_xticklabels(xticklabels_lag) # fontsize=12
+                axs[ii + 1].set_xticklabels(xticklabels_lag)  # fontsize=12
                 axs[ii + 1].legend(loc=legend_loc)
                 axs[ii + 1].grid(
                     which="major", linestyle="-", linewidth="0.5", color="gray"
@@ -244,7 +201,7 @@ def plot_and_save_timeseries(
         plt.tight_layout()
         plt.savefig(
             (
-                f"{cfg.save_dir}/{port_name}_{feature_name}_{model_version}_"
+                f"{cfg.save_dir}/{cfg.station}_{feature_name}_{cfg.model_version}_"
                 + f"timeSeries_from{idx}_pred[{cfg.pred_hours}]_{save_suffix}.jpg"
             ),
             dpi=200,
@@ -294,7 +251,7 @@ def plot_score_per_prediciton_time(
     axs[0].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
     axs[0].minorticks_on()
     axs[0].set_xticks(x_ticks)
-    axs[0].set_xticklabels(xticklabels_lag) # fontsize=12
+    axs[0].set_xticklabels(xticklabels_lag)  # fontsize=12
 
     axs[1].scatter(x, r2_list, label="r2", c="b", alpha=1.0, zorder=1.0, s=scatter_size)
     axs[1].set_ylabel("r2", fontsize=label_size)
@@ -303,7 +260,7 @@ def plot_score_per_prediciton_time(
     axs[1].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
     axs[1].minorticks_on()
     axs[1].set_xticks(x_ticks)
-    axs[1].set_xticklabels(xticklabels_lag) # fontsize=12
+    axs[1].set_xticklabels(xticklabels_lag)  # fontsize=12
 
     feature_name_fullname = {
         "ap": "atmospheric pressure",
