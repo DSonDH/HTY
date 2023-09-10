@@ -17,10 +17,38 @@ LAT_LON_DICT = {
 
 
 def preprocess(cfg: OmegaConf) -> None:
-    if not os.path.exists(f"data/Raw_data_{cfg.station}.csv"):
-        return
+    # read all related raw csvs
+    csv_list = os.listdir("data/")
+    csv_list = [item for item in csv_list if cfg.station in item]
 
-    csv = pd.read_csv(f"data/Raw_data_{cfg.station}.csv", encoding="euc-kr")
+    csv = pd.DataFrame()
+    if cfg.station == "Janghang":
+        # for csv_name in csv_list:
+        #     csv_tmp = pd.read_csv(f"data/{csv_name}", encoding="euc-kr")
+        #     csv = pd.merge(csv, csv_tmp)
+        # FIXME: ml modeling에서 iter / chain 방법으로 여러 군데 합치기 불가능함.
+        # FIXME: 직접 코드를 짜는것도 안됨. 원리상 불가능. 딥러닝도 안됨.
+        # FIXME: 단순 each방식으로만 가능함
+        # 일단 한지점 아무거나 골라서 학습해봄.
+        csv_tmp0 = pd.read_csv(f"data/{csv_list[2]}", encoding="euc-kr", index_col="일시")
+        csv_tmp0.index = pd.to_datetime(csv_tmp0.index)
+        csv_tmp1 = pd.read_csv(f"data/{csv_list[1]}", encoding="euc-kr", index_col="시간")
+        csv_tmp1.index = pd.to_datetime(csv_tmp1.index)
+
+        # 아래 둘 단위는 ... 그냥 쓰도록 함. 어차피 해양 부이랑 다른 속성의 정보니까.
+        
+        csv_tmp1 = csv_tmp1.replace(" ", np.nan)
+        csv_tmp0["수위"] = csv_tmp1.수위
+        # 유량은 전부다 0이라 안넣음
+        # csv_tmp0["유량"] = csv_tmp1.유량
+
+        csv = csv_tmp0.copy()
+        csv = csv.reset_index()
+
+    else:
+        # FIXME: 다른 위치 합치는 코드... 물론 iter / chain 방식 학습은 안되겠지만
+        csv = pd.read_csv(f"data/{csv_list[0]}", encoding="euc-kr")
+
     assert len(csv) > 0, "recorded csv has no informations !"
 
     renamer = {
@@ -31,6 +59,10 @@ def preprocess(cfg: OmegaConf) -> None:
         "파주기(sec)": "파주기",
     }
 
+    if cfg.station == "Janghang":
+        renamer.update({"수위": "riverHeight"})
+        # renamer.update({"수위": "riverHeight", "유량": "flowAmount"})
+
     csv = csv.rename(columns=renamer)[renamer.values()]
     csv = csv.set_index(pd.to_datetime(csv.일시))
     csv = csv.drop(columns=["일시"])
@@ -40,6 +72,7 @@ def preprocess(cfg: OmegaConf) -> None:
 
     csv_final = pd.DataFrame(index=new_index)
 
+    # =========== qc ===========
     # 기압 튀는값 제거
     csv.기압[csv.기압.diff().abs() >= 20] = np.nan
 
@@ -61,7 +94,7 @@ def preprocess(cfg: OmegaConf) -> None:
     csv_final = csv_final.reset_index()
     csv_final = csv_final.rename(columns={"index": "일시"})
 
-    csv_final.to_csv("data/csv_qc_ver2/Tongyeong.csv")
+    csv_final.to_csv(f"data/csv_qc_ver2/{cfg.station}.csv")
 
 
 if __name__ == "__main__":

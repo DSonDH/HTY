@@ -4,7 +4,6 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import (
     accuracy_score,
-    confusion_matrix,
     f1_score,
     jaccard_score,
     precision_score,
@@ -14,6 +13,11 @@ from sklearn.metrics import (
     r2_score,
 )
 
+""" TODO list
+    1. weighted score calculation?
+        각 인자별로 weight 주기
+    2. 잘못된 개념 / 잘못된 구현 찾아주세용 ...
+"""
 
 def calculate_metrics_classification(
     obs: pd.Series = None, pred: np.ndarray = None, num_class: int = 2
@@ -142,17 +146,22 @@ def calculate_metrics_classification(
 
 def calculate_correlation(obs: np.ndarray, pred: np.ndarray) -> float:
     """calculate Pearson Correlation Coefficient"""
-    # FIXME: 뭔가 ... 값이 이상한것같이 나옴
 
     def calc_an_intance(obs: np.ndarray, pred: np.ndarray) -> float:
-        """this actual correlation calculating function takes 1d data and returns a scalar"""
+        """this actual correlation calculating function takes 1d data and returns a scalar
+        아래 assert문 :
+            서로 다른 특성에 대해서 한번에 corr 계산하는게 말이 안된다는 뜻임.
+            단순 err의 덧셈/평균은 수학적으로 개별 평균의 평균 == 전체 평균 이므로
+            간단히 계산하는데, corr 수식상으로는 그렇지 않으므로 따로 떼서 계산함.
+            여기서는 공통 특성을 가지는 모든 instance들을 모아서 corr 계산하는 의미.
+        """
         assert (
             obs.ndim == 1
         ), "observation shape should be 1d array for correlation calculation"
         assert (
             pred.ndim == 1
         ), "prediction shape should be 1d array for correlation calculation"
-
+        
         std_pred = pred.std()
         std_obs = obs.std()
 
@@ -166,29 +175,30 @@ def calculate_correlation(obs: np.ndarray, pred: np.ndarray) -> float:
 
         return corr
 
-    # 각 instance별로 all time point합쳐서 corr계산
-    # output도 여러개면 각각 계산함.
+    # 각 time point, output(feauture)별로는 값이 다른게 정상임.
+    # 값이 다른게 정상인 아이들로 correlation 계산해서 선형에 가깝게 나왔냐 아니냐를 보는게 말이 안됨.
+    # 따라서 각각의 time-step, output별로 각각 모든 instance들을 모아서 corr계산후
+    # 이들을 모두 더함.
     if obs.ndim == 1:
         return calc_an_intance(obs, pred)
 
     elif obs.ndim == 2:
-        corrs = np.zeros(obs.shape[0])
-        for i in range(len(obs)):
-            corrs[i] = calc_an_intance(obs[i, :], pred[i, :])
+        corrs = np.zeros(obs.shape[1])
+        for i in range(obs.shape[1]):
+            corrs[i] = calc_an_intance(obs[:, i], pred[:, i])
         return corrs.mean()
     
     elif obs.ndim == 3:
-        corrs = np.zeros(obs.shape[0] * obs.shape[1])
+        corrs = np.zeros(obs.shape[1] * obs.shape[2])
 
         count = 0
-        for i in range(obs.shape[0]):
-            for j in range(obs.shape[1]):
-                corrs[count] = calc_an_intance(obs[i, j, :], pred[i, j, :])
+        for i in range(obs.shape[1]):
+            for j in range(obs.shape[2]):
+                corrs[count] = calc_an_intance(obs[:, i, j], pred[:, i, j])
                 count += 1
         return corrs.mean()
-
     else:
-        return ValueError
+        raise ValueError
 
 
 def calculate_metrics_regression(

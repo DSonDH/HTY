@@ -213,7 +213,7 @@ def get_xy_TWH(cfg: OmegaConf) -> tuple:
         x = pd.concat([x, feature_pred], axis=1)
     assert x is not None, "None of x information was available !"
 
-    y = pd.read_csv(cfg.TWH.tide_obs)
+    y = pd.read_csv(f"{cfg.TWH.tide_obs}/tide_obs_{cfg.station}.csv")
 
     # 안쓰는거. 파주기가 있었어야 함.
     y = y.drop(columns=["풍향(deg)", "풍속(m/s)", "기압(hPa)"])
@@ -231,10 +231,12 @@ def get_xy_TWH(cfg: OmegaConf) -> tuple:
     )
 
     # 얘 시간이 이상하게 기록되어서 하드코딩 조치함.
-    test = [item.replace("/", "-") if "/" in item else item for item in y.datetime]
-    test[2880] = "2" + test[2880]
+    if cfg.station == "Tongyeong":
+        test[2880] = "2" + test[2880]
+    else:
+        test = [item.replace("/", "-") if "/" in item else item for item in y.datetime]
+        y.datetime = pd.to_datetime(test)
 
-    y.datetime = pd.to_datetime(test)
     # for i in range(len(test)):
     #     if len(test[i].split(" ")[0]) < 10:
     #         print(i, test[i])
@@ -278,8 +280,14 @@ def get_xy_from_raw(cfg: OmegaConf) -> tuple:
     df = pd.DataFrame(index=_csv.index)
 
     renamer = cfg.features
-    # 미터 단위
-    for i, feature in enumerate(["기압", "풍속", "파고", "파주기"]):
+
+    if cfg.station == "Janghang":
+        foi = ["기압", "풍속", "파고", "파주기", "riverHeight"]
+        renamer += ["riverHeight"]
+    else:
+        foi = ["기압", "풍속", "파고", "파주기"]
+
+    for i, feature in enumerate(foi):
         csv_dummy = _csv.filter(like=feature)
         csv_dummy = csv_dummy.rename(columns={csv_dummy.columns[0]: renamer[i]})
         df = pd.concat([df, csv_dummy], axis=1)

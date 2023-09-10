@@ -3,16 +3,16 @@
 
 is_singlerun: false
 # exp_name: TWH_lag24_diff
-exp_name: lag24_diff_chainMode_QCv2_TWH
+exp_name: lag24_diff_chainMode_QCv2_typhoonV2_2_TWH
 
 # FIXME: experiment name
-gpu_index: 5 #FIXME:
+gpu_index: 4 #FIXME:
 
 on_debug: false  # FIXME:  
 debug_N_trial: 2
 # debug면 dl train, val 횟수 1회씩, n_trials 2회로 바꿈.
 
-n_trials: 100
+n_trials: 10
 # n_trials: hyper-parameter tuning 몇번 돌릴지 설정.
 timeout: null  # python의 None
 give_weight_by:
@@ -36,7 +36,8 @@ head_mechanism: once  # 기본은 once
 
 # ============== iteration lists
 for_loop_items: [stations, features, model_versions, models, pred_hours]
-stations: [Tongyeong] #[Namhae, Geoje, Tongyeong]
+stations: [Janghang, Tongyeong]
+# stations: [Namhae, Geoje, Tongyeong]
 features: ["ap", "ws", "wh", "wp"] # "ap", "ws", "wh" , "wp"
 models: [lgb] #[lgb, xgb]
 # model_versions: [both_version, typhoon_version, non_typhoon_version]
@@ -59,6 +60,7 @@ each_input_feature: false  # true: target과 동일한 feature만 입력으로 �
 # false: y in X. X안에 없는 변수는 y로 쓰지 않음... 일단은 그렇게 제한함.
 
 add_typhoon_info: true
+typhoon_by: RSMC
 typhoon_csv_path: ./data/typhoon_10year_forecast
 
 # input distribution changing / normalizing
@@ -86,14 +88,14 @@ cv_periods_TWH: [
 
 
 TWH:
-  csv_as_input_exp_name: lag24_diff_chainMode_QCv2
+  csv_as_input_exp_name: lag24_diff_chainMode_QCv2_typhoonV2_2
   data_obs_suffix: ${exp_name}
-  tide_obs: /home/sdh/HTY/data/tide_obs/tide_obs_tongyeong.csv
+  tide_obs: /home/sdh/HTY/data/tide_obs
 
 preprocess_ws_window_in_hour: 6
 min_periods: 1
 processed_obs_path: ./data/processed
-data_obs_suffix: 4feature_lag${lagging_duration}_interpolate_QCv2
+data_obs_suffix: 4feature_lag${lagging_duration}_interpolate_QCv2_typhoonV2
 data_img_path:
 # ==============
 
@@ -160,8 +162,8 @@ summary_columns: [
 
 watch_typhoon: true
 watch_meteo: true
-analyze_trainSet: true
-refit: true
+analyze_trainSet: false
+refit: false
 # -------------------------------------------------
 # configure 작성 문법 관련 참고사항
 # # list 구현

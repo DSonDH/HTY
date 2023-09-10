@@ -15,7 +15,8 @@ from Step1_preprocessing_sdh import get_typhoon_indices, get_meteoTsunami_indice
 from Step3_2_visualize_HTY import (
     plot_and_save_timeseries,
     plot_and_save_scatterPlot,
-    plot_score_per_prediciton_time,
+    plot_score_per_prediciton_time_scatter,
+    plot_score_per_prediciton_time_barGraph
 )
 from Step3_3_get_train_results import get_train_result
 
@@ -90,7 +91,7 @@ def select_targets_and_draw_various_plots(
     )
 
     # 예측시간 별 성능지표 시계열
-    plot_score_per_prediciton_time(
+    plot_score_per_prediciton_time_barGraph(
         cfg,
         cfg.station,
         cfg.feature,
@@ -98,6 +99,15 @@ def select_targets_and_draw_various_plots(
         best_csv,
         save_suffix=f"{suffix}",
     )
+
+    # plot_score_per_prediciton_time_scatter(
+    #     cfg,
+    #     cfg.station,
+    #     cfg.feature,
+    #     cfg.model_version,
+    #     best_csv,
+    #     save_suffix=f"{suffix}",
+    # )
 
 
 def visualize_timeSeries_using_log(
@@ -222,8 +232,8 @@ if __name__ == "__main__":
                 cfg.pred_hour = pred_hour
 
                 for feature in cfg.features:
-                    if feature == "wp":
-                        continue
+                    # if feature == "wp":
+                    #     continue
 
                     cfg.feature = feature
                     cfg.model_version = model_version

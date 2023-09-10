@@ -106,7 +106,7 @@ def plot_and_save_timeseries(
 
     for i, idx in enumerate(time_indices):
         # 인접한 시간 너무 많이 뽑아봤자 안보니깐 추출 간격 줄임.
-        if not i % (len(cfg.pred_hours_decoded[0]) // 3) == 0:
+        if not i % (len(cfg.pred_hours_decoded[0]) // 6) == 0:
             continue
 
         obs = df.filter(like="obs").loc[idx, ::-1]
@@ -213,7 +213,84 @@ def plot_and_save_timeseries(
         plt.close()
 
 
-def plot_score_per_prediciton_time(
+def plot_score_per_prediciton_time_barGraph(
+    cfg: OmegaConf,
+    port_name: str,
+    feature_name: str,
+    model_version: str,
+    best_csv: pd.DataFrame,
+    save_suffix: str = "",
+):
+    scatter_size = 24
+    suptitle_size = 20
+    label_size = 15
+    r2_list = []
+    rmse_list = []
+
+    Y_RANGE = {"ap": [0, 5], "wh": [0, 1], "ws": [0, 3], "wp": [0, 2]}
+    
+    # FIXME 일단은 단일 특징 예측임을 알고 있으니깐 ...
+    # for i in range(cfg.num_outputs):
+    df_one_feature = best_csv.filter(like=f"{feature_name}")
+    obs = df_one_feature.filter(like="obs")
+    pred = df_one_feature.filter(like="pred")
+
+    for i in range(len(pred.columns)):
+        obs_one_time = obs.filter(like=f"{i + 1:02d}")
+        pred_one_time = pred.filter(like=f"{i + 1:02d}")
+        score = calculate_metrics_regression(obs=obs_one_time, pred=pred_one_time)
+        r2_list.append(score["r2"])
+        rmse_list.append(score["rmse"])
+
+    x = np.arange(len(pred.columns))
+    x_ticks = x[::4]
+    xticklabels_lag = [f"{i + 1}h" for i in x_ticks]
+
+    fig, axs = plt.subplots(2, 1, figsize=(10, 7))  # figsize(width, height)
+    # axs.set_title("rmse, r2 plot")
+    axs[0].bar(x, rmse_list, label="rmse", color="gray", alpha=1.0, zorder=10.0)
+    # axs2 = axs.twinx()
+    axs[0].set_ylabel("rmse", fontsize=label_size)
+    axs[0].set_ylim(Y_RANGE[feature_name])
+    axs[0].legend(loc="center left")
+    axs[0].grid(which="major", linestyle="-", linewidth="0.5", color="gray")
+    axs[0].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
+    axs[0].minorticks_on()
+    axs[0].set_xticks(x_ticks)
+    axs[0].set_xticklabels(xticklabels_lag)  # fontsize=12
+
+    axs[1].bar(x, r2_list, label="r2", color="b", alpha=1.0)
+    axs[1].set_ylabel("r2", fontsize=label_size)
+    axs[1].set_ylim([0, 1])
+    axs[1].legend(loc="center left")
+    axs[1].grid(which="major", linestyle="-", linewidth="0.5", color="gray")
+    axs[1].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
+    axs[1].minorticks_on()
+    axs[1].set_xticks(x_ticks)
+    axs[1].set_xticklabels(xticklabels_lag)  # fontsize=12
+
+    feature_name_fullname = {
+        "ap": "atmospheric pressure",
+        "wh": "wave height",
+        "ws": "wind speed",
+        "wp": "wave period",
+    }
+
+    fn = feature_name_fullname[feature_name]
+
+    plt.suptitle(f"{port_name} {fn}", fontsize=suptitle_size)
+    fig.tight_layout()
+    plt.savefig(
+        (
+            f"{cfg.save_dir}/metrics_timeSeries_{port_name}_{feature_name}_"
+            + f"{model_version}_pred[{cfg.pred_hours}]{save_suffix}.jpg"
+        ),
+        dpi=200,
+    )
+    plt.close()
+
+
+def plot_score_per_prediciton_time_scatter(
     cfg: OmegaConf,
     port_name: str,
     feature_name: str,
