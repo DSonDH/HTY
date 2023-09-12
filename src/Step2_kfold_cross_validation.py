@@ -161,14 +161,17 @@ def evaluate_kfoldCV_ML(
         y_tr_dummy = y_obs.iloc[train_idx]
         
         if "TWH" in cfg.exp_name:
-            y_te_dummy = y_te_dummy.drop(columns=[f"gt_00_{cfg.feature}"])
+            y_te_dummy = y_te_dummy.drop(columns=[f"{cfg.pred_feature}_00_TWH"])
 
         # distribution conversion
         # transform도 cv evaluation loop 안에서 진행해야 독립적으로 생성됨.
         assert X_tr.ndim == 2, "only 2d obs data is considered for ml"
-
-        if cfg.is_regressor and not cfg.do_distribution_convert and not cfg.do_scaling:
-            assert False, "At least one transform for regressor is needed!"
+    
+        # TODO deep learning 에서는 필요할지 모르겠지만, tree based model에서는 없어도 됨.
+        # 있으면 .. 직관적이긴 하겠지만, tree분기 규칙상 큰 의미는 없어보임.
+        # 그러나 모름. xgb, lgb학습 알고리즘 상 분포가 중요하게 작용할지 안할지는 ...
+        # if cfg.is_regressor and not cfg.do_distribution_convert and not cfg.do_scaling:
+        #     assert False, "At least one transform for regressor is needed!"
 
         # aaply_transformer : scaler or distribution-transformer
         transformer_stack = []
@@ -248,11 +251,11 @@ def evaluate_kfoldCV_ML(
                 idx = [
                     i
                     for i, item in enumerate(y_obs.columns)
-                    if item == f"gt_00_{cfg.feature}"
+                    if item == f"{cfg.pred_feature}_00_TWH"
                 ][0]
 
                 # 나중에 y_obs로 inverse-transform하므로 lag00있으면 안됨
-                y_obs = y_obs.drop(columns=[f"gt_00_{cfg.feature}"])
+                y_obs = y_obs.drop(columns=[f"{cfg.pred_feature}_00_TWH"])
 
                 base_tr = np.expand_dims(y_tr[:, idx], axis=1)
                 base_val = np.expand_dims(y_val[:, idx], axis=1)
@@ -263,7 +266,7 @@ def evaluate_kfoldCV_ML(
                 idx = [
                     i
                     for i, item in enumerate(X_obs.columns)
-                    if item == f"{cfg.feature}_lag00"
+                    if item == f"{cfg.pred_feature}_lag00"
                 ][0]
 
                 base_tr = np.expand_dims(X_tr[:, idx], axis=1)
@@ -351,7 +354,6 @@ def evaluate_kfoldCV_ML(
             y_te = y_tr
             base_te = base_tr
             y_te_dummy = y_tr_dummy
-
         else:
             pred_test = model.predict(X_te)
 

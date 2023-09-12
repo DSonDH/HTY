@@ -205,8 +205,6 @@ def main():
     if "TWH" in cfg_base.exp_name:
         cfg_base.data_obs_suffix = cfg_base.TWH.data_obs_suffix
         cfg_base.cv_periods = cfg_base.cv_periods_TWH
-        # predict only waveheight !
-        cfg_base.features = ["wh"]
 
     # output은 diff일지라도 input은 아닐수도 있잖아 .. ?
     # if "diff" in cfg_base.exp_name:
@@ -245,8 +243,8 @@ def main():
         str_HMS = criteria_time.strftime("%H-%M-%S")
 
         log_path = (
-            f"{log_prefix}/{i_var.feature}/{i_var.model_version}/{i_var.model}_{roc}/{run_mode}/"
-            + f"{str_YMD}/{str_HMS}"
+            f"{log_prefix}/{i_var.pred_feature}/{i_var.model_version}/"
+            + f"{i_var.model}_{roc}/{run_mode}/{str_YMD}/{str_HMS}"
         )
 
         study_name = (
@@ -258,15 +256,15 @@ def main():
             os.makedirs(log_path)
         else:
             if not os.path.exists(
-                f"{log_prefix}/{i_var.feature}/{i_var.model_version}/{i_var.model}_{roc}/{run_mode}"
+                f"{log_prefix}/{i_var.pred_feature}/{i_var.model_version}/{i_var.model}_{roc}/{run_mode}"
             ):
                 # 시간 빼고 폴더 존재 확인함.
                 os.makedirs(log_path)
             else:
                 if not cfg_base.on_debug:
                     print(
-                        f"\n{log_prefix}/{i_var.feature}/{i_var.model_version}/{i_var.model}_{roc}"
-                        + "multirun already done !"
+                        f"\n{log_prefix}/{i_var.pred_feature}/{i_var.model_version}"
+                        + f"/{i_var.model}_{roc} multirun already done !"
                     )
                     continue
                 else:
@@ -284,7 +282,7 @@ def main():
         cfg = OmegaConf.merge(cfg_base, cfg_model)
         cfg.log_path = log_path
         cfg.station = i_var.station
-        cfg.feature = i_var.feature
+        cfg.pred_feature = i_var.pred_feature
         cfg.model_version = i_var.model_version
         cfg.model_name = i_var.model
         cfg.pred_hour = i_var.pred_hour
@@ -302,7 +300,7 @@ def main():
 
         study = optuna.create_study(
             study_name=(
-                f"{i_var.station}_{i_var.pred_hour}_{i_var.feature}_"
+                f"{i_var.station}_{i_var.pred_hour}_{i_var.pred_feature}_"
                 + f"{i_var.model_version}_{i_var.model}_{roc}_{run_mode}"
             ),
             direction=cfg.direction,
@@ -358,7 +356,7 @@ def main():
             # 그래서, cv1 돌고나서 early stop 다르게 한번 더 체크하는 코드 추가함.
 
     # Step3: after tuning, summarize performances
-    # HTY는 이코드 아마 안돌아갈거임. 예측시간 대신 feature 이름이 들어가서 ..
+    # HTY는 이코드 아마 안돌아갈거임. 예측시간 대신 pred_feature 이름이 들어가서 ..
     # record_results_using_log(cfg)
 
 

@@ -284,7 +284,7 @@ def main():
         cfg = OmegaConf.merge(cfg_base, cfg_model)
         cfg.log_path = log_path
         cfg.station = i_var.station
-        cfg.feature = i_var.feature
+        cfg.pred_feature = i_var.pred_feature
         cfg.model_version = i_var.model_version
         cfg.model_name = i_var.model
         cfg.pred_hour = i_var.pred_hour

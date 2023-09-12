@@ -12,7 +12,7 @@ from omegaconf import DictConfig, OmegaConf
 from utils import convert_pred_hours
 
 from Step1_preprocessing_sdh import get_typhoon_indices, get_meteoTsunami_indices
-from Step3_2_visualize_HTY import (
+from utils_visualize_HTY import (
     plot_and_save_timeseries,
     plot_and_save_scatterPlot,
     plot_score_per_prediciton_time_scatter,
@@ -28,6 +28,8 @@ def select_targets_and_draw_various_plots(
     wh_weight: pd.Series,
     X_input: pd.DataFrame,
     train_mode: bool = False,
+    tide_pred: pd.DataFrame = None,
+    gt_TWH: pd.DataFrame = None,
 ) -> None:
     best_csv.index = pd.to_datetime(best_csv.index)
 
@@ -48,10 +50,14 @@ def select_targets_and_draw_various_plots(
     # best_csv_typhoon_to_plot = best_csv.loc[intersection_typhoon_highWH, :]
     # 일단 태풍시기가 이상하니깐, 높은 파고 시기만 그리자
     best_csv_highWH_to_plot = best_csv.loc[intersection_wh_high, :]
+    tide_pred_highWH_to_plot = tide_pred.loc[intersection_wh_high, :]
+    gt_TWH_highWH_to_plot = gt_TWH.loc[intersection_wh_high, :]
     # 추가로 높은 파고 기간 필터링 할건지
     # idx = best_csv_meteo_to_plot.
 
     best_csv_meteo_to_plot = best_csv.loc[intersection_meteo, :]
+    tide_pred_meteo_to_plot = tide_pred.loc[intersection_meteo, :]
+    gt_TWH_meteo_to_plot = gt_TWH.loc[intersection_meteo, :]
 
     if train_mode:
         suffix = "_trainSet"
@@ -59,14 +65,24 @@ def select_targets_and_draw_various_plots(
         suffix = ""
 
     plot_and_save_timeseries(
-        cfg, best_csv_highWH_to_plot, X_input, save_suffix=f"_typhoon{suffix}"
+        cfg,
+        best_csv_highWH_to_plot,
+        X_input,
+        save_suffix=f"_typhoon{suffix}",
+        tide_pred=tide_pred_highWH_to_plot,
+        gt_TWH=gt_TWH_highWH_to_plot,
     )
     # plot_and_save_timeseries(
     #     cfg, best_csv_typhoon_to_plot, X_input, save_suffix="_typhoon"
     # )
 
     plot_and_save_timeseries(
-        cfg, best_csv_meteo_to_plot, X_input, save_suffix=f"_meteo{suffix}"
+        cfg,
+        best_csv_meteo_to_plot,
+        X_input,
+        save_suffix=f"_meteo{suffix}",
+        tide_pred=tide_pred_highWH_to_plot,
+        gt_TWH=gt_TWH_highWH_to_plot,
     )
     # for typhoon in typhoon_times.keys():
     #     bool1 = pd.to_datetime(typhoon_times[typhoon][0]) <= pd.to_datetime(
@@ -82,7 +98,7 @@ def select_targets_and_draw_various_plots(
     # obs, pred scatter plot
     plot_and_save_scatterPlot(
         cfg.station,
-        cfg.feature,
+        cfg.pred_feature,
         cfg.model_version,
         best_csv.loc[intersection_typhoon, :],
         best_csv.loc[intersection_noTyphoon, :],
@@ -94,7 +110,7 @@ def select_targets_and_draw_various_plots(
     plot_score_per_prediciton_time_barGraph(
         cfg,
         cfg.station,
-        cfg.feature,
+        cfg.pred_feature,
         cfg.model_version,
         best_csv,
         save_suffix=f"{suffix}",
@@ -103,7 +119,7 @@ def select_targets_and_draw_various_plots(
     # plot_score_per_prediciton_time_scatter(
     #     cfg,
     #     cfg.station,
-    #     cfg.feature,
+    #     cfg.pred_feature,
     #     cfg.model_version,
     #     best_csv,
     #     save_suffix=f"{suffix}",
@@ -122,7 +138,7 @@ def visualize_timeSeries_using_log(
     if "TWH" in cfg.exp_name:
         # FIXME 일단 lgb만 돌리고 있어서 lgb로 하드코딩함. feature 4개도 하드코딩함.
         X_input = pd.DataFrame()
-        for i, feature in enumerate(["ap", "ws", "wh", "wp"]):
+        for i, feature in enumerate(cfg.input_features):
             target = (
                 f"./outputs/log_{cfg.TWH.csv_as_input_exp_name}/{cfg.station}/"
                 + f"{cfg.pred_hour}/{feature}/{cfg.model_version}/"
@@ -139,9 +155,8 @@ def visualize_timeSeries_using_log(
                 X_input = X_input_.copy()
             else:
                 X_input = pd.concat([X_input, X_input_], axis=1)
-            
 
-        # 두가지 meta정보가 필요한데, 학습결과로 저장하지 않으니, 
+        # 두가지 meta정보가 필요한데, 학습결과로 저장하지 않으니,
         # 각 feature모델 학습용 데이터에서 끌고오기로 함.
         X_input_dummy = joblib.load(cfg.processed_obs_path)["x"]
         is_typhoon = X_input_dummy.is_typhoon
@@ -155,7 +170,7 @@ def visualize_timeSeries_using_log(
 
     if cfg.each_input_feature:
         # target과 동일한 feature만 입력으로 사용
-        X_input = X_input.filter(like=cfg.feature)
+        X_input = X_input.filter(like=cfg.pred_feature)
 
     assert len(X_input.columns) > 0, "no features remained !"
 
@@ -165,7 +180,7 @@ def visualize_timeSeries_using_log(
     for model in cfg.models:
         target = (
             f"./outputs/log_{cfg.exp_name}/{cfg.station}/{cfg.pred_hour}/"
-            + f"{cfg.feature}/{cfg.model_version}/{model}_{roc}"
+            + f"{cfg.pred_feature}/{cfg.model_version}/{model}_{roc}"
         )
         all_metric_yamls = list((Path(target)).glob("**/metrics.yaml"))
 
@@ -201,7 +216,7 @@ def visualize_timeSeries_using_log(
     selected_metrics = [best_metrics[item] for item in metrics]
     df_record.loc[str(cfg.pred_hour), :] = selected_metrics + [best_model_name]
     # show result
-    print(f"\n----{model_version} {cfg.station}-{cfg.feature} ----\n{df_record}")
+    print(f"\n----{model_version} {cfg.station}-{cfg.pred_feature} ----\n{df_record}")
 
     if cfg.analyze_trainSet:
         # check train results of best model (refit if needed)
@@ -212,9 +227,40 @@ def visualize_timeSeries_using_log(
         best_csv = pd.read_csv(best_csv_str)
         best_csv = best_csv.set_index("datetime")
 
+    # total wave height 정답값 (ground truth TWH) 같이 그려야하니 저장한 자료 불러오기
+    # train 분석모드이건, test 분석모드이건, best_csv의 index에 해당하는 아이를 불러오면 됨.
+    gt_TWH = None
+    tide_pred = None
+    if "TWH" in cfg.exp_name:
+        gt_TWH = joblib.load(cfg.processed_obs_path)["y_TWH"].reset_index()
+        gt_TWH = gt_TWH.set_index("datetime")
+        gt_TWH = gt_TWH.loc[pd.to_datetime(best_csv.index)]
+
+        y_residual = joblib.load(cfg.processed_obs_path)["y_residual"].reset_index()
+        y_residual = y_residual.set_index("datetime")
+        y_residual = y_residual.loc[pd.to_datetime(best_csv.index)]
+
+        columns = [f"pred_{i:02d}_tide" for i in range(len(gt_TWH.columns))]
+        tide_pred = pd.DataFrame(
+            index=gt_TWH.index,
+            data=(gt_TWH.values - y_residual.values),
+            columns=columns,
+        )
+        tide_pred = tide_pred[
+            tide_pred.columns.drop(list(tide_pred.filter(regex="00")))
+        ]
+        gt_TWH = gt_TWH[gt_TWH.columns.drop(list(gt_TWH.filter(regex="00")))]
+
     # plot many things
     select_targets_and_draw_various_plots(
-        cfg, best_csv, is_typhoon, wh_weight, X_input, train_mode=cfg.analyze_trainSet
+        cfg,
+        best_csv,
+        is_typhoon,
+        wh_weight,
+        X_input,
+        train_mode=cfg.analyze_trainSet,
+        tide_pred=tide_pred,
+        gt_TWH=gt_TWH,
     )
 
 
@@ -243,8 +289,6 @@ if __name__ == "__main__":
     if "TWH" in cfg.exp_name:
         cfg.data_obs_suffix = cfg.TWH.data_obs_suffix
         cfg.cv_periods = cfg.cv_periods_TWH
-        # predict only waveheight !
-        cfg.features = ["wh"]
 
     df_record = pd.DataFrame(
         columns=cfg.metrics[roc] + ["model"],
@@ -269,11 +313,11 @@ if __name__ == "__main__":
             for pred_hour in pred_hours:
                 cfg.pred_hour = pred_hour
 
-                for feature in cfg.features:
+                for feature in cfg.pred_features:
                     # if feature == "wp":
                     #     continue
 
-                    cfg.feature = feature
+                    cfg.pred_feature = feature
                     cfg.model_version = model_version
 
                     #

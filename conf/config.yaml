@@ -39,7 +39,8 @@ data_obs_suffix: 4feat_lag${lagging_duration}_QCv2_typhoonV2_whOver3
 TWH:
   csv_as_input_exp_name: log_each_out_4input_lag24_diff_chainMode
   data_obs_suffix: ${exp_name}
-  tide_obs: /home/sdh/HTY/data/tide_obs/tide_obs_tongyeong.csv
+  TWH_path: /home/sdh/HTY/data/TWH
+  tide_pred_path: /home/sdh/HTY/data/tide_pred
 
 # ============== iteration lists
 for_loop_items: [stations, features, model_versions, models, pred_hours]

@@ -353,7 +353,7 @@ def apply_transformer(
     # 특징별로 따로 떼서 적용함.
     all_transformers = {}
     for idx, feat_x in enumerate(list(X_features_unique)):
-        # cfg.features로 하면 안됨. 실제 X 안에 있는 특징값으로 해야함.
+        # cfg.pred_features로 하면 안됨. 실제 X 안에 있는 특징값으로 해야함.
         idxes_x = [i for i, item in enumerate(X_obs.columns) if feat_x in item]
 
         if given_transformers is not None:

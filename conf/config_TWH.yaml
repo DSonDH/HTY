@@ -3,10 +3,10 @@
 
 is_singlerun: false
 # exp_name: TWH_lag24_diff
-exp_name: lag24_diff_chainMode_QCv2_typhoonV2_whOver3
+exp_name: lag24_diff_chainMode_QCv2_typhoonV2_TWH
 
 # FIXME: experiment name
-gpu_index: 4 #FIXME:
+gpu_index: 1 #FIXME:
 
 on_debug: false  # FIXME:  
 debug_N_trial: 2
@@ -34,16 +34,21 @@ is_timeseries_forecast: true
 head_mechanism: once  # 기본은 once
 # [once, chain, iterative]
 
+data_obs_suffix: 4feature_lag${lagging_duration}_interpolate_QCv2_typhoonV2
+
 TWH:
   csv_as_input_exp_name: lag24_diff_chainMode_QCv2_typhoonV2_2
   data_obs_suffix: ${exp_name}
-  tide_obs: /home/sdh/HTY/data/tide_obs
+  TWH_path: /home/sdh/HTY/data/TWH
+  tide_pred_path: /home/sdh/HTY/data/tide_pred
 
 # ============== iteration lists
-for_loop_items: [stations, features, model_versions, models, pred_hours]
+for_loop_items: [stations, pred_features, model_versions, models, pred_hours]
 stations: [Janghang, Tongyeong]
 # stations: [Namhae, Geoje, Tongyeong]
-features: ["ap", "ws", "wh", "wp"] # "ap", "ws", "wh" , "wp"
+pred_features: ["residual"] # "ap", "ws", "wh" , "wp"
+input_features: ["ap", "ws", "wh" , "wp"] 
+
 models: [lgb] #[lgb, xgb]
 # model_versions: [both_version, typhoon_version, non_typhoon_version]
 model_versions: [both_version]
@@ -71,7 +76,7 @@ typhoon_csv_path: ./data/typhoon_10year_forecast
 # input distribution changing / normalizing
 do_distribution_convert: false  # FIXME:
 dist_transform_fn: quantile  # box-cox, yeo-johnson, quantile 중 하나
-do_scaling: true # FIXME:
+do_scaling: false # FIXME:
 scaler: standard  # standard, minmax 중 하나
 scaler_save_path:
 do_diff_input: true
@@ -94,7 +99,6 @@ cv_periods_TWH: [
 preprocess_ws_window_in_hour: 6
 min_periods: 1
 processed_obs_path: ./data/processed
-data_obs_suffix: 4feature_lag${lagging_duration}_interpolate_QCv2_typhoonV2
 data_img_path:
 # ==============
 

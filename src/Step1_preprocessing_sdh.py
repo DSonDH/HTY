@@ -72,8 +72,8 @@ def get_interpolated_csv(
 def get_typhoon_indices(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
     csvs = os.listdir(cfg.typhoon_csv_path)
 
-    assert ("obs" not in x.columns[0]) or (
-        "pred" not in x.columns[0]
+    assert ("obs" not in x.columns) or (
+        "pred" not in x.columns
     ), "test output should not be here for typhoon judgement. 이미 만들어진거 쓰렴."
 
     rsmc_info = joblib.load("data/typhoon_10year_forecast/typhoon_info.pkl")
@@ -186,91 +186,6 @@ def get_meteoTsunami_indices() -> list:
     return indices
 
 
-def get_xy_TWH(cfg: OmegaConf) -> tuple:
-    """get x from model outputs and get y from GT csv file"""
-    x = None
-    for feature in cfg.features:
-        target = (
-            f"./outputs/log_{cfg.TWH.csv_as_input_exp_name}/{cfg.station}/"
-            + f"{cfg.pred_hour}/{feature}/{cfg.model_version}/"
-            + f"{cfg.model_name}_{cfg.roc}"
-        )
-        csv_path = list((Path(target)).glob("**/obs_pred_allCV_best.csv"))[0]
-        csv = pd.read_csv(str(csv_path))
-        assert len(csv) > 0, "recorded csv has no informations !"
-
-        csv = csv.set_index(pd.to_datetime(csv.datetime))
-        csv = csv.drop(columns=["datetime"])
-
-        feature_tmp = csv.filter(like=f"{feature}")
-        feature_pred = feature_tmp.filter(like="pred")
-        feature_obs = feature_tmp.filter(like="obs")
-
-        if x is None:
-            x = pd.DataFrame(index=csv.index)
-
-        # obs로 채워서 pred랑 비교하고싶으면 코드 바꾸기
-        x = pd.concat([x, feature_pred], axis=1)
-    assert x is not None, "None of x information was available !"
-
-    y = pd.read_csv(f"{cfg.TWH.tide_obs}/tide_obs_{cfg.station}.csv")
-
-    # 안쓰는거. 파주기가 있었어야 함.
-    y = y.drop(columns=["풍향(deg)", "풍속(m/s)", "기압(hPa)"])
-
-    # 1시간 간격 resampling
-    y = y[::60]
-
-    y = y.rename(
-        columns={
-            "관측시간": "datetime",
-            "조위(cm)": "wh",
-            "풍속(m/s)": "ws",
-            "기압(hPa)": "ap",
-        }
-    )
-
-    # 얘 시간이 이상하게 기록되어서 하드코딩 조치함.
-    test = [item.replace("/", "-") if "/" in item else item for item in y.datetime]
-    if cfg.station == "Tongyeong":
-        test[2880] = "2" + test[2880]
-        
-    y.datetime = pd.to_datetime(test)
-
-    # for i in range(len(test)):
-    #     if len(test[i].split(" ")[0]) < 10:
-    #         print(i, test[i])
-    y = y.set_index(y.datetime)
-    y = y.drop(columns=["datetime"])
-
-    # X 는 2년치 학습기간에서 추출한거고,
-    # y 는 10년치 모은 자료라
-    # y를 2년치로 줄인다.
-
-    y = y.loc[x.index]
-    y = y.replace("-", np.nan)
-    y = y.astype(float)
-    y.wh = y.wh / 100
-
-    if isinstance(cfg.pred_hours[0], str):
-        values = cfg.pred_hours[0][6:-1]
-        from_ = int(values.split("_")[0])
-        to_ = int(values.split("_")[1])
-        interval_ = int(values.split("_")[2])
-        pred_hours = np.arange(from_, to_ + 1, interval_)
-        pred_hours = np.concatenate([[0], pred_hours])  # 나중에 0은 diff 역계산 base로 쓰임
-    else:
-        pred_hours = cfg.pred_hours
-
-    y = pd.concat(
-        [y.shift(-1 * pred).add_prefix(f"gt_{pred:02d}_") for pred in pred_hours],
-        axis=1,  # column이 늘어남
-    )
-    assert len(x) == len(y), "TWH data X, y length mismatch !"
-
-    return x, y
-
-
 def get_xy_from_raw(cfg: OmegaConf) -> tuple:
     """전처리 : raw 데이터 가공, lagging 변수 추가 등"""
     _csv = pd.read_csv(f"./data/csv_qc_ver2/{cfg.station}.csv")
@@ -280,8 +195,9 @@ def get_xy_from_raw(cfg: OmegaConf) -> tuple:
 
     df = pd.DataFrame(index=_csv.index)
 
-    renamer = cfg.features
+    renamer = cfg.input_features
 
+    # TODO cfg나 상수값으로 빼내야함
     if cfg.station == "Janghang":
         foi = ["기압", "풍속", "파고", "파주기", "riverHeight"]
         renamer += ["riverHeight"]
@@ -290,7 +206,7 @@ def get_xy_from_raw(cfg: OmegaConf) -> tuple:
 
     for i, feature in enumerate(foi):
         csv_dummy = _csv.filter(like=feature)
-        csv_dummy = csv_dummy.rename(columns={csv_dummy.columns[0]: renamer[i]})
+        csv_dummy = csv_dummy.rename(columns={csv_dummy.column: renamer[i]})
         df = pd.concat([df, csv_dummy], axis=1)
 
     df = df.sort_index()
@@ -312,8 +228,8 @@ def get_xy_from_raw(cfg: OmegaConf) -> tuple:
         axis=1,  # column이 늘어남
     )
 
-    if isinstance(cfg.pred_hours[0], str):
-        values = cfg.pred_hours[0][6:-1]
+    if isinstance(cfg.pred_hour, str):
+        values = cfg.pred_hour[6:-1]
         from_ = int(values.split("_")[0])
         to_ = int(values.split("_")[1])
         interval_ = int(values.split("_")[2])
@@ -337,11 +253,148 @@ def get_xy_from_raw(cfg: OmegaConf) -> tuple:
     return x, y
 
 
+def get_tide_pred(cfg: OmegaConf) -> pd.DataFrame:
+    csvs = os.listdir(cfg.TWH.tide_pred_path)
+    csvs = [item for item in csvs if cfg.station in item]
+
+    assert len(csvs) > 0, "no csv available !"
+
+    itv = 60
+
+    for i, csv in enumerate(csvs):
+        csv_path = f"{cfg.TWH.tide_pred_path}/{csv}"
+        if i == 0:
+            df = pd.read_csv(csv_path)
+            df = df.set_index("record_time")
+            df.index = pd.to_datetime(df.index)
+            df = df.iloc[::itv]
+        else:
+            df_tmp = pd.read_csv(csv_path)
+            df_tmp = df_tmp.set_index("record_time")
+            df_tmp.index = pd.to_datetime(df_tmp.index)
+            df_tmp = df_tmp.iloc[::itv]
+
+            assert (
+                len(df.index.intersection(df_tmp.index)) == 0
+            ), "each csv has duplicated informations !"
+
+            df = pd.concat([df, df_tmp])
+
+    df.tide_level = df.tide_level / 100
+
+    return df
+
+
+def get_xy_TWH(cfg: OmegaConf) -> tuple:
+    """get x from model outputs and get y from GT csv file
+    # This function is based on another main file
+        that using for loop, specifing study item (pred_hour, model, etc.)
+    """
+
+    df_tide_pred = get_tide_pred(cfg)
+
+    x = None
+
+    for feature in cfg.input_features:
+        target = (
+            f"./outputs/log_{cfg.TWH.csv_as_input_exp_name}/{cfg.station}/"
+            + f"{cfg.pred_hour}/{feature}/{cfg.model_version}/"
+            + f"{cfg.model_name}_{cfg.roc}"
+        )
+        csv_path = list((Path(target)).glob("**/obs_pred_allCV_best.csv"))[0]
+        csv = pd.read_csv(str(csv_path))
+        assert len(csv) > 0, "recorded csv has no informations !"
+
+        csv = csv.set_index(pd.to_datetime(csv.datetime))
+        csv = csv.drop(columns=["datetime"])
+
+        feature_tmp = csv.filter(like=f"{feature}")
+        feature_pred = feature_tmp.filter(like="pred")
+        feature_obs = feature_tmp.filter(like="obs")
+
+        if x is None:
+            x = pd.DataFrame(index=csv.index)
+
+        # obs로 채워서 pred랑 비교하고싶으면 코드 바꾸기
+        x = pd.concat([x, feature_pred], axis=1)
+    assert x is not None, "None of x information was available !"
+
+    y_TWH = pd.read_csv(f"{cfg.TWH.TWH_path}/TWH_{cfg.station}.csv")
+
+    # 안쓰는거. 파주기가 있었어야 함.
+    y_TWH = y_TWH.drop(columns=["풍향(deg)", "풍속(m/s)", "기압(hPa)"])
+
+    # 1시간 간격 resampling
+    y_TWH = y_TWH[::60]
+
+    y_TWH = y_TWH.rename(
+        columns={
+            "관측시간": "datetime",
+            "조위(cm)": "TWH",
+            "풍속(m/s)": "ws",
+            "기압(hPa)": "ap",
+        }
+    )
+
+    # 얘 시간이 이상하게 기록되어서 하드코딩 조치함.
+    test = [item.replace("/", "-") if "/" in item else item for item in y_TWH.datetime]
+    if cfg.station == "Tongyeong":
+        test[2880] = "2" + test[2880]
+
+    y_TWH.datetime = pd.to_datetime(test)
+    y_TWH = y_TWH.set_index(y_TWH.datetime)
+    y_TWH = y_TWH.drop(columns=["datetime"])
+
+    # X 는 2년치 학습기간에서 추출한거고,
+    # y 는 10년치 모은 자료라
+    # y를 2년치로 줄인다.
+    y_TWH = y_TWH.loc[x.index]
+    y_TWH = y_TWH.replace("-", np.nan)
+    y_TWH = y_TWH.astype(float)
+    y_TWH.TWH = y_TWH.TWH / 100  # 단위 변환
+
+    df_tide_pred = df_tide_pred.loc[x.index]
+
+    # TWH - 예측천문조 = 잔차(해일고)
+    y_residual = pd.DataFrame(
+        index=y_TWH.index,
+        data=(y_TWH.TWH - df_tide_pred.tide_level),
+        columns=["residual"],
+    )
+
+    if isinstance(cfg.pred_hour, str):
+        values = cfg.pred_hour[6:-1]
+        from_ = int(values.split("_")[0])
+        to_ = int(values.split("_")[1])
+        interval_ = int(values.split("_")[2])
+        pred_hours = np.arange(from_, to_ + 1, interval_)
+        pred_hours = np.concatenate([[0], pred_hours])  # 나중에 0은 diff 역계산 base로 쓰임
+    else:
+        pred_hours = cfg.pred_hours
+
+    y_TWH_lag = pd.concat(
+        [y_TWH.shift(-1 * pred).add_prefix(f"gt_{pred:02d}_") for pred in pred_hours],
+        axis=1,  # column이 늘어남
+    )
+
+    y_res_lag = pd.concat(
+        [
+            y_residual.shift(-1 * pred).add_suffix(f"_{pred:02d}_TWH")
+            for pred in pred_hours
+        ],
+        axis=1,  # column이 늘어남
+    )
+
+    assert len(x) == len(y_TWH_lag), "TWH data X, y length mismatch !"
+
+    return x, y_TWH_lag, y_res_lag
+
+
 def preprocess_pipeline(cfg: OmegaConf) -> None:
     """preprocessing whole procedures. get x and y, add meta informations and save"""
     if "TWH" in cfg.exp_name:
         # get x from model prediction output
-        x, y = get_xy_TWH(cfg)
+        x, y_TWH, y_residual = get_xy_TWH(cfg)
 
     else:
         # get x, y from raw observation data
@@ -353,7 +406,7 @@ def preprocess_pipeline(cfg: OmegaConf) -> None:
             dummy = cfg.give_weight_by.criteria
             criteria = dummy.split("_")[0]
             threshold = float(dummy.split("_")[-1])
-            boolean = y["gt_01_wh"].shift(-1) >= threshold
+            boolean = y_TWH["gt_01_TWH"].shift(-1) >= threshold
 
             x[f"weight_by_{criteria}"] = 0
             x.loc[x.index[boolean], f"weight_by_{criteria}"] = 1
@@ -385,7 +438,10 @@ def preprocess_pipeline(cfg: OmegaConf) -> None:
         save_fullPath = cfg.processed_obs_path
 
     # save preprocessing results
-    joblib.dump({"x": x, "y": y}, save_fullPath)
+    if "TWH" in cfg.exp_name:
+        joblib.dump({"x": x, "y_TWH": y_TWH, "y_residual": y_residual}, save_fullPath)
+    else:
+        joblib.dump({"x": x, "y": y}, save_fullPath)
 
     """legacy : is_typhoon 추가하는 옛날 버전 코드
         # dist 범위랑, 파고 기준 인덱스랑 달라서 없는 시간을 참조하는 일이 발생하는 듯 함.
@@ -399,7 +455,7 @@ def preprocess_pipeline(cfg: OmegaConf) -> None:
         # real_count = 0
         # for i, idx in enumerate(time_indices_v2):
         #     if idx in df_typhoon_dist.index:
-        #         x.loc[idx, "typhoon_dist"] = df_typhoon_dist.loc[idx, :].values[0]
+        #         x.loc[idx, "typhoon_dist"] = df_typhoon_dist.loc[idx, :].value
         #         # TODO add 중심기압, 최대풍속
         #         df_typhoon_pred_interped = get_interpolated_csv(
         #             csv, str(csv["분석시간"][i])
@@ -442,7 +498,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--config_name",
         type=str,
-        default=f"config.yaml",
+        default=f"config_TWH.yaml",
         help="config for an experiment",
     )
     args = parser.parse_args()
