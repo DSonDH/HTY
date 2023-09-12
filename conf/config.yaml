@@ -3,10 +3,10 @@
 
 is_singlerun: false
 # exp_name: TWH_lag24_diff
-exp_name: lag24_diff_chainMode_QCv2_typhoonV2_2
+exp_name: lag24_diff_chainMode_QCv2_typhoonV2_whOver3_chain
 
 # FIXME: experiment name
-gpu_index: 4 #FIXME:
+gpu_index: 1 #FIXME:
 
 on_debug: false  # FIXME:  
 debug_N_trial: 2
@@ -17,7 +17,7 @@ n_trials: 10
 timeout: null  # python의 None
 give_weight_by:
   # default_dist: -100
-  criteria: wh_over_5
+  criteria: wh_over_3
   weight: 300
   # is_typhoon: 1
   
@@ -33,6 +33,13 @@ num_outputs: 1 # FIXME:  chain, iter모드에서 multi-output이면 1초과
 is_timeseries_forecast: true
 head_mechanism: chain  # 기본은 once
 # [once, chain, iterative]
+
+data_obs_suffix: 4feat_lag${lagging_duration}_QCv2_typhoonV2_whOver3
+
+TWH:
+  csv_as_input_exp_name: log_each_out_4input_lag24_diff_chainMode
+  data_obs_suffix: ${exp_name}
+  tide_obs: /home/sdh/HTY/data/tide_obs/tide_obs_tongyeong.csv
 
 # ============== iteration lists
 for_loop_items: [stations, features, model_versions, models, pred_hours]
@@ -86,16 +93,9 @@ cv_periods_TWH: [
   [2020-06-01, 2020-09-30],
   ]
 
-
-TWH:
-  csv_as_input_exp_name: log_each_out_4input_lag24_diff_chainMode
-  data_obs_suffix: ${exp_name}
-  tide_obs: /home/sdh/HTY/data/tide_obs/tide_obs_tongyeong.csv
-
 preprocess_ws_window_in_hour: 6
 min_periods: 1
 processed_obs_path: ./data/processed
-data_obs_suffix: 4feature_lag${lagging_duration}_interpolate_QCv2_typhoonV2
 data_img_path:
 # ==============
 

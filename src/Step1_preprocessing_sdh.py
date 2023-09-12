@@ -231,11 +231,11 @@ def get_xy_TWH(cfg: OmegaConf) -> tuple:
     )
 
     # 얘 시간이 이상하게 기록되어서 하드코딩 조치함.
+    test = [item.replace("/", "-") if "/" in item else item for item in y.datetime]
     if cfg.station == "Tongyeong":
         test[2880] = "2" + test[2880]
-    else:
-        test = [item.replace("/", "-") if "/" in item else item for item in y.datetime]
-        y.datetime = pd.to_datetime(test)
+        
+    y.datetime = pd.to_datetime(test)
 
     # for i in range(len(test)):
     #     if len(test[i].split(" ")[0]) < 10:
@@ -246,6 +246,7 @@ def get_xy_TWH(cfg: OmegaConf) -> tuple:
     # X 는 2년치 학습기간에서 추출한거고,
     # y 는 10년치 모은 자료라
     # y를 2년치로 줄인다.
+
     y = y.loc[x.index]
     y = y.replace("-", np.nan)
     y = y.astype(float)

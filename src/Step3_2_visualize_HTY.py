@@ -91,26 +91,38 @@ def plot_and_save_timeseries(
     # remove meta data ...
     X_input = X_input[X_input.columns.drop(list(X_input.filter(regex="weight_by")))]
 
-    NROWS = len(set([item.split("_")[0] for item in X_input.columns])) + 1
-    FIG_SIZE = (10, NROWS * 3)
+    if "TWH" in cfg.exp_name:
+        nrows = len(set([item.split("_")[-1] for item in X_input.columns])) + 1
+    else:
+        nrows = len(set([item.split("_")[0] for item in X_input.columns])) + 1
+
+    FIG_SIZE = (10, nrows * 3)
     Y_RANGE = {"ap": [950, 1040], "wh": [0, 14], "ws": [0, 24], "wp": [0, 16]}
     legend_loc = "upper center"
 
     time_indices = df.index
     feature_name = df.columns[0].split("_")[-1]
 
-    x = np.arange(len(df.filter(like="obs").columns))
+    if "TWH" in cfg.exp_name:
+        x = np.arange(len(df.filter(like="gt").columns))
+    else:
+        x = np.arange(len(df.filter(like="obs").columns))
+
     x_ticks = x[::4]
     xticklabels_lag = [f"-{i}h" for i in x_ticks[::-1]]
     xticklabels_pred = [f"{i + 1}h" for i in x_ticks]
 
     for i, idx in enumerate(time_indices):
         # 인접한 시간 너무 많이 뽑아봤자 안보니깐 추출 간격 줄임.
-        if not i % (len(cfg.pred_hours_decoded[0]) // 6) == 0:
+        if not i % (len(cfg.pred_hours_decoded[0]) // 2) == 0:
             continue
 
-        obs = df.filter(like="obs").loc[idx, ::-1]
-        pred = df.filter(like="pred").loc[idx, ::-1]
+        if "TWH" in cfg.exp_name:
+            obs = df.filter(like="gt").loc[idx, :]
+            pred = df.filter(like="pred").loc[idx, :]
+        else:    
+            obs = df.filter(like="obs").loc[idx, ::-1]
+            pred = df.filter(like="pred").loc[idx, ::-1]
 
         # if feature == "ws" and (pred < 0).any():
         #     print("")
@@ -123,13 +135,13 @@ def plot_and_save_timeseries(
             pred.index[-1].split("_")[1]
         ), "TimeSeries order seems to be reversed!"
 
-        fig, axs = plt.subplots(nrows=NROWS, figsize=FIG_SIZE)  # , sharex=True
+        fig, axs = plt.subplots(nrows=nrows, figsize=FIG_SIZE)  # , sharex=True
 
         axs[0].set_title(
             f"{cfg.station}_{save_suffix} {feature_name} prediction from {idx}"
         )
-        axs[0].scatter(x, pred, label=f"{feature_name}_pred", c="k")
-        axs[0].plot(x, obs, label=f"{feature_name}_obs", c="b")
+        axs[0].scatter(x, obs, label=f"{feature_name}_obs", c="k")
+        axs[0].plot(x, pred, label=f"{feature_name}_pred", c="b")
         axs[0].set_ylabel(feature_name)
         axs[0].set_ylim(Y_RANGE[cfg.feature])
         axs[0].set_xticks(x_ticks)
@@ -145,13 +157,20 @@ def plot_and_save_timeseries(
         if cfg.each_input_feature:
             ii = 0
             x_input_feat = x_input.filter(like=cfg.feature)
-            x_input_feat = x_input_feat[::-1]
 
-            assert int(x_input_feat.index[0][-2:]) > int(
-                x_input_feat.index[-1][-2:]
-            ), "TimeSeries order seems to be reversed!"
+            if "TWH" in cfg.exp_name:
+                assert int(x_input_feat.index[0].split('_')[1]) > int(
+                    x_input_feat.index[-1].split('_')[1]
+                    ), "TimeSeries order seems to be reversed!"
+                x_to_draw = x_input_feat
+            else:
+                x_input_feat = x_input_feat[::-1]
+                assert int(x_input_feat.index[0][-2:]) > int(
+                    x_input_feat.index[-1][-2:]
+                ), "TimeSeries order seems to be reversed!"
+                x_to_draw = x_input_feat[1:]
 
-            axs[ii + 1].plot(x, x_input_feat[1:], label=f"{cfg.feature}_input", c="b")
+            axs[ii + 1].scatter(x, x_to_draw, label=f"{cfg.feature}_input", c="k")
             axs[ii + 1].set_ylabel(cfg.feature)
             axs[ii + 1].set_ylim(Y_RANGE[cfg.feature])
             axs[ii + 1].set_xticks(x_ticks)
@@ -165,16 +184,24 @@ def plot_and_save_timeseries(
             )
             axs[ii + 1].minorticks_on()
         else:
-            for ii, feat_str in enumerate(cfg.features):
+            for ii, feat_str in enumerate(["ap", "ws", "wh", "wp"]):
                 x_input_feat = x_input.filter(like=feat_str)
-                x_input_feat = x_input_feat[::-1]
-                assert int(x_input_feat.index[0][-2:]) > int(
-                    x_input_feat.index[-1][-2:]
-                ), "TimeSeries order seems to be reversed!"
+
+                if "TWH" in cfg.exp_name:
+                    assert int(x_input_feat.index[0].split('_')[1]) > int(
+                        x_input_feat.index[-1].split('_')[1]
+                        ), "TimeSeries order seems to be reversed!"
+                    x_to_draw = x_input_feat
+                else:
+                    x_input_feat = x_input_feat[::-1]
+                    assert int(x_input_feat.index[0][-2:]) > int(
+                        x_input_feat.index[-1][-2:]
+                    ), "TimeSeries order seems to be reversed!"
+                    x_to_draw = x_input_feat[1:]
 
                 # axs[i + 1].set_title(f"input ")
                 # axs[i + 1].scatter(x, pred, label=f"{feature_name}_pred", c="k")
-                axs[ii + 1].plot(x, x_input_feat[1:], label=f"{feat_str}_input", c="b")
+                axs[ii + 1].scatter(x, x_to_draw, label=f"{feat_str}_input", c="k")
                 axs[ii + 1].set_ylabel(feat_str)
                 axs[ii + 1].set_ylim(Y_RANGE[feat_str])
                 axs[ii + 1].set_xticks(x_ticks)
@@ -193,8 +220,8 @@ def plot_and_save_timeseries(
 
         # plt.title(f"prediction from {idx}")
 
-        # plt.scatter(x, pred, label=f"{feature_name}_pred", c="k")
-        # plt.plot(x, obs, label=f"{feature_name}_obs", c="b")
+        # plt.plot(x, pred, label=f"{feature_name}_pred", c="k")
+        # plt.scatter(x, obs, label=f"{feature_name}_obs", c="b")
 
         # plt.ylabel(feature_name)
         # plt.legend(loc="lower left")

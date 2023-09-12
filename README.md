@@ -44,6 +44,17 @@ step 2. do trainig / tuning
 step 3. get final performance or visualize results
 
 ## TODOs
+  4. 천문조 + 잔차 가 해일고 ...
+  0. chain으로 weight 기준 바꿔서 실험해보고 그다음에 once로 상태 다시 확인해보기.
+  once안하면 시계열이 아닌것처럼 되버리는데, 심하면 안됨!
+  1. 거리역순 가중치?
+  2. weight 50 ~ 100?
+  3. 학습시기 가시화
+  5. loss함수 건드리기
+
+  1. 인천: 덕적도, 외현도 자료로 학습 수행
+  2. 여러 지점 자료 합치는 ml코드 전처리부터 프로그래밍. 단, once 방식 head mechanism만 사용가능함.
+
 
   * metadata (시계열 아닌 데이터, typhoon인지 아닌지 boolean, 특정 조건일때만 나오는 값)
   이들은 시계열이 아니므로, 시계열 window처리시 빠져야하고,  

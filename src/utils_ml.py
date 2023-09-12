@@ -282,7 +282,8 @@ class MyRegressorChain(BaseEstimator):
 
     def fit(self, X, Y, **fit_params):
         """Fit the model to data matrix X and targets Y.
-
+        #TODO: meta 정보 추가해서 매 iteration마다 추가되도록. val에도 동일하게 적용되게.
+        
         Parameters
         ----------
         X : {array-like, sparse matrix} of shape (n_samples, n_features)

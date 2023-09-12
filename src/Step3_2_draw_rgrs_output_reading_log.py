@@ -16,7 +16,7 @@ from Step3_2_visualize_HTY import (
     plot_and_save_timeseries,
     plot_and_save_scatterPlot,
     plot_score_per_prediciton_time_scatter,
-    plot_score_per_prediciton_time_barGraph
+    plot_score_per_prediciton_time_barGraph,
 )
 from Step3_3_get_train_results import get_train_result
 
@@ -119,15 +119,44 @@ def visualize_timeSeries_using_log(
     ??? 아래 if __name__ == "__main__":에 쓴 변수들이
     global variable처럼 이 함수 내에도 활용이 되네 ...
     """
-    X_input = joblib.load(cfg.processed_obs_path)["x"]
-    is_typhoon = X_input.is_typhoon
-    wh_weight = X_input.weight_by_wh
-    metrics = cfg.metrics[roc]
+    if "TWH" in cfg.exp_name:
+        # FIXME 일단 lgb만 돌리고 있어서 lgb로 하드코딩함. feature 4개도 하드코딩함.
+        X_input = pd.DataFrame()
+        for i, feature in enumerate(["ap", "ws", "wh", "wp"]):
+            target = (
+                f"./outputs/log_{cfg.TWH.csv_as_input_exp_name}/{cfg.station}/"
+                + f"{cfg.pred_hour}/{feature}/{cfg.model_version}/"
+                + f"{cfg.models[0]}_{roc}"
+            )
 
-    X_input = X_input.set_axis([f"{c1}_{c2}" for c1, c2 in X_input.columns], axis=1)
+            pred_obs_record = list((Path(target)).glob("**/obs_pred_allCV_best.csv"))[0]
+
+            X_input_ = pd.read_csv(pred_obs_record)
+            X_input_.datetime = pd.to_datetime(X_input_.datetime)
+            X_input_ = X_input_.set_index("datetime")
+            X_input_ = X_input_.filter(like="pred")
+            if i == 0:
+                X_input = X_input_.copy()
+            else:
+                X_input = pd.concat([X_input, X_input_], axis=1)
+            
+
+        # 두가지 meta정보가 필요한데, 학습결과로 저장하지 않으니, 
+        # 각 feature모델 학습용 데이터에서 끌고오기로 함.
+        X_input_dummy = joblib.load(cfg.processed_obs_path)["x"]
+        is_typhoon = X_input_dummy.is_typhoon
+        wh_weight = X_input_dummy.weight_by_wh
+
+    else:
+        X_input = joblib.load(cfg.processed_obs_path)["x"]
+        is_typhoon = X_input.is_typhoon
+        wh_weight = X_input.weight_by_wh
+        X_input = X_input.set_axis([f"{c1}_{c2}" for c1, c2 in X_input.columns], axis=1)
+
     if cfg.each_input_feature:
         # target과 동일한 feature만 입력으로 사용
         X_input = X_input.filter(like=cfg.feature)
+
     assert len(X_input.columns) > 0, "no features remained !"
 
     best_value = np.inf
@@ -168,6 +197,7 @@ def visualize_timeSeries_using_log(
         return
 
     # filter metrics with metrics specified on configure file
+    metrics = cfg.metrics[roc]
     selected_metrics = [best_metrics[item] for item in metrics]
     df_record.loc[str(cfg.pred_hour), :] = selected_metrics + [best_model_name]
     # show result
@@ -193,8 +223,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--config_name",
         type=str,
-        default=f"config.yaml",
-        # default=f"config_iter.yaml",
+        default=f"config_TWH.yaml",
         help="config for an experiment",
     )
     args = parser.parse_args()
@@ -211,6 +240,12 @@ if __name__ == "__main__":
     else:
         roc = "clsf"
 
+    if "TWH" in cfg.exp_name:
+        cfg.data_obs_suffix = cfg.TWH.data_obs_suffix
+        cfg.cv_periods = cfg.cv_periods_TWH
+        # predict only waveheight !
+        cfg.features = ["wh"]
+
     df_record = pd.DataFrame(
         columns=cfg.metrics[roc] + ["model"],
     )
@@ -224,6 +259,9 @@ if __name__ == "__main__":
     for model_version in cfg.model_versions:
         for station in cfg.stations:
             cfg.station = station
+            # if "TWH" in cfg.exp_name:
+            #     cfg.processed_obs_path = "finalize later"
+            # else:
             cfg.processed_obs_path = (
                 f"{cfg.processed_obs_path}/{station}_{cfg.data_obs_suffix}.pkl"
             )

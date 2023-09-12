@@ -135,6 +135,9 @@ def evaluate_kfoldCV_ML(
         # lagging 순서가 중요한 iter, chain 모드에서는
         # lagging끝이 맨 왼쪽, lagging00이 맨 오른쪽에 있어야함.
         if cfg.head_mechanism in ["chain", "iterative"]:
+            if "TWH" in cfg.exp_name:
+                assert False, "in this experiment, time reservsing is needless."
+                
             X_obs = X_obs.iloc[:, ::-1]
             y_obs = y_obs.iloc[:, ::-1]
 
@@ -156,6 +159,7 @@ def evaluate_kfoldCV_ML(
         # extra original test label with timestamp, label name informations
         y_te_dummy = y_obs.iloc[test_idx]
         y_tr_dummy = y_obs.iloc[train_idx]
+        
         if "TWH" in cfg.exp_name:
             y_te_dummy = y_te_dummy.drop(columns=[f"gt_00_{cfg.feature}"])
 
@@ -390,6 +394,7 @@ def evaluate_kfoldCV_ML(
             )
 
         df_debug, scores_cv_list, obs_pred_allCV = record_one_cv_score(
+            cfg,
             f"{cfg.station}_{cfg.pred_hour}H_cv{cv_idx}",
             scores,
             df_debug,

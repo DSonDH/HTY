@@ -316,6 +316,8 @@ def apply_transformer(
 ) -> tuple:
     """Apply scaler or distribution-transformer
     TODO: dl에서 3차원 시계열 자료 transformer 적용
+    FIXME: boolean 같은 meta정보는 scaling안해도 되는데, 따로 처리하도록 할까 ?
+    
     scaler, dist-transformer 둘 다 transformer 또는 fn로 지칭함.
     Case:
         classifier : X 만 변형, y는 라벨이니까 안건드림

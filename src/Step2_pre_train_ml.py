@@ -82,6 +82,7 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
         print("Dataset do not exist. Preprocess first!")
         preprocess_pipeline(cfg)
 
+    # FIXME: time series order 
     X = joblib.load(cfg.processed_obs_path)["x"]
 
     if not "TWH" in cfg.exp_name:

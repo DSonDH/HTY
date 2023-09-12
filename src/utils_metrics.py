@@ -312,6 +312,7 @@ def convert_dict_dtypes(input_dict: dict, cfg: OmegaConf) -> dict:
 
 
 def record_one_cv_score(
+    cfg: OmegaConf,
     name: str,
     scores: dict,
     df_debug: pd.DataFrame,
@@ -335,13 +336,22 @@ def record_one_cv_score(
     # 실제 정답, 예측 라벨 기록
     if y_te.ndim > 1:
         for i in range(y_te.shape[1]):
+            # pretiction name
             column_name = y_te.columns[i]
+
+            # recorded obs
             obs_pred = (
                 y_te[column_name]
                 .copy()
                 .to_frame(name=column_name.replace("pred", "obs"))
             )
-            obs_pred.loc[y_te.index, column_name] = pred_test_label[:, i]
+
+            if "TWH" in cfg.exp_name:
+                obs_pred.loc[
+                    y_te.index, f"{column_name.replace('gt', 'pred')}"
+                ] = pred_test_label[:, i]
+            else:
+                obs_pred.loc[y_te.index, column_name] = pred_test_label[:, i]
 
             obs_pred_allCV = pd.concat([obs_pred_allCV, obs_pred], axis=1)
     else:
