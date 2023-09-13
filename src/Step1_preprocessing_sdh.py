@@ -132,20 +132,16 @@ def get_typhoon_indices(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
 
         # feature of interest
         # 태풍시기 가장 높은 파고 기준
-        if "TWH" in cfg.exp_name:
-            if not x.index.isin(time_indices_interpolated_pred).any():
-                foi = pd.DataFrame([])
-            else:
-                intersect = x.index.intersection(time_indices_interpolated_pred)
+        intersect = x.index.intersection(time_indices_interpolated_pred)
+        if len(intersect) > 0:
+            if ("TWH" in cfg.exp_name) and (cfg.TWH.train_with != "step1Tr"):
                 foi = x.loc[intersect][f"pred_01_wh"]
-        else:
-            intersect = x.index.intersection(time_indices_interpolated_pred)
-            if len(intersect) > 0:
+            else:
                 foi = x.loc[intersect]["wh"]["lag00"]
                 # x.iloc[59162 : 59199]["wh"]["lag00"]
                 # x.index.get_loc(intersect[-1])
-            else:
-                foi = []
+        else:
+            foi = []
 
         if len(foi) > 0:
             criteria_time = foi.index[foi.argmax()]
@@ -188,6 +184,7 @@ def get_meteoTsunami_indices() -> list:
 
 def get_xy_from_raw(cfg: OmegaConf) -> tuple:
     """전처리 : raw 데이터 가공, lagging 변수 추가 등"""
+
     _csv = pd.read_csv(f"./data/csv_qc_ver2/{cfg.station}.csv")
     _csv = _csv.rename(columns={"일시": "time"})
     _csv = _csv.set_index("time")
@@ -206,7 +203,7 @@ def get_xy_from_raw(cfg: OmegaConf) -> tuple:
 
     for i, feature in enumerate(foi):
         csv_dummy = _csv.filter(like=feature)
-        csv_dummy = csv_dummy.rename(columns={csv_dummy.column: renamer[i]})
+        csv_dummy = csv_dummy.rename(columns={csv_dummy.columns[0]: renamer[i]})
         df = pd.concat([df, csv_dummy], axis=1)
 
     df = df.sort_index()
@@ -253,6 +250,35 @@ def get_xy_from_raw(cfg: OmegaConf) -> tuple:
     return x, y
 
 
+def get_x_from_AImodel_pred_output(cfg: OmegaConf) -> pd.DataFrame:
+    x = None
+    for feature in cfg.input_features:
+        target = (
+            f"./outputs/log_{cfg.TWH.csv_as_input_exp_name}/{cfg.station}/"
+            + f"{cfg.pred_hour}/{feature}/{cfg.model_version}/"
+            + f"{cfg.model_name}_{cfg.roc}"
+        )
+        csv_path = list((Path(target)).glob("**/obs_pred_allCV_best.csv"))[0]
+        csv = pd.read_csv(str(csv_path))
+        assert len(csv) > 0, "recorded csv has no informations !"
+
+        csv = csv.set_index(pd.to_datetime(csv.datetime))
+        csv = csv.drop(columns=["datetime"])
+
+        feature_tmp = csv.filter(like=f"{feature}")
+        feature_pred = feature_tmp.filter(like="pred")
+        feature_obs = feature_tmp.filter(like="obs")
+
+        if x is None:
+            x = pd.DataFrame(index=csv.index)
+
+        # obs로 채워서 pred랑 비교하고싶으면 코드 바꾸기
+        x = pd.concat([x, feature_pred], axis=1)
+    assert x is not None, "None of x information was available !"
+
+    return x
+
+
 def get_tide_pred(cfg: OmegaConf) -> pd.DataFrame:
     csvs = os.listdir(cfg.TWH.tide_pred_path)
     csvs = [item for item in csvs if cfg.station in item]
@@ -285,39 +311,8 @@ def get_tide_pred(cfg: OmegaConf) -> pd.DataFrame:
     return df
 
 
-def get_xy_TWH(cfg: OmegaConf) -> tuple:
-    """get x from model outputs and get y from GT csv file
-    # This function is based on another main file
-        that using for loop, specifing study item (pred_hour, model, etc.)
-    """
-
+def get_y_TWH_lag_and_y_res_lag(cfg: OmegaConf, x: pd.DataFrame):
     df_tide_pred = get_tide_pred(cfg)
-
-    x = None
-
-    for feature in cfg.input_features:
-        target = (
-            f"./outputs/log_{cfg.TWH.csv_as_input_exp_name}/{cfg.station}/"
-            + f"{cfg.pred_hour}/{feature}/{cfg.model_version}/"
-            + f"{cfg.model_name}_{cfg.roc}"
-        )
-        csv_path = list((Path(target)).glob("**/obs_pred_allCV_best.csv"))[0]
-        csv = pd.read_csv(str(csv_path))
-        assert len(csv) > 0, "recorded csv has no informations !"
-
-        csv = csv.set_index(pd.to_datetime(csv.datetime))
-        csv = csv.drop(columns=["datetime"])
-
-        feature_tmp = csv.filter(like=f"{feature}")
-        feature_pred = feature_tmp.filter(like="pred")
-        feature_obs = feature_tmp.filter(like="obs")
-
-        if x is None:
-            x = pd.DataFrame(index=csv.index)
-
-        # obs로 채워서 pred랑 비교하고싶으면 코드 바꾸기
-        x = pd.concat([x, feature_pred], axis=1)
-    assert x is not None, "None of x information was available !"
 
     y_TWH = pd.read_csv(f"{cfg.TWH.TWH_path}/TWH_{cfg.station}.csv")
 
@@ -387,18 +382,39 @@ def get_xy_TWH(cfg: OmegaConf) -> tuple:
 
     assert len(x) == len(y_TWH_lag), "TWH data X, y length mismatch !"
 
-    return x, y_TWH_lag, y_res_lag
+    return y_TWH_lag, y_res_lag
+
+
+def get_xy(cfg: OmegaConf) -> tuple:
+    """get x from model outputs and get y from GT csv file
+    # This function is based on another main file
+        that using for loop, specifing study item (pred_hour, model, etc.)
+    """
+    if "TWH" in cfg.exp_name:
+        if cfg.TWH.train_with == "step1Tr":
+            x_from_raw, _ = get_xy_from_raw(cfg)
+            y_TWH_lag, y_res_lag = get_y_TWH_lag_and_y_res_lag(cfg, x_from_raw)
+            return x_from_raw, y_TWH_lag, y_res_lag
+        
+        elif cfg.TWH.train_with == "step1Te":
+            x_from_model = get_x_from_AImodel_pred_output(cfg)
+            y_TWH_lag, y_res_lag = get_y_TWH_lag_and_y_res_lag(cfg, x_from_model)
+            return x_from_model, y_TWH_lag, y_res_lag
+
+        else:
+            raise ValueError("only step1Tr or step1Te !")
+    else:
+        x_from_raw, y_from_raw = get_xy_from_raw(cfg)
+        return x_from_model, y_from_raw
 
 
 def preprocess_pipeline(cfg: OmegaConf) -> None:
     """preprocessing whole procedures. get x and y, add meta informations and save"""
-    if "TWH" in cfg.exp_name:
-        # get x from model prediction output
-        x, y_TWH, y_residual = get_xy_TWH(cfg)
 
+    if "TWH" in cfg.exp_name:
+        x, y_TWH, y_residual = get_xy(cfg)
     else:
-        # get x, y from raw observation data
-        x, y = get_xy_from_raw(cfg)
+        x, y = get_xy(cfg)
 
     # additional meta information processing block
     if cfg.give_weight_by is not None:
@@ -493,19 +509,19 @@ def preprocess_pipeline(cfg: OmegaConf) -> None:
     """
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="HTY tuning code")
-    parser.add_argument(
-        "--config_name",
-        type=str,
-        default=f"config_TWH.yaml",
-        help="config for an experiment",
-    )
-    args = parser.parse_args()
+# if __name__ == "__main__":
+#     parser = argparse.ArgumentParser(description="HTY tuning code")
+#     parser.add_argument(
+#         "--config_name",
+#         type=str,
+#         default=f"config_TWH.yaml",
+#         help="config for an experiment",
+#     )
+#     args = parser.parse_args()
 
-    cfg = OmegaConf.load(f"./conf/{args.config_name}")
+#     cfg = OmegaConf.load(f"./conf/{args.config_name}")
 
-    for station in cfg.stations:
-        cfg.station = station
+#     for station in cfg.stations:
+#         cfg.station = station
 
-        preprocess_pipeline(cfg)
+#         preprocess_pipeline(cfg)

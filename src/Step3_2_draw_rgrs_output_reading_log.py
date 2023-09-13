@@ -135,7 +135,7 @@ def visualize_timeSeries_using_log(
     ??? 아래 if __name__ == "__main__":에 쓴 변수들이
     global variable처럼 이 함수 내에도 활용이 되네 ...
     """
-    if "TWH" in cfg.exp_name:
+    if "TWH" in cfg.exp_name and cfg.TWH.train_with != "step1Tr":
         # FIXME 일단 lgb만 돌리고 있어서 lgb로 하드코딩함. feature 4개도 하드코딩함.
         X_input = pd.DataFrame()
         for i, feature in enumerate(cfg.input_features):

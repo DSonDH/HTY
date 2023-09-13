@@ -3,7 +3,7 @@
 
 is_singlerun: false
 # exp_name: TWH_lag24_diff
-exp_name: lag24_diff_chainMode_QCv2_typhoonV2_TWH
+exp_name: lag24_diff_QCv2_typhoonV2_TWH
 
 # FIXME: experiment name
 gpu_index: 1 #FIXME:
@@ -18,7 +18,9 @@ timeout: null  # python의 None
 give_weight_by:
   # default_dist: -100
   criteria: wh_over_3
-  weight: 300
+  weight: 10
+  weight_typhoon: 300
+
   # is_typhoon: 1
   
 is_regressor: true  # FIXME:
@@ -37,8 +39,9 @@ head_mechanism: once  # 기본은 once
 data_obs_suffix: 4feature_lag${lagging_duration}_interpolate_QCv2_typhoonV2
 
 TWH:
+  train_with: step1Tr # step1Te
   csv_as_input_exp_name: lag24_diff_chainMode_QCv2_typhoonV2_2
-  data_obs_suffix: ${exp_name}
+  data_obs_suffix: ${exp_name}_trainBy_${TWH.train_with}
   TWH_path: /home/sdh/HTY/data/TWH
   tide_pred_path: /home/sdh/HTY/data/tide_pred
 

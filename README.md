@@ -44,11 +44,7 @@ step 2. do trainig / tuning
 step 3. get final performance or visualize results
 
 ## TODOs
-  residual은 나왔는데, TWH원본을 어떻게 복원할건지 step3 코드 고안
-  if "TWH" in cfg.exp_name:
-    _y = joblib.load(cfg.processed_obs_path)["y_residual"].reset_index()
-
-  1. 그림 폰트 키우고, times new roman체로
+  2. TWH 입력자료 원본 obs로 다시 수정 ... 껄껄
   0. chain으로 weight 기준 바꿔서 실험해보고 그다음에 once로 상태 다시 확인해보기.
   once안하면 시계열이 아닌것처럼 되버리는데, 심하면 안됨!
   1. 거리역순 가중치?

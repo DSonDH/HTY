@@ -95,13 +95,16 @@ def evaluate_kfoldCV_ML(
     if cfg.give_weight_by is not None:
         weight_item = cfg.give_weight_by.criteria.split("_")[0]
         weight_name = f"weight_by_{weight_item}"
+        
         mask = meta[weight_name] != 0
         class_weight[mask] = cfg.give_weight_by.weight
-        # mask = X_obs["is_typhoon"] != 0
+
+        mask2 = X_obs["is_typhoon"] != 0
+        class_weight[mask2] = cfg.give_weight_by.weight_typhoon
+
         # class_weight[mask] = (
         #     1 / X_obs[mask]["typhoon_dist"] * cfg.give_weight_by.weight_numerator
         # )
-
     if cfg.model_version == "typhoon_version":
         mask = meta["is_typhoon"] == 1
         X_obs = X_obs[mask]

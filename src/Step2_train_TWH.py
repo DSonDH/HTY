@@ -16,9 +16,6 @@ from Step2_kfold_cross_validation import (
 )
 from utils import logging_callback, DotDict
 from utils_metrics import is_improved_score
-from Step3_save_summary_reading_log import record_results_using_log
-
-# torch.autograd.detect_anomaly(True)
 
 
 def _main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
@@ -256,7 +253,10 @@ def main():
             os.makedirs(log_path)
         else:
             if not os.path.exists(
-                f"{log_prefix}/{i_var.pred_feature}/{i_var.model_version}/{i_var.model}_{roc}/{run_mode}"
+                (
+                    f"{log_prefix}/{i_var.pred_feature}/{i_var.model_version}/"
+                    + f"{i_var.model}_{roc}/{run_mode}"
+                )
             ):
                 # 시간 빼고 폴더 존재 확인함.
                 os.makedirs(log_path)
@@ -294,7 +294,8 @@ def main():
         if "TWH" in cfg.exp_name:
             assert not cfg.each_input_feature, "일단은 모든 4가지 input feature 쓰기로 함"
             assert cfg.head_mechanism == "once", (
-                "TWH은 4가지 특징으로 1가지 특징 예측하는건데, iter / chain 방식으로는 불가능함 !"
+                "TWH은 4가지 특징으로 1가지 특징 예측하는건데, "
+                + "iter / chain 방식으로는 불가능함 !"
                 + "즉 each model로 4to1하던지, each feature로 wh2wh하던지"
             )
 

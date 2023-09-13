@@ -5,6 +5,15 @@ from omegaconf import OmegaConf
 from utils_metrics import calculate_metrics_regression
 from Step1_preprocessing_sdh import get_typhoon_indices
 
+import matplotlib.font_manager
+
+FONT_NAME = "Time_New_Roman"
+fe = matplotlib.font_manager.FontEntry(
+    fname="/usr/share/fonts/truetype/msttcorefonts/Times_New_Roman.ttf", name=FONT_NAME
+)
+matplotlib.font_manager.fontManager.ttflist.insert(0, fe)
+plt.rcParams["font.family"] = FONT_NAME
+
 TYPHOON_TIMES = {  # 상륙 전후 3일로 보는게 좋음
     "BAVI": ["20200825", "20200828"],
     "CHABA": ["20160927", "20161007"],
@@ -100,7 +109,9 @@ def get_obs_pred(
             pred = pd.Series(data=pred_, index=idx)
 
         else:
-            obs_ = gt_TWH.loc[time_idx].values - tide_pred.loc[time_idx].values # residual_obs
+            obs_ = (
+                gt_TWH.loc[time_idx].values - tide_pred.loc[time_idx].values
+            )  # residual_obs
             idx = [f"residual_{i:02d}_" for i in range(len(obs_))]
             obs = pd.Series(data=obs_, index=idx)
             pred = df.loc[time_idx]  # residual_pred
@@ -131,31 +142,42 @@ def plot_and_save_timeseries(
     assert len(X_input.columns) > 0, "strange X_input"
 
     # remove meta data ...
-    X_input = X_input[X_input.columns.drop(list(X_input.filter(regex="weight_by")))]
+    if sum(["weight_by" in col for col in X_input.columns]) > 0:
+        X_input = X_input[X_input.columns.drop(list(X_input.filter(regex="weight_by")))]
+
+    if sum(["is_typhoon" in col for col in X_input.columns]) > 0:
+        X_input = X_input[X_input.columns.drop(list(X_input.filter(regex="is_typhoon")))]
 
     off_input = True
 
-    if "TWH" in cfg.exp_name:
-        num_main_subplot = 2
-        n_items = len(set([item.split("_")[-1] for item in X_input.columns]))
+    if "TWH" in cfg.exp_name and cfg.TWH.train_with != "step1Tr":
         # 맨 위 prediction 그리기 + 잔차(해일고) 행
+        n_items = len(set([item.split("_")[-1] for item in X_input.columns]))
     else:
-        num_main_subplot = 1
         n_items = len(set([item.split("_")[0] for item in X_input.columns]))
 
+    if "TWH" in cfg.exp_name:
+        num_main_subplot = 2
+    else:
+        num_main_subplot = 1
+
     nrows = n_items + num_main_subplot
+
     if off_input:
         nrows = nrows - n_items
-    
+
     FIG_SIZE = (10, nrows * 3)
     Y_RANGE = {
-        "ap": [950, 1040],
+        "ap": [950, 1045],
         "wh": [0, 14],
         "ws": [0, 24],
-        "wp": [0, 16],
+        "wp": [0, 17],
+        "riverHeight": [0, 5],
         "residual": [[0, 14], [-1, 1]],
     }
     legend_loc = "upper center"
+
+    fontsize = 12
 
     time_indices = df.index
     feature_name = df.columns[0].split("_")[-1]
@@ -184,7 +206,7 @@ def plot_and_save_timeseries(
             )
             if idx_main == 0:
                 axs[idx_main].scatter(
-                    x, tide_pred.loc[time_idx], label=f"tide_pred", c="gray"
+                    x, tide_pred.loc[time_idx], label=f"tide_pred", c="r"
                 )
                 axs[idx_main].scatter(x, obs, label=f"{feature_name}_obs", c="k")
                 axs[idx_main].plot(x, pred, label=f"{feature_name}_pred", c="b")

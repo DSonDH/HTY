@@ -84,7 +84,7 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
 
     X = joblib.load(cfg.processed_obs_path)["x"]
 
-    if not "TWH" in cfg.exp_name:
+    if (not "TWH" in cfg.exp_name) or cfg.TWH.train_with == "step1Tr":
         # 이중 column 처리
         names = []
         for c1, c2 in X.columns:
@@ -95,7 +95,7 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
         X = X.set_axis(names, axis=1)
 
     # give meta typhoon informations
-    # meta["is_typhoon"] = X.is_typhoon
+    meta["is_typhoon"] = X.is_typhoon
     weight_by = cfg.give_weight_by.criteria
     weight_name = f"weight_by_{weight_by.split('_')[0]}"
     meta[weight_name] = X[weight_name]
