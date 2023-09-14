@@ -3,10 +3,10 @@
 
 is_singlerun: false
 # exp_name: TWH_lag24_diff
-exp_name: lag24_diff_QCv2_typhoonV2_mergeSites
+exp_name: lag24_diff_QCv2_typhoonV2_mergeSites_HeadChain
 
 # FIXME: experiment name
-gpu_index: 2 #FIXME:
+gpu_index: 3 #FIXME:
 
 on_debug: false  # FIXME:  
 debug_N_trial: 2
@@ -40,6 +40,7 @@ each_input_feature: false  # true: target과 동일한 feature만 입력으로 �
 data_obs_suffix: 4feat_lag${lagging_duration}_QCv2_typhoonV2_whOver3
 
 off_drawing_input: false
+draw_target_keywords: [typhoon, meteo] # [typhoon, meteo, highWH]
 
 TWH:
   train_with: step1Tr # step1Te

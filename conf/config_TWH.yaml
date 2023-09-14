@@ -40,6 +40,7 @@ each_input_feature: false  # true: target과 동일한 feature만 입력으로 �
 data_obs_suffix: 4feature_lag${lagging_duration}_interpolate_QCv2_typhoonV2
 
 off_drawing_input: false
+draw_target_keywords: [typhoon, meteo, highWH]
 
 TWH:
   train_with: step1Tr # step1Te

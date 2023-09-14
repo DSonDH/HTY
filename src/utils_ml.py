@@ -16,7 +16,11 @@ from sklearn.utils.metadata_routing import (
 )
 from sklearn.utils._param_validation import HasMethods, StrOptions
 from sklearn.model_selection import cross_val_predict
-from sklearn.multioutput import _fit_estimator, MultiOutputRegressor, MultiOutputClassifier
+from sklearn.multioutput import (
+    _fit_estimator,
+    MultiOutputRegressor,
+    MultiOutputClassifier,
+)
 
 
 class MyMultiOutputClassifier(MultiOutputClassifier):
@@ -30,7 +34,7 @@ class MyMultiOutputRegressor(MultiOutputRegressor):
     some code lines are modified more.
     """
 
-    def fit(self, X, y, sample_weight=None, **fit_params):
+    def fit(self, X: np.ndarray, y: np.ndarray, sample_weight=None, **fit_params):
         """Fit the model to data.
         Fit a separate model for each output variable.
         Parameters
@@ -122,7 +126,7 @@ class MyIterativeML(BaseEstimator):
             return None
         return f"({estimator_idx} of {n_estimators}) {processing_msg}"
 
-    def fit(self, X, Y, **fit_params):
+    def fit(self, X: np.ndarray, Y: np.ndarray, **fit_params):
         """Fit the model to data matrix X and targets Y.
 
         Parameters
@@ -144,6 +148,10 @@ class MyIterativeML(BaseEstimator):
             Returns a fitted instance.
         """
         X, Y = self._validate_data(X, Y, multi_output=True, accept_sparse=True)
+
+        assert (
+            Y.shape[1] == X.shape[1] - 1
+        ), "X seems to have too much feature for this iterative(chain) head style"
 
         # set prediction length
         self.pred_len = Y.shape[1]
@@ -193,12 +201,12 @@ class MyIterativeML(BaseEstimator):
             x_val = X_val_aug[:, chain_idx : (X_val.shape[1] + chain_idx)]
             y_val = Y_val[:, self.order_[chain_idx]]
 
-            # FIXME: X에 여러 feature 들어가게 하려면, feature reshape해서
+            # X에 여러 feature 들어가게 하려면, feature reshape해서
             # 여러 output 생기게 코드를 짜야함.
 
-            #FIXME: 그리고 시계열 아닌 메타정보 추가하고프면, 시계열 인덱싱,
-            #FIXME: reshape 이후에 따로 추가해야함. 이는 for loop 안에서 이뤄져야
-            #할거같은데 ?
+            # FIXME: 그리고 시계열 아닌 메타정보 추가하고프면, 시계열 인덱싱,
+            # FIXME: reshape 이후에 따로 추가해야함. 이는 for loop 안에서 이뤄져야
+            # 할거같은데 ?
             if self.model_name == "LGB":
                 self.base_estimator.fit(
                     x,
@@ -220,7 +228,7 @@ class MyIterativeML(BaseEstimator):
 
         return self
 
-    def predict(self, X):
+    def predict(self, X: np.ndarray):
         """Predict on the data matrix X using the ClassifierChain model.
 
         Parameters
@@ -266,7 +274,9 @@ class MyRegressorChain(BaseEstimator):
         "verbose": ["boolean"],
     }
 
-    def __init__(self, base_estimator, *, order=None, cv=None, random_state=None, verbose=False):
+    def __init__(
+        self, base_estimator, *, order=None, cv=None, random_state=None, verbose=False
+    ):
         self.model_name = base_estimator.__str__()[:3]
         self.base_estimator = base_estimator
         self.order = order
@@ -280,10 +290,10 @@ class MyRegressorChain(BaseEstimator):
             return None
         return f"({estimator_idx} of {n_estimators}) {processing_msg}"
 
-    def fit(self, X, Y, **fit_params):
+    def fit(self, X: np.ndarray, Y: np.ndarray, **fit_params):
         """Fit the model to data matrix X and targets Y.
         #TODO: meta 정보 추가해서 매 iteration마다 추가되도록. val에도 동일하게 적용되게.
-        
+
         Parameters
         ----------
         X : {array-like, sparse matrix} of shape (n_samples, n_features)
@@ -303,6 +313,10 @@ class MyRegressorChain(BaseEstimator):
             Returns a fitted instance.
         """
         X, Y = self._validate_data(X, Y, multi_output=True, accept_sparse=True)
+
+        assert (
+            Y.shape[1] == X.shape[1] - 1
+        ), "X seems to have too much feature for this iterative(chain) head style"
 
         # set prediction length
         self.pred_len = Y.shape[1]
@@ -387,7 +401,7 @@ class MyRegressorChain(BaseEstimator):
 
         return self
 
-    def predict(self, X):
+    def predict(self, X: np.ndarray):
         """Predict on the data matrix X using the ClassifierChain model.
 
         Parameters

@@ -50,7 +50,6 @@ step 3. get final performance or visualize results
   once안하면 시계열이 아닌것처럼 되버리는데, 심하면 안됨!
   
   1. 거리역순 가중치?
-  2. weight 50 ~ 100?
   3. 학습시기 가시화
   5. loss함수 건드리기
 

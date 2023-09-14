@@ -99,7 +99,7 @@ def evaluate_kfoldCV_ML(
         mask = meta[weight_name] != 0
         class_weight[mask] = cfg.give_weight_by.weight
 
-        mask2 = X_obs["is_typhoon"] != 0
+        mask2 = meta["is_typhoon"] != 0
         class_weight[mask2] = cfg.give_weight_by.weight_typhoon
 
         # class_weight[mask] = (

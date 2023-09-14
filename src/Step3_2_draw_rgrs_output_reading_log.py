@@ -85,12 +85,14 @@ def select_targets_and_draw_various_plots(
     else:
         suffix = ""
 
-    for best_csv_tmp, tide_pred_tmp, gt_TWH_tmp in zip(best_csvs, tide_preds, gt_TWHs):
+    for best_csv_tmp, tide_pred_tmp, gt_TWH_tmp, keyword in zip(
+        best_csvs, tide_preds, gt_TWHs, cfg.draw_target_keywords
+    ):
         plot_and_save_timeseries(
             cfg,
             best_csv_tmp,
             X_input,
-            save_suffix=f"_typhoon{suffix}",
+            save_suffix=f"_{keyword}{suffix}",
             tide_pred=tide_pred_tmp,
             gt_TWH=gt_TWH_tmp,
         )

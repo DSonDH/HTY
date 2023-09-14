@@ -77,7 +77,7 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     Args:
     """
     meta = {}  # accessory informations for miscellaneous processing.
-    
+
     if not os.path.exists(cfg.processed_obs_path):
         print("Dataset do not exist. Preprocess first!")
         preprocess_pipeline(cfg)
@@ -93,7 +93,7 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
             else:
                 names.append(f"{c1}")
         X = X.set_axis(names, axis=1)
-    
+
     # multi-index를 쓰는 경우 어떻게 활용하는지 테스트 잠깐 ...
     # test1 = X.loc["2013-01-01 02:00:00" : "2013-01-01 04:00:00"]
     # test1 = X.xs("2013-01-01 02:00:00", level=1)
@@ -144,11 +144,19 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
 
     # apply to meta typhoon informations
     for key in meta.keys():
-      meta[key] = meta[key][~drop_mask]
-    
+        meta[key] = meta[key][~drop_mask]
+
     assert not X_nonan.isna().sum().sum()
 
     cv = Custom_kfold_CV(cfg)
+
+    # iterative, chain 처럼 generative fashion인 모델들은 예측하려는 정보 외에 모두 삭제
+    if cfg.head_mechanism in ["iterative", "chain"]:
+        X_nonan = X_nonan.filter(like=cfg.pred_feature)
+        if X_nonan.filter(like="weight_by") is not None:
+            X_nonan = X_nonan[
+                X_nonan.columns.drop(list(X_nonan.filter(regex="weight_by")))
+            ]
 
     return X_nonan, y_nonan, cv, meta
 
