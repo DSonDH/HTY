@@ -19,6 +19,7 @@ from sklearn.metrics import (
     2. 잘못된 개념 / 잘못된 구현 찾아주세용 ...
 """
 
+
 def calculate_metrics_classification(
     obs: pd.Series = None, pred: np.ndarray = None, num_class: int = 2
 ) -> dict:
@@ -161,7 +162,7 @@ def calculate_correlation(obs: np.ndarray, pred: np.ndarray) -> float:
         assert (
             pred.ndim == 1
         ), "prediction shape should be 1d array for correlation calculation"
-        
+
         std_pred = pred.std()
         std_obs = obs.std()
 
@@ -187,7 +188,7 @@ def calculate_correlation(obs: np.ndarray, pred: np.ndarray) -> float:
         for i in range(obs.shape[1]):
             corrs[i] = calc_an_intance(obs[:, i], pred[:, i])
         return corrs.mean()
-    
+
     elif obs.ndim == 3:
         corrs = np.zeros(obs.shape[1] * obs.shape[2])
 
@@ -278,7 +279,6 @@ def convert_dict_dtypes(input_dict: dict, cfg: OmegaConf) -> dict:
     return scores_dict
 
 
-
 # def calculate_metrics_all(
 #     true: np.ndarray = None, pred: np.ndarray = None, num_class: int = 2
 # ) -> dict:
@@ -318,7 +318,7 @@ def record_one_cv_score(
     df_debug: pd.DataFrame,
     scores_3cv_list: list,
     y_te: Union[pd.Series, pd.DataFrame],
-    pred_test_label: np.ndarray,
+    test_outputs: np.ndarray,
     obs_pred_allCV: pd.DataFrame,
 ) -> Tuple[pd.DataFrame, list, list]:
     """k-fold cv evaluation cv별 성능 기록 함수. 성능, obs-pred pair 기록"""
@@ -339,26 +339,40 @@ def record_one_cv_score(
             # pretiction name
             column_name = y_te.columns[i]
 
-            # recorded obs
-            obs_pred = (
-                y_te[column_name]
-                .copy()
-                .to_frame(name=column_name.replace("pred", "obs"))
-            )
-
+            # recorde obs
             if "TWH" in cfg.exp_name:
+                obs_pred = (
+                    y_te[column_name]
+                    .copy()
+                    .to_frame(name=column_name.replace("TWH", "obs"))
+                )
+                # record prediction result
                 obs_pred.loc[
-                    y_te.index, f"{column_name.replace('gt', 'pred')}"
-                ] = pred_test_label[:, i]
+                    y_te.index, f'{column_name.replace("TWH", "pred")}'
+                ] = test_outputs[:, i]
             else:
-                obs_pred.loc[y_te.index, column_name] = pred_test_label[:, i]
+                obs_pred = (
+                    y_te[column_name]
+                    .copy()
+                    .to_frame(name=column_name.replace("pred", "obs"))
+                )
+                # record prediction result
+                # 중복 timestamp에도 작동하려면
+                # timestamp 일일이 지정하지말고, :로 일괄처리.
+                # obs_pred는 y_te복사본이라 어차피 shape과 time순서는 같을테니까.
+                obs_pred.loc[:, column_name] = test_outputs[:, i]
 
             obs_pred_allCV = pd.concat([obs_pred_allCV, obs_pred], axis=1)
     else:
+        # classification or one point prediction
         obs_pred = y_te.copy().to_frame(name="obs")
-        obs_pred.loc[y_te.index, "pred"] = pred_test_label
+        obs_pred.loc[y_te.index, "pred"] = test_outputs
 
         obs_pred_allCV = pd.concat([obs_pred_allCV, obs_pred], axis=1)
+
+    assert len(obs_pred_allCV.columns) == 2 * len(
+        y_te.columns
+    ), "obs, pred information was not recorded !"
 
     return df_debug, scores_3cv_list, obs_pred_allCV
 

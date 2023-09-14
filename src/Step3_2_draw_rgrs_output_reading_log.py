@@ -40,60 +40,60 @@ def select_targets_and_draw_various_plots(
     intersection_meteo = best_csv.index.intersection(meteo_indices)
 
     # 현재시간이 파고 5이상인 것들...
-    wh_high = wh_weight.index[wh_weight > 0]
-
-    intersection_wh_high = best_csv.index.intersection(wh_high)
-    intersection_typhoon_highWH = intersection_typhoon.intersection(wh_high)
+    idx_wh_high = wh_weight.index[wh_weight > 0]
+    intersection_typhoon_highWH = intersection_typhoon.intersection(idx_wh_high)
     intersection_noTyphoon_highWH = best_csv.drop(intersection_typhoon_highWH).index
-    intersection_meteo_highWH = intersection_meteo.intersection(wh_high)
+    intersection_meteo_highWH = intersection_meteo.intersection(idx_wh_high)
+    intersection_highWH = best_csv.index.intersection(idx_wh_high)
 
     # best_csv_typhoon_to_plot = best_csv.loc[intersection_typhoon_highWH, :]
-    # 일단 태풍시기가 이상하니깐, 높은 파고 시기만 그리자
-    best_csv_highWH_to_plot = best_csv.loc[intersection_wh_high, :]
-    tide_pred_highWH_to_plot = tide_pred.loc[intersection_wh_high, :]
-    gt_TWH_highWH_to_plot = gt_TWH.loc[intersection_wh_high, :]
-    # 추가로 높은 파고 기간 필터링 할건지
-    # idx = best_csv_meteo_to_plot.
-
+    best_csv_typhoon_to_plot = best_csv.loc[intersection_typhoon, :]
     best_csv_meteo_to_plot = best_csv.loc[intersection_meteo, :]
-    tide_pred_meteo_to_plot = tide_pred.loc[intersection_meteo, :]
-    gt_TWH_meteo_to_plot = gt_TWH.loc[intersection_meteo, :]
+    best_csv_highWH_to_plot = best_csv.loc[intersection_highWH, :]
+    best_csvs = [
+        best_csv_typhoon_to_plot,
+        best_csv_meteo_to_plot,
+        best_csv_highWH_to_plot,
+    ]
+
+    if tide_pred is not None:
+        tide_pred_typhoon_to_plot = tide_pred.loc[intersection_typhoon, :]
+        tide_pred_meteo_to_plot = tide_pred.loc[intersection_meteo, :]
+        tide_pred_highWH_to_plot = tide_pred.loc[intersection_highWH, :]
+    else:
+        tide_pred_typhoon_to_plot = None
+        tide_pred_meteo_to_plot = None
+        tide_pred_highWH_to_plot = None
+    tide_preds = [
+        tide_pred_typhoon_to_plot,
+        tide_pred_meteo_to_plot,
+        tide_pred_highWH_to_plot,
+    ]
+
+    if gt_TWH is not None:
+        gt_TWH_typhoon_to_plot = gt_TWH.loc[intersection_typhoon, :]
+        gt_TWH_meteo_to_plot = gt_TWH.loc[intersection_meteo, :]
+        gt_TWH_highWH_to_plot = gt_TWH.loc[intersection_highWH, :]
+    else:
+        gt_TWH_typhoon_to_plot = None
+        gt_TWH_meteo_to_plot = None
+        gt_TWH_highWH_to_plot = None
+    gt_TWHs = [gt_TWH_typhoon_to_plot, gt_TWH_meteo_to_plot, gt_TWH_highWH_to_plot]
 
     if train_mode:
         suffix = "_trainSet"
     else:
         suffix = ""
 
-    plot_and_save_timeseries(
-        cfg,
-        best_csv_highWH_to_plot,
-        X_input,
-        save_suffix=f"_typhoon{suffix}",
-        tide_pred=tide_pred_highWH_to_plot,
-        gt_TWH=gt_TWH_highWH_to_plot,
-    )
-    # plot_and_save_timeseries(
-    #     cfg, best_csv_typhoon_to_plot, X_input, save_suffix="_typhoon"
-    # )
-
-    plot_and_save_timeseries(
-        cfg,
-        best_csv_meteo_to_plot,
-        X_input,
-        save_suffix=f"_meteo{suffix}",
-        tide_pred=tide_pred_highWH_to_plot,
-        gt_TWH=gt_TWH_highWH_to_plot,
-    )
-    # for typhoon in typhoon_times.keys():
-    #     bool1 = pd.to_datetime(typhoon_times[typhoon][0]) <= pd.to_datetime(
-    #         best_csv.index
-    #     )
-    #     bool2 = pd.to_datetime(best_csv.index) <= pd.to_datetime(
-    #         typhoon_times[typhoon][1]
-    #     )
-    #     select = bool1 & bool2
-    #     if sum(select) > 0:
-    #         plot_and_save_timeseries(port, best_csv[select], cfg, X_input)
+    for best_csv_tmp, tide_pred_tmp, gt_TWH_tmp in zip(best_csvs, tide_preds, gt_TWHs):
+        plot_and_save_timeseries(
+            cfg,
+            best_csv_tmp,
+            X_input,
+            save_suffix=f"_typhoon{suffix}",
+            tide_pred=tide_pred_tmp,
+            gt_TWH=gt_TWH_tmp,
+        )
 
     # obs, pred scatter plot
     plot_and_save_scatterPlot(
@@ -136,7 +136,7 @@ def visualize_timeSeries_using_log(
     global variable처럼 이 함수 내에도 활용이 되네 ...
     """
     if "TWH" in cfg.exp_name and cfg.TWH.train_with != "step1Tr":
-        # FIXME 일단 lgb만 돌리고 있어서 lgb로 하드코딩함. feature 4개도 하드코딩함.
+        # FIXME 일단 lgb만 돌리고 있어서 lgb로 하드코딩함.
         X_input = pd.DataFrame()
         for i, feature in enumerate(cfg.input_features):
             target = (
@@ -160,12 +160,12 @@ def visualize_timeSeries_using_log(
         # 각 feature모델 학습용 데이터에서 끌고오기로 함.
         X_input_dummy = joblib.load(cfg.processed_obs_path)["x"]
         is_typhoon = X_input_dummy.is_typhoon
-        wh_weight = X_input_dummy.weight_by_wh
+        weight_by_wh = X_input_dummy.weight_by_wh
 
     else:
         X_input = joblib.load(cfg.processed_obs_path)["x"]
         is_typhoon = X_input.is_typhoon
-        wh_weight = X_input.weight_by_wh
+        weight_by_wh = X_input.weight_by_wh
         X_input = X_input.set_axis([f"{c1}_{c2}" for c1, c2 in X_input.columns], axis=1)
 
     if cfg.each_input_feature:
@@ -256,7 +256,7 @@ def visualize_timeSeries_using_log(
         cfg,
         best_csv,
         is_typhoon,
-        wh_weight,
+        weight_by_wh,
         X_input,
         train_mode=cfg.analyze_trainSet,
         tide_pred=tide_pred,
@@ -269,7 +269,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "--config_name",
         type=str,
-        default=f"config_TWH.yaml",
+        default=f"config.yaml",
+        # default=f"config_TWH.yaml",
         help="config for an experiment",
     )
     args = parser.parse_args()

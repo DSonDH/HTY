@@ -1,3 +1,4 @@
+from typing import Union
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
@@ -81,7 +82,7 @@ def plot_and_save_scatterPlot(
     fig.tight_layout()
     plt.savefig(
         (
-            f"{cfg.save_dir}/{port_name}_{feature_name}_{model_version}_"
+            f"{cfg.save_dir}/scatterPlot_{port_name}_{feature_name}_{model_version}_"
             + f"pred[{cfg.pred_hours}]{save_suffix}.jpg"
         ),
         dpi=200,
@@ -94,6 +95,7 @@ def get_obs_pred(
     df: pd.DataFrame,
     time_idx: int,
     idx_main: int,
+    idx_instance: int,
     tide_pred: pd.DataFrame = None,
     gt_TWH: pd.DataFrame = None,
 ) -> tuple:
@@ -120,6 +122,11 @@ def get_obs_pred(
         obs = df.filter(like="obs").loc[time_idx, ::-1]
         pred = df.filter(like="pred").loc[time_idx, ::-1]
 
+    obs = obs.iloc[idx_instance, :]
+    pred = pred.iloc[idx_instance, :]
+
+    assert obs.ndim == 1, "too much instances are here to draw !"
+
     assert int(obs.index[0].split("_")[1]) < int(
         obs.index[-1].split("_")[1]
     ), "TimeSeries order seems to be reversed!"
@@ -129,6 +136,140 @@ def get_obs_pred(
     ), "TimeSeries order seems to be reversed!"
 
     return obs, pred
+
+
+def draw_timeseries_one_instance_and_save(
+    cfg: OmegaConf,
+    idx_instance: int,
+    nrows: int,
+    FIG_SIZE: int,
+    num_main_subplot: int,
+    df: pd.DataFrame,
+    time_idx: pd.DatetimeIndex,
+    save_suffix: str,
+    feature_name: str,
+    x: list,
+    Y_RANGE: dict,
+    x_ticks: np.ndarray,
+    xticklabels_pred: list,
+    legend_loc: str,
+    X_input: pd.DataFrame,
+    xticklabels_lag: list,
+    tide_pred: pd.DataFrame = None,
+    gt_TWH: pd.DataFrame = None,
+) -> None:
+    fig, axs = plt.subplots(nrows=nrows, figsize=FIG_SIZE)  # , sharex=True
+
+    for idx_main in range(num_main_subplot):
+        obs, pred = get_obs_pred(
+            cfg, df, time_idx, idx_main, idx_instance, tide_pred, gt_TWH
+        )
+
+        axs[idx_main].set_title(
+            f"{cfg.station}_{save_suffix} {feature_name} prediction from {time_idx}"
+        )
+        if "TWH" in cfg.exp_name and idx_main == 0:
+            axs[idx_main].scatter(x, tide_pred.loc[time_idx], label=f"tide_pred", c="r")
+            axs[idx_main].scatter(x, obs, label=f"{feature_name}_obs", c="k")
+            axs[idx_main].plot(x, pred, label=f"{feature_name}_pred", c="b")
+        else:
+            axs[idx_main].scatter(x, obs, label=f"{cfg.pred_feature}_obs", c="k")
+            axs[idx_main].plot(x, pred, label=f"{cfg.pred_feature}_pred", c="b")
+
+        axs[idx_main].set_ylabel(feature_name)
+        if "TWH" in cfg.exp_name:
+            axs[idx_main].set_ylim(Y_RANGE[cfg.pred_feature][idx_main])
+        else:
+            axs[idx_main].set_ylim(Y_RANGE[cfg.pred_feature])
+        axs[idx_main].set_xticks(x_ticks)
+        axs[idx_main].set_xticklabels(xticklabels_pred)  # fontsize=12
+        axs[idx_main].legend(loc=legend_loc)
+        axs[idx_main].grid(which="major", linestyle="-", linewidth="0.5", color="gray")
+        axs[idx_main].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
+        axs[idx_main].minorticks_on()
+
+    x_input = X_input.loc[time_idx, :]
+    x_input = x_input.iloc[idx_instance, :]
+
+    # draw x input features each
+    if cfg.each_input_feature:
+        idx_sub = 0
+        x_input_feat = x_input.filter(like=cfg.pred_feature)
+
+        if "TWH" in cfg.exp_name:
+            assert int(x_input_feat.index[0].split("_")[1]) > int(
+                x_input_feat.index[-1].split("_")[1]
+            ), "TimeSeries order seems to be reversed!"
+            x_to_draw = x_input_feat
+        else:
+            x_input_feat = x_input_feat[::-1]
+            assert int(x_input_feat.index[0][-2:]) > int(
+                x_input_feat.index[-1][-2:]
+            ), "TimeSeries order seems to be reversed!"
+            x_to_draw = x_input_feat[1:]
+
+        axs[idx_sub + num_main_subplot].scatter(
+            x, x_to_draw, label=f"{cfg.pred_feature}_input", c="k"
+        )
+        axs[idx_sub + num_main_subplot].set_ylabel(cfg.pred_feature)
+        axs[idx_sub + num_main_subplot].set_ylim(Y_RANGE[cfg.pred_feature])
+        axs[idx_sub + num_main_subplot].set_xticks(x_ticks)
+        axs[idx_sub + num_main_subplot].set_xticklabels(xticklabels_lag)  # fontsize=12
+        axs[idx_sub + num_main_subplot].legend(loc="lower left")
+        axs[idx_sub + num_main_subplot].grid(
+            which="major", linestyle="-", linewidth="0.5", color="gray"
+        )
+        axs[idx_sub + num_main_subplot].grid(
+            which="minor", linestyle=":", linewidth="0.1", color="black"
+        )
+        axs[idx_sub + num_main_subplot].minorticks_on()
+
+    elif not cfg.off_drawing_input:
+        for idx_sub, feat_str in enumerate(cfg.input_features):
+            x_input_feat = x_input.filter(like=feat_str)
+
+            if "TWH" in cfg.exp_name:
+                assert int(x_input_feat.index[0].split("_")[1]) > int(
+                    x_input_feat.index[-1].split("_")[1]
+                ), "TimeSeries order seems to be reversed!"
+                x_to_draw = x_input_feat
+            else:
+                x_input_feat = x_input_feat[::-1]
+                assert int(x_input_feat.index[0][-2:]) > int(
+                    x_input_feat.index[-1][-2:]
+                ), "TimeSeries order seems to be reversed!"
+                x_to_draw = x_input_feat[1:]
+
+            # axs[i + 1].set_title(f"input ")
+            # axs[i + 1].scatter(x, pred, label=f"{feature_name}_pred", c="k")
+            axs[idx_sub + num_main_subplot].scatter(
+                x, x_to_draw, label=f"{feat_str}_input", c="k"
+            )
+            axs[idx_sub + num_main_subplot].set_ylabel(feat_str)
+            axs[idx_sub + num_main_subplot].set_ylim(Y_RANGE[feat_str])
+            axs[idx_sub + num_main_subplot].set_xticks(x_ticks)
+            axs[idx_sub + num_main_subplot].set_xticklabels(
+                xticklabels_lag
+            )  # fontsize=12
+            axs[idx_sub + num_main_subplot].legend(loc=legend_loc)
+            axs[idx_sub + num_main_subplot].grid(
+                which="major", linestyle="-", linewidth="0.5", color="gray"
+            )
+            axs[idx_sub + num_main_subplot].grid(
+                which="minor", linestyle=":", linewidth="0.1", color="black"
+            )
+            axs[idx_sub + num_main_subplot].minorticks_on()
+
+    plt.tight_layout()
+    plt.savefig(
+        (
+            f"{cfg.save_dir}/{cfg.station}_{feature_name}_{cfg.model_version}_"
+            + f"timeSeries_from{time_idx}_pred[{cfg.pred_hours}]_"
+            + f"site{idx_instance}_{save_suffix}.jpg"
+        ),
+        dpi=200,
+    )
+    plt.close()
 
 
 def plot_and_save_timeseries(
@@ -146,9 +287,9 @@ def plot_and_save_timeseries(
         X_input = X_input[X_input.columns.drop(list(X_input.filter(regex="weight_by")))]
 
     if sum(["is_typhoon" in col for col in X_input.columns]) > 0:
-        X_input = X_input[X_input.columns.drop(list(X_input.filter(regex="is_typhoon")))]
-
-    off_input = True
+        X_input = X_input[
+            X_input.columns.drop(list(X_input.filter(regex="is_typhoon")))
+        ]
 
     if "TWH" in cfg.exp_name and cfg.TWH.train_with != "step1Tr":
         # 맨 위 prediction 그리기 + 잔차(해일고) 행
@@ -163,7 +304,7 @@ def plot_and_save_timeseries(
 
     nrows = n_items + num_main_subplot
 
-    if off_input:
+    if cfg.off_drawing_input:
         nrows = nrows - n_items
 
     FIG_SIZE = (10, nrows * 3)
@@ -173,8 +314,9 @@ def plot_and_save_timeseries(
         "ws": [0, 24],
         "wp": [0, 17],
         "riverHeight": [0, 5],
-        "residual": [[0, 14], [-1, 1]],
+        "residual": [[-1, 10], [-1, 1]],
     }
+
     legend_loc = "upper center"
 
     fontsize = 12
@@ -196,136 +338,29 @@ def plot_and_save_timeseries(
         if not i % (len(cfg.pred_hours_decoded[0]) // 2) == 0:
             continue
 
-        fig, axs = plt.subplots(nrows=nrows, figsize=FIG_SIZE)  # , sharex=True
-
-        for idx_main in range(num_main_subplot):
-            obs, pred = get_obs_pred(cfg, df, time_idx, idx_main, tide_pred, gt_TWH)
-
-            axs[idx_main].set_title(
-                f"{cfg.station}_{save_suffix} {feature_name} prediction from {time_idx}"
+        num_instance = df.filter(like="obs").loc[time_idx, :].ndim
+        assert num_instance > 0, "invalid instance for drawing !"
+        for idx_instance in range(num_instance):
+            draw_timeseries_one_instance_and_save(
+                cfg,
+                idx_instance,
+                nrows,
+                FIG_SIZE,
+                num_main_subplot,
+                df,
+                time_idx,
+                save_suffix,
+                feature_name,
+                x,
+                Y_RANGE,
+                x_ticks,
+                xticklabels_pred,
+                legend_loc,
+                X_input,
+                xticklabels_lag,
+                tide_pred=tide_pred,
+                gt_TWH=gt_TWH,
             )
-            if idx_main == 0:
-                axs[idx_main].scatter(
-                    x, tide_pred.loc[time_idx], label=f"tide_pred", c="r"
-                )
-                axs[idx_main].scatter(x, obs, label=f"{feature_name}_obs", c="k")
-                axs[idx_main].plot(x, pred, label=f"{feature_name}_pred", c="b")
-            else:
-                axs[idx_main].scatter(x, obs, label=f"{cfg.pred_feature}_obs", c="k")
-                axs[idx_main].plot(x, pred, label=f"{cfg.pred_feature}_pred", c="b")
-
-            axs[idx_main].set_ylabel(feature_name)
-            if "TWH" in cfg.exp_name:
-                axs[idx_main].set_ylim(Y_RANGE[cfg.pred_feature][idx_main])
-            else:
-                axs[idx_main].set_ylim(Y_RANGE[cfg.pred_feature])
-            axs[idx_main].set_xticks(x_ticks)
-            axs[idx_main].set_xticklabels(xticklabels_pred)  # fontsize=12
-            axs[idx_main].legend(loc=legend_loc)
-            axs[idx_main].grid(
-                which="major", linestyle="-", linewidth="0.5", color="gray"
-            )
-            axs[idx_main].grid(
-                which="minor", linestyle=":", linewidth="0.1", color="black"
-            )
-            axs[idx_main].minorticks_on()
-
-        x_input = X_input.loc[time_idx, :]
-
-        # draw x input features each
-        if cfg.each_input_feature:
-            idx_sub = 0
-            x_input_feat = x_input.filter(like=cfg.pred_feature)
-
-            if "TWH" in cfg.exp_name:
-                assert int(x_input_feat.index[0].split("_")[1]) > int(
-                    x_input_feat.index[-1].split("_")[1]
-                ), "TimeSeries order seems to be reversed!"
-                x_to_draw = x_input_feat
-            else:
-                x_input_feat = x_input_feat[::-1]
-                assert int(x_input_feat.index[0][-2:]) > int(
-                    x_input_feat.index[-1][-2:]
-                ), "TimeSeries order seems to be reversed!"
-                x_to_draw = x_input_feat[1:]
-
-            axs[idx_sub + num_main_subplot].scatter(
-                x, x_to_draw, label=f"{cfg.pred_feature}_input", c="k"
-            )
-            axs[idx_sub + num_main_subplot].set_ylabel(cfg.pred_feature)
-            axs[idx_sub + num_main_subplot].set_ylim(Y_RANGE[cfg.pred_feature])
-            axs[idx_sub + num_main_subplot].set_xticks(x_ticks)
-            axs[idx_sub + num_main_subplot].set_xticklabels(
-                xticklabels_lag
-            )  # fontsize=12
-            axs[idx_sub + num_main_subplot].legend(loc="lower left")
-            axs[idx_sub + num_main_subplot].grid(
-                which="major", linestyle="-", linewidth="0.5", color="gray"
-            )
-            axs[idx_sub + num_main_subplot].grid(
-                which="minor", linestyle=":", linewidth="0.1", color="black"
-            )
-            axs[idx_sub + num_main_subplot].minorticks_on()
-
-        elif not off_input:
-            for idx_sub, feat_str in enumerate(cfg.input_features):
-                x_input_feat = x_input.filter(like=feat_str)
-
-                if "TWH" in cfg.exp_name:
-                    assert int(x_input_feat.index[0].split("_")[1]) > int(
-                        x_input_feat.index[-1].split("_")[1]
-                    ), "TimeSeries order seems to be reversed!"
-                    x_to_draw = x_input_feat
-                else:
-                    x_input_feat = x_input_feat[::-1]
-                    assert int(x_input_feat.index[0][-2:]) > int(
-                        x_input_feat.index[-1][-2:]
-                    ), "TimeSeries order seems to be reversed!"
-                    x_to_draw = x_input_feat[1:]
-
-                # axs[i + 1].set_title(f"input ")
-                # axs[i + 1].scatter(x, pred, label=f"{feature_name}_pred", c="k")
-                axs[idx_sub + num_main_subplot].scatter(
-                    x, x_to_draw, label=f"{feat_str}_input", c="k"
-                )
-                axs[idx_sub + num_main_subplot].set_ylabel(feat_str)
-                axs[idx_sub + num_main_subplot].set_ylim(Y_RANGE[feat_str])
-                axs[idx_sub + num_main_subplot].set_xticks(x_ticks)
-                axs[idx_sub + num_main_subplot].set_xticklabels(
-                    xticklabels_lag
-                )  # fontsize=12
-                axs[idx_sub + num_main_subplot].legend(loc=legend_loc)
-                axs[idx_sub + num_main_subplot].grid(
-                    which="major", linestyle="-", linewidth="0.5", color="gray"
-                )
-                axs[idx_sub + num_main_subplot].grid(
-                    which="minor", linestyle=":", linewidth="0.1", color="black"
-                )
-                axs[idx_sub + num_main_subplot].minorticks_on()
-
-        # draw time series
-        # fig, axs = plt.subplots(nrows=1, sharex=True)
-
-        # plt.title(f"prediction from {idx}")
-
-        # plt.plot(x, pred, label=f"{feature_name}_pred", c="k")
-        # plt.scatter(x, obs, label=f"{feature_name}_obs", c="b")
-
-        # plt.ylabel(feature_name)
-        # plt.legend(loc="lower left")
-        # plt.grid(which="major", linestyle="-", linewidth="0.5", color="gray")
-        # plt.grid(which="minor", linestyle=":", linewidth="0.1", color="black")
-        # plt.minorticks_on()
-
-        plt.tight_layout()
-        plt.savefig(
-            (
-                f"{cfg.save_dir}/{cfg.station}_{feature_name}_{cfg.model_version}_"
-                + f"timeSeries_from{time_idx}_pred[{cfg.pred_hours}]_{save_suffix}.jpg"
-            ),
-            dpi=200,
-        )
-        plt.close()
 
 
 def plot_score_per_prediciton_time_barGraph(
@@ -342,7 +377,13 @@ def plot_score_per_prediciton_time_barGraph(
     r2_list = []
     rmse_list = []
 
-    Y_RANGE = {"ap": [0, 5], "wh": [0, 1], "ws": [0, 3], "wp": [0, 2]}
+    Y_RANGE = {
+        "ap": [0, 5],
+        "wh": [0, 1],
+        "ws": [0, 3],
+        "wp": [0, 2],
+        "residual": [-1, 1],
+    }
 
     # FIXME 일단은 단일 특징 예측임을 알고 있으니깐 ...
     # for i in range(cfg.num_outputs):
@@ -389,6 +430,7 @@ def plot_score_per_prediciton_time_barGraph(
         "wh": "wave height",
         "ws": "wind speed",
         "wp": "wave period",
+        "residual": "residual",
     }
 
     fn = feature_name_fullname[feature_name]

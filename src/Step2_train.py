@@ -16,9 +16,6 @@ from Step2_kfold_cross_validation import (
 )
 from utils import logging_callback, DotDict
 from utils_metrics import is_improved_score
-from Step3_save_summary_reading_log import record_results_using_log
-
-# torch.autograd.detect_anomaly(True)
 
 
 def _main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
@@ -117,8 +114,8 @@ def _main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
             "'ml' or 'dl' should be specified in main config file"
         )
 
-    print("\n=========== all port/predH/cv log=========== ")
-    print(df_debug)
+    print("=========== all port/predH/cv log=========== ")
+    print(f"{df_debug}")
 
     # save results (metrics and updated params)
     if not cfg.is_singlerun:
@@ -205,8 +202,6 @@ def main():
     if "TWH" in cfg_base.exp_name:
         cfg_base.data_obs_suffix = cfg_base.TWH.data_obs_suffix
         cfg_base.cv_periods = cfg_base.cv_periods_TWH
-        # predict only waveheight !
-        cfg_base.features = ["wh"]
 
     # output은 diff일지라도 input은 아닐수도 있잖아 .. ?
     # if "diff" in cfg_base.exp_name:
@@ -245,8 +240,8 @@ def main():
         str_HMS = criteria_time.strftime("%H-%M-%S")
 
         log_path = (
-            f"{log_prefix}/{i_var.feature}/{i_var.model_version}/{i_var.model}_{roc}/{run_mode}/"
-            + f"{str_YMD}/{str_HMS}"
+            f"{log_prefix}/{i_var.pred_feature}/{i_var.model_version}/"
+            + f"{i_var.model}_{roc}/{run_mode}/{str_YMD}/{str_HMS}"
         )
 
         study_name = (
@@ -258,14 +253,17 @@ def main():
             os.makedirs(log_path)
         else:
             if not os.path.exists(
-                f"{log_prefix}/{i_var.feature}/{i_var.model_version}/{i_var.model}_{roc}/{run_mode}"
+                (
+                    f"{log_prefix}/{i_var.pred_feature}/{i_var.model_version}/"
+                    + f"{i_var.model}_{roc}/{run_mode}"
+                )
             ):
                 # 시간 빼고 폴더 존재 확인함.
                 os.makedirs(log_path)
             else:
                 if not cfg_base.on_debug:
                     print(
-                        f"\n{log_prefix}/{i_var.feature}/{i_var.model_version}/{i_var.model}_{roc}"
+                        f"\n{log_prefix}/{i_var.pred_feature}/{i_var.model_version}/{i_var.model}_{roc}"
                         + "multirun already done !"
                     )
                     continue
@@ -292,17 +290,18 @@ def main():
             f"data/processed/{i_var.station}_{cfg.data_obs_suffix}.pkl"
         )
         # processed_img = f"data/processed/${station}_${cfg.data_img_suffix}.pkl"
-        
+
         if "TWH" in cfg.exp_name:
             assert not cfg.each_input_feature, "일단은 모든 4가지 input feature 쓰기로 함"
             assert cfg.head_mechanism == "once", (
-                "TWH은 4가지 특징으로 1가지 특징 예측하는건데, iter / chain 방식으로는 불가능함 !"
+                "TWH은 4가지 특징으로 1가지 특징 예측하는건데, "
+                + "iter / chain 방식으로는 불가능함 !"
                 + "즉 each model로 4to1하던지, each feature로 wh2wh하던지"
             )
-        
+
         study = optuna.create_study(
             study_name=(
-                f"{i_var.station}_{i_var.pred_hour}_{i_var.feature}_"
+                f"{i_var.station}_{i_var.pred_hour}_{i_var.pred_feature}_"
                 + f"{i_var.model_version}_{i_var.model}_{roc}_{run_mode}"
             ),
             direction=cfg.direction,

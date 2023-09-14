@@ -93,6 +93,11 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
             else:
                 names.append(f"{c1}")
         X = X.set_axis(names, axis=1)
+    
+    # multi-index를 쓰는 경우 어떻게 활용하는지 테스트 잠깐 ...
+    # test1 = X.loc["2013-01-01 02:00:00" : "2013-01-01 04:00:00"]
+    # test1 = X.xs("2013-01-01 02:00:00", level=1)
+    # test2 = X.xs("외연도", level=0)
 
     # give meta typhoon informations
     meta["is_typhoon"] = X.is_typhoon
@@ -105,9 +110,9 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
         X = X.filter(like=cfg.pred_feature)
 
     if "TWH" in cfg.exp_name:
-        _y = joblib.load(cfg.processed_obs_path)["y_residual"].reset_index()
+        _y = joblib.load(cfg.processed_obs_path)["y_residual"]
     else:
-        _y = joblib.load(cfg.processed_obs_path)["y"].reset_index()
+        _y = joblib.load(cfg.processed_obs_path)["y"]
         _y = _y[_y.columns.drop(list(_y.filter(regex="00")))]
 
     # FIXME time-series forecasting이고, len(pred_h) > 1이고, num_output도 여러개인 3d 데이터가
@@ -121,7 +126,6 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     y = _y.filter(like=cfg.pred_feature)
 
     # y = _y.filter(regex=r"(ws|ap)")  # multiple regular expression
-    y.index = _y.datetime
 
     if cfg.model_name in cfg.model_using_3d_obs and not cfg.is_lag_used:
         assert 0, (
@@ -139,7 +143,8 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     y_nonan = y[~drop_mask]
 
     # apply to meta typhoon informations
-    meta[weight_name] = meta[weight_name][~drop_mask]
+    for key in meta.keys():
+      meta[key] = meta[key][~drop_mask]
     
     assert not X_nonan.isna().sum().sum()
 

@@ -185,69 +185,97 @@ def get_meteoTsunami_indices() -> list:
 def get_xy_from_raw(cfg: OmegaConf) -> tuple:
     """전처리 : raw 데이터 가공, lagging 변수 추가 등"""
 
-    _csv = pd.read_csv(f"./data/csv_qc_ver2/{cfg.station}.csv")
-    _csv = _csv.rename(columns={"일시": "time"})
-    _csv = _csv.set_index("time")
-    _csv.index = pd.to_datetime(_csv.index)
+    csvs = os.listdir(f"{cfg.qc_csv_path}")
+    csvs = [item for item in csvs if cfg.station in item]
 
-    df = pd.DataFrame(index=_csv.index)
+    sites = [item.split("_")[-1][:-4] for item in csvs]
 
-    renamer = cfg.input_features
+    x_to_be_merged = []
+    y_to_be_merged = []
+    for csv in csvs:
+        _csv = pd.read_csv(f"{cfg.qc_csv_path}/{csv}")
+        _csv = _csv.rename(columns={"일시": "time"})
+        _csv = _csv.set_index("time")
+        _csv.index = pd.to_datetime(_csv.index)
 
-    # TODO cfg나 상수값으로 빼내야함
-    if cfg.station == "Janghang":
-        foi = ["기압", "풍속", "파고", "파주기", "riverHeight"]
-        renamer += ["riverHeight"]
-    else:
-        foi = ["기압", "풍속", "파고", "파주기"]
+        df = pd.DataFrame(index=_csv.index)
 
-    for i, feature in enumerate(foi):
-        csv_dummy = _csv.filter(like=feature)
-        csv_dummy = csv_dummy.rename(columns={csv_dummy.columns[0]: renamer[i]})
-        df = pd.concat([df, csv_dummy], axis=1)
+        renamer = cfg.input_features
+        foi = cfg.input_feature_kor.copy()
+        if cfg.station == "Janghang":
+            # 위에 copy 안하면 cfg원본까지 바뀜 ...
+            foi += ["riverHeight"]
+            renamer += ["riverHeight"]
 
-    df = df.sort_index()
+        for i, feature in enumerate(foi):
+            csv_dummy = _csv.filter(like=feature)
+            csv_dummy = csv_dummy.rename(columns={csv_dummy.columns[0]: renamer[i]})
+            df = pd.concat([df, csv_dummy], axis=1)
 
-    # do pre-processing if you need it
-    df = df.fillna(method="ffill", limit=2).fillna(method="bfill", limit=2)
+        df = df.sort_index()
 
-    if cfg.preprocess_ws_window_in_hour is not None:
-        df.ws = df.ws.rolling(
-            f"{cfg.preprocess_ws_window_in_hour * 60}T", min_periods=cfg.min_periods
-        ).mean()
+        # do pre-processing if you need it
+        df = df.fillna(method="ffill", limit=2).fillna(method="bfill", limit=2)
 
-    # instance extraction
-    x = pd.concat(
-        [
-            df.shift(lag).add_prefix(f"lag_{lag:02d}_")
-            for lag in range(0, cfg.lagging_duration + 1)
-        ],
-        axis=1,  # column이 늘어남
-    )
+        if cfg.preprocess_ws_window_in_hour is not None:
+            df.ws = df.ws.rolling(
+                f"{cfg.preprocess_ws_window_in_hour * 60}T", min_periods=cfg.min_periods
+            ).mean()
 
-    if isinstance(cfg.pred_hour, str):
-        values = cfg.pred_hour[6:-1]
-        from_ = int(values.split("_")[0])
-        to_ = int(values.split("_")[1])
-        interval_ = int(values.split("_")[2])
-        pred_hours = np.arange(from_, to_ + 1, interval_)
-    else:
-        pred_hours = cfg.pred_hours
+        # instance extraction
+        x = pd.concat(
+            [
+                df.shift(lag).add_prefix(f"lag_{lag:02d}_")
+                for lag in range(0, cfg.lagging_duration + 1)
+            ],
+            axis=1,  # column이 늘어남
+        )
 
-    y = pd.concat(
-        [df.shift(-1 * pred).add_prefix(f"pred_{pred:02d}_") for pred in pred_hours],
-        axis=1,  # column이 늘어남
-    )
+        if isinstance(cfg.pred_hour, str):
+            values = cfg.pred_hour[6:-1]
+            from_ = int(values.split("_")[0])
+            to_ = int(values.split("_")[1])
+            interval_ = int(values.split("_")[2])
+            pred_hours = np.arange(from_, to_ + 1, interval_)
+        else:
+            pred_hours = cfg.pred_hours
 
-    x.index.name = "datetime"
-    y.index.name = "datetime"
+        y = pd.concat(
+            [
+                df.shift(-1 * pred).add_prefix(f"pred_{pred:02d}_")
+                for pred in pred_hours
+            ],
+            axis=1,  # column이 늘어남
+        )
 
-    index = [(i.split("_")[0] + i.split("_")[1], i.split("_")[2]) for i in x.columns]
-    col1 = [index[i][1] for i in range(len(index))]
-    col2 = [index[i][0] for i in range(len(index))]
-    x.columns = [col1, col2]  # 2중 column
+        x.index.name = "datetime"
+        y.index.name = "datetime"
 
-    return x, y
+        index = [
+            (i.split("_")[0] + i.split("_")[1], i.split("_")[2]) for i in x.columns
+        ]
+        col1 = [index[i][1] for i in range(len(index))]
+        col2 = [index[i][0] for i in range(len(index))]
+        x.columns = [col1, col2]  # 2중 column
+
+        x_to_be_merged.append(x)
+        y_to_be_merged.append(y)
+
+    assert (
+        len(set([x_to_be_merged[i].shape[1] for i in range(len(x_to_be_merged))])) == 1
+    ), "x column size mismatch !"
+    
+    assert (
+        len(set([y_to_be_merged[i].shape[1] for i in range(len(y_to_be_merged))])) == 1
+    ), "y column size mismatch !"
+
+    # merge along row direction with multi-index (site_name, TimeStamp)
+    x_merged = pd.concat(x_to_be_merged, axis=0)
+    y_merged = pd.concat(y_to_be_merged, axis=0)
+    # x_merged = pd.concat(x_to_be_merged, axis=0, keys=sites)
+    # y_merged = pd.concat(y_to_be_merged, axis=0, keys=sites)
+
+    return x_merged, y_merged
 
 
 def get_x_from_AImodel_pred_output(cfg: OmegaConf) -> pd.DataFrame:
@@ -395,7 +423,7 @@ def get_xy(cfg: OmegaConf) -> tuple:
             x_from_raw, _ = get_xy_from_raw(cfg)
             y_TWH_lag, y_res_lag = get_y_TWH_lag_and_y_res_lag(cfg, x_from_raw)
             return x_from_raw, y_TWH_lag, y_res_lag
-        
+
         elif cfg.TWH.train_with == "step1Te":
             x_from_model = get_x_from_AImodel_pred_output(cfg)
             y_TWH_lag, y_res_lag = get_y_TWH_lag_and_y_res_lag(cfg, x_from_model)
@@ -405,7 +433,7 @@ def get_xy(cfg: OmegaConf) -> tuple:
             raise ValueError("only step1Tr or step1Te !")
     else:
         x_from_raw, y_from_raw = get_xy_from_raw(cfg)
-        return x_from_model, y_from_raw
+        return x_from_raw, y_from_raw
 
 
 def preprocess_pipeline(cfg: OmegaConf) -> None:
