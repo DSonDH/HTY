@@ -155,7 +155,7 @@ class Dataset_multimodal(Dataset):
             self.X_img_path = X_img_path
 
         # FIXME:
-        if is_regressor:
+        if True:  # FIXME: is_regressor
             self.y = y.values.astype(np.float32)
         else:
             self.y = y.values.astype(np.int64)

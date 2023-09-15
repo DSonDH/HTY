@@ -260,7 +260,7 @@ def apply_fn_each_feature_inverse(
     """Apply inverse transform for each feature only for test y set"""
     assert d_te is not None, "invalid inverse target"
 
-    y_features_unique = set([item.split('_')[-1] for item in y_features])
+    y_features_unique = set([item.split("_")[-1] for item in y_features])
     for feat_name in y_features_unique:
         transformer_tmp = transformers[feat_name]
 
@@ -317,7 +317,7 @@ def apply_transformer(
     """Apply scaler or distribution-transformer
     TODO: dl에서 3차원 시계열 자료 transformer 적용
     FIXME: boolean 같은 meta정보는 scaling안해도 되는데, 따로 처리하도록 할까 ?
-    
+
     scaler, dist-transformer 둘 다 transformer 또는 fn로 지칭함.
     Case:
         classifier : X 만 변형, y는 라벨이니까 안건드림
@@ -325,7 +325,9 @@ def apply_transformer(
             time lagging이 있다면, lag00으로 모든 lag time point를 변형함.
                 y도 lag00으로 일괄 처리함.
     """
-    y_features_unique = set([item.split("_")[-1] for item in y_obs.filter(like="01").columns])
+    y_features_unique = set(
+        [item.split("_")[-1] for item in y_obs.filter(like="01").columns]
+    )
     if "TWH" in cfg.exp_name:
         X_features_unique = set(
             [item.split("_")[-1] for item in X_obs.filter(like="01").columns]
@@ -392,3 +394,55 @@ def apply_transformer(
 
     # classifier면 y는 변형 안되고 그대로 반환.
     return all_transformers, X_tr, X_val, X_te, y_tr, y_val, y_te
+
+
+def is_df_column_sorted_in_timeOrder(
+    data: pd.DataFrame, is_future: bool = False
+) -> bool:
+    """given pd.DataFrame data (column has lagging informations),
+    if the given data column is ordered from past to present,
+    return True. Else: return False, sorted strangely: raise ValueError
+
+    {obsOrPred}_{lagNumber}_{featureName} 이 문법
+    또는 {feature}_lag{lagNumber}로 작성함
+    """
+
+    if len(data.index[0].split("_")) == 2:
+        time_info = [int(item[-2:]) for item in data.index]
+
+    elif len(data.index[0].split("_")) == 3:
+        time_info = [int(item.split("_")[1]) for item in data.index]
+    else:
+        raise ValueError("Unknown lagging marking format !")
+
+    time_info_ascend = sorted(time_info, reverse=False)
+    time_info_descend = sorted(time_info, reverse=True)
+    # check ascending order
+    if is_future:
+        # 미래자료는 index가 클수록 더 먼 미래자료임
+        # : 오름차순이 시간순서
+
+        if time_info == time_info_ascend:
+            # 작수 -> 큰수 : 현재 -> 미래
+            return True
+
+        elif time_info == time_info_descend:
+            # 큰수 -> 작은수 : 미래 -> 과거
+            return False
+
+        else:
+            raise ValueError("The column of given DataFrame is irregularly sorted!")
+    else:
+        # 과거자료는 index가 클수록 더 과거 미래자료임
+        # : 내림차순이 시간순서
+
+        if time_info == time_info_ascend:
+            # 작수 -> 큰수 : 현재 -> 과거
+            return False
+
+        elif time_info == time_info_descend:
+            # 큰수 -> 작은수 : 과거 -> 현재
+            return True
+
+        else:
+            raise ValueError("The column of given DataFrame is irregularly sorted!")

@@ -10,7 +10,8 @@ from omegaconf import OmegaConf
 from pathlib import Path
 
 sys.path.append("/home/sdh/HTY")
-from data.tsunami_dates import METEO
+from data.tsunami_dates import METEO, RIVER_HIGH
+from utils import is_df_column_sorted_in_timeOrder
 
 ports_code2en_dict = {
     "SF_0001": "Busan",
@@ -172,6 +173,16 @@ def get_typhoon_indices(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
     return indices
 
 
+def get_riverHigh_indices() -> list:
+    indices = []
+    for i in range(len(RIVER_HIGH)):
+        start, end = RIVER_HIGH[i]
+        time_indices_ver2 = pd.date_range(start, end, freq="60T")
+        indices.extend(time_indices_ver2)
+
+    return indices
+
+
 def get_meteoTsunami_indices() -> list:
     indices = []
     for i in range(len(METEO)):
@@ -264,7 +275,7 @@ def get_xy_from_raw(cfg: OmegaConf) -> tuple:
     assert (
         len(set([x_to_be_merged[i].shape[1] for i in range(len(x_to_be_merged))])) == 1
     ), "x column size mismatch !"
-    
+
     assert (
         len(set([y_to_be_merged[i].shape[1] for i in range(len(y_to_be_merged))])) == 1
     ), "y column size mismatch !"
@@ -274,6 +285,13 @@ def get_xy_from_raw(cfg: OmegaConf) -> tuple:
     y_merged = pd.concat(y_to_be_merged, axis=0)
     # x_merged = pd.concat(x_to_be_merged, axis=0, keys=sites)
     # y_merged = pd.concat(y_to_be_merged, axis=0, keys=sites)
+
+    # lagging 순서가 중요한 특히 iter, chain 모드에서는
+    # lagging끝이 맨 왼쪽, lagging00이 맨 오른쪽에 있어야함.
+    if not is_df_column_sorted_in_timeOrder(x_merged):
+        x_merged = x_merged.iloc[:, ::-1]
+    if not is_df_column_sorted_in_timeOrder(y_merged):
+        y_merged = y_merged.iloc[:, ::-1]
 
     return x_merged, y_merged
 
@@ -303,6 +321,9 @@ def get_x_from_AImodel_pred_output(cfg: OmegaConf) -> pd.DataFrame:
         # obs로 채워서 pred랑 비교하고싶으면 코드 바꾸기
         x = pd.concat([x, feature_pred], axis=1)
     assert x is not None, "None of x information was available !"
+
+    if not is_df_column_sorted_in_timeOrder(x):
+        x = x.iloc[:, ::-1]
 
     return x
 
@@ -339,7 +360,7 @@ def get_tide_pred(cfg: OmegaConf) -> pd.DataFrame:
     return df
 
 
-def get_y_TWH_lag_and_y_res_lag(cfg: OmegaConf, x: pd.DataFrame):
+def get_y_TWH_lag_and_y_res_lag(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
     df_tide_pred = get_tide_pred(cfg)
 
     y_TWH = pd.read_csv(f"{cfg.TWH.TWH_path}/TWH_{cfg.station}.csv")
@@ -409,6 +430,11 @@ def get_y_TWH_lag_and_y_res_lag(cfg: OmegaConf, x: pd.DataFrame):
     )
 
     assert len(x) == len(y_TWH_lag), "TWH data X, y length mismatch !"
+
+    if not is_df_column_sorted_in_timeOrder(y_TWH_lag):
+        y_TWH_lag = y_TWH_lag.iloc[:, ::-1]
+    if not is_df_column_sorted_in_timeOrder(y_res_lag):
+        y_res_lag = y_res_lag.iloc[:, ::-1]
 
     return y_TWH_lag, y_res_lag
 

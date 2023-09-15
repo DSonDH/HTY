@@ -44,11 +44,15 @@ step 2. do trainig / tuning
 step 3. get final performance or visualize results
 
 ## TODOs
-  0. 장항 강수위 그림보고 특정할 시기 추가하기
+  0. lagging 변수 이름 규칙을 정해야할듯 ?
+  1. once, chain, iteration 가시화 완료, 성능 분석 -> 셋중 하나로 fix (once잘나오면 유리함)
+  3. 
 
   0. chain으로 weight 기준 바꿔서 실험해보고 그다음에 once로 상태 다시 확인해보기.
   once안하면 시계열이 아닌것처럼 되버리는데, 심하면 안됨!
   
+  1. SARIMAX로 시계열 얼마나 잘되는지 벤치마크 정해보기
+
   1. 거리역순 가중치?
   3. 학습시기 가시화
   5. loss함수 건드리기

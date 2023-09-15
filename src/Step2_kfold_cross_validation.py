@@ -25,6 +25,7 @@ from utils import (
     edit_params_to_optuna_style,
     apply_transformer,
     apply_fn_each_feature_inverse,
+    is_df_column_sorted_in_timeOrder,
 )
 from utils_dl import (
     save_model,
@@ -135,15 +136,14 @@ def evaluate_kfoldCV_ML(
     for train_idx, valid_idx, test_idx in cv.split(X_obs, y_obs):
         cv_idx += 1
 
-        # lagging 순서가 중요한 iter, chain 모드에서는
+        # lagging 순서가 중요한 특히 iter, chain 모드에서는
         # lagging끝이 맨 왼쪽, lagging00이 맨 오른쪽에 있어야함.
-        if cfg.head_mechanism in ["chain", "iterative"]:
-            if "TWH" in cfg.exp_name:
-                assert False, "in this experiment, time reservsing is needless."
-                
+        if not is_df_column_sorted_in_timeOrder(X_obs):            
             X_obs = X_obs.iloc[:, ::-1]
+        
+        if not is_df_column_sorted_in_timeOrder(y_obs):
             y_obs = y_obs.iloc[:, ::-1]
-
+            
         if cfg.is_regressor or ("xgb" in cfg.model_name):
             X_tr = X_obs.iloc[train_idx].values
             y_tr = y_obs.iloc[train_idx].values

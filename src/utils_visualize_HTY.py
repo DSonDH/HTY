@@ -4,7 +4,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from omegaconf import OmegaConf
 from utils_metrics import calculate_metrics_regression
-from Step1_preprocessing_sdh import get_typhoon_indices
+from utils import is_df_column_sorted_in_timeOrder
 
 import matplotlib.font_manager
 
@@ -127,14 +127,12 @@ def get_obs_pred(
 
     assert obs.ndim == 1, "too much instances are here to draw !"
 
-    assert int(obs.index[0].split("_")[1]) < int(
-        obs.index[-1].split("_")[1]
-    ), "TimeSeries order seems to be reversed!"
-
-    assert int(pred.index[0].split("_")[1]) < int(
-        pred.index[-1].split("_")[1]
-    ), "TimeSeries order seems to be reversed!"
-
+    if not is_df_column_sorted_in_timeOrder(obs, is_future=True):
+        # !!! 이거는 예측자료니깐 현재부터 미래가 되야해서 index 거꾸로 되야함 !
+        obs = obs[::-1]
+    if not is_df_column_sorted_in_timeOrder(pred, is_future=False):
+        pred = pred[::-1]
+        
     return obs, pred
 
 
@@ -196,16 +194,12 @@ def draw_timeseries_one_instance_and_save(
         idx_sub = 0
         x_input_feat = x_input.filter(like=cfg.pred_feature)
 
+        if not is_df_column_sorted_in_timeOrder(x_input):
+            x_input = x_input[::-1]
+
         if "TWH" in cfg.exp_name:
-            assert int(x_input_feat.index[0].split("_")[1]) > int(
-                x_input_feat.index[-1].split("_")[1]
-            ), "TimeSeries order seems to be reversed!"
             x_to_draw = x_input_feat
         else:
-            x_input_feat = x_input_feat[::-1]
-            assert int(x_input_feat.index[0][-2:]) > int(
-                x_input_feat.index[-1][-2:]
-            ), "TimeSeries order seems to be reversed!"
             x_to_draw = x_input_feat[1:]
 
         axs[idx_sub + num_main_subplot].scatter(
@@ -228,16 +222,12 @@ def draw_timeseries_one_instance_and_save(
         for idx_sub, feat_str in enumerate(cfg.input_features):
             x_input_feat = x_input.filter(like=feat_str)
 
+            if not is_df_column_sorted_in_timeOrder(x_input_feat):
+                x_input_feat = x_input_feat[::-1]
+
             if "TWH" in cfg.exp_name:
-                assert int(x_input_feat.index[0].split("_")[1]) > int(
-                    x_input_feat.index[-1].split("_")[1]
-                ), "TimeSeries order seems to be reversed!"
                 x_to_draw = x_input_feat
             else:
-                x_input_feat = x_input_feat[::-1]
-                assert int(x_input_feat.index[0][-2:]) > int(
-                    x_input_feat.index[-1][-2:]
-                ), "TimeSeries order seems to be reversed!"
                 x_to_draw = x_input_feat[1:]
 
             # axs[i + 1].set_title(f"input ")

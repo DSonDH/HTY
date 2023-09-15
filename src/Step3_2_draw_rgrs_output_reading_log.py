@@ -11,7 +11,11 @@ from omegaconf import DictConfig, OmegaConf
 
 from utils import convert_pred_hours
 
-from Step1_preprocessing_sdh import get_typhoon_indices, get_meteoTsunami_indices
+from Step1_preprocessing_sdh import (
+    get_typhoon_indices,
+    get_meteoTsunami_indices,
+    get_riverHigh_indices,
+)
 from utils_visualize_HTY import (
     plot_and_save_timeseries,
     plot_and_save_scatterPlot,
@@ -35,9 +39,12 @@ def select_targets_and_draw_various_plots(
 
     typhoon_indices = is_typhoon[is_typhoon > 0].index
     meteo_indices = get_meteoTsunami_indices()
+    riverHigh_indices = get_riverHigh_indices()
+
     intersection_typhoon = best_csv.index.intersection(typhoon_indices)
     intersection_noTyphoon = best_csv.drop(intersection_typhoon).index
     intersection_meteo = best_csv.index.intersection(meteo_indices)
+    intersection_riverHigh = best_csv.index.intersection(riverHigh_indices)
 
     # 현재시간이 파고 5이상인 것들...
     idx_wh_high = wh_weight.index[wh_weight > 0]
@@ -50,41 +57,55 @@ def select_targets_and_draw_various_plots(
     best_csv_typhoon_to_plot = best_csv.loc[intersection_typhoon, :]
     best_csv_meteo_to_plot = best_csv.loc[intersection_meteo, :]
     best_csv_highWH_to_plot = best_csv.loc[intersection_highWH, :]
+    best_csv_riverHigh_to_plot = best_csv.loc[intersection_riverHigh, :]
+
     best_csvs = [
         best_csv_typhoon_to_plot,
         best_csv_meteo_to_plot,
         best_csv_highWH_to_plot,
+        best_csv_riverHigh_to_plot,
     ]
 
     if tide_pred is not None:
         tide_pred_typhoon_to_plot = tide_pred.loc[intersection_typhoon, :]
         tide_pred_meteo_to_plot = tide_pred.loc[intersection_meteo, :]
         tide_pred_highWH_to_plot = tide_pred.loc[intersection_highWH, :]
+        tide_pred_riverHigh_to_plot = tide_pred.loc[intersection_riverHigh, :]
     else:
         tide_pred_typhoon_to_plot = None
         tide_pred_meteo_to_plot = None
         tide_pred_highWH_to_plot = None
+        tide_pred_riverHigh_to_plot = None
     tide_preds = [
         tide_pred_typhoon_to_plot,
         tide_pred_meteo_to_plot,
         tide_pred_highWH_to_plot,
+        tide_pred_riverHigh_to_plot,
     ]
 
     if gt_TWH is not None:
         gt_TWH_typhoon_to_plot = gt_TWH.loc[intersection_typhoon, :]
         gt_TWH_meteo_to_plot = gt_TWH.loc[intersection_meteo, :]
         gt_TWH_highWH_to_plot = gt_TWH.loc[intersection_highWH, :]
+        gt_TWH_riverHigh_to_plot = gt_TWH.loc[intersection_riverHigh, :]
     else:
         gt_TWH_typhoon_to_plot = None
         gt_TWH_meteo_to_plot = None
         gt_TWH_highWH_to_plot = None
-    gt_TWHs = [gt_TWH_typhoon_to_plot, gt_TWH_meteo_to_plot, gt_TWH_highWH_to_plot]
+        gt_TWH_riverHigh_to_plot = None
+    gt_TWHs = [
+        gt_TWH_typhoon_to_plot,
+        gt_TWH_meteo_to_plot,
+        gt_TWH_highWH_to_plot,
+        gt_TWH_riverHigh_to_plot,
+    ]
 
     if train_mode:
         suffix = "_trainSet"
     else:
         suffix = ""
 
+    # cfg.draw_target_keywords 가 2개 세팅되어있으면 list들에서 앞에 2개만 꺼내쓰네
     for best_csv_tmp, tide_pred_tmp, gt_TWH_tmp, keyword in zip(
         best_csvs, tide_preds, gt_TWHs, cfg.draw_target_keywords
     ):
@@ -277,34 +298,35 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
 
-    cfg = OmegaConf.load(f"./conf/{args.config_name}")
+    cfg_base = OmegaConf.load(f"./conf/{args.config_name}")
 
-    pred_hours = cfg.pred_hours
+    pred_hours = cfg_base.pred_hours
 
-    pred_hours_decoded = convert_pred_hours(pred_hours)
-    cfg.pred_hours_decoded = pred_hours_decoded
+    cfg_base.pred_hours_decoded = convert_pred_hours(pred_hours)
 
-    if cfg.is_regressor:
+    if cfg_base.is_regressor:
         roc = "rgrs"
     else:
         roc = "clsf"
 
-    if "TWH" in cfg.exp_name:
-        cfg.data_obs_suffix = cfg.TWH.data_obs_suffix
-        cfg.cv_periods = cfg.cv_periods_TWH
+    if "TWH" in cfg_base.exp_name:
+        cfg_base.data_obs_suffix = cfg_base.TWH.data_obs_suffix
+        cfg_base.cv_periods = cfg_base.cv_periods_TWH
 
     df_record = pd.DataFrame(
-        columns=cfg.metrics[roc] + ["model"],
+        columns=cfg_base.metrics[roc] + ["model"],
     )
 
-    cfg.best_criteria = cfg.best_criteria[roc]
+    cfg_base.best_criteria = cfg_base.best_criteria[roc]
 
-    save_dir = cfg.save_dir
+    save_dir = cfg_base.save_dir
     if not os.path.exists(save_dir):
         os.makedirs(save_dir)
 
-    for model_version in cfg.model_versions:
-        for station in cfg.stations:
+    for model_version in cfg_base.model_versions:
+        for station in cfg_base.stations:
+
+            cfg = cfg_base.copy()
             cfg.station = station
             # if "TWH" in cfg.exp_name:
             #     cfg.processed_obs_path = "finalize later"
