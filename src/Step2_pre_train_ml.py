@@ -103,7 +103,7 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     meta["is_typhoon"] = X.is_typhoon
     weight_by = cfg.give_weight_by.criteria
     weight_name = f"weight_by_{weight_by.split('_')[0]}"
-    meta[weight_name] = X[weight_name]
+    meta[weight_name] = X[weight_name]  # FIXME: 4458에서 4406이 되버렸네 ... ?
 
     if cfg.each_input_feature:
         # target과 동일한 feature만 입력으로 사용
@@ -159,6 +159,9 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
             ]
 
     return X_nonan, y_nonan, cv, meta
+    meta["is_typhoon"].sum()
+    meta["weight_by_wh"].sum()
+    (X_nonan.wh_lag00 >= 3).sum()
 
 
 def load_img_data(cfg: OmegaConf) -> tuple:

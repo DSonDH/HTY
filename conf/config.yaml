@@ -3,12 +3,12 @@
 
 is_singlerun: false
 # exp_name: TWH_lag24_diff
-exp_name: lag24_diff_QCv2_typhoonV2_mergeSites_HeadOnce
+exp_name: lag24_diff_QCv2_typhoonV2_mergeSites_HeadChain_removeit
 
 # FIXME: experiment name
 gpu_index: 3 #FIXME:
 
-on_debug: false  # FIXME:  
+on_debug: true  # FIXME:  
 debug_N_trial: 2
 # debug면 dl train, val 횟수 1회씩, n_trials 2회로 바꿈.
 
@@ -37,7 +37,7 @@ head_mechanism: chain  # 기본은 once
 # [once, chain, iterative]
 each_input_feature: false  # true: target과 동일한 feature만 입력으로 사용
 
-data_obs_suffix: 4feat_lag${lagging_duration}_QCv2_typhoonV2_whOver3
+data_obs_suffix: 4feat_lag${lagging_duration}_QCv2_typhoonV2_whOver3_debug
 
 off_drawing_input: false
 draw_target_keywords: [typhoon, meteo] # [typhoon, meteo, highWH, riverHigh]

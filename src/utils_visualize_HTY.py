@@ -122,15 +122,16 @@ def get_obs_pred(
         obs = df.filter(like="obs").loc[time_idx, ::-1]
         pred = df.filter(like="pred").loc[time_idx, ::-1]
 
-    obs = obs.iloc[idx_instance, :]
-    pred = pred.iloc[idx_instance, :]
+    if obs.ndim > 1:
+        obs = obs.iloc[idx_instance, :]
+        pred = pred.iloc[idx_instance, :]
 
     assert obs.ndim == 1, "too much instances are here to draw !"
 
     if not is_df_column_sorted_in_timeOrder(obs, is_future=True):
         # !!! 이거는 예측자료니깐 현재부터 미래가 되야해서 index 거꾸로 되야함 !
         obs = obs[::-1]
-    if not is_df_column_sorted_in_timeOrder(pred, is_future=False):
+    if not is_df_column_sorted_in_timeOrder(pred, is_future=True):
         pred = pred[::-1]
         
     return obs, pred

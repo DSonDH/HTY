@@ -225,6 +225,11 @@ def get_xy_from_raw(cfg: OmegaConf) -> tuple:
 
         df = df.sort_index()
 
+        # time index duplication check
+        if len(df.index.unique()) != len(df):
+            # TODO:
+            print("어떻게 중복된거 처리할지 고민하기")
+
         # do pre-processing if you need it
         df = df.fillna(method="ffill", limit=2).fillna(method="bfill", limit=2)
 
@@ -294,6 +299,7 @@ def get_xy_from_raw(cfg: OmegaConf) -> tuple:
         y_merged = y_merged.iloc[:, ::-1]
 
     return x_merged, y_merged
+
 
 
 def get_x_from_AImodel_pred_output(cfg: OmegaConf) -> pd.DataFrame:
@@ -459,6 +465,7 @@ def get_xy(cfg: OmegaConf) -> tuple:
             raise ValueError("only step1Tr or step1Te !")
     else:
         x_from_raw, y_from_raw = get_xy_from_raw(cfg)
+        
         return x_from_raw, y_from_raw
 
 
@@ -488,7 +495,39 @@ def preprocess_pipeline(cfg: OmegaConf) -> None:
             boolean = x[criteria]["lag00"] >= threshold
 
             x[f"weight_by_{criteria}"] = 0
-            x.loc[x.index[boolean], f"weight_by_{criteria}"] = 1
+            x.loc[x.index[boolean], f"weight_by_{criteria}"] = 1  # 4458
+
+            record = []
+            for idx in x.index[boolean]:
+                print(x.loc[idx, :])
+                record.append(len(x.loc[idx, :]))
+            
+    # FIXME: weight_by_wh로 찾은 인덱스랑, 실제로 값이 할당된 갯수가 다름.
+    # TODO: 항을 추가해서 double index로 만들면 이런 고민 없이 중복 날릴 수 있음
+    # 앞으로 double index로 일반화하는 코드로 싹 바꿀까 ...
+    # 지금은 한 항 위주로 했지만 앞으로 여러항 합칠수도 있으니
+
+    # x.index[boolean]랑 2229
+    # x.index[boolean].unique()랑 2203 길이가 다름...
+
+    sum(x.weight_by_wh)  # 4406 !!
+    len(x.index.unique()) * 2  # 전체 갯수는 정확히 2배. 2개 지점이 모인 자료임.
+    a = x[x.weight_by_wh == 1].index  # 4406 !!
+    b = x.loc[x.index[boolean], :].index  # 2229 -> 4458
+
+
+    b.difference(a, sort=False)  # None ??!! 갯수는 다르면서 어떻게 ... 중복이 있어서 그런가
+
+
+    x.loc['2022-12-13 23:00:00', :]
+    x2 = x.sort_index()
+    x2.index[4304 : 4312]
+    x.loc["2022-12-13 22:00:00":"2022-12-14 00:00:00"]
+
+
+
+
+
 
     if cfg.add_typhoon_info:
         x["is_typhoon"] = 0

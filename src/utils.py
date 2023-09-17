@@ -397,7 +397,7 @@ def apply_transformer(
 
 
 def is_df_column_sorted_in_timeOrder(
-    data: pd.DataFrame, is_future: bool = False
+    data: Union[pd.DataFrame, pd.Series], is_future: bool = False
 ) -> bool:
     """given pd.DataFrame data (column has lagging informations),
     if the given data column is ordered from past to present,
@@ -407,11 +407,26 @@ def is_df_column_sorted_in_timeOrder(
     또는 {feature}_lag{lagNumber}로 작성함
     """
 
-    if len(data.index[0].split("_")) == 2:
-        time_info = [int(item[-2:]) for item in data.index]
+    # FIXME: column배교한대놓고 왜 index를 비교하니
+    # pd.Series를 받으면 index 비교하고
+    # pd.DataFrame을 받으면 column 비교하기
 
-    elif len(data.index[0].split("_")) == 3:
-        time_info = [int(item.split("_")[1]) for item in data.index]
+    if isinstance(data, pd.DataFrame):
+        target = data.columns 
+    elif isinstance(data, pd.Series):
+        target = data.index
+    else:
+        raise ValueError("data should be pd.DataFrame or pd.Series !")
+
+    if isinstance(target[0], tuple):
+        # 이중 칼럼
+        time_info = [int(item[-1][-2:]) for item in target]
+
+    elif len(target[0].split("_")) == 2:
+        time_info = [int(item[-2:]) for item in target]
+
+    elif len(target[0].split("_")) == 3:
+        time_info = [int(item.split("_")[1]) for item in target]
     else:
         raise ValueError("Unknown lagging marking format !")
 

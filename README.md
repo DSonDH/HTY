@@ -46,7 +46,7 @@ step 3. get final performance or visualize results
 ## TODOs
   0. lagging 변수 이름 규칙을 정해야할듯 ?
   1. once, chain, iteration 가시화 완료, 성능 분석 -> 셋중 하나로 fix (once잘나오면 유리함)
-  3. 
+  2. ? meta 정보 weight_by_wh랑 X_nonan.wh_lag00 >= 3이랑 갯수가 다름 ...
 
   0. chain으로 weight 기준 바꿔서 실험해보고 그다음에 once로 상태 다시 확인해보기.
   once안하면 시계열이 아닌것처럼 되버리는데, 심하면 안됨!
