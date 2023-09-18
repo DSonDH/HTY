@@ -45,16 +45,26 @@ step 3. get final performance or visualize results
 
 ## TODOs
   0. lagging 변수 이름 규칙을 정해야할듯 ?
-  1. once, chain, iteration 가시화 완료, 성능 분석 -> 셋중 하나로 fix (once잘나오면 유리함)
-  2. ? meta 정보 weight_by_wh랑 X_nonan.wh_lag00 >= 3이랑 갯수가 다름 ...
-
-  0. chain으로 weight 기준 바꿔서 실험해보고 그다음에 once로 상태 다시 확인해보기.
-  once안하면 시계열이 아닌것처럼 되버리는데, 심하면 안됨!
   
+  0. TWH row wise 가중치 잘못준거 돌리고 가시화
+  0. tide scaler 값 확인해서 outlier 들어갔는지 확인
+  1. 학습시기, 테스트 시기 모두 가시화, 강수량 높은시기도 그리기
+  2. 특징별 가시화에 입력자료 제거 (pred vs obs 자료만)
+  3. 입력자료 갯수 세보기
+
+  -----
+  4. 파고 높을수록 가중치 높게 가중치 함수 적용
+  5. row wise하게 : y_site 별로 모델 2개 따로 생성되도록 학습.
+  6. row wise하게 붙인거 + 가중치 잘못준거 가시화
+  7. column wise하게 붙여서 학습, 가시화까지 가능한 해보기
+  8. 추후 columns wise vs row wise version 성능 비교
+
+
+  1. once, chain, iteration 가시화 완료, 성능 분석 -> 셋중 하나로 fix (once잘나오면 유리함)
+
   1. SARIMAX로 시계열 얼마나 잘되는지 벤치마크 정해보기
 
   1. 거리역순 가중치?
-  3. 학습시기 가시화
   5. loss함수 건드리기
 
   2. 여러 지점 자료 합치는 ml코드 전처리부터 프로그래밍. 단, once 방식 head mechanism만 사용가능함.

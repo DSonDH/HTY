@@ -194,7 +194,10 @@ def get_meteoTsunami_indices() -> list:
 
 
 def get_xy_from_raw(cfg: OmegaConf) -> tuple:
-    """전처리 : raw 데이터 가공, lagging 변수 추가 등"""
+    """전처리 : raw 데이터 가공, lagging 변수 추가 등
+    # Warning! row로 여러 지점을 합칠 때 duplicate timestamp들을 만들어놓으면,
+    나중에 엉뚱한 시간대를 건드려서 원하지 않는 결과가 나올 수 있음 !!!!!
+    """
 
     csvs = os.listdir(f"{cfg.qc_csv_path}")
     csvs = [item for item in csvs if cfg.station in item]
@@ -227,8 +230,7 @@ def get_xy_from_raw(cfg: OmegaConf) -> tuple:
 
         # time index duplication check
         if len(df.index.unique()) != len(df):
-            # TODO:
-            print("어떻게 중복된거 처리할지 고민하기")
+            assert False, "어떻게 중복된거 처리할지 고민하기"
 
         # do pre-processing if you need it
         df = df.fillna(method="ffill", limit=2).fillna(method="bfill", limit=2)
@@ -353,6 +355,9 @@ def get_tide_pred(cfg: OmegaConf) -> pd.DataFrame:
             df_tmp = pd.read_csv(csv_path)
             df_tmp = df_tmp.set_index("record_time")
             df_tmp.index = pd.to_datetime(df_tmp.index)
+
+            # 1시간 간격 resampling
+            # FIXME 1시간 average하는게 좀 더 통상적이래            
             df_tmp = df_tmp.iloc[::itv]
 
             assert (
@@ -375,6 +380,7 @@ def get_y_TWH_lag_and_y_res_lag(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
     y_TWH = y_TWH.drop(columns=["풍향(deg)", "풍속(m/s)", "기압(hPa)"])
 
     # 1시간 간격 resampling
+    # FIXME 1시간 average하는게 좀 더 통상적이래
     y_TWH = y_TWH[::60]
 
     y_TWH = y_TWH.rename(
@@ -398,20 +404,26 @@ def get_y_TWH_lag_and_y_res_lag(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
     # X 는 2년치 학습기간에서 추출한거고,
     # y 는 10년치 모은 자료라
     # y를 2년치로 줄인다.
-    y_TWH = y_TWH.loc[x.index]
+    intersection = y_TWH.index.unique().intersection(x.index)
+    
+    x = x.loc[intersection]
+    y_TWH = y_TWH.loc[intersection]
     y_TWH = y_TWH.replace("-", np.nan)
     y_TWH = y_TWH.astype(float)
     y_TWH.TWH = y_TWH.TWH / 100  # 단위 변환
 
-    df_tide_pred = df_tide_pred.loc[x.index]
+    intersection2 = df_tide_pred.index.intersection(x.index)
+    df_tide_pred = df_tide_pred.loc[intersection2]
+    x = x.loc[intersection2]
+    y_TWH = y_TWH.loc[intersection2]
 
     # TWH - 예측천문조 = 잔차(해일고)
     y_residual = pd.DataFrame(
-        index=y_TWH.index,
-        data=(y_TWH.TWH - df_tide_pred.tide_level),
+        index=y_TWH.index[intersection2],
+        data=(y_TWH.TWH - df_tide_pred.tide_level[intersection]),
         columns=["residual"],
     )
-
+    
     if isinstance(cfg.pred_hour, str):
         values = cfg.pred_hour[6:-1]
         from_ = int(values.split("_")[0])
@@ -495,39 +507,61 @@ def preprocess_pipeline(cfg: OmegaConf) -> None:
             boolean = x[criteria]["lag00"] >= threshold
 
             x[f"weight_by_{criteria}"] = 0
-            x.loc[x.index[boolean], f"weight_by_{criteria}"] = 1  # 4458
 
-            record = []
-            for idx in x.index[boolean]:
-                print(x.loc[idx, :])
-                record.append(len(x.loc[idx, :]))
+            # FIXME: wrong code !
+            x.loc[x.index[boolean], f"weight_by_{criteria}"] = 1  # 4458 
             
-    # FIXME: weight_by_wh로 찾은 인덱스랑, 실제로 값이 할당된 갯수가 다름.
+            # FIXME: right code !
+            # x.iloc[np.where(boolean)][f"weight_by_{criteria}"] = 1
+            # x.iloc[np.where(boolean), -1] = 1
+            
+            # remove it
+            # record = []
+            # for idx in x.index[boolean]:
+            #     print(x.loc[idx, :])
+            #     record.append(len(x.loc[idx, :]))
+            
+    # FIXME weight_by_wh로 찾은 인덱스랑, 실제로 값이 할당된 갯수가 다름.
+    # FIXME boolean으로 찾은 인덱스 하나는 높은파고이지만, 같은 익덱스의 다른 지점은
+    # 파고가 안높을수도 있으니 boolean 적용하는 조건을 바꿔야함 !!
+    # 혹은 boolean true인 iloc으로. loc으로 하면 중복생겨서 안되고.
     # TODO: 항을 추가해서 double index로 만들면 이런 고민 없이 중복 날릴 수 있음
     # 앞으로 double index로 일반화하는 코드로 싹 바꿀까 ...
     # 지금은 한 항 위주로 했지만 앞으로 여러항 합칠수도 있으니
 
     # x.index[boolean]랑 2229
     # x.index[boolean].unique()랑 2203 길이가 다름...
+    # 그 말은, 2229가 실제 파고 > 3인거고
+    # 그 중에 같은시기 여러 지점이 다 파고 > 3이어서 중복제거하면 제거되는 경우였던 거임.
+    # 실제 바꿔야 했던거는 2229개지, 4458개가 아니었던거임!
+    # 즉, 엉뚱한거를 가중치 줬던거임...
 
+    """ code for debugging 
     sum(x.weight_by_wh)  # 4406 !!
     len(x.index.unique()) * 2  # 전체 갯수는 정확히 2배. 2개 지점이 모인 자료임.
     a = x[x.weight_by_wh == 1].index  # 4406 !!
     b = x.loc[x.index[boolean], :].index  # 2229 -> 4458
+    
+    
+    # 그럼, boolean인건 전부 wh > 3이고 boolean 아닌건 전부 wh < 3일까?
+    test_bool = x.loc[x.index[boolean], "wh"]["lag00"]
+    test_non_bool = x.loc[x.index[~boolean], "wh"]["lag00"]
 
+    test_bool.max()
+    test_bool.min()
+    test_non_bool.max()
+    test_non_bool.min()
+    
+    # 아니 ... 섞여있네 ... ㅡㅡ
+    # boolean으로 찾은 인덱스 하나는 높은파고이지만, 같은 익덱스의 다른 지점은
+    # 파고가 안높을수도 있으니 boolean 적용하는 조건을 바꿔야함 !!
+    sum(test_bool)
+    sum(test_bool > 3)
+    sum(test_non_bool > 3)
 
+    # 2022-11-30  # 자정은 이렇게 표기되는건가
     b.difference(a, sort=False)  # None ??!! 갯수는 다르면서 어떻게 ... 중복이 있어서 그런가
-
-
-    x.loc['2022-12-13 23:00:00', :]
-    x2 = x.sort_index()
-    x2.index[4304 : 4312]
-    x.loc["2022-12-13 22:00:00":"2022-12-14 00:00:00"]
-
-
-
-
-
+    """
 
     if cfg.add_typhoon_info:
         x["is_typhoon"] = 0
