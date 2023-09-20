@@ -103,26 +103,47 @@ def get_obs_pred(
     # tide pred는 조석 예측 인공지능모델 결과가 아니라, 조화상수로 예측조위 만든 값임.
     """
     if "TWH" in cfg.exp_name:
-        if idx_main == 0:
-            obs = gt_TWH.loc[time_idx]  # TWH_gt
+        gt_TWH = gt_TWH[gt_TWH.columns[::-1]]  # FIXME: hardcoding
 
+        if idx_main == 0:
+            # 밑에서 여러 시간 뽑힌거 하나씩 인덱싱해서 추리니까 일단 다뽑기
+            # read TWH prediction result
+            obs = gt_TWH.loc[time_idx]  # TWH_gt
             pred_ = df.loc[time_idx].values + tide_pred.loc[time_idx].values  # TWH_pred
-            idx = [f"pred_{i:02d}_" for i in range(len(obs))]
-            pred = pd.Series(data=pred_, index=idx)
+
+            if cfg.merging_each_site_fashion == "row":
+                if is_df_column_sorted_in_timeOrder(obs, is_future=True):
+                    idx = [f"pred_{i:02d}_" for i in range(len(obs.columns))]
+                else:
+                    idx = [f"pred_{i:02d}_" for i in range(len(obs.columns), 0, -1)]
+            else:
+                idx = [f"pred_{i:02d}_" for i in range(len(obs))]
+
+            pred = pd.DataFrame(data=pred_, columns=idx)
 
         else:
+            # read residual prediction result
             obs_ = (
-                gt_TWH.loc[time_idx].values - tide_pred.loc[time_idx].values
+                gt_TWH.loc[time_idx].values[idx_instance]
+                - tide_pred.loc[time_idx].values[idx_instance]
             )  # residual_obs
-            idx = [f"residual_{i:02d}_" for i in range(len(obs_))]
+
+            if is_df_column_sorted_in_timeOrder(gt_TWH, is_future=True):
+                idx = [f"pred_{i:02d}_" for i in range(len(gt_TWH.columns))]
+            else:
+                idx = [f"pred_{i:02d}_" for i in range(len(gt_TWH.columns), 0, -1)]
             obs = pd.Series(data=obs_, index=idx)
-            pred = df.loc[time_idx]  # residual_pred
+
+            pred = df.loc[time_idx]
+            if pred.ndim > 1:
+                pred = df.loc[time_idx].iloc[idx_instance]  # residual_pred
 
     else:
         obs = df.filter(like="obs").loc[time_idx, ::-1]
         pred = df.filter(like="pred").loc[time_idx, ::-1]
 
     if obs.ndim > 1:
+        # select one instane (choose one instance when multiple item is in a same timepoint)
         obs = obs.iloc[idx_instance, :]
         pred = pred.iloc[idx_instance, :]
 
@@ -133,7 +154,7 @@ def get_obs_pred(
         obs = obs[::-1]
     if not is_df_column_sorted_in_timeOrder(pred, is_future=True):
         pred = pred[::-1]
-        
+
     return obs, pred
 
 
@@ -161,31 +182,75 @@ def draw_timeseries_one_instance_and_save(
 
     for idx_main in range(num_main_subplot):
         obs, pred = get_obs_pred(
-            cfg, df, time_idx, idx_main, idx_instance, tide_pred, gt_TWH
+            cfg,
+            df.filter(like="pred") if "TWH" in cfg.exp_name else df,
+            time_idx,
+            idx_main,
+            idx_instance,
+            tide_pred,
+            gt_TWH,
         )
 
-        axs[idx_main].set_title(
-            f"{cfg.station}_{save_suffix} {feature_name} prediction from {time_idx}"
-        )
-        if "TWH" in cfg.exp_name and idx_main == 0:
-            axs[idx_main].scatter(x, tide_pred.loc[time_idx], label=f"tide_pred", c="r")
-            axs[idx_main].scatter(x, obs, label=f"{feature_name}_obs", c="k")
-            axs[idx_main].plot(x, pred, label=f"{feature_name}_pred", c="b")
-        else:
-            axs[idx_main].scatter(x, obs, label=f"{cfg.pred_feature}_obs", c="k")
-            axs[idx_main].plot(x, pred, label=f"{cfg.pred_feature}_pred", c="b")
+        if nrows == 1:
+            axs.set_title(
+                f"{cfg.station}_{save_suffix} {feature_name} prediction from {time_idx}"
+            )
+            if "TWH" in cfg.exp_name and idx_main == 0:
+                axs.scatter(
+                    x,
+                    tide_pred.loc[time_idx].iloc[idx_instance],
+                    label=f"tide_pred",
+                    c="r",
+                )
+                axs.scatter(x, obs, label=f"{feature_name}_obs", c="k")
+                axs.plot(x, pred, label=f"{feature_name}_pred", c="b")
+            else:
+                axs.scatter(x, obs, label=f"{cfg.pred_feature}_obs", c="k")
+                axs.plot(x, pred, label=f"{cfg.pred_feature}_pred", c="b")
 
-        axs[idx_main].set_ylabel(feature_name)
-        if "TWH" in cfg.exp_name:
-            axs[idx_main].set_ylim(Y_RANGE[cfg.pred_feature][idx_main])
+            axs.set_ylabel(feature_name)
+            if "TWH" in cfg.exp_name:
+                axs.set_ylim(Y_RANGE[cfg.pred_feature])
+            else:
+                axs.set_ylim(Y_RANGE[cfg.pred_feature])
+            axs.set_xticks(x_ticks)
+            axs.set_xticklabels(xticklabels_pred)  # fontsize=12
+            axs.legend(loc=legend_loc)
+            axs.grid(which="major", linestyle="-", linewidth="0.5", color="gray")
+            axs.grid(which="minor", linestyle=":", linewidth="0.1", color="black")
+            axs.minorticks_on()
         else:
-            axs[idx_main].set_ylim(Y_RANGE[cfg.pred_feature])
-        axs[idx_main].set_xticks(x_ticks)
-        axs[idx_main].set_xticklabels(xticklabels_pred)  # fontsize=12
-        axs[idx_main].legend(loc=legend_loc)
-        axs[idx_main].grid(which="major", linestyle="-", linewidth="0.5", color="gray")
-        axs[idx_main].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
-        axs[idx_main].minorticks_on()
+            axs[idx_main].set_title(
+                f"{cfg.station}_{save_suffix} {feature_name} prediction from {time_idx}"
+            )
+            if "TWH" in cfg.exp_name and idx_main == 0:
+                axs[idx_main].scatter(
+                    x,
+                    tide_pred.loc[time_idx].iloc[idx_instance],
+                    label=f"tide_pred",
+                    c="r",
+                )
+                axs[idx_main].scatter(x, obs, label=f"{feature_name}_obs", c="k")
+                axs[idx_main].plot(x, pred, label=f"{feature_name}_pred", c="b")
+            else:
+                axs[idx_main].scatter(x, obs, label=f"{cfg.pred_feature}_obs", c="k")
+                axs[idx_main].plot(x, pred, label=f"{cfg.pred_feature}_pred", c="b")
+
+            axs[idx_main].set_ylabel(feature_name)
+            if "TWH" in cfg.exp_name:
+                axs[idx_main].set_ylim(Y_RANGE[cfg.pred_feature][idx_main])
+            else:
+                axs[idx_main].set_ylim(Y_RANGE[cfg.pred_feature])
+            axs[idx_main].set_xticks(x_ticks)
+            axs[idx_main].set_xticklabels(xticklabels_pred)  # fontsize=12
+            axs[idx_main].legend(loc=legend_loc)
+            axs[idx_main].grid(
+                which="major", linestyle="-", linewidth="0.5", color="gray"
+            )
+            axs[idx_main].grid(
+                which="minor", linestyle=":", linewidth="0.1", color="black"
+            )
+            axs[idx_main].minorticks_on()
 
     x_input = X_input.loc[time_idx, :]
     x_input = x_input.iloc[idx_instance, :]
@@ -316,7 +381,10 @@ def plot_and_save_timeseries(
     feature_name = df.columns[0].split("_")[-1]
 
     if "TWH" in cfg.exp_name:
-        x = np.arange(len(df.columns))
+        if cfg.merging_each_site_fashion == "row":
+            x = np.arange(len(df.filter(like="obs").columns))
+        else:
+            x = np.arange(len(df.columns))
     else:
         x = np.arange(len(df.filter(like="obs").columns))
 

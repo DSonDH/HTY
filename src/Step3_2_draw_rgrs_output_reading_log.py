@@ -23,6 +23,7 @@ from utils_visualize_HTY import (
     plot_score_per_prediciton_time_barGraph,
 )
 from Step3_3_get_train_results import get_train_result
+from Step3_utils import get_best_model_results
 
 
 def select_targets_and_draw_various_plots(
@@ -31,23 +32,26 @@ def select_targets_and_draw_various_plots(
     is_typhoon: list,
     wh_weight: pd.Series,
     X_input: pd.DataFrame,
-    train_mode: bool = False,
     tide_pred: pd.DataFrame = None,
     gt_TWH: pd.DataFrame = None,
 ) -> None:
+    # FIXME: 여기서도, 2개 지점 중 한 지점만 대상인데, time index로 잡아버려서 나중에
+    # 유의미하지 않은 지점의 같은 시점도 잡혀버리지는 않나 ?
+    # is_typhoon는 딱히 지점별로 중복이랄 것 없이 태풍 정보 가져옴.
+
     best_csv.index = pd.to_datetime(best_csv.index)
 
     typhoon_indices = is_typhoon[is_typhoon > 0].index
     meteo_indices = get_meteoTsunami_indices()
     riverHigh_indices = get_riverHigh_indices()
+    idx_wh_high = wh_weight.index[wh_weight > 0]
 
     intersection_typhoon = best_csv.index.intersection(typhoon_indices)
     intersection_noTyphoon = best_csv.drop(intersection_typhoon).index
     intersection_meteo = best_csv.index.intersection(meteo_indices)
     intersection_riverHigh = best_csv.index.intersection(riverHigh_indices)
 
-    # 현재시간이 파고 5이상인 것들...
-    idx_wh_high = wh_weight.index[wh_weight > 0]
+    # 현재시간이 파고 3? 5?이상인 것들...
     intersection_typhoon_highWH = intersection_typhoon.intersection(idx_wh_high)
     intersection_noTyphoon_highWH = best_csv.drop(intersection_typhoon_highWH).index
     intersection_meteo_highWH = intersection_meteo.intersection(idx_wh_high)
@@ -100,10 +104,7 @@ def select_targets_and_draw_various_plots(
         gt_TWH_riverHigh_to_plot,
     ]
 
-    if train_mode:
-        suffix = "_trainSet"
-    else:
-        suffix = ""
+    suffix = "_trainSet" if cfg.analyze_trainSet else ""
 
     # cfg.draw_target_keywords 가 2개 세팅되어있으면 list들에서 앞에 2개만 꺼내쓰네
     for best_csv_tmp, tide_pred_tmp, gt_TWH_tmp, keyword in zip(
@@ -158,8 +159,10 @@ def visualize_timeSeries_using_log(
     ??? 아래 if __name__ == "__main__":에 쓴 변수들이
     global variable처럼 이 함수 내에도 활용이 되네 ...
     """
-    if "TWH" in cfg.exp_name and cfg.TWH.train_with != "step1Tr":
+    if "TWH" in cfg.exp_name and cfg.TWH.train_with == "step1Te":
         # FIXME 일단 lgb만 돌리고 있어서 lgb로 하드코딩함.
+        # TWH 모델 입력자료 가시화를 위한 데이터 부르기
+        # 특징별 예측 모델의 결과로 학습하는 경우면, 모델 output record를 다시 읽는것
         X_input = pd.DataFrame()
         for i, feature in enumerate(cfg.input_features):
             target = (
@@ -186,6 +189,7 @@ def visualize_timeSeries_using_log(
         weight_by_wh = X_input_dummy.weight_by_wh
 
     else:
+        # 관측자료를 입력으로 하는경우: 전처리 결과 읽음
         X_input = joblib.load(cfg.processed_obs_path)["x"]
         is_typhoon = X_input.is_typhoon
         weight_by_wh = X_input.weight_by_wh
@@ -197,32 +201,21 @@ def visualize_timeSeries_using_log(
 
     assert len(X_input.columns) > 0, "no features remained !"
 
-    best_value = np.inf
-    best_model_name = None
-    best_metrics = None
-    for model in cfg.models:
-        target = (
-            f"./outputs/log_{cfg.exp_name}/{cfg.station}/{cfg.pred_hour}/"
-            + f"{cfg.pred_feature}/{cfg.model_version}/{model}_{roc}"
-        )
-        all_metric_yamls = list((Path(target)).glob("**/metrics.yaml"))
-
-        # TODO best model, best param 존재하면 그거 읽고 넘기기.
-
-        value_all_trials = []
-        for metric_file in all_metric_yamls:
-            value = OmegaConf.load(metric_file)[cfg.best_criteria]
-            value_all_trials.append(value)
-
-        assert len(value_all_trials) > 0, "no output metrics found!"
-
-        if np.min(value_all_trials) < best_value:
-            best_model_name = model
-            best_trial = np.argmin(value_all_trials)
-            best_metric_yaml = all_metric_yamls[best_trial]
-            best_value = np.min(value_all_trials)
-            best_metrics = OmegaConf.load(best_metric_yaml)
-
+    # best model 추려서 결과 확인
+    target_prefix = (
+        f"./outputs/log_{cfg.exp_name}/{cfg.station}/{cfg.pred_hour}/"
+        + f"{cfg.pred_feature}/{cfg.model_version}/"
+    )
+    target_suffix = f"_{roc}"
+    (
+        best_model_name,
+        best_trial,
+        best_value,
+        best_metrics,
+        study_path_to_date,
+    ) = get_best_model_results(
+        cfg, target_prefix=target_prefix, target_suffix=target_suffix
+    )
     cfg.model_name = best_model_name
 
     # assert best_value > 0, "f1 score is strange T_T"
@@ -241,31 +234,56 @@ def visualize_timeSeries_using_log(
     # show result
     print(f"\n----{model_version} {cfg.station}-{cfg.pred_feature} ----\n{df_record}")
 
+    # model prediction result 불러오기
     if cfg.analyze_trainSet:
         # check train results of best model (refit if needed)
-        best_csv = get_train_result(cfg, best_metric_yaml)
+        best_csv = get_train_result(cfg, study_path_to_date)
     else:
         # check test results of best model
-        best_csv_str = f"{str(best_metric_yaml.parent.parent)}/obs_pred_allCV_best.csv"
+        best_csv_str = f"{study_path_to_date}/obs_pred_allCV_best.csv"
         best_csv = pd.read_csv(best_csv_str)
-        best_csv = best_csv.set_index("datetime")
+
+        if best_csv.columns[0] == "Unnamed: 0":
+            best_csv = best_csv.set_index("Unnamed: 0")
+        else:
+            best_csv = best_csv.set_index("datetime")
+        best_csv.index = pd.to_datetime(best_csv.index)
 
     # total wave height 정답값 (ground truth TWH) 같이 그려야하니 저장한 자료 불러오기
     # train 분석모드이건, test 분석모드이건, best_csv의 index에 해당하는 아이를 불러오면 됨.
     gt_TWH = None
     tide_pred = None
     if "TWH" in cfg.exp_name:
+        # load grount truth TWH
         gt_TWH = joblib.load(cfg.processed_obs_path)["y_TWH"].reset_index()
-        gt_TWH = gt_TWH.set_index("datetime")
-        gt_TWH = gt_TWH.loc[pd.to_datetime(best_csv.index)]
 
+        if gt_TWH.columns[0] == "index":
+            gt_TWH = gt_TWH.set_index("index")
+        else:
+            gt_TWH = gt_TWH.set_index("datetime")
+
+        # unique()안하면 중복 index가 여러번 호출되서 2 * 2배 됨
+        gt_TWH = gt_TWH.loc[pd.to_datetime(best_csv.index.unique())]
+
+        # laod prediction target : y_residual
         y_residual = joblib.load(cfg.processed_obs_path)["y_residual"].reset_index()
-        y_residual = y_residual.set_index("datetime")
-        y_residual = y_residual.loc[pd.to_datetime(best_csv.index)]
+        if y_residual.columns[0] == "index":
+            y_residual = y_residual.set_index("index")
+        else:
+            y_residual = y_residual.set_index("datetime")
 
-        columns = [f"pred_{i:02d}_tide" for i in range(len(gt_TWH.columns))]
+        # unique()안하면 중복 index가 여러번 호출되서 2 * 2배 됨
+        y_residual = y_residual.loc[pd.to_datetime(best_csv.index.unique())]
+        y_residual.shift(-2)
+        columns = [f"tidePred_{int(item.split('_')[1]):02d}_tide" for item in gt_TWH.columns]
+
+        assert (
+            sum(gt_TWH.index.unique() != y_residual.index.unique()) == 0
+        ), "같은 전처리 함수 결관데 인덱스가 다르다고 ?!"
+
+        # 예측조위 인덱스 조정
         tide_pred = pd.DataFrame(
-            index=gt_TWH.index,
+            index=y_residual.index,
             data=(gt_TWH.values - y_residual.values),
             columns=columns,
         )
@@ -281,7 +299,6 @@ def visualize_timeSeries_using_log(
         is_typhoon,
         weight_by_wh,
         X_input,
-        train_mode=cfg.analyze_trainSet,
         tide_pred=tide_pred,
         gt_TWH=gt_TWH,
     )
@@ -292,7 +309,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--config_name",
         type=str,
-        default=f"config.yaml",
+        default=f"config_TWH.yaml",
         # default=f"config_TWH.yaml",
         help="config for an experiment",
     )
@@ -325,7 +342,6 @@ if __name__ == "__main__":
 
     for model_version in cfg_base.model_versions:
         for station in cfg_base.stations:
-
             cfg = cfg_base.copy()
             cfg.station = station
             # if "TWH" in cfg.exp_name:

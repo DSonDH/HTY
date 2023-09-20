@@ -347,9 +347,14 @@ def record_one_cv_score(
                     .to_frame(name=column_name.replace("TWH", "obs"))
                 )
                 # record prediction result
-                obs_pred.loc[
-                    y_te.index, f'{column_name.replace("TWH", "pred")}'
-                ] = test_outputs[:, i]
+                if cfg.merging_each_site_fashion == "row":
+                    obs_pred.loc[
+                        :, f'{column_name.replace("TWH", "pred")}'
+                    ] = test_outputs[:, i]
+                else:
+                    obs_pred.loc[
+                        y_te.index, f'{column_name.replace("TWH", "pred")}'
+                    ] = test_outputs[:, i]
             else:
                 obs_pred = (
                     y_te[column_name]

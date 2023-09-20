@@ -7,7 +7,7 @@ import pandas as pd
 
 from omegaconf import OmegaConf
 from sklearn.model_selection import StratifiedGroupKFold
-from Step1_preprocessing_sdh import ports_code2en_dict, preprocess_pipeline
+from Step1_preprocessing_sdh import ports_code2en_dict, preprocess_pipeline_HTY
 
 
 class Custom_kfold_CV:
@@ -80,10 +80,12 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
 
     if not os.path.exists(cfg.processed_obs_path):
         print("Dataset do not exist. Preprocess first!")
-        preprocess_pipeline(cfg)
+        preprocess_pipeline_HTY(cfg)
 
     X = joblib.load(cfg.processed_obs_path)["x"]
 
+    # TODO:FIXME: 여기서부터 코드다시 고치면 됌
+    # !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
     if (not "TWH" in cfg.exp_name) or cfg.TWH.train_with == "step1Tr":
         # 이중 column 처리
         names = []

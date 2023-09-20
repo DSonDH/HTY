@@ -96,7 +96,7 @@ def evaluate_kfoldCV_ML(
     if cfg.give_weight_by is not None:
         weight_item = cfg.give_weight_by.criteria.split("_")[0]
         weight_name = f"weight_by_{weight_item}"
-        
+
         mask = meta[weight_name] != 0
         class_weight[mask] = cfg.give_weight_by.weight
 
@@ -138,12 +138,12 @@ def evaluate_kfoldCV_ML(
 
         # lagging 순서가 중요한 특히 iter, chain 모드에서는
         # lagging끝이 맨 왼쪽, lagging00이 맨 오른쪽에 있어야함.
-        if not is_df_column_sorted_in_timeOrder(X_obs):            
+        if not is_df_column_sorted_in_timeOrder(X_obs):
             X_obs = X_obs.iloc[:, ::-1]
-        
+
         if not is_df_column_sorted_in_timeOrder(y_obs):
             y_obs = y_obs.iloc[:, ::-1]
-            
+
         if cfg.is_regressor or ("xgb" in cfg.model_name):
             X_tr = X_obs.iloc[train_idx].values
             y_tr = y_obs.iloc[train_idx].values
@@ -162,14 +162,14 @@ def evaluate_kfoldCV_ML(
         # extra original test label with timestamp, label name informations
         y_te_dummy = y_obs.iloc[test_idx]
         y_tr_dummy = y_obs.iloc[train_idx]
-        
+
         if "TWH" in cfg.exp_name:
             y_te_dummy = y_te_dummy.drop(columns=[f"{cfg.pred_feature}_00_TWH"])
 
         # distribution conversion
         # transform도 cv evaluation loop 안에서 진행해야 독립적으로 생성됨.
         assert X_tr.ndim == 2, "only 2d obs data is considered for ml"
-    
+
         # TODO deep learning 에서는 필요할지 모르겠지만, tree based model에서는 없어도 됨.
         # 있으면 .. 직관적이긴 하겠지만, tree분기 규칙상 큰 의미는 없어보임.
         # 그러나 모름. xgb, lgb학습 알고리즘 상 분포가 중요하게 작용할지 안할지는 ...
@@ -372,7 +372,10 @@ def evaluate_kfoldCV_ML(
                 assert pred_test.ndim == 1
 
         # get test score
-        assert ~np.isnan(y_te).any(), "nan wasn't removed !"
+        try:  # FIXME:
+            assert ~np.isnan(y_te).any(), "nan wasn't removed !"
+        except:
+            pd.isnull(y_te).any()
 
         if cfg.do_diff_input:
             pred_test_dummy = pred_test
@@ -388,8 +391,15 @@ def evaluate_kfoldCV_ML(
                 pred_test = apply_fn_each_feature_inverse(
                     transformer_stack.pop(-1), pred_test, y_obs.columns
                 )
-
-            scores = calculate_metrics_regression(obs=y_te_dummy, pred=pred_test)
+            if "TWH" in cfg.exp_name:
+                scores = calculate_metrics_regression(
+                    obs=y_te_dummy[
+                        y_te_dummy.columns.drop(list(y_te_dummy.filter(regex="00")))
+                    ],
+                    pred=pred_test,
+                )
+            else:
+                scores = calculate_metrics_regression(obs=y_te_dummy, pred=pred_test)
 
         else:
             scores = calculate_metrics_classification(

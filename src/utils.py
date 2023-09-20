@@ -407,16 +407,22 @@ def is_df_column_sorted_in_timeOrder(
     또는 {feature}_lag{lagNumber}로 작성함
     """
 
-    # FIXME: column배교한대놓고 왜 index를 비교하니
-    # pd.Series를 받으면 index 비교하고
-    # pd.DataFrame을 받으면 column 비교하기
-
     if isinstance(data, pd.DataFrame):
-        target = data.columns 
+        target = data.columns
     elif isinstance(data, pd.Series):
         target = data.index
     else:
         raise ValueError("data should be pd.DataFrame or pd.Series !")
+
+    # drop lagging-unrelated informations
+    # FIXME hardcodiing !!
+    import warnings
+    warnings.simplefilter(action='ignore', category=pd.errors.PerformanceWarning)
+
+    # warning에 맞춰서 sorting하는 순간, 시간순서가 의미없이 바뀔 수 있음
+    for item in ["is_typhoon", "weight_by_wh", "site", "datetime"]:
+        if item in target:
+            target = target.drop(item)
 
     if isinstance(target[0], tuple):
         # 이중 칼럼
