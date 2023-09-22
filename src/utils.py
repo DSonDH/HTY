@@ -227,7 +227,7 @@ def calculate_img_dataset_mean_std(dataset: list) -> tuple:
     return (mean_r, mean_g, mean_b), (std_r, std_g, std_b)
 
 
-def get_transformer(X_train, fn_name: str) -> object:
+def _get_fitted_transformer(data_train, fn_name: str) -> object:
     """With sklearn preprocessing, convert distribution
     using scaler or distribution transformer
     """
@@ -249,7 +249,7 @@ def get_transformer(X_train, fn_name: str) -> object:
     else:
         raise NameError
 
-    return transformer.fit(X_train)
+    return transformer.fit(data_train)
 
 
 def apply_fn_each_feature_inverse(
@@ -274,11 +274,8 @@ def apply_fn_each_feature_inverse(
     return d_te
 
 
-def transform_one_feature_each_timePoint(
-    fn: object,
-    d_tr: np.ndarray,
-    d_val: np.ndarray,
-    d_te: np.ndarray,
+def _transform_one_feature_each_timePoint(
+    fn: object, d_tr: np.ndarray, d_val: np.ndarray, d_te: np.ndarray, indices: list
 ) -> tuple:
     """Apply distribution transformer for each feature
     왜 design matrix 통째로 안하냐고?
@@ -293,10 +290,24 @@ def transform_one_feature_each_timePoint(
         (d_tr is not None) and (d_val is not None) and (d_te is not None)
     ), "invalid transform target"
 
-    for i in range(d_tr.shape[1]):
-        d_tr[:, i] = fn.transform(np.expand_dims(d_tr[:, i], axis=1)).squeeze()
-        d_val[:, i] = fn.transform(np.expand_dims(d_val[:, i], axis=1)).squeeze()
-        d_te[:, i] = fn.transform(np.expand_dims(d_te[:, i], axis=1)).squeeze()
+    one_tp_tr = d_tr[:, indices]
+    one_tp_val = d_val[:, indices]
+    one_tp_te = d_te[:, indices]
+
+    for i in range(one_tp_tr.shape[1]):
+        one_tp_tr[:, i] = fn.transform(
+            np.expand_dims(one_tp_tr[:, i], axis=1)
+        ).squeeze()
+        one_tp_val[:, i] = fn.transform(
+            np.expand_dims(one_tp_val[:, i], axis=1)
+        ).squeeze()
+        one_tp_te[:, i] = fn.transform(
+            np.expand_dims(one_tp_te[:, i], axis=1)
+        ).squeeze()
+
+    d_tr[:, indices] = one_tp_tr
+    d_val[:, indices] = one_tp_val
+    d_te[:, indices] = one_tp_te
 
     return d_tr, d_val, d_te
 
@@ -316,9 +327,8 @@ def apply_transformer(
 ) -> tuple:
     """Apply scaler or distribution-transformer
     TODO: dl에서 3차원 시계열 자료 transformer 적용
-    FIXME: boolean 같은 meta정보는 scaling안해도 되는데, 따로 처리하도록 할까 ?
 
-    scaler, dist-transformer 둘 다 transformer 또는 fn로 지칭함.
+        scaler, dist-transformer 둘 다 transformer 또는 fn로 지칭함.
     Case:
         classifier : X 만 변형, y는 라벨이니까 안건드림
         regressor : X, y 둘 다 바꾸는데, y를 X의 transformer로 바꿈.
@@ -328,7 +338,7 @@ def apply_transformer(
     y_features_unique = set(
         [item.split("_")[-1] for item in y_obs.filter(like="01").columns]
     )
-    if "TWH" in cfg.exp_name:
+    if "TWH" in cfg.exp_name and cfg.TWH.train_with == "step1Te":
         X_features_unique = set(
             [item.split("_")[-1] for item in X_obs.filter(like="01").columns]
         )
@@ -345,52 +355,69 @@ def apply_transformer(
         transformer_name = cfg.dist_transform_fn
     elif mode == "scaling":
         transformer_name = cfg.scaler
+    else:
+        raise ValueError("Unknown distribution transforming option")
 
     """ 
         X의 하나의 feature에 대해, 처음 시간을 기준 분포로 잡음.
         이 기준 분포를 모든 시간대, 같은 특징의 y에 대해 일괄적용함 
-        y 특징이 X에 없는 특수한 경우라면 ... 이 경우는 일단 제외.
+        * y 특징이 X에 없는 특수한 경우라면 y 학습자료로 자체 scaling
     """
 
     # 특징별로 따로 떼서 적용함.
     all_transformers = {}
+    processed_y_feat_names = []
     for idx, feat_x in enumerate(list(X_features_unique)):
         # cfg.pred_features로 하면 안됨. 실제 X 안에 있는 특징값으로 해야함.
+        # 모든 lagging 다 가져와서 같이 처리
         idxes_x = [i for i, item in enumerate(X_obs.columns) if feat_x in item]
 
-        if given_transformers is not None:
+        if given_transformers is not None and feat_x in given_transformers.keys():
             transformer_tmp = given_transformers[feat_x]
         else:
-            transformer_tmp = get_transformer(
+            transformer_tmp = _get_fitted_transformer(
                 np.expand_dims(X_tr[:, idxes_x[0]], axis=1), transformer_name
             )
 
-        X_tr_, X_val_, X_te_ = transform_one_feature_each_timePoint(
-            transformer_tmp,
-            X_tr[:, idxes_x],
-            X_val[:, idxes_x],
-            X_te[:, idxes_x],
+        all_transformers.update({feat_x: transformer_tmp})
+
+        X_tr, X_val, X_te = _transform_one_feature_each_timePoint(
+            transformer_tmp, X_tr, X_val, X_te, idxes_x
         )
-        X_tr[:, idxes_x] = X_tr_
-        X_val[:, idxes_x] = X_val_
-        X_te[:, idxes_x] = X_te_
 
         # regressor면 y에도 scaler 적용!
         # multi-output y 면 각각의 output 종류별로 각각의 시간에 transform 적용
         # X에 없는 feature / output이 y에 있지 않다는 가정!
         if cfg.is_regressor:
+            # 모든 lagging 다 가져와서 같이 처리
             idxes_y = [i for i, item in enumerate(y_obs.columns) if feat_x in item]
-            y_tr_, y_val_, y_te_ = transform_one_feature_each_timePoint(
-                transformer_tmp,
-                y_tr[:, idxes_y],
-                y_val[:, idxes_y],
-                y_te[:, idxes_y],
-            )
-            y_tr[:, idxes_y] = y_tr_
-            y_val[:, idxes_y] = y_val_
-            y_te[:, idxes_y] = y_te_
+            if len(idxes_y) > 0:
+                y_tr, y_val, y_te = _transform_one_feature_each_timePoint(
+                    transformer_tmp, y_tr, y_val, y_te, idxes_y
+                )
+                processed_y_feat_names.append(feat_x)
 
-        all_transformers.update({feat_x: transformer_tmp})
+    # transform 안된 y feature들 나중에 모아서 처리.
+    # y feature is not in X features
+    if cfg.is_regressor:
+        
+        unprocessed_y_feat_names = y_features_unique - set(processed_y_feat_names)
+        
+        for idx, feat_y in enumerate(list(unprocessed_y_feat_names)):
+            idxes_y = [i for i, item in enumerate(y_obs.columns) if feat_y in item]
+
+            if given_transformers is not None and feat_y in given_transformers.keys():
+                transformer_tmp_y = given_transformers[feat_y]
+            else:
+                transformer_tmp_y = _get_fitted_transformer(
+                    np.expand_dims(y_tr[:, idxes_y[0]], axis=1), transformer_name
+                )
+
+            all_transformers.update({feat_y: transformer_tmp_y})
+
+            y_tr, y_val, y_te = _transform_one_feature_each_timePoint(
+                transformer_tmp_y, y_tr, y_val, y_te, idxes_y
+            )
 
     # classifier면 y는 변형 안되고 그대로 반환.
     return all_transformers, X_tr, X_val, X_te, y_tr, y_val, y_te
@@ -417,7 +444,8 @@ def is_df_column_sorted_in_timeOrder(
     # drop lagging-unrelated informations
     # FIXME hardcodiing !!
     import warnings
-    warnings.simplefilter(action='ignore', category=pd.errors.PerformanceWarning)
+
+    warnings.simplefilter(action="ignore", category=pd.errors.PerformanceWarning)
 
     # warning에 맞춰서 sorting하는 순간, 시간순서가 의미없이 바뀔 수 있음
     for item in ["is_typhoon", "weight_by_wh", "site", "datetime"]:

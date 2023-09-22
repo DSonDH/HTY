@@ -59,7 +59,7 @@ def main():
     if "TWH" in cfg_base.exp_name:
         cfg_base.data_obs_suffix = cfg_base.TWH.data_obs_suffix
         
-        if cfg.TWH.train_with == "step1Te":
+        if cfg_base.TWH.train_with == "step1Te":
             cfg_base.cv_periods = cfg_base.TWH.cv_periods_TWH
             
     var_names = [item[:-1] for item in cfg_base.for_loop_items]

@@ -84,16 +84,14 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
 
     X = joblib.load(cfg.processed_obs_path)["x"]
 
-    # TODO:FIXME: 여기서부터 코드다시 고치면 됌
-    # !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
     if (not "TWH" in cfg.exp_name) or cfg.TWH.train_with == "step1Tr":
         # 이중 column 처리
         names = []
         for c1, c2 in X.columns:
-            if c2 != "":
-                names.append(f"{c1}_{c2}")
-            else:
+            if c2 == "":
                 names.append(f"{c1}")
+            else:
+                names.append(f"{c1}_{c2}")
         X = X.set_axis(names, axis=1)
 
     # multi-index를 쓰는 경우 어떻게 활용하는지 테스트 잠깐 ...
@@ -105,8 +103,13 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     meta["is_typhoon"] = X.is_typhoon
     weight_by = cfg.give_weight_by.criteria
     weight_name = f"weight_by_{weight_by.split('_')[0]}"
-    meta[weight_name] = X[weight_name]  # FIXME: 4458에서 4406이 되버렸네 ... ?
-
+    meta[weight_name] = X[weight_name]
+    meta["site"] = X["site"]
+    meta["datetime"] = X["datetime"]
+    
+    # remove meta from X
+    X = X.drop(columns=list(meta.keys()))
+    
     if cfg.each_input_feature:
         # target과 동일한 feature만 입력으로 사용
         X = X.filter(like=cfg.pred_feature)
@@ -142,7 +145,7 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     bool2 = y.isna().any(axis=1) if y.ndim > 1 else y.isna()
     drop_mask = bool1 | bool2
     X_nonan = X.iloc[np.flatnonzero(~drop_mask)]
-    y_nonan = y[~drop_mask]
+    y_nonan = y.iloc[np.flatnonzero(~drop_mask)]
 
     # apply to meta typhoon informations
     for key in meta.keys():
@@ -164,7 +167,8 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     meta["is_typhoon"].sum()
     meta["weight_by_wh"].sum()
     (X_nonan.wh_lag00 >= 3).sum()
-
+    # X_nonan[X_nonan.site == "덕적도"]["weight_by_wh"].sum()
+    # X_nonan[X_nonan.site == "외연도"]["weight_by_wh"].sum()
 
 def load_img_data(cfg: OmegaConf) -> tuple:
     """laod image data list

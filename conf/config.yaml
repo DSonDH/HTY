@@ -7,7 +7,7 @@ exp_name: diff_HeadOnce  # TWH는 config_TWH로 train_TWH로 돌리기
 # FIXME: experiment name
 gpu_index: 1 #FIXME:
 
-on_debug: true  # FIXME:  
+on_debug: false  # FIXME:  
 debug_N_trial: 2
 # debug면 dl train, val 횟수 1회씩, n_trials 2회로 바꿈.
 
@@ -160,6 +160,9 @@ save_model: true
 metrics: 
   clsf: [ACC, PAG_macro, POD_macro, F1_macro]
   rgrs: [mae, mse, rmse, corr, r2]
+  rgrs_decimal_limit: 5
+  clsf_decimal_limit: 3
+  
 best_criteria:
   clsf: F1_macro
   rgrs: mae

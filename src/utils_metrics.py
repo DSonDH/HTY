@@ -321,8 +321,9 @@ def record_one_cv_score(
     test_outputs: np.ndarray,
     obs_pred_allCV: pd.DataFrame,
 ) -> Tuple[pd.DataFrame, list, list]:
-    """k-fold cv evaluation cv별 성능 기록 함수. 성능, obs-pred pair 기록"""
-    # debug 정보 station_{pred_hour}H_cv{cv_idx}" 이름 뒤에 기록함
+    """k-fold cv evaluation cv별 성능 기록 함수. 성능, obs-pred pair 기록
+    debug 정보 station_{pred_hour}H_cv{cv_idx}" 이름 뒤에 기록함
+    """
     for_debug_record = {"name": name}
     for_debug_record.update(scores)
 
@@ -398,9 +399,13 @@ def merge_all_cv_score(
         elif metric in cfg.metrics["rgrs"]:
             # 원래 None이면 and 뒤에 조건 판별하면서 에러 뜨지만,
             # short circuit 적용되어 앞에 조건식이 false면 바로 넘어가서 에러 안남.
-            scores_dict[metric] = float(np.mean(values).round(5))  # hard coding 하긴 함...
+            scores_dict[metric] = float(
+                np.mean(values).round(cfg.metrics.rgrs_decimal_limit)
+            )  # hard coding 하긴 함...
         else:
-            scores_dict[metric] = float(np.mean(values).round(2))  # hard coding 하긴 함...
+            scores_dict[metric] = float(
+                np.mean(values).round(cfg.metrics.clsf_decimal_limit)
+            )  # hard coding 하긴 함...
 
     return scores_dict
 

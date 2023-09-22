@@ -141,7 +141,7 @@ def evaluate_kfoldCV_ML(
         if not is_df_column_sorted_in_timeOrder(X_obs):
             X_obs = X_obs.iloc[:, ::-1]
 
-        if not is_df_column_sorted_in_timeOrder(y_obs):
+        if not is_df_column_sorted_in_timeOrder(y_obs, is_future=True):
             y_obs = y_obs.iloc[:, ::-1]
 
         if cfg.is_regressor or ("xgb" in cfg.model_name):
@@ -293,7 +293,7 @@ def evaluate_kfoldCV_ML(
             multi-output regression :
                 lagging 변수만 diff 계산
             """
-
+        # fit 과정에 사용할 값들 적용
         fit_params["sample_weight"] = class_weight[train_idx]
         if cfg.is_regressor:
             fit_params["eval_set"] = [(X_val, y_val)]
@@ -315,7 +315,7 @@ def evaluate_kfoldCV_ML(
 
         # loop안에서 모델 빌드해야 model cv독립적으로 생성됨
         # FIXME: regressor, time_series, multi-output 분류계통에 따라 모델불러오기
-        # FIXME: fogTotal의 로직을 빨리 반영해야 안헷갈릴듯...
+        # FIXME: fogTotal과 통합 ... 고난도일듯
         # TODO: chain이 multioutput까지 할려면 nested가 되어야할거같은데 모델 호출 순서가 중요할듯함.
         if cfg.analyze_trainSet:
             # use trained model!
@@ -336,7 +336,6 @@ def evaluate_kfoldCV_ML(
                 # model = load_pipe(cfg.model_name, edited_params)
 
             # pipeline 안쓰고 하는 방법
-
             # 헐 .. multi-output이 단순히 output별로 모델 만들고 그걸 한번에 가지고 있다가 병렬처리하는 개념이었음...
             try:
                 model.fit(X_tr, y_tr, **fit_params)
@@ -352,7 +351,7 @@ def evaluate_kfoldCV_ML(
                 return df_debug, {cfg.best_criteria: 0}, obs_pred_allCV, model
 
         if cfg.analyze_trainSet:
-            # if else 블록 천지가 된게 옳은 프로그래밍 전략인지는 의문임.
+            # training이라도 제대로 됬는지 확인하기위해
             pred_test = model.predict(X_tr)
             y_te = y_tr
             base_te = base_tr
@@ -362,20 +361,20 @@ def evaluate_kfoldCV_ML(
 
         if cfg.is_timeseries_forecast:
             if cfg.num_outputs > 1:
-                assert pred_test.ndim == 3
+                assert pred_test.ndim == 3, "Invalid test result shape!"
             else:
-                assert pred_test.ndim == 2
+                assert pred_test.ndim == 2, "Invalid test result shape!"
         else:
             if cfg.num_outputs > 1:
-                assert pred_test.ndim == 2
+                assert pred_test.ndim == 2, "Invalid test result shape!"
             else:
-                assert pred_test.ndim == 1
+                assert pred_test.ndim == 1, "Invalid test result shape!"
 
         # get test score
-        try:  # FIXME:
+        try:
             assert ~np.isnan(y_te).any(), "nan wasn't removed !"
         except:
-            pd.isnull(y_te).any()
+            assert ~pd.isnull(y_te).any(), "nan wasn't removed !"
 
         if cfg.do_diff_input:
             pred_test_dummy = pred_test

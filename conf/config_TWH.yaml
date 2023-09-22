@@ -2,10 +2,10 @@
 # model 관련 설정, tuning 범위 설정 : 별도의 모델별 config에서 설정하고 나중에 합침.
 
 is_singlerun: false
-exp_name: lag24_diff_QCv2_typhoonV2_mergeSites_HeadOnce_TWH  # config_TWH.yaml에서는 끝이 무조건 TWH로 끝나게
+exp_name: diff_HeadOnce_TWH  # config_TWH.yaml에서는 끝이 무조건 TWH로 끝나게
 
 # FIXME: experiment name
-gpu_index: 1 #FIXME:
+gpu_index: 2 #FIXME:
 
 on_debug: false  # FIXME:  
 debug_N_trial: 2
@@ -160,6 +160,9 @@ save_model: true
 metrics: 
   clsf: [ACC, PAG_macro, POD_macro, F1_macro]
   rgrs: [mae, mse, rmse, corr, r2]
+  rgrs_decimal_limit: 5
+  clsf_decimal_limit: 3
+    
 best_criteria:
   clsf: F1_macro
   rgrs: mae

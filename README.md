@@ -44,10 +44,19 @@ step 2. do trainig / tuning
 step 3. get final performance or visualize results
 
 ## TODOs
-  0. lagging 변수 이름 규칙을 정해야할듯 ?
+  ## lagging 변수 이름 규칙을 정해야할듯 ?
+  ## 시계열 데이터 다루는 convention을 정리하자.
+    - index를 시간으로 하기
+    - df = df.sort_index()로 시간 순서 맞추기
+    - 여러 지점 합치고 나서도 sort_index() 쓰기
+    - lagging은 큰숫자부터 작은 숫자로, pred_label은 작은숫자부터 큰 숫자로.
+    
+  0. 또다시 태풍정보 기상청 정보로 해야함. 자료 간격이 일정하지 않으니, 코딩이 좀 복잡해질듯
   
   0. TWH 가시화 디버깅
-  0-1. FIXME: TWH로 trainset 분석하려고 하면  오류남.
+    0-1. FIXME: TWH로 trainset 분석하려고 하면  오류남.
+    0-2. feature prediction용 x뽑은거랑, TWH의 trainByStep1Tr로 뽑은 x랑 갯수(후자는 2016년 까지밖에 없는듯?)차이가 남. 왜그런지 디버깅.
+    
   1. tide scaler 값 확인해서 outlier 들어갔는지 확인
   2. 학습시기, 테스트 시기 모두 가시화, 강수량 높은시기도 그리기
   3. 특징별 가시화에 입력자료 제거 (pred vs obs 자료만)
@@ -74,7 +83,7 @@ step 3. get final performance or visualize results
   꽤 복잡하게 구현이 될듯 함.  
 
   * 일단은 X에 태풍정보 추가는 제외하고, 가중치 주는 부분까지만 쓰도록 하자.
-
+  * 딥러닝이면 시계열 representation 학습하게도, augmentation기법 적용하기도 할텐데...
   -------------------------------------
 
   0. fogTotal과 합칠여지 있는 부분 합치기.

@@ -177,7 +177,7 @@ def get_meteoTsunami_indices() -> list:
 
 def get_xy_from_obs(cfg: OmegaConf) -> tuple:
     """index, column변경하기, lagging 변수 추가 등"""
-    
+
     _csv = pd.read_csv(f"{cfg.qc_csv_path}/{cfg.station}_{cfg.site}.csv")
     _csv = _csv.rename(columns={"일시": "time"})
     _csv = _csv.set_index("time")
@@ -216,7 +216,7 @@ def get_xy_from_obs(cfg: OmegaConf) -> tuple:
     x = pd.concat(
         [
             df.shift(lag).add_prefix(f"lag_{lag:02d}_")
-            for lag in range(cfg.lagging_duration + 1, -1, -1)
+            for lag in range(cfg.lagging_duration, -1, -1)
         ],
         axis=1,  # column이 늘어남
     )
@@ -293,12 +293,13 @@ def get_tide_pred(cfg: OmegaConf) -> pd.DataFrame:
             df = pd.read_csv(csv_path)
             df = df.set_index("record_time")
             df.index = pd.to_datetime(df.index)
+            df = df.sort_index()  # 뒤에서 일정 간격으로 리샘플링하므로 시간순서 맞춰야함
             df = df.iloc[::itv]
         else:
             df_tmp = pd.read_csv(csv_path)
             df_tmp = df_tmp.set_index("record_time")
             df_tmp.index = pd.to_datetime(df_tmp.index)
-
+            df_tmp = df_tmp.sort_index()  # 뒤에서 일정 간격으로 리샘플링하므로 시간순서 맞춰야함
             # 1시간 간격 resampling
             # FIXME 1시간 average하는게 좀 더 통상적이래
             df_tmp = df_tmp.iloc[::itv]
@@ -308,24 +309,20 @@ def get_tide_pred(cfg: OmegaConf) -> pd.DataFrame:
             ), "each csv has duplicated informations !"
 
             df = pd.concat([df, df_tmp])
-
+            
+    df = df.sort_index()
     df.tide_level = df.tide_level / 100
 
     return df
 
 
-def get_y_TWH_lag_and_y_res_lag(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
+def get_yTWHLag_and_yResLag(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
     df_tide_pred = get_tide_pred(cfg)
 
     df_TWH = pd.read_csv(f"{cfg.TWH.TWH_path}/TWH_{cfg.station}.csv")
 
-    # 안쓰는거. 파주기가 있었어야 함.
+    # 안쓰는 특징들 버리자. 파주기는 원래 없는듯.
     df_TWH = df_TWH.drop(columns=["풍향(deg)", "풍속(m/s)", "기압(hPa)"])
-
-    # 1시간 간격 resampling
-    # FIXME 1시간 average하는게 좀 더 통상적이래
-    df_TWH = df_TWH[::60]
-
     df_TWH = df_TWH.rename(
         columns={
             "관측시간": "datetime",
@@ -335,21 +332,25 @@ def get_y_TWH_lag_and_y_res_lag(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
         }
     )
 
-    # 얘 시간이 이상하게 기록되어서 하드코딩 조치함.
+    # 시간 format이 달라서 변환해야함.
     test = [item.replace("/", "-") if "/" in item else item for item in df_TWH.datetime]
     if cfg.station == "Tongyeong":
-        test[2880] = "2" + test[2880]
+        # 통영에 특정 시간이 이상하게 기록되어서 하드코딩 조치함.
+        idx = [i for i, item in enumerate(test) if len(item) < 19]
+        test[idx[0]] = "2" + test[idx[0]]
 
-    df_TWH.datetime = pd.to_datetime(test)
+    df_TWH.datetime = pd.to_datetime(test)  # 이거 시간 오래걸림. 그래도 resampling 전에 해야함...
     df_TWH = df_TWH.set_index(df_TWH.datetime)
+    df_TWH = df_TWH.sort_index()
     df_TWH = df_TWH.drop(columns=["datetime"])
 
-    # TODO 중복 정보가 있어서 중복 제거
+    # 1시간 간격 resampling
+    # FIXME 1시간 average하는게 좀 더 통상적이래
+    df_TWH = df_TWH[::60]
+
+    # 중복 정보가 있어서 중복 제거
     df_TWH = df_TWH[~df_TWH.index.duplicated(keep="last")]
 
-    # X 는 2년치 학습기간에서 추출한거고,
-    # y 는 10년치 모은 자료라
-    # y를 2년치로 줄인다.
     intsc_x_df_TWH = df_TWH.index.unique().intersection(x.index)
 
     x = x.loc[intsc_x_df_TWH]
@@ -400,23 +401,6 @@ def get_y_TWH_lag_and_y_res_lag(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
         axis=1,  # column이 늘어남
     )
 
-    if cfg.merging_each_site_fashion == "row":
-        # duplicate y_TWH and y_res
-
-        assert (
-            sum(x.index[::2] != x.index[1::2]) == 0
-        ), "x index alignment is nonsensical !"
-
-        y_TWH_duplicate = pd.DataFrame(index=x.index, columns=y_TWH.columns)
-        y_TWH_duplicate.iloc[::2] = y_TWH.values
-        y_TWH_duplicate.iloc[1::2] = y_TWH.values
-        y_TWH = y_TWH_duplicate
-
-        y_res_duplicate = pd.DataFrame(index=x.index, columns=y_res.columns)
-        y_res_duplicate.iloc[::2] = y_res.values
-        y_res_duplicate.iloc[1::2] = y_res.values
-        y_res = y_res_duplicate
-
     assert len(x) == len(y_TWH), "TWH data X, y length mismatch !"
 
     if not is_df_column_sorted_in_timeOrder(y_TWH, is_future=True):
@@ -437,12 +421,12 @@ def get_xy(cfg: OmegaConf) -> tuple:
             x_from_raw, _ = get_xy_from_obs(cfg)
 
             # 아래 함수에서 x에 intersection filtering 하니까 필터링 된 x 뽑아야함
-            x, y_TWH_lag, y_res_lag = get_y_TWH_lag_and_y_res_lag(cfg, x_from_raw)
+            x, y_TWH_lag, y_res_lag = get_yTWHLag_and_yResLag(cfg, x_from_raw)
             return x, y_TWH_lag, y_res_lag
 
         elif cfg.TWH.train_with == "step1Te":
             x_from_model = get_x_from_AImodel_pred_output(cfg)
-            y_TWH_lag, y_res_lag = get_y_TWH_lag_and_y_res_lag(cfg, x_from_model)
+            y_TWH_lag, y_res_lag = get_yTWHLag_and_yResLag(cfg, x_from_model)
             return x_from_model, y_TWH_lag, y_res_lag
 
         else:
@@ -459,7 +443,7 @@ def preprocess_pipeline_HTY(cfg: OmegaConf) -> None:
         get x and y, add meta informations
 
     merge all site informations and save
-    
+
     # Warning! row로 여러 지점을 합칠 때 duplicate timestamp들을 만들어놓으면,
     나중에 엉뚱한 시간대를 건드려서 원하지 않는 결과가 나올 수 있음 !!!!!
     """
@@ -469,6 +453,8 @@ def preprocess_pipeline_HTY(cfg: OmegaConf) -> None:
 
     x_merging_all_sites = []
     y_merging_all_sites = []
+    y_TWH_merging_all_sites = []
+    y_residual_merging_all_sites = []
     for site in sites:
         cfg.site = site
 
@@ -513,17 +499,32 @@ def preprocess_pipeline_HTY(cfg: OmegaConf) -> None:
             print(f"{len(time_indices_v2)} hours of typhoon informations updated !")
 
         x_merging_all_sites.append(x)
-        y_merging_all_sites.append(y)
+        if "TWH" in cfg.exp_name:
+            y_TWH_merging_all_sites.append(y_TWH)
+            y_residual_merging_all_sites.append(y_residual)
+        else:
+            y_merging_all_sites.append(y)
 
+    # all site merging and save it
     assert (
         len(set([item.shape[1] for item in x_merging_all_sites])) == 1
     ), "x column size mismatch !"
-    assert (
-        len(set([item.shape[1] for item in y_merging_all_sites])) == 1
-    ), "y column size mismatch !"
+    if "TWH" in cfg.exp_name:
+        assert (
+            len(set([item.shape[1] for item in y_TWH_merging_all_sites])) == 1
+        ), "y column size mismatch !"
+        assert (
+            len(set([item.shape[1] for item in y_residual_merging_all_sites])) == 1
+        ), "y column size mismatch !"
+        y_TWH_merged = pd.concat(y_TWH_merging_all_sites, axis=0)
+        y_residual_merged = pd.concat(y_residual_merging_all_sites, axis=0)
+    else:
+        assert (
+            len(set([item.shape[1] for item in y_merging_all_sites])) == 1
+        ), "y column size mismatch !"
+        y_merged = pd.concat(y_merging_all_sites, axis=0)
 
     x_merged = pd.concat(x_merging_all_sites, axis=0)
-    y_merged = pd.concat(y_merging_all_sites, axis=0)
     # merge along row direction with multi-index (site_name, TimeStamp)
     # x_merged = pd.concat(x_to_be_merged, axis=0, keys=sites)
     # y_merged = pd.concat(y_to_be_merged, axis=0, keys=sites)
@@ -532,8 +533,15 @@ def preprocess_pipeline_HTY(cfg: OmegaConf) -> None:
     # lagging끝이 맨 왼쪽, lagging00이 맨 오른쪽에 있어야함.
     if not is_df_column_sorted_in_timeOrder(x_merged):
         x_merged = x_merged.iloc[:, ::-1]
-    if not is_df_column_sorted_in_timeOrder(y_merged, is_future=True):
-        y_merged = y_merged.iloc[:, ::-1]
+    if "TWH" in cfg.exp_name:
+        if not is_df_column_sorted_in_timeOrder(y_TWH_merged, is_future=True):
+            y_TWH_merged = y_TWH_merged.iloc[:, ::-1]
+        if not is_df_column_sorted_in_timeOrder(y_residual_merged, is_future=True):
+            y_residual_merged = y_residual_merged.iloc[:, ::-1]
+    else:
+        if not is_df_column_sorted_in_timeOrder(y_merged, is_future=True):
+            y_merged = y_merged.iloc[:, ::-1]
+
 
     if not cfg.processed_obs_path.endswith(".pkl"):
         save_fullPath = (
@@ -544,9 +552,9 @@ def preprocess_pipeline_HTY(cfg: OmegaConf) -> None:
 
     # save preprocessing results
     if "TWH" in cfg.exp_name:
-        joblib.dump({"x": x, "y_TWH": y_TWH, "y_residual": y_residual}, save_fullPath)
+        joblib.dump({"x": x_merged, "y_TWH": y_TWH_merged, "y_residual": y_residual_merged}, save_fullPath)
     else:
-        joblib.dump({"x": x, "y": y}, save_fullPath)
+        joblib.dump({"x": x_merged, "y": y_merged}, save_fullPath)
 
     """ debugging code when using duplicated index 
     x.index[boolean]랑 2229
