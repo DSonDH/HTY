@@ -2,12 +2,12 @@
 # model 관련 설정, tuning 범위 설정 : 별도의 모델별 config에서 설정하고 나중에 합침.
 
 is_singlerun: false
-exp_name: diff_HeadOnce_TWH  # config_TWH.yaml에서는 끝이 무조건 TWH로 끝나게
+exp_name: diff_HeadOnce_trainByStep1Te_TWH  # config_TWH.yaml에서는 끝이 무조건 TWH로 끝나게
 
 # FIXME: experiment name
 gpu_index: 2 #FIXME:
 
-on_debug: false  # FIXME:  
+on_debug: true  # FIXME:  
 debug_N_trial: 2
 # debug면 dl train, val 횟수 1회씩, n_trials 2회로 바꿈.
 
@@ -46,8 +46,8 @@ analyze_trainSet: false # FIXME: both 면 train, test 모두 처리하도록 ...
 refit: false
 
 TWH:
-  train_with: step1Tr # step1Te
-  csv_as_input_exp_name: ewyruwqeirouyqw
+  train_with: step1Te # step1Te
+  csv_as_input_exp_name: diff_HeadOnce
   data_obs_suffix: ${exp_name}_trainBy_${TWH.train_with}
   TWH_path: /home/sdh/HTY/data/TWH
   tide_pred_path: /home/sdh/HTY/data/tide_pred

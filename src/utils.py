@@ -400,9 +400,8 @@ def apply_transformer(
     # transform 안된 y feature들 나중에 모아서 처리.
     # y feature is not in X features
     if cfg.is_regressor:
-        
         unprocessed_y_feat_names = y_features_unique - set(processed_y_feat_names)
-        
+
         for idx, feat_y in enumerate(list(unprocessed_y_feat_names)):
             idxes_y = [i for i, item in enumerate(y_obs.columns) if feat_y in item]
 
@@ -495,3 +494,73 @@ def is_df_column_sorted_in_timeOrder(
 
         else:
             raise ValueError("The column of given DataFrame is irregularly sorted!")
+
+
+def _get_timeIndexSiteBoundary(indicies: pd.core.indexes.datetimes.DatetimeIndex):
+    """다른 site가 되는 지점을 반환. 같은  지점의 끝이 아니라, 다른 지점이 시작되는 위치!"""
+    assert len(indicies) > 0, "given indices has no index"
+
+    site_time_boundary = [
+        i + 1 for i in range(len(indicies[:-1])) if indicies[i] > indicies[i + 1]
+    ]
+
+    return site_time_boundary
+
+
+def slice_index_into_timeIndexSiteBoundary(
+    item: pd.core.indexes.datetimes.DatetimeIndex,
+):
+    """slice dataframe into each site (시간 분절 기준)"""
+
+    indices_each_site = []
+
+    boundaries = _get_timeIndexSiteBoundary(item)
+
+    idx_before = 0
+    for idx_boundary in boundaries:
+        indices_each_site.append(item[idx_before:idx_boundary])
+        idx_before = idx_boundary
+
+    indices_each_site.append(item[idx_boundary:])
+
+    return indices_each_site, boundaries
+
+
+def get_intersect_df_of_timeIndexSiteBoundary(df1: pd.DataFrame, df2: pd.DataFrame):
+    """site 구분하면서 feature 합치는 함수
+    df1, df2가 모두 같은 site갯수를 가진다 가정.
+    1. 각 site별로 df1, df2 나눈다
+    2. 각 site번호 별로 중복 time-index에 대해서만 feature 합친다 (column-wise)
+    3. 합쳐진 각 site정보를 합친다 (row-wise)
+    """
+    # 지점별 날짜 index, scaler index 얻음
+    indices_eachSite, boundaries1 = slice_index_into_timeIndexSiteBoundary(df1.index)
+    indices_eachSite2, boundaries2 = slice_index_into_timeIndexSiteBoundary(df2.index)
+
+    assert len(indices_eachSite) == len(indices_eachSite2), "feature별 site수가 다름!"
+
+    # 지점별로 중복 날짜 추출해서 특징 합치기
+    boundaries1.append(len(df1))
+    boundaries2.append(len(df2))
+    boundary_before1 = 0
+    boundary_before2 = 0
+    merged_two_feat_allSite = []
+    for i, (idx1, idx2) in enumerate(zip(indices_eachSite, indices_eachSite2)):
+        site_df1 = df1.iloc[boundary_before1 : boundaries1[i]]
+        site_df2 = df2.iloc[boundary_before2 : boundaries2[i]]
+
+        intersect = idx1.intersection(idx2)
+        commonIdx_feat1 = site_df1.loc[intersect]
+        commonIdx_feat2 = site_df2.loc[intersect]
+
+        merged_two_feat_allSite.append(
+            pd.concat([commonIdx_feat1, commonIdx_feat2], axis=1)
+        )
+
+        # 다음 loop에 쓸 boundary index 초기화
+        boundary_before1 = boundaries1[i]
+        boundary_before2 = boundaries2[i]
+
+    allSite_allFeature_merged = pd.concat(merged_two_feat_allSite, axis=0)
+
+    return allSite_allFeature_merged

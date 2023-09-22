@@ -54,8 +54,9 @@ step 3. get final performance or visualize results
   0. 또다시 태풍정보 기상청 정보로 해야함. 자료 간격이 일정하지 않으니, 코딩이 좀 복잡해질듯
   
   0. TWH 가시화 디버깅
+    0-0. trainbyStep1Te 결과 합칠때 site나눠서 합치는 코드 확인후 계속 디버깅
     0-1. FIXME: TWH로 trainset 분석하려고 하면  오류남.
-    0-2. feature prediction용 x뽑은거랑, TWH의 trainByStep1Tr로 뽑은 x랑 갯수(후자는 2016년 까지밖에 없는듯?)차이가 남. 왜그런지 디버깅.
+    0-2. train_by_Step1Te 로 그림그리는 코드 디버깅 ?
     
   1. tide scaler 값 확인해서 outlier 들어갔는지 확인
   2. 학습시기, 테스트 시기 모두 가시화, 강수량 높은시기도 그리기

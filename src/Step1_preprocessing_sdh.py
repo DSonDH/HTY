@@ -11,7 +11,11 @@ from pathlib import Path
 
 sys.path.append("/home/sdh/HTY")
 from data.recorded_dates import METEO, RIVER_HIGH
-from utils import is_df_column_sorted_in_timeOrder
+from utils import (
+    is_df_column_sorted_in_timeOrder,
+    slice_index_into_timeIndexSiteBoundary,
+    get_intersect_df_of_timeIndexSiteBoundary,
+)
 
 ports_code2en_dict = {
     "SF_0001": "Busan",
@@ -248,7 +252,7 @@ def get_xy_from_obs(cfg: OmegaConf) -> tuple:
 
 
 def get_x_from_AImodel_pred_output(cfg: OmegaConf) -> pd.DataFrame:
-    x = None
+    df_all_features = []
     for feature in cfg.input_features:
         target = (
             f"./outputs/log_{cfg.TWH.csv_as_input_exp_name}/{cfg.station}/"
@@ -262,21 +266,25 @@ def get_x_from_AImodel_pred_output(cfg: OmegaConf) -> pd.DataFrame:
         csv = csv.set_index(pd.to_datetime(csv.datetime))
         csv = csv.drop(columns=["datetime"])
 
-        feature_tmp = csv.filter(like=f"{feature}")
-        feature_pred = feature_tmp.filter(like="pred")
-        feature_obs = feature_tmp.filter(like="obs")
+        feature_pred = csv.filter(like=f"{feature}").filter(like="pred")
+        # feature_obs = feature_tmp.filter(like="obs")
 
-        if x is None:
-            x = pd.DataFrame(index=csv.index)
+        if not is_df_column_sorted_in_timeOrder(feature_pred, is_future=True):
+            feature_pred = feature_pred.iloc[:, ::-1]
 
-        # obs로 채워서 pred랑 비교하고싶으면 코드 바꾸기
-        x = pd.concat([x, feature_pred], axis=1)
-    assert x is not None, "None of x information was available !"
+        df_all_features.append(feature_pred)
 
-    if not is_df_column_sorted_in_timeOrder(x):
-        x = x.iloc[:, ::-1]
+    for i, feat in enumerate(df_all_features):
+        # num_sites.append(len(get_timeIndexSiteBoundary(item.index)))
+        if i == 0:
+            merged_df = feat
+        else:
+            merged_df = get_intersect_df_of_timeIndexSiteBoundary(merged_df, feat)
 
-    return x
+    assert merged_df is not None, "None of x information was available !"
+
+    # 시간순서는 합치는 도중에는 안바뀌니깐 추가 체크는 안함
+    return merged_df
 
 
 def get_tide_pred(cfg: OmegaConf) -> pd.DataFrame:
@@ -309,7 +317,7 @@ def get_tide_pred(cfg: OmegaConf) -> pd.DataFrame:
             ), "each csv has duplicated informations !"
 
             df = pd.concat([df, df_tmp])
-            
+
     df = df.sort_index()
     df.tide_level = df.tide_level / 100
 
@@ -351,30 +359,48 @@ def get_yTWHLag_and_yResLag(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
     # 중복 정보가 있어서 중복 제거
     df_TWH = df_TWH[~df_TWH.index.duplicated(keep="last")]
 
-    intsc_x_df_TWH = df_TWH.index.unique().intersection(x.index)
+    # TODO 결측시간 보간?
 
-    x = x.loc[intsc_x_df_TWH]
-    df_TWH = df_TWH.loc[intsc_x_df_TWH]
-    df_TWH = df_TWH.replace("-", np.nan)
-    df_TWH = df_TWH.astype(float)
-    df_TWH.TWH = df_TWH.TWH / 100  # 단위 변환
+    # x의 여러 지점 각각에 대해서 중복 인덱스 찾고, 그 결과들을 합치기
+    # 총수위 중복인덱스 처리
+    idx_for_x = []
+    idx_for_df_TWH = []
+    for i, idx in enumerate(x.index):  # x가 중복있거나 아니거나 작동
+        if idx in df_TWH.index:
+            idx_for_x.append(i)
+            idx_for_df_TWH.append(df_TWH.index.get_loc(idx))
 
-    intsc_x_tidePred = df_tide_pred.index.intersection(x.index)
-    df_tide_pred = df_tide_pred.loc[intsc_x_tidePred]
-    x = x.loc[intsc_x_tidePred]
-    df_TWH = df_TWH.loc[intsc_x_tidePred]
+    x_filtered = x.iloc[idx_for_x]
+    df_TWH_filtered = df_TWH.iloc[idx_for_df_TWH]
+
+    # TWH 후처리
+    df_TWH_filtered = df_TWH_filtered.replace("-", np.nan)
+    df_TWH_filtered = df_TWH_filtered.astype(float)
+    df_TWH_filtered.TWH = df_TWH_filtered.TWH / 100  # 단위 변환
+
+    # 예측조위 중복인덱스 처리
+    idx_for_x2 = []
+    idx_for_df_tidePred = []
+    for i, idx in enumerate(x_filtered.index):
+        if idx in df_tide_pred.index:
+            idx_for_x2.append(i)
+            idx_for_df_tidePred.append(df_tide_pred.index.get_loc(idx))
+
+    df_tide_pred_filtered = df_tide_pred.iloc[idx_for_df_tidePred]
+    x_filtered2 = x_filtered.iloc[idx_for_x2]
+    df_TWH_filtered2 = df_TWH_filtered.iloc[idx_for_x2]
 
     assert (
-        sum(df_TWH.index != df_tide_pred.index) == 0
+        sum(df_TWH_filtered2.index != df_tide_pred_filtered.index) == 0
     ), "index filtering is nonsensical !"
     assert (
-        sum(x.index.unique() != df_TWH.index) == 0
+        sum(x_filtered2.index != df_TWH_filtered2.index) == 0
     ), "index filtering is nonsensical !"
 
     # TWH - 예측천문조 = 잔차(해일고)
     y_residual = pd.DataFrame(
-        index=df_TWH.index,
-        data=(df_TWH.TWH - df_tide_pred.tide_level),
+        index=df_TWH_filtered2.index,
+        data=(df_TWH_filtered2.TWH - df_tide_pred_filtered.tide_level),
         columns=["residual"],
     )
 
@@ -389,7 +415,10 @@ def get_yTWHLag_and_yResLag(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
         pred_hours = cfg.pred_hours
 
     y_TWH = pd.concat(
-        [df_TWH.shift(-1 * pred).add_prefix(f"gt_{pred:02d}_") for pred in pred_hours],
+        [
+            df_TWH_filtered2.shift(-1 * pred).add_prefix(f"gt_{pred:02d}_")
+            for pred in pred_hours
+        ],
         axis=1,  # column이 늘어남
     )
 
@@ -401,14 +430,14 @@ def get_yTWHLag_and_yResLag(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
         axis=1,  # column이 늘어남
     )
 
-    assert len(x) == len(y_TWH), "TWH data X, y length mismatch !"
+    assert len(x_filtered2) == len(y_TWH), "TWH data X, y length mismatch !"
 
     if not is_df_column_sorted_in_timeOrder(y_TWH, is_future=True):
         y_TWH = y_TWH.iloc[:, ::-1]
     if not is_df_column_sorted_in_timeOrder(y_res, is_future=True):
         y_res = y_res.iloc[:, ::-1]
 
-    return x, y_TWH, y_res
+    return x_filtered2, y_TWH, y_res
 
 
 def get_xy(cfg: OmegaConf) -> tuple:
@@ -426,8 +455,10 @@ def get_xy(cfg: OmegaConf) -> tuple:
 
         elif cfg.TWH.train_with == "step1Te":
             x_from_model = get_x_from_AImodel_pred_output(cfg)
-            y_TWH_lag, y_res_lag = get_yTWHLag_and_yResLag(cfg, x_from_model)
-            return x_from_model, y_TWH_lag, y_res_lag
+
+            # 아래 함수에서 x에 intersection filtering 하니까 필터링 된 x 뽑아야함
+            x, y_TWH_lag, y_res_lag = get_yTWHLag_and_yResLag(cfg, x_from_model)
+            return x, y_TWH_lag, y_res_lag
 
         else:
             raise ValueError("only step1Tr or step1Te !")
@@ -446,6 +477,10 @@ def preprocess_pipeline_HTY(cfg: OmegaConf) -> None:
 
     # Warning! row로 여러 지점을 합칠 때 duplicate timestamp들을 만들어놓으면,
     나중에 엉뚱한 시간대를 건드려서 원하지 않는 결과가 나올 수 있음 !!!!!
+        np.where()을 쓰거나, site마다 따로 처리해서 맨 마지막에 합치거나 해야함.
+        또는 timestamp_index별 true false로
+        합친 후에도 timestamp_index로 개체를 부르면 여러군데 동시에 불러와지므로
+        원치않는 결과가 나올 수 있음.
     """
     csvs = os.listdir(f"{cfg.qc_csv_path}")
     csvs = [item for item in csvs if cfg.station in item]
@@ -455,55 +490,72 @@ def preprocess_pipeline_HTY(cfg: OmegaConf) -> None:
     y_merging_all_sites = []
     y_TWH_merging_all_sites = []
     y_residual_merging_all_sites = []
-    for site in sites:
-        cfg.site = site
-
-        if "TWH" in cfg.exp_name:
-            x, y_TWH, y_residual = get_xy(cfg)
-        else:
-            x, y = get_xy(cfg)
-
-        # additional meta information processing block
-        x["site"] = site
+    if "TWH" in cfg.exp_name and cfg.TWH.train_with == "step1Te":
+        # 이미 지점별로 합쳐짐
+        x, y_TWH, y_residual = get_xy(cfg)
         x["datetime"] = x.index
 
-        if cfg.give_weight_by is not None:
+        indices_each_site, boundaries = slice_index_into_timeIndexSiteBoundary(x.index)
+        print(indices_each_site, boundaries)
+        
+        dfasdfasdf
+
+        # FIXME: x에 사이트 별로 이름 각각 메기고 후에 작업 디버깅
+        for site in sites:
+            x.index[0 : boundaries]
+            x[:boundaries, "site"] = site
+
+    else:
+        # 각 지점별로 구해서 합치는 방식
+        for site in sites:
+            cfg.site = site
+
             if "TWH" in cfg.exp_name:
-                dummy = cfg.give_weight_by.criteria
-                criteria = dummy.split("_")[0]
-                threshold = float(dummy.split("_")[-1])
-                boolean = y_TWH["gt_01_TWH"].shift(-1) >= threshold
-
-                x[f"weight_by_{criteria}"] = 0
-                x.loc[x.index[boolean], f"weight_by_{criteria}"] = 1
-
+                x, y_TWH, y_residual = get_xy(cfg)
             else:
-                dummy = cfg.give_weight_by.criteria
-                criteria = dummy.split("_")[0]
-                threshold = float(dummy.split("_")[-1])
-                boolean = x[criteria]["lag00"] >= threshold
+                x, y = get_xy(cfg)
 
-                x[f"weight_by_{criteria}"] = 0
+            # additional meta information processing block
+            x["site"] = site
+            x["datetime"] = x.index
 
-                x.loc[x.index[boolean], f"weight_by_{criteria}"] = 1  # 4458
-                # x.iloc[np.where(boolean)][f"weight_by_{criteria}"] = 1
+            if cfg.give_weight_by is not None:
+                if "TWH" in cfg.exp_name:
+                    dummy = cfg.give_weight_by.criteria
+                    criteria = dummy.split("_")[0]
+                    threshold = float(dummy.split("_")[-1])
+                    boolean = y_TWH["gt_01_TWH"].shift(-1) >= threshold
 
-        if cfg.add_typhoon_info:
-            x["is_typhoon"] = 0
-            # x["typhoon_dist"] = cfg.give_weight_by.default_dist
-            # x["center_pressure"] = -100
-            # x["maxWS"] = -100
+                    x[f"weight_by_{criteria}"] = 0
+                    x.loc[x.index[boolean], f"weight_by_{criteria}"] = 1
 
-            time_indices_v2 = get_typhoon_indices(cfg, x)
-            x.loc[time_indices_v2, "is_typhoon"] = 1
-            print(f"{len(time_indices_v2)} hours of typhoon informations updated !")
+                else:
+                    dummy = cfg.give_weight_by.criteria
+                    criteria = dummy.split("_")[0]
+                    threshold = float(dummy.split("_")[-1])
+                    boolean = x[criteria]["lag00"] >= threshold
 
-        x_merging_all_sites.append(x)
-        if "TWH" in cfg.exp_name:
-            y_TWH_merging_all_sites.append(y_TWH)
-            y_residual_merging_all_sites.append(y_residual)
-        else:
-            y_merging_all_sites.append(y)
+                    x[f"weight_by_{criteria}"] = 0
+
+                    x.loc[x.index[boolean], f"weight_by_{criteria}"] = 1  # 4458
+                    # x.iloc[np.where(boolean)][f"weight_by_{criteria}"] = 1
+
+            if cfg.add_typhoon_info:
+                x["is_typhoon"] = 0
+                # x["typhoon_dist"] = cfg.give_weight_by.default_dist
+                # x["center_pressure"] = -100
+                # x["maxWS"] = -100
+
+                time_indices_v2 = get_typhoon_indices(cfg, x)
+                x.loc[time_indices_v2, "is_typhoon"] = 1
+                print(f"{len(time_indices_v2)} hours of typhoon informations updated !")
+
+            x_merging_all_sites.append(x)
+            if "TWH" in cfg.exp_name:
+                y_TWH_merging_all_sites.append(y_TWH)
+                y_residual_merging_all_sites.append(y_residual)
+            else:
+                y_merging_all_sites.append(y)
 
     # all site merging and save it
     assert (
@@ -542,7 +594,6 @@ def preprocess_pipeline_HTY(cfg: OmegaConf) -> None:
         if not is_df_column_sorted_in_timeOrder(y_merged, is_future=True):
             y_merged = y_merged.iloc[:, ::-1]
 
-
     if not cfg.processed_obs_path.endswith(".pkl"):
         save_fullPath = (
             f"{cfg.processed_obs_path}/{cfg.station}_{cfg.data_obs_suffix}.pkl"
@@ -552,7 +603,10 @@ def preprocess_pipeline_HTY(cfg: OmegaConf) -> None:
 
     # save preprocessing results
     if "TWH" in cfg.exp_name:
-        joblib.dump({"x": x_merged, "y_TWH": y_TWH_merged, "y_residual": y_residual_merged}, save_fullPath)
+        joblib.dump(
+            {"x": x_merged, "y_TWH": y_TWH_merged, "y_residual": y_residual_merged},
+            save_fullPath,
+        )
     else:
         joblib.dump({"x": x_merged, "y": y_merged}, save_fullPath)
 

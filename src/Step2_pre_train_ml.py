@@ -155,14 +155,6 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
 
     cv = Custom_kfold_CV(cfg)
 
-    # iterative, chain 처럼 generative fashion인 모델들은 예측하려는 정보 외에 모두 삭제
-    if cfg.head_mechanism in ["iterative", "chain"]:
-        X_nonan = X_nonan.filter(like=cfg.pred_feature)
-        if X_nonan.filter(like="weight_by") is not None:
-            X_nonan = X_nonan[
-                X_nonan.columns.drop(list(X_nonan.filter(regex="weight_by")))
-            ]
-
     return X_nonan, y_nonan, cv, meta
     meta["is_typhoon"].sum()
     meta["weight_by_wh"].sum()

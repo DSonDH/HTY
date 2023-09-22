@@ -22,6 +22,7 @@ from utils_visualize_HTY import (
     plot_score_per_prediciton_time_scatter,
     plot_score_per_prediciton_time_barGraph,
 )
+from Step1_preprocessing_sdh import get_x_from_AImodel_pred_output
 from Step3_3_get_train_results import get_train_result
 from Step3_utils import get_best_model_results
 
@@ -159,41 +160,47 @@ def visualize_timeSeries_using_log(
     ??? 아래 if __name__ == "__main__":에 쓴 변수들이
     global variable처럼 이 함수 내에도 활용이 되네 ...
     """
+    meta = {}
+
     if "TWH" in cfg.exp_name and cfg.TWH.train_with == "step1Te":
         # FIXME 일단 lgb만 돌리고 있어서 lgb로 하드코딩함.
         # TWH 모델 입력자료 가시화를 위한 데이터 부르기
         # 특징별 예측 모델의 결과로 학습하는 경우면, 모델 output record를 다시 읽는것
-        X_input = pd.DataFrame()
-        for i, feature in enumerate(cfg.input_features):
-            target = (
-                f"./outputs/log_{cfg.TWH.csv_as_input_exp_name}/{cfg.station}/"
-                + f"{cfg.pred_hour}/{feature}/{cfg.model_version}/"
-                + f"{cfg.models[0]}_{roc}"
-            )
-
-            pred_obs_record = list((Path(target)).glob("**/obs_pred_allCV_best.csv"))[0]
-
-            X_input_ = pd.read_csv(pred_obs_record)
-            X_input_.datetime = pd.to_datetime(X_input_.datetime)
-            X_input_ = X_input_.set_index("datetime")
-            X_input_ = X_input_.filter(like="pred")
-            if i == 0:
-                X_input = X_input_.copy()
-            else:
-                X_input = pd.concat([X_input, X_input_], axis=1)
+        X_input = get_x_from_AImodel_pred_output(cfg)
 
         # 두가지 meta정보가 필요한데, 학습결과로 저장하지 않으니,
         # 각 feature모델 학습용 데이터에서 끌고오기로 함.
         X_input_dummy = joblib.load(cfg.processed_obs_path)["x"]
-        is_typhoon = X_input_dummy.is_typhoon
-        weight_by_wh = X_input_dummy.weight_by_wh
+        meta["is_typhoon"] = X_input_dummy.is_typhoon
+        weight_by = cfg.give_weight_by.criteria
+        weight_name = f"weight_by_{weight_by.split('_')[0]}"
+        meta[weight_name] = X_input_dummy[weight_name]
+        meta["site"] = X_input_dummy["site"]
+        meta["datetime"] = X_input_dummy["datetime"]
+        del X_input_dummy
 
     else:
         # 관측자료를 입력으로 하는경우: 전처리 결과 읽음
         X_input = joblib.load(cfg.processed_obs_path)["x"]
-        is_typhoon = X_input.is_typhoon
-        weight_by_wh = X_input.weight_by_wh
-        X_input = X_input.set_axis([f"{c1}_{c2}" for c1, c2 in X_input.columns], axis=1)
+        
+        names = []
+        for c1, c2 in X_input.columns:
+            if c2 == "":
+                names.append(f"{c1}")
+            else:
+                names.append(f"{c1}_{c2}")
+        X_input = X_input.set_axis(names, axis=1)
+
+        meta["is_typhoon"] = X_input.is_typhoon
+        weight_by = cfg.give_weight_by.criteria
+        weight_name = f"weight_by_{weight_by.split('_')[0]}"
+        meta[weight_name] = X_input[weight_name]
+        meta["site"] = X_input["site"]
+        meta["datetime"] = X_input["datetime"]
+        
+        # remove meta from X
+        X_input = X_input.drop(columns=list(meta.keys()))
+
 
     if cfg.each_input_feature:
         # target과 동일한 feature만 입력으로 사용
@@ -328,7 +335,7 @@ if __name__ == "__main__":
 
     if "TWH" in cfg_base.exp_name:
         cfg_base.data_obs_suffix = cfg_base.TWH.data_obs_suffix
-        cfg_base.cv_periods = cfg_base.cv_periods_TWH
+        cfg_base.cv_periods = cfg_base.TWH.cv_periods_TWH
 
     df_record = pd.DataFrame(
         columns=cfg_base.metrics[roc] + ["model"],
