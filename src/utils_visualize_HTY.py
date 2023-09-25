@@ -112,7 +112,7 @@ def get_obs_pred(
             pred_ = df.loc[time_idx].values + tide_pred.loc[time_idx].values  # TWH_pred
 
             if cfg.merging_each_site_fashion == "row":
-                if is_df_column_sorted_in_timeOrder(obs, is_future=True):
+                if is_df_column_sorted_in_timeOrder(cfg, obs, is_future=True):
                     idx = [f"pred_{i:02d}_" for i in range(len(obs.columns))]
                 else:
                     idx = [f"pred_{i:02d}_" for i in range(len(obs.columns), 0, -1)]
@@ -128,7 +128,7 @@ def get_obs_pred(
                 - tide_pred.loc[time_idx].values[idx_instance]
             )  # residual_obs
 
-            if is_df_column_sorted_in_timeOrder(gt_TWH, is_future=True):
+            if is_df_column_sorted_in_timeOrder(cfg, gt_TWH, is_future=True):
                 idx = [f"pred_{i:02d}_" for i in range(len(gt_TWH.columns))]
             else:
                 idx = [f"pred_{i:02d}_" for i in range(len(gt_TWH.columns), 0, -1)]
@@ -149,10 +149,10 @@ def get_obs_pred(
 
     assert obs.ndim == 1, "too much instances are here to draw !"
 
-    if not is_df_column_sorted_in_timeOrder(obs, is_future=True):
+    if not is_df_column_sorted_in_timeOrder(cfg, obs, is_future=True):
         # !!! 이거는 예측자료니깐 현재부터 미래가 되야해서 index 거꾸로 되야함 !
         obs = obs[::-1]
-    if not is_df_column_sorted_in_timeOrder(pred, is_future=True):
+    if not is_df_column_sorted_in_timeOrder(cfg, pred, is_future=True):
         pred = pred[::-1]
 
     return obs, pred
@@ -260,7 +260,7 @@ def draw_timeseries_one_instance_and_save(
         idx_sub = 0
         x_input_feat = x_input.filter(like=cfg.pred_feature)
 
-        if not is_df_column_sorted_in_timeOrder(x_input):
+        if not is_df_column_sorted_in_timeOrder(cfg, x_input):
             x_input = x_input[::-1]
 
         if "TWH" in cfg.exp_name:
@@ -288,7 +288,7 @@ def draw_timeseries_one_instance_and_save(
         for idx_sub, feat_str in enumerate(cfg.input_features):
             x_input_feat = x_input.filter(like=feat_str)
 
-            if not is_df_column_sorted_in_timeOrder(x_input_feat):
+            if not is_df_column_sorted_in_timeOrder(cfg, x_input_feat):
                 x_input_feat = x_input_feat[::-1]
 
             if "TWH" in cfg.exp_name:

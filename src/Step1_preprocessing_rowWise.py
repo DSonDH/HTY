@@ -269,7 +269,7 @@ def get_x_from_AImodel_pred_output(cfg: OmegaConf) -> pd.DataFrame:
         feature_pred = csv.filter(like=f"{feature}").filter(like="pred")
         # feature_obs = feature_tmp.filter(like="obs")
 
-        if not is_df_column_sorted_in_timeOrder(feature_pred, is_future=True):
+        if not is_df_column_sorted_in_timeOrder(cfg, feature_pred, is_future=True):
             feature_pred = feature_pred.iloc[:, ::-1]
 
         df_all_features.append(feature_pred)
@@ -353,12 +353,14 @@ def get_yTWHLag_and_yResLag(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
     df_TWH = df_TWH.drop(columns=["datetime"])
 
     # 1시간 간격 resampling
-    # FIXME 1시간 average하는게 좀 더 통상적이래
-    df_TWH = df_TWH[::60]
+    df_TWH = df_TWH.replace("-", np.nan)
+    df_TWH = df_TWH.astype(float)
+
+    df_TWH = df_TWH.resample("60T").mean()
+    # df_TWH = df_TWH[::60]
 
     # 중복 정보가 있어서 중복 제거
     df_TWH = df_TWH[~df_TWH.index.duplicated(keep="last")]
-
     # TODO 결측시간 보간?
 
     # x의 여러 지점 각각에 대해서 중복 인덱스 찾고, 그 결과들을 합치기
@@ -374,8 +376,6 @@ def get_yTWHLag_and_yResLag(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
     df_TWH_filtered = df_TWH.iloc[idx_for_df_TWH]
 
     # TWH 후처리
-    df_TWH_filtered = df_TWH_filtered.replace("-", np.nan)
-    df_TWH_filtered = df_TWH_filtered.astype(float)
     df_TWH_filtered.TWH = df_TWH_filtered.TWH / 100  # 단위 변환
 
     # 예측조위 중복인덱스 처리
@@ -432,9 +432,9 @@ def get_yTWHLag_and_yResLag(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
 
     assert len(x_filtered2) == len(y_TWH), "TWH data X, y length mismatch !"
 
-    if not is_df_column_sorted_in_timeOrder(y_TWH, is_future=True):
+    if not is_df_column_sorted_in_timeOrder(cfg, y_TWH, is_future=True):
         y_TWH = y_TWH.iloc[:, ::-1]
-    if not is_df_column_sorted_in_timeOrder(y_res, is_future=True):
+    if not is_df_column_sorted_in_timeOrder(cfg, y_res, is_future=True):
         y_res = y_res.iloc[:, ::-1]
 
     return x_filtered2, y_TWH, y_res
@@ -468,7 +468,7 @@ def get_xy(cfg: OmegaConf) -> tuple:
         return x_from_raw, y_from_raw
 
 
-def preprocess_pipeline_HTY(cfg: OmegaConf) -> None:
+def preprocess_pipeline_HTY_rowWise(cfg: OmegaConf) -> None:
     """preprocessing whole procedures.
     for each site,
         get x and y, add meta informations
@@ -486,26 +486,64 @@ def preprocess_pipeline_HTY(cfg: OmegaConf) -> None:
     csvs = [item for item in csvs if cfg.station in item]
     sites = [item.split("_")[-1][:-4] for item in csvs]
 
-    x_merging_all_sites = []
-    y_merging_all_sites = []
-    y_TWH_merging_all_sites = []
-    y_residual_merging_all_sites = []
     if "TWH" in cfg.exp_name and cfg.TWH.train_with == "step1Te":
         # 이미 지점별로 합쳐짐
-        x, y_TWH, y_residual = get_xy(cfg)
-        x["datetime"] = x.index
+        x_merged, y_TWH_merged, y_residual_merged = get_xy(cfg)
+        x_merged["datetime"] = x_merged.index
 
-        indices_each_site, boundaries = slice_index_into_timeIndexSiteBoundary(x.index)
-        print(indices_each_site, boundaries)
-        
-        dfasdfasdf
+        indices_each_site, boundaries = slice_index_into_timeIndexSiteBoundary(
+            x_merged.index
+        )
 
-        # FIXME: x에 사이트 별로 이름 각각 메기고 후에 작업 디버깅
-        for site in sites:
-            x.index[0 : boundaries]
-            x[:boundaries, "site"] = site
+        # 새로운 칼럼 추가할 때 time index로 하면 안되고,
+        # 직접 숫자 index나 value를 건드려야함.
+        init_bound = 0
+        boundaries.append(len(x_merged))
+        site_values = []
+        for i, site in enumerate(sites):
+            # index에서 갯수를 세는 방식이므로 아래 수식이 맞음
+            value = [site] * (boundaries[i] - init_bound)
+            site_values.extend(value)
+            init_bound = boundaries[i]
+        assert len(site_values) == len(x_merged), "bug in site information processing!"
+        x_merged.loc[:, "site"] = site_values
+
+        # add weight indicator
+        if cfg.give_weight_by is not None:
+            dummy = cfg.give_weight_by.criteria
+            criteria = dummy.split("_")[0]
+            threshold = float(dummy.split("_")[-1])
+            boolean = y_TWH_merged["gt_01_TWH"].shift(-1) >= threshold
+
+            x_merged[f"weight_by_{criteria}"] = 0
+            weight_values = [1 if boolean[i] else 0 for i in range(len(x_merged))]
+            x_merged.loc[:, f"weight_by_{criteria}"] = weight_values
+
+        if cfg.add_typhoon_info:
+            x_merged["is_typhoon"] = 0
+
+            typhoon_bool_allSites = []
+            for site in sites:
+                x_one_site = x_merged[x_merged.site == site]
+
+                time_indices_v2 = get_typhoon_indices(cfg, x_one_site)
+                typhoon_values_oneSite = [
+                    1 if item in time_indices_v2 else 0 for item in x_one_site.index
+                ]
+
+                typhoon_bool_allSites.extend(typhoon_values_oneSite)
+
+            x_merged.loc[:, "is_typhoon"] = typhoon_bool_allSites
+
+            print(
+                f"{sum(typhoon_bool_allSites)} hours of typhoon informations updated !"
+            )
 
     else:
+        x_merging_all_sites = []
+        y_merging_all_sites = []
+        y_TWH_merging_all_sites = []
+        y_residual_merging_all_sites = []
         # 각 지점별로 구해서 합치는 방식
         for site in sites:
             cfg.site = site
@@ -557,42 +595,44 @@ def preprocess_pipeline_HTY(cfg: OmegaConf) -> None:
             else:
                 y_merging_all_sites.append(y)
 
-    # all site merging and save it
-    assert (
-        len(set([item.shape[1] for item in x_merging_all_sites])) == 1
-    ), "x column size mismatch !"
-    if "TWH" in cfg.exp_name:
+        # all site merging and save it
         assert (
-            len(set([item.shape[1] for item in y_TWH_merging_all_sites])) == 1
-        ), "y column size mismatch !"
-        assert (
-            len(set([item.shape[1] for item in y_residual_merging_all_sites])) == 1
-        ), "y column size mismatch !"
-        y_TWH_merged = pd.concat(y_TWH_merging_all_sites, axis=0)
-        y_residual_merged = pd.concat(y_residual_merging_all_sites, axis=0)
-    else:
-        assert (
-            len(set([item.shape[1] for item in y_merging_all_sites])) == 1
-        ), "y column size mismatch !"
-        y_merged = pd.concat(y_merging_all_sites, axis=0)
+            len(set([item.shape[1] for item in x_merging_all_sites])) == 1
+        ), "x column size mismatch !"
+        if "TWH" in cfg.exp_name:
+            assert (
+                len(set([item.shape[1] for item in y_TWH_merging_all_sites])) == 1
+            ), "y column size mismatch !"
+            assert (
+                len(set([item.shape[1] for item in y_residual_merging_all_sites])) == 1
+            ), "y column size mismatch !"
+            y_TWH_merged = pd.concat(y_TWH_merging_all_sites, axis=0)
+            y_residual_merged = pd.concat(y_residual_merging_all_sites, axis=0)
+        else:
+            assert (
+                len(set([item.shape[1] for item in y_merging_all_sites])) == 1
+            ), "y column size mismatch !"
+            y_merged = pd.concat(y_merging_all_sites, axis=0)
 
-    x_merged = pd.concat(x_merging_all_sites, axis=0)
-    # merge along row direction with multi-index (site_name, TimeStamp)
-    # x_merged = pd.concat(x_to_be_merged, axis=0, keys=sites)
-    # y_merged = pd.concat(y_to_be_merged, axis=0, keys=sites)
+        x_merged = pd.concat(x_merging_all_sites, axis=0)
+        # merge along row direction with multi-index (site_name, TimeStamp)
+        # x_merged = pd.concat(x_to_be_merged, axis=0, keys=sites)
+        # y_merged = pd.concat(y_to_be_merged, axis=0, keys=sites)
 
-    # lagging 순서가 중요한 특히 iter, chain 모드에서는
-    # lagging끝이 맨 왼쪽, lagging00이 맨 오른쪽에 있어야함.
-    if not is_df_column_sorted_in_timeOrder(x_merged):
-        x_merged = x_merged.iloc[:, ::-1]
-    if "TWH" in cfg.exp_name:
-        if not is_df_column_sorted_in_timeOrder(y_TWH_merged, is_future=True):
-            y_TWH_merged = y_TWH_merged.iloc[:, ::-1]
-        if not is_df_column_sorted_in_timeOrder(y_residual_merged, is_future=True):
-            y_residual_merged = y_residual_merged.iloc[:, ::-1]
-    else:
-        if not is_df_column_sorted_in_timeOrder(y_merged, is_future=True):
-            y_merged = y_merged.iloc[:, ::-1]
+        # lagging 순서가 중요한 특히 iter, chain 모드에서는
+        # lagging끝이 맨 왼쪽, lagging00이 맨 오른쪽에 있어야함.
+
+        if not is_df_column_sorted_in_timeOrder(cfg, x_merged):
+            x_merged = x_merged.iloc[:, ::-1]
+
+        if "TWH" in cfg.exp_name:
+            if not is_df_column_sorted_in_timeOrder(cfg, y_TWH_merged, is_future=True):
+                y_TWH_merged = y_TWH_merged.iloc[:, ::-1]
+            if not is_df_column_sorted_in_timeOrder(cfg, y_residual_merged, is_future=True):
+                y_residual_merged = y_residual_merged.iloc[:, ::-1]
+        else:
+            if not is_df_column_sorted_in_timeOrder(cfg, y_merged, is_future=True):
+                y_merged = y_merged.iloc[:, ::-1]
 
     if not cfg.processed_obs_path.endswith(".pkl"):
         save_fullPath = (

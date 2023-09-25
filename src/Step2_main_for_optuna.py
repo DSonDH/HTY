@@ -143,4 +143,3 @@ def _main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
             joblib.dump(best_model, f"{cfg.log_path}/model.h5")
 
     return scores_dict[cfg.best_criteria]
-

@@ -52,9 +52,12 @@ step 3. get final performance or visualize results
     - lagging은 큰숫자부터 작은 숫자로, pred_label은 작은숫자부터 큰 숫자로.
     
   0. 또다시 태풍정보 기상청 정보로 해야함. 자료 간격이 일정하지 않으니, 코딩이 좀 복잡해질듯
+  1. 1시간 리샘플링 말고 평균하기
+  2. 총수위 가중치를 residual 1이상이면 30주기
+  3. lagging 여부에 따른 성능 비교 : lagging duration 24 vs 0
+
   
   0. TWH 가시화 디버깅
-    0-0. trainbyStep1Te 결과 합칠때 site나눠서 합치는 코드 확인후 계속 디버깅
     0-1. FIXME: TWH로 trainset 분석하려고 하면  오류남.
     0-2. train_by_Step1Te 로 그림그리는 코드 디버깅 ?
     

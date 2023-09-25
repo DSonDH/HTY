@@ -25,7 +25,6 @@ def preprocess(cfg: OmegaConf) -> None:
         ml modeling에서 iter / chain 방법으로 여러 군데 합치기 불가능함.
         직접 코드를 짜는것도 안됨. 원리상 불가능. 딥러닝도 안됨.
         단순 each방식으로만 가능함
-        일단 한지점 아무거나 골라서 학습해봄.
 
     방법2 : 같은시간이어도 무시하고, row wise하게 합치기
         각 지점별로 동일한 시간대라도 각각의 학습 instance로 만들려고 하면
@@ -87,7 +86,7 @@ def preprocess(cfg: OmegaConf) -> None:
             "일시": "일시",
             "풍속(m/s)": "풍속",
             "현지기압(hPa)": "기압",
-            "유의파고(m)": "파고",  # FIXME: 단위 체크
+            "유의파고(m)": "파고",  # 단위 체크
             "파주기(sec)": "파주기",
         }
 

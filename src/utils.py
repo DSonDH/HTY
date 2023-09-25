@@ -423,7 +423,7 @@ def apply_transformer(
 
 
 def is_df_column_sorted_in_timeOrder(
-    data: Union[pd.DataFrame, pd.Series], is_future: bool = False
+    cfg: OmegaConf, data: Union[pd.DataFrame, pd.Series], is_future: bool = False
 ) -> bool:
     """given pd.DataFrame data (column has lagging informations),
     if the given data column is ordered from past to present,
@@ -447,7 +447,10 @@ def is_df_column_sorted_in_timeOrder(
     warnings.simplefilter(action="ignore", category=pd.errors.PerformanceWarning)
 
     # warning에 맞춰서 sorting하는 순간, 시간순서가 의미없이 바뀔 수 있음
-    for item in ["is_typhoon", "weight_by_wh", "site", "datetime"]:
+    dummy = cfg.give_weight_by.criteria
+    criteria = dummy.split("_")[0]
+
+    for item in ["is_typhoon", f"weight_by_{criteria}", "site", "datetime"]:
         if item in target:
             target = target.drop(item)
 

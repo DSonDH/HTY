@@ -7,7 +7,8 @@ import pandas as pd
 
 from omegaconf import OmegaConf
 from sklearn.model_selection import StratifiedGroupKFold
-from Step1_preprocessing_sdh import ports_code2en_dict, preprocess_pipeline_HTY
+from Step1_preprocessing_columnWise import ports_code2en_dict, preprocess_pipeline_HTY_columnWise
+from Step1_preprocessing_rowWise import preprocess_pipeline_HTY_rowWise
 
 
 class Custom_kfold_CV:
@@ -80,7 +81,14 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
 
     if not os.path.exists(cfg.processed_obs_path):
         print("Dataset do not exist. Preprocess first!")
-        preprocess_pipeline_HTY(cfg)
+        if cfg.merging_each_site_fashion == "column":
+            preprocess_pipeline_HTY_columnWise(cfg)
+
+        elif cfg.merging_each_site_fashion == "row":
+            preprocess_pipeline_HTY_rowWise(cfg)
+            
+        else:
+            raise ValueError("site merging fashion unrecognizable!")
 
     X = joblib.load(cfg.processed_obs_path)["x"]
 

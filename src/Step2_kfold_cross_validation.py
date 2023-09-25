@@ -138,11 +138,24 @@ def evaluate_kfoldCV_ML(
 
         # lagging 순서가 중요한 특히 iter, chain 모드에서는
         # lagging끝이 맨 왼쪽, lagging00이 맨 오른쪽에 있어야함.
-        if not is_df_column_sorted_in_timeOrder(X_obs):
-            X_obs = X_obs.iloc[:, ::-1]
+        for in_feat in cfg.input_features:
+            # 특징별로 시간순서 정렬이 다르다면, 그 특징만 재정렬해서 합치면 되는데
+            # 귀찮아서 일단 전처리 코드 탓으로 돌림. 일단 내 코드에서는 문제 안생김
+            X_obs_tmp = X_obs.filter(like=in_feat)
+            if "TWH" in cfg.exp_name and cfg.TWH.train_with == "step1Te":
+                assert is_df_column_sorted_in_timeOrder(cfg, 
+                    X_obs_tmp, is_future = True
+                ), f"time series '{in_feat}' order should be reordered!"
+            else:
+                assert is_df_column_sorted_in_timeOrder(cfg, 
+                    X_obs_tmp
+                ), f"time series '{in_feat}' order should be reordered!"
 
-        if not is_df_column_sorted_in_timeOrder(y_obs, is_future=True):
-            y_obs = y_obs.iloc[:, ::-1]
+        for pred_feat in cfg.pred_features:
+            y_df_tmp = y_obs.filter(like=pred_feat)
+            assert is_df_column_sorted_in_timeOrder(cfg, 
+                    y_df_tmp, is_future = True
+                ), f"time series '{in_feat}' order should be reordered!"
 
         if cfg.is_regressor or ("xgb" in cfg.model_name):
             X_tr = X_obs.iloc[train_idx].values

@@ -11,7 +11,7 @@ from omegaconf import DictConfig, OmegaConf
 
 from utils import convert_pred_hours
 
-from Step1_preprocessing_sdh import (
+from Step1_preprocessing_columnWise import (
     get_typhoon_indices,
     get_meteoTsunami_indices,
     get_riverHigh_indices,
@@ -22,7 +22,7 @@ from utils_visualize_HTY import (
     plot_score_per_prediciton_time_scatter,
     plot_score_per_prediciton_time_barGraph,
 )
-from Step1_preprocessing_sdh import get_x_from_AImodel_pred_output
+from Step1_preprocessing_columnWise import get_x_from_AImodel_pred_output
 from Step3_3_get_train_results import get_train_result
 from Step3_utils import get_best_model_results
 
@@ -151,7 +151,7 @@ def select_targets_and_draw_various_plots(
     # )
 
 
-def visualize_timeSeries_using_log(
+def visualize_using_log(
     cfg: Union[DictConfig, OmegaConf],
     roc: str,
     df_record: pd.DataFrame,
@@ -161,52 +161,6 @@ def visualize_timeSeries_using_log(
     global variable처럼 이 함수 내에도 활용이 되네 ...
     """
     meta = {}
-
-    if "TWH" in cfg.exp_name and cfg.TWH.train_with == "step1Te":
-        # FIXME 일단 lgb만 돌리고 있어서 lgb로 하드코딩함.
-        # TWH 모델 입력자료 가시화를 위한 데이터 부르기
-        # 특징별 예측 모델의 결과로 학습하는 경우면, 모델 output record를 다시 읽는것
-        X_input = get_x_from_AImodel_pred_output(cfg)
-
-        # 두가지 meta정보가 필요한데, 학습결과로 저장하지 않으니,
-        # 각 feature모델 학습용 데이터에서 끌고오기로 함.
-        X_input_dummy = joblib.load(cfg.processed_obs_path)["x"]
-        meta["is_typhoon"] = X_input_dummy.is_typhoon
-        weight_by = cfg.give_weight_by.criteria
-        weight_name = f"weight_by_{weight_by.split('_')[0]}"
-        meta[weight_name] = X_input_dummy[weight_name]
-        meta["site"] = X_input_dummy["site"]
-        meta["datetime"] = X_input_dummy["datetime"]
-        del X_input_dummy
-
-    else:
-        # 관측자료를 입력으로 하는경우: 전처리 결과 읽음
-        X_input = joblib.load(cfg.processed_obs_path)["x"]
-        
-        names = []
-        for c1, c2 in X_input.columns:
-            if c2 == "":
-                names.append(f"{c1}")
-            else:
-                names.append(f"{c1}_{c2}")
-        X_input = X_input.set_axis(names, axis=1)
-
-        meta["is_typhoon"] = X_input.is_typhoon
-        weight_by = cfg.give_weight_by.criteria
-        weight_name = f"weight_by_{weight_by.split('_')[0]}"
-        meta[weight_name] = X_input[weight_name]
-        meta["site"] = X_input["site"]
-        meta["datetime"] = X_input["datetime"]
-        
-        # remove meta from X
-        X_input = X_input.drop(columns=list(meta.keys()))
-
-
-    if cfg.each_input_feature:
-        # target과 동일한 feature만 입력으로 사용
-        X_input = X_input.filter(like=cfg.pred_feature)
-
-    assert len(X_input.columns) > 0, "no features remained !"
 
     # best model 추려서 결과 확인
     target_prefix = (
@@ -233,6 +187,51 @@ def visualize_timeSeries_using_log(
     if best_metrics is None:
         print("best model metrics is strange !!!")
         return
+
+    if "TWH" in cfg.exp_name and cfg.TWH.train_with == "step1Te":
+        # FIXME 일단 lgb만 돌리고 있어서 lgb로 하드코딩함.
+        # TWH 모델 입력자료 가시화를 위한 데이터 부르기
+        # 특징별 예측 모델의 결과로 학습하는 경우면, 모델 output record를 다시 읽는것
+        X_input = get_x_from_AImodel_pred_output(cfg)
+
+        # 두가지 meta정보가 필요한데, 학습결과로 저장하지 않으니,
+        # 각 feature모델 학습용 데이터에서 끌고오기로 함.
+        X_input_dummy = joblib.load(cfg.processed_obs_path)["x"]
+        meta["is_typhoon"] = X_input_dummy.is_typhoon
+        weight_by = cfg.give_weight_by.criteria
+        weight_name = f"weight_by_{weight_by.split('_')[0]}"
+        meta[weight_name] = X_input_dummy[weight_name]
+        meta["site"] = X_input_dummy["site"]
+        meta["datetime"] = X_input_dummy["datetime"]
+        del X_input_dummy
+
+    else:
+        # 관측자료를 입력으로 하는경우: 전처리 결과 읽음
+        X_input = joblib.load(cfg.processed_obs_path)["x"]
+
+        names = []
+        for c1, c2 in X_input.columns:
+            if c2 == "":
+                names.append(f"{c1}")
+            else:
+                names.append(f"{c1}_{c2}")
+        X_input = X_input.set_axis(names, axis=1)
+
+        meta["is_typhoon"] = X_input.is_typhoon
+        weight_by = cfg.give_weight_by.criteria
+        weight_name = f"weight_by_{weight_by.split('_')[0]}"
+        meta[weight_name] = X_input[weight_name]
+        meta["site"] = X_input["site"]
+        meta["datetime"] = X_input["datetime"]
+
+        # remove meta from X
+        X_input = X_input.drop(columns=list(meta.keys()))
+
+    if cfg.each_input_feature:
+        # target과 동일한 feature만 입력으로 사용
+        X_input = X_input.filter(like=cfg.pred_feature)
+
+    assert len(X_input.columns) > 0, "no features remained !"
 
     # filter metrics with metrics specified on configure file
     metrics = cfg.metrics[roc]
@@ -282,7 +281,9 @@ def visualize_timeSeries_using_log(
         # unique()안하면 중복 index가 여러번 호출되서 2 * 2배 됨
         y_residual = y_residual.loc[pd.to_datetime(best_csv.index.unique())]
         y_residual.shift(-2)
-        columns = [f"tidePred_{int(item.split('_')[1]):02d}_tide" for item in gt_TWH.columns]
+        columns = [
+            f"tidePred_{int(item.split('_')[1]):02d}_tide" for item in gt_TWH.columns
+        ]
 
         assert (
             sum(gt_TWH.index.unique() != y_residual.index.unique()) == 0
@@ -303,8 +304,8 @@ def visualize_timeSeries_using_log(
     select_targets_and_draw_various_plots(
         cfg,
         best_csv,
-        is_typhoon,
-        weight_by_wh,
+        meta["is_typhoon"],
+        meta["weight_by_wh"],
         X_input,
         tide_pred=tide_pred,
         gt_TWH=gt_TWH,
@@ -332,6 +333,7 @@ if __name__ == "__main__":
         roc = "rgrs"
     else:
         roc = "clsf"
+    cfg_base.roc = roc
 
     if "TWH" in cfg_base.exp_name:
         cfg_base.data_obs_suffix = cfg_base.TWH.data_obs_suffix
@@ -351,9 +353,6 @@ if __name__ == "__main__":
         for station in cfg_base.stations:
             cfg = cfg_base.copy()
             cfg.station = station
-            # if "TWH" in cfg.exp_name:
-            #     cfg.processed_obs_path = "finalize later"
-            # else:
             cfg.processed_obs_path = (
                 f"{cfg.processed_obs_path}/{station}_{cfg.data_obs_suffix}.pkl"
             )
@@ -368,5 +367,4 @@ if __name__ == "__main__":
                     cfg.pred_feature = feature
                     cfg.model_version = model_version
 
-                    #
-                    visualize_timeSeries_using_log(cfg, roc, df_record)
+                    visualize_using_log(cfg, roc, df_record)
