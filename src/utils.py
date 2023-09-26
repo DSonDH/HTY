@@ -7,6 +7,8 @@ import optuna
 import numpy as np
 import pandas as pd
 import torchvision.transforms as transforms
+import warnings
+
 from tqdm.contrib.concurrent import process_map
 
 from sklearn.preprocessing import (
@@ -253,6 +255,7 @@ def _get_fitted_transformer(data_train, fn_name: str) -> object:
 
 
 def apply_fn_each_feature_inverse(
+    cfg: OmegaConf,
     transformers: dict,
     d_te: np.ndarray,
     y_features: list,
@@ -260,16 +263,23 @@ def apply_fn_each_feature_inverse(
     """Apply inverse transform for each feature only for test y set"""
     assert d_te is not None, "invalid inverse target"
 
-    y_features_unique = set([item.split("_")[-1] for item in y_features])
+    if "TWH" and not cfg.is_timeseries_forecast:
+        y_features_unique = set([item.split("_")[0] for item in y_features])
+    else:
+        y_features_unique = set([item.split("_")[-1] for item in y_features])
+
     for feat_name in y_features_unique:
         transformer_tmp = transformers[feat_name]
 
-        idxes_y = [i for i, item in enumerate(y_features) if feat_name in item]
-
-        for tmp_idx in idxes_y:
-            d_te[:, tmp_idx] = transformer_tmp.inverse_transform(
-                np.expand_dims(d_te[:, tmp_idx], axis=1)
-            ).squeeze()
+        if d_te.ndim == 1:
+            d_te = transformer_tmp.inverse_transform(np.expand_dims(d_te, axis=1))
+        else:
+            
+            idxes_y = [i for i, item in enumerate(y_features) if feat_name in item]
+            for tmp_idx in idxes_y:
+                d_te[:, tmp_idx] = transformer_tmp.inverse_transform(
+                    np.expand_dims(d_te[:, tmp_idx], axis=1)
+                ).squeeze()
 
     return d_te
 
@@ -335,9 +345,14 @@ def apply_transformer(
             time lagging이 있다면, lag00으로 모든 lag time point를 변형함.
                 y도 lag00으로 일괄 처리함.
     """
-    y_features_unique = set(
-        [item.split("_")[-1] for item in y_obs.filter(like="01").columns]
-    )
+    if "TWH" and not cfg.is_timeseries_forecast:
+        y_features_unique = set(
+            [item.split("_")[0] for item in y_obs.filter(like="00").columns]
+        )
+    else:
+        y_features_unique = set(
+            [item.split("_")[-1] for item in y_obs.filter(like="01").columns]
+        )
     if "TWH" in cfg.exp_name and cfg.TWH.train_with == "step1Te":
         X_features_unique = set(
             [item.split("_")[-1] for item in X_obs.filter(like="01").columns]
@@ -347,16 +362,12 @@ def apply_transformer(
             [item.split("_")[0] for item in X_obs.filter(like="00").columns]
         )
 
-    assert y_features_unique.issubset(
-        X_features_unique
-    ), "y is not included in X. Is it right to apply distribution transformer?"
-
     if mode == "distribution_convert":
         transformer_name = cfg.dist_transform_fn
     elif mode == "scaling":
         transformer_name = cfg.scaler
     else:
-        raise ValueError("Unknown distribution transforming option")
+        raise ValueError("Unknown distribution transforming option!")
 
     """ 
         X의 하나의 feature에 대해, 처음 시간을 기준 분포로 잡음.
@@ -423,7 +434,9 @@ def apply_transformer(
 
 
 def is_df_column_sorted_in_timeOrder(
-    cfg: OmegaConf, data: Union[pd.DataFrame, pd.Series], is_future: bool = False
+    cfg: OmegaConf,
+    data: Union[pd.DataFrame, pd.Series],
+    is_future: bool = False,
 ) -> bool:
     """given pd.DataFrame data (column has lagging informations),
     if the given data column is ordered from past to present,
@@ -442,32 +455,32 @@ def is_df_column_sorted_in_timeOrder(
 
     # drop lagging-unrelated informations
     # FIXME hardcodiing !!
-    import warnings
-
     warnings.simplefilter(action="ignore", category=pd.errors.PerformanceWarning)
 
     # warning에 맞춰서 sorting하는 순간, 시간순서가 의미없이 바뀔 수 있음
-    dummy = cfg.give_weight_by.criteria
-    criteria = dummy.split("_")[0]
-
-    for item in ["is_typhoon", f"weight_by_{criteria}", "site", "datetime"]:
+    # 시간순서 관계없는 meta 제거
+    for item in cfg.meta_types:
         if item in target:
             target = target.drop(item)
 
+    # column format 처리
     if isinstance(target[0], tuple):
         # 이중 칼럼
         time_info = [int(item[-1][-2:]) for item in target]
-
     elif len(target[0].split("_")) == 2:
         time_info = [int(item[-2:]) for item in target]
-
     elif len(target[0].split("_")) == 3:
         time_info = [int(item.split("_")[1]) for item in target]
     else:
         raise ValueError("Unknown lagging marking format !")
 
+    # row-wise or column-wise에 따라 다름
+    # if cfg.merging_each_site_fashion == "column":
+    #     print("select each site by ")
+
     time_info_ascend = sorted(time_info, reverse=False)
     time_info_descend = sorted(time_info, reverse=True)
+
     # check ascending order
     if is_future:
         # 미래자료는 index가 클수록 더 먼 미래자료임
@@ -567,3 +580,38 @@ def get_intersect_df_of_timeIndexSiteBoundary(df1: pd.DataFrame, df2: pd.DataFra
     allSite_allFeature_merged = pd.concat(merged_two_feat_allSite, axis=0)
 
     return allSite_allFeature_merged
+
+
+def get_column_siteBoundary(
+    cfg: OmegaConf, columns: pd.core.indexes.multi.MultiIndex
+) -> list:
+    """다른 site가 되는 지점을 반환. 같은  지점의 끝이 아니라, 다른 지점이 시작되는 위치!"""
+    assert len(columns) > 0, "given indices has no index"
+
+    # warnings.simplefilter(action="ignore", category=pd.errors.PerformanceWarning)
+    # 시간순서 관계없는 meta 제거
+    columns_edit = columns.copy()
+
+    for item in cfg.meta_types:
+        if item in columns:
+            columns_edit = columns_edit.drop(item)
+
+    # column이 어떤 타입인지에 따라 가공
+    if isinstance(columns_edit[0], tuple):
+        values = [int(item[1][-2:]) for item in columns_edit]
+    elif isinstance(columns_edit[0], str):
+        values = [int(item[-2:]) for item in columns_edit]
+    else:
+        raise ValueError("Unknown column value type!")
+
+    site_time_boundary = [0]
+    site_time_boundary.extend(
+        [
+            i + 1 + len(cfg.meta_types)
+            for i in range(len(values[:-1]))
+            if values[i] < values[i + 1]
+        ]
+    )
+    site_time_boundary.append(len(columns))
+
+    return site_time_boundary

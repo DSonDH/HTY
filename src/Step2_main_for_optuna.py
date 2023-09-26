@@ -24,7 +24,8 @@ def _main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     else:
         trial_number = trial.number
 
-    os.makedirs(f"{cfg.log_path}/{trial_number}")
+    if not os.path.exists(f"{cfg.log_path}/{trial_number}"):
+        os.makedirs(f"{cfg.log_path}/{trial_number}")
 
     # configure setting revision
     if cfg.labeling_by_cctv_or_vis not in ["cctv", "vis"]:
@@ -64,7 +65,7 @@ def _main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
         )
     else:
         if y_obs.ndim == 1:
-            real_num_class = len(y_obs.unique())
+            real_num_class = 1
         else:
             real_num_class = len(set([item.split("_")[-1] for item in y_obs.columns]))
         assert cfg.num_class == real_num_class, (
@@ -72,20 +73,18 @@ def _main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
             "fix config.yaml or recheck label data !"
         )
 
-    # # y가 range라면, multi-output으로 cfg수정
-    # if cfg.is_regressor:
-    #     cfg.num_outputs = len(y_obs.columns)
-
     # scaler 저장 위치 설정 (hydra안쓰면서 cfg 없는 항목 추가 가능해짐)
     if cfg.scaler_save_path is None:
         cfg.scaler_save_path = f"{cfg.log_path}"
 
+    suffix = "" if cfg.merging_each_site_fashion != "column" else f"_{cfg.site}"
+
     # result save 저장 위치 설정
     if cfg.is_singlerun:
-        metrics_save_path = f"{cfg.log_path}/metrics.yaml"
+        metrics_save_path = f"{cfg.log_path}/metrics{suffix}.yaml"
     else:  # multirun mode
-        metrics_save_path = f"{cfg.log_path}/{trial_number}/metrics.yaml"
-        params_save_dir = f"{cfg.log_path}/{trial_number}/params.yaml"
+        metrics_save_path = f"{cfg.log_path}/{trial_number}/metrics{suffix}.yaml"
+        params_save_dir = f"{cfg.log_path}/{trial_number}/params{suffix}.yaml"
         cfg.params_save_dir = f"{cfg.log_path}/{trial_number}"
 
     # run 3fold training, evaluation code
@@ -122,24 +121,24 @@ def _main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     #   기존꺼 삭제하고 내꺼 저장하고
     if cfg.save_obs_pred:
         if trial_number == 0:
-            obs_pred_allCV.to_csv(f"{cfg.log_path}/obs_pred_allCV_best.csv")
+            obs_pred_allCV.to_csv(f"{cfg.log_path}/obs_pred_allCV_best{suffix}.csv")
 
         elif is_improved_score(
             direction=cfg.direction,
             before=trial.study.best_value,
             after=scores_dict[cfg.best_criteria],
         ):
-            os.remove(f"{cfg.log_path}/obs_pred_allCV_best.csv")
-            obs_pred_allCV.to_csv(f"{cfg.log_path}/obs_pred_allCV_best.csv")
+            os.remove(f"{cfg.log_path}/obs_pred_allCV_best{suffix}.csv")
+            obs_pred_allCV.to_csv(f"{cfg.log_path}/obs_pred_allCV_best{suffix}.csv")
 
     if cfg.save_model:
         if trial_number == 0:
-            joblib.dump(best_model, f"{cfg.log_path}/model.h5")
+            joblib.dump(best_model, f"{cfg.log_path}/model{suffix}.h5")
         elif is_improved_score(
             direction=cfg.direction,
             before=trial.study.best_value,
             after=scores_dict[cfg.best_criteria],
         ):
-            joblib.dump(best_model, f"{cfg.log_path}/model.h5")
+            joblib.dump(best_model, f"{cfg.log_path}/model{suffix}.h5")
 
     return scores_dict[cfg.best_criteria]

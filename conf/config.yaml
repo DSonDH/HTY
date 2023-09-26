@@ -16,7 +16,8 @@ n_trials: 4  # FIXME 나중에 성능 좀 나온다 싶으면 올리기.
 timeout: null  # python의 None
 give_weight_by:
   # default_dist: -100
-  criteria: residual_over_1
+  foi: residual
+  criteria: ${give_weight_by.foi}_over_1
   weight: 30
   weight_typhoon: 100
 
@@ -31,7 +32,7 @@ num_class: 1  # FIXME:
 num_outputs: 1 # FIXME:  chain, iter모드에서 multi-output이면 1초과
 
 # output sequence 반환 스타일
-is_timeseries_forecast: true
+is_timeseries_forecast: false
 head_mechanism: once  # 기본은 once
 # [once, chain, iterative]
 each_input_feature: false  # true: target과 동일한 feature만 입력으로 사용
@@ -58,9 +59,12 @@ TWH:
 # ============== iteration lists
 for_loop_items: [stations, pred_features, model_versions, models, pred_hours]
 stations: [Incheon, Janghang, Tongyeong]
-pred_features: ["residual"] # "ap", "ws", "wh" , "wp", "residual"
+pred_features: [residual] # ap, ws, wh , wp, residual
 input_features: [ap, ws, wh , wp]
 input_feature_kor: [기압, 풍속, 파고, 파주기]
+
+meta_types: [is_typhoon, weight_by_, site, datetime]
+# weight_by_${give_weight_by.foi} 이렇게 되면 좋겠지만, 안되서 ... 코드 내에서 수정함
 
 models: [lgb] #[lgb, xgb]
 # model_versions: [both_version, typhoon_version, non_typhoon_version]
@@ -73,8 +77,8 @@ pred_hours: [0] # range(1_24_1)
 # ============== 
 
 # ============== pre-procesisng setting
-raw_csv_path: data/raw_data_for_each_feature_prediction
-qc_csv_path: data/csv_qc_ver2
+data_types: [조위관측소, 종관기상관측, 해양기상부이, 홍수통제소]
+data_path: data/model_input
 
 merging_each_site_fashion: column  # row, column 둘 중 하나.
 modality_to_use: obs  # img, obs, both 중 하나.  # FIXME:
@@ -82,7 +86,7 @@ labeling_by_cctv_or_vis: obs  # cctv, vis, obs 중 하나.  # FIXME:
 # obs는 sequence 자체를 예측하는 task인 경우임.
 is_lag_used: true  # dl모델로 time series 3D 데이터 쓸거면 반드시 true로 해야함.
 
-lagging_duration: 24 # 48 hour lagging
+lagging_duration: 6 # 48 hour lagging
 
 add_typhoon_info: true
 typhoon_by: KMA  # KMA or RSMC
@@ -94,7 +98,7 @@ dist_transform_fn: quantile  # box-cox, yeo-johnson, quantile 중 하나
 do_scaling: true # FIXME:
 scaler: standard  # standard, minmax 중 하나
 scaler_save_path:
-do_diff_input: true  # FIXME:
+do_diff_input: false  # FIXME:
 
 val_split_ratio: 5 # 1/N 의 N을 뜻함. default: 5 (20%)
 

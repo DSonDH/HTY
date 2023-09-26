@@ -62,8 +62,8 @@ def evaluate_kfoldCV_ML(
     cfg: OmegaConf,
     trial: optuna.trial._trial.Trial,
     X_obs: pd.DataFrame,
-    y_obs: pd.Series,
-    X_img: pd.DataFrame,
+    y_obs: pd.DataFrame,
+    X_img: list,
     y_img: pd.DataFrame,
     meta: dict,
     cv: Custom_kfold_CV,
@@ -94,18 +94,16 @@ def evaluate_kfoldCV_ML(
     # give less weight in y==0 samples
     class_weight = np.ones_like(y_obs.iloc[:, 0])
     if cfg.give_weight_by is not None:
-        weight_item = cfg.give_weight_by.criteria.split("_")[0]
-        weight_name = f"weight_by_{weight_item}"
-
+        weight_name = cfg.meta_types[1]
         mask = meta[weight_name] != 0
         class_weight[mask] = cfg.give_weight_by.weight
 
         mask2 = meta["is_typhoon"] != 0
         class_weight[mask2] = cfg.give_weight_by.weight_typhoon
-
         # class_weight[mask] = (
         #     1 / X_obs[mask]["typhoon_dist"] * cfg.give_weight_by.weight_numerator
         # )
+
     if cfg.model_version == "typhoon_version":
         mask = meta["is_typhoon"] == 1
         X_obs = X_obs[mask]
@@ -143,19 +141,20 @@ def evaluate_kfoldCV_ML(
             # 귀찮아서 일단 전처리 코드 탓으로 돌림. 일단 내 코드에서는 문제 안생김
             X_obs_tmp = X_obs.filter(like=in_feat)
             if "TWH" in cfg.exp_name and cfg.TWH.train_with == "step1Te":
-                assert is_df_column_sorted_in_timeOrder(cfg, 
-                    X_obs_tmp, is_future = True
+                assert is_df_column_sorted_in_timeOrder(
+                    cfg, X_obs_tmp, is_future=True
                 ), f"time series '{in_feat}' order should be reordered!"
-            else:
-                assert is_df_column_sorted_in_timeOrder(cfg, 
-                    X_obs_tmp
-                ), f"time series '{in_feat}' order should be reordered!"
+            elif cfg.merging_each_site_fashion == "column":
+                assert cfg.head_mechanism not in [
+                    "iterative",
+                    "chain",
+                ], "this experiment only supports 'once' head mechanism"
 
         for pred_feat in cfg.pred_features:
             y_df_tmp = y_obs.filter(like=pred_feat)
-            assert is_df_column_sorted_in_timeOrder(cfg, 
-                    y_df_tmp, is_future = True
-                ), f"time series '{in_feat}' order should be reordered!"
+            assert is_df_column_sorted_in_timeOrder(
+                cfg, y_df_tmp, is_future=True
+            ), f"time series '{in_feat}' order should be reordered!"
 
         if cfg.is_regressor or ("xgb" in cfg.model_name):
             X_tr = X_obs.iloc[train_idx].values
@@ -176,7 +175,7 @@ def evaluate_kfoldCV_ML(
         y_te_dummy = y_obs.iloc[test_idx]
         y_tr_dummy = y_obs.iloc[train_idx]
 
-        if "TWH" in cfg.exp_name:
+        if "TWH" in cfg.exp_name and cfg.is_timeseries_forecast:
             y_te_dummy = y_te_dummy.drop(columns=[f"{cfg.pred_feature}_00_TWH"])
 
         # distribution conversion
@@ -306,6 +305,10 @@ def evaluate_kfoldCV_ML(
             multi-output regression :
                 lagging 변수만 diff 계산
             """
+        else:
+            y_tr = y_tr.squeeze()
+            y_val = y_val.squeeze()
+
         # fit 과정에 사용할 값들 적용
         fit_params["sample_weight"] = class_weight[train_idx]
         if cfg.is_regressor:
@@ -341,7 +344,9 @@ def evaluate_kfoldCV_ML(
             elif cfg.head_mechanism == "chain":
                 model = load_chain_ML(cfg.model_name, edited_params)
 
-            elif cfg.num_outputs > 1 or cfg.head_mechanism == "once":
+            elif (
+                cfg.num_outputs > 1 or isinstance(cfg.pred_hour, str)
+            ) and cfg.head_mechanism == "once":
                 model = load_multioutput_ML(cfg.model_name, edited_params)
 
             else:
@@ -401,17 +406,17 @@ def evaluate_kfoldCV_ML(
             for _ in range(len(transformer_stack)):
                 # y 가 single feature이고, X안에 있는 특징이라는 가정.
                 pred_test = apply_fn_each_feature_inverse(
-                    transformer_stack.pop(-1), pred_test, y_obs.columns
+                    cfg, transformer_stack.pop(-1), pred_test, y_obs.columns
                 )
-            if "TWH" in cfg.exp_name:
-                scores = calculate_metrics_regression(
-                    obs=y_te_dummy[
-                        y_te_dummy.columns.drop(list(y_te_dummy.filter(regex="00")))
-                    ],
-                    pred=pred_test,
-                )
+
+            if "TWH" in cfg.exp_name and cfg.is_timeseries_forecast:
+                obs = y_te_dummy[
+                    y_te_dummy.columns.drop(list(y_te_dummy.filter(regex="00")))
+                ]
             else:
-                scores = calculate_metrics_regression(obs=y_te_dummy, pred=pred_test)
+                obs = y_te_dummy.values
+
+            scores = calculate_metrics_regression(obs=obs, pred=pred_test)
 
         else:
             scores = calculate_metrics_classification(

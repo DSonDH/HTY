@@ -16,6 +16,90 @@ LAT_LON_DICT = {
 }
 
 
+def process_one_site(one_buoy_site: str, csv_list: list) -> pd.DataFrame:
+    csv = pd.DataFrame()
+
+    if cfg.station == "Janghang":
+        # buoy 자료 읽기
+        csv_buoy = pd.read_csv(
+            f"{cfg.raw_csv_path}/{one_buoy_site}",
+            encoding="euc-kr",
+            index_col="일시",
+        )
+        csv_buoy.index = pd.to_datetime(csv_buoy.index)
+
+        # 홍수통제소 자료 읽기
+        # TODO 서천군이 그나마 쓸만한 자료같고, 청양군은 장항 두 지점과 너무 멀어보여서 뺌.
+        idx_hongsu = [i for i in range(len(csv_list)) if "서천군" in csv_list[i]][0]
+
+        csv_hongsu = pd.read_csv(
+            f"{cfg.raw_csv_path}/{csv_list[idx_hongsu]}",
+            encoding="euc-kr",
+            index_col="시간",
+        )
+        csv_hongsu.index = pd.to_datetime(csv_hongsu.index)
+        csv_hongsu = csv_hongsu.replace(" ", np.nan)
+
+        # 아래 둘 단위는 ... 그냥 쓰도록 함. 어차피 해양 부이랑 다른 속성의 정보니까.
+        # 부이, 홍수통제소 정보 합침
+        csv_buoy["수위"] = csv_hongsu.수위
+        # 유량은 전부다 0이라 안넣음
+        # csv_tmp0["유량"] = csv_tmp1.유량
+
+        csv = csv_buoy.copy()
+        csv = csv.reset_index()
+
+    else:
+        csv = pd.read_csv(f"{cfg.raw_csv_path}/{one_buoy_site}", encoding="euc-kr")
+
+    assert len(csv) > 0, "recorded csv has no informations !"
+
+    renamer = {
+        "일시": "일시",
+        "풍속(m/s)": "풍속",
+        "현지기압(hPa)": "기압",
+        "유의파고(m)": "파고",  # 단위 체크
+        "파주기(sec)": "파주기",
+    }
+
+    if cfg.station == "Janghang":
+        renamer.update({"수위": "riverHeight"})
+        # renamer.update({"수위": "riverHeight", "유량": "flowAmount"})
+
+    csv = csv.rename(columns=renamer)[renamer.values()]
+    csv = csv.set_index(pd.to_datetime(csv.일시))
+    csv = csv.drop(columns=["일시"])
+    csv = csv.sort_index()
+
+    new_index = pd.date_range("2013-01-01 00:00:00", "2022-12-31 23:59:00", freq="60T")
+
+    # =========== qc ===========
+    # 기압 튀는값 제거
+    csv.loc[csv.기압.diff().abs() >= 20, "기압"] = np.nan
+
+    # 풍속 0값 제거
+    csv.loc[csv.풍속 == 0, "풍속"] = np.nan
+
+    # # csv 간격이 일정하지 않음 !!
+    # (csv.index[1:] - csv.index[:-1]).unique()
+
+    csv_final = pd.DataFrame(index=new_index)
+
+    for column in csv.columns:
+        csv_final.loc[csv.index, column] = csv[column]
+
+    assert len(csv_final) == len(new_index), "csv time index has stange time values"
+    # 아래 merging 방법은 인덱스가 이상하게 합쳐짐 ... 왜지
+    # csv_final2 = pd.merge(csv_final, csv, left_index=True, right_index=True, how="outer")
+    # csv_final3 = csv_final.join(csv)
+    # csv_final.index = new_index
+
+    csv_final = csv_final.reset_index()
+    csv_final = csv_final.rename(columns={"index": "일시"})
+
+    return csv_final
+
+
 def preprocess(cfg: OmegaConf) -> None:
     """read all related raw csvs and qc and save as pd.DataFrame format
     : 각각의 지점을 합치지 않고, 따로 qc완료 됬다고 반환함
@@ -43,89 +127,7 @@ def preprocess(cfg: OmegaConf) -> None:
 
     all_sites = [item.split("_")[-1][:-4] for item in csv_buoy_list]
     for i, tmp_site in enumerate(all_sites):
-        csv = pd.DataFrame()
-
-        if cfg.station == "Janghang":
-            # buoy 자료 읽기
-            csv_buoy = pd.read_csv(
-                f"{cfg.raw_csv_path}/{csv_buoy_list[i]}",
-                encoding="euc-kr",
-                index_col="일시",
-            )
-            csv_buoy.index = pd.to_datetime(csv_buoy.index)
-
-            # 홍수통제소 자료 읽기
-            # TODO 서천군이 그나마 쓸만한 자료같고, 청양군은 장항 두 지점과 너무 멀어보여서 뺌.
-            idx_hongsu = [i for i in range(len(csv_list)) if "서천군" in csv_list[i]][0]
-
-            csv_hongsu = pd.read_csv(
-                f"{cfg.raw_csv_path}/{csv_list[idx_hongsu]}",
-                encoding="euc-kr",
-                index_col="시간",
-            )
-            csv_hongsu.index = pd.to_datetime(csv_hongsu.index)
-            csv_hongsu = csv_hongsu.replace(" ", np.nan)
-
-            # 아래 둘 단위는 ... 그냥 쓰도록 함. 어차피 해양 부이랑 다른 속성의 정보니까.
-            # 부이, 홍수통제소 정보 합침
-            csv_buoy["수위"] = csv_hongsu.수위
-            # 유량은 전부다 0이라 안넣음
-            # csv_tmp0["유량"] = csv_tmp1.유량
-
-            csv = csv_buoy.copy()
-            csv = csv.reset_index()
-
-        else:
-            csv = pd.read_csv(
-                f"{cfg.raw_csv_path}/{csv_buoy_list[i]}", encoding="euc-kr"
-            )
-
-        assert len(csv) > 0, "recorded csv has no informations !"
-
-        renamer = {
-            "일시": "일시",
-            "풍속(m/s)": "풍속",
-            "현지기압(hPa)": "기압",
-            "유의파고(m)": "파고",  # 단위 체크
-            "파주기(sec)": "파주기",
-        }
-
-        if cfg.station == "Janghang":
-            renamer.update({"수위": "riverHeight"})
-            # renamer.update({"수위": "riverHeight", "유량": "flowAmount"})
-
-        csv = csv.rename(columns=renamer)[renamer.values()]
-        csv = csv.set_index(pd.to_datetime(csv.일시))
-        csv = csv.drop(columns=["일시"])
-        csv = csv.sort_index()
-
-        new_index = pd.date_range(
-            "2013-01-01 00:00:00", "2022-12-31 23:59:00", freq="60T"
-        )
-
-        # =========== qc ===========
-        # 기압 튀는값 제거
-        csv.loc[csv.기압.diff().abs() >= 20, "기압"] = np.nan
-
-        # 풍속 0값 제거
-        csv.loc[csv.풍속 == 0, "풍속"] = np.nan
-
-        # # csv 간격이 일정하지 않음 !!
-        # (csv.index[1:] - csv.index[:-1]).unique()
-
-        csv_final = pd.DataFrame(index=new_index)
-
-        for column in csv.columns:
-            csv_final.loc[csv.index, column] = csv[column]
-
-        assert len(csv_final) == len(new_index), "csv time index has stange time values"
-        # 아래 merging 방법은 인덱스가 이상하게 합쳐짐 ... 왜지
-        # csv_final2 = pd.merge(csv_final, csv, left_index=True, right_index=True, how="outer")
-        # csv_final3 = csv_final.join(csv)
-        # csv_final.index = new_index
-
-        csv_final = csv_final.reset_index()
-        csv_final = csv_final.rename(columns={"index": "일시"})
+        csv_final = process_one_site(csv_buoy_list, csv_list)
 
         csv_final.to_csv(f"{cfg.qc_csv_path}/{cfg.station}_{tmp_site}.csv")
 

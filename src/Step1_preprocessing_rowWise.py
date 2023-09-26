@@ -182,7 +182,7 @@ def get_meteoTsunami_indices() -> list:
 def get_xy_from_obs(cfg: OmegaConf) -> tuple:
     """index, column변경하기, lagging 변수 추가 등"""
 
-    _csv = pd.read_csv(f"{cfg.qc_csv_path}/{cfg.station}_{cfg.site}.csv")
+    _csv = pd.read_csv(f"{cfg.data_path}/{cfg.station}_{cfg.site}.csv")
     _csv = _csv.rename(columns={"일시": "time"})
     _csv = _csv.set_index("time")
     _csv.index = pd.to_datetime(_csv.index)
@@ -293,35 +293,27 @@ def get_tide_pred(cfg: OmegaConf) -> pd.DataFrame:
 
     assert len(csvs) > 0, "no csv available !"
 
-    itv = 60
+    INTERVAL = 60
 
-    for i, csv in enumerate(csvs):
+    items = []
+    for csv in csvs:
         csv_path = f"{cfg.TWH.tide_pred_path}/{csv}"
-        if i == 0:
-            df = pd.read_csv(csv_path)
-            df = df.set_index("record_time")
-            df.index = pd.to_datetime(df.index)
-            df = df.sort_index()  # 뒤에서 일정 간격으로 리샘플링하므로 시간순서 맞춰야함
-            df = df.iloc[::itv]
-        else:
-            df_tmp = pd.read_csv(csv_path)
-            df_tmp = df_tmp.set_index("record_time")
-            df_tmp.index = pd.to_datetime(df_tmp.index)
-            df_tmp = df_tmp.sort_index()  # 뒤에서 일정 간격으로 리샘플링하므로 시간순서 맞춰야함
-            # 1시간 간격 resampling
-            # FIXME 1시간 average하는게 좀 더 통상적이래
-            df_tmp = df_tmp.iloc[::itv]
 
-            assert (
-                len(df.index.intersection(df_tmp.index)) == 0
-            ), "each csv has duplicated informations !"
+        df = pd.read_csv(csv_path)
+        df = df.set_index("record_time")
+        df.index = pd.to_datetime(df.index)
+        df = df.sort_index()  # 뒤에서 일정 간격으로 리샘플링하므로 시간순서 맞춰야함
+        # 1시간 간격 resampling
+        # df = df.iloc[::INTERVAL]
+        df = df.resample(f"{INTERVAL}T").mean()
 
-            df = pd.concat([df, df_tmp])
+        items.append(df)
 
-    df = df.sort_index()
-    df.tide_level = df.tide_level / 100
+    df_merged = pd.concat(items, axis=0)
+    df_merged = df_merged.sort_index()
+    df_merged.tide_level = df_merged.tide_level / 100
 
-    return df
+    return df_merged
 
 
 def get_yTWHLag_and_yResLag(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
@@ -341,14 +333,15 @@ def get_yTWHLag_and_yResLag(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
     )
 
     # 시간 format이 달라서 변환해야함.
-    test = [item.replace("/", "-") if "/" in item else item for item in df_TWH.datetime]
+    time_stringFormat_fixed = [
+        item.replace("/", "-") if "/" in item else item for item in df_TWH.datetime
+    ]
     if cfg.station == "Tongyeong":
         # 통영에 특정 시간이 이상하게 기록되어서 하드코딩 조치함.
-        idx = [i for i, item in enumerate(test) if len(item) < 19]
-        test[idx[0]] = "2" + test[idx[0]]
+        idx = [i for i, item in enumerate(time_stringFormat_fixed) if len(item) < 19]
+        time_stringFormat_fixed[idx[0]] = "2" + time_stringFormat_fixed[idx[0]]
 
-    df_TWH.datetime = pd.to_datetime(test)  # 이거 시간 오래걸림. 그래도 resampling 전에 해야함...
-    df_TWH = df_TWH.set_index(df_TWH.datetime)
+    df_TWH = df_TWH.set_index(pd.to_datetime(time_stringFormat_fixed))
     df_TWH = df_TWH.sort_index()
     df_TWH = df_TWH.drop(columns=["datetime"])
 
@@ -377,6 +370,9 @@ def get_yTWHLag_and_yResLag(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
 
     # TWH 후처리
     df_TWH_filtered.TWH = df_TWH_filtered.TWH / 100  # 단위 변환
+    # TODO:
+    # A value is trying to be set on a copy of a slice from a DataFrame.
+    # Try using .loc[row_indexer,col_indexer] = value instead
 
     # 예측조위 중복인덱스 처리
     idx_for_x2 = []
@@ -549,6 +545,8 @@ def preprocess_pipeline_HTY_rowWise(cfg: OmegaConf) -> None:
             cfg.site = site
 
             if "TWH" in cfg.exp_name:
+                # TODO: TWH의 경우, 총수위, 잔차는 같은항의 site별로 모두 동일하므로
+                # for loop 안돌려도 됨. . . 그럼 시간 병목 조금 해소될듯
                 x, y_TWH, y_residual = get_xy(cfg)
             else:
                 x, y = get_xy(cfg)
@@ -628,7 +626,9 @@ def preprocess_pipeline_HTY_rowWise(cfg: OmegaConf) -> None:
         if "TWH" in cfg.exp_name:
             if not is_df_column_sorted_in_timeOrder(cfg, y_TWH_merged, is_future=True):
                 y_TWH_merged = y_TWH_merged.iloc[:, ::-1]
-            if not is_df_column_sorted_in_timeOrder(cfg, y_residual_merged, is_future=True):
+            if not is_df_column_sorted_in_timeOrder(
+                cfg, y_residual_merged, is_future=True
+            ):
                 y_residual_merged = y_residual_merged.iloc[:, ::-1]
         else:
             if not is_df_column_sorted_in_timeOrder(cfg, y_merged, is_future=True):

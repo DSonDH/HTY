@@ -7,8 +7,12 @@ import pandas as pd
 
 from omegaconf import OmegaConf
 from sklearn.model_selection import StratifiedGroupKFold
-from Step1_preprocessing_columnWise import ports_code2en_dict, preprocess_pipeline_HTY_columnWise
+from Step1_preprocessing_columnWise import (
+    ports_code2en_dict,
+    preprocess_pipeline_HTY_columnWise,
+)
 from Step1_preprocessing_rowWise import preprocess_pipeline_HTY_rowWise
+from utils import get_column_siteBoundary
 
 
 class Custom_kfold_CV:
@@ -86,7 +90,7 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
 
         elif cfg.merging_each_site_fashion == "row":
             preprocess_pipeline_HTY_rowWise(cfg)
-            
+
         else:
             raise ValueError("site merging fashion unrecognizable!")
 
@@ -102,22 +106,27 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
                 names.append(f"{c1}_{c2}")
         X = X.set_axis(names, axis=1)
 
+    site_boundary = get_column_siteBoundary(cfg, X.columns)
+
     # multi-index를 쓰는 경우 어떻게 활용하는지 테스트 잠깐 ...
     # test1 = X.loc["2013-01-01 02:00:00" : "2013-01-01 04:00:00"]
     # test1 = X.xs("2013-01-01 02:00:00", level=1)
     # test2 = X.xs("외연도", level=0)
 
-    # give meta typhoon informations
-    meta["is_typhoon"] = X.is_typhoon
-    weight_by = cfg.give_weight_by.criteria
-    weight_name = f"weight_by_{weight_by.split('_')[0]}"
-    meta[weight_name] = X[weight_name]
-    meta["site"] = X["site"]
-    meta["datetime"] = X["datetime"]
-    
+    # 원하는 지점 X의 meta를 추출한다
+    for site_idx in range(len(site_boundary) - 1):
+        X_tmp = X.iloc[:, site_boundary[0 + site_idx] : site_boundary[1 + site_idx]]
+        if X_tmp.site[0] == cfg.site:
+            break
+
+    # 원하는 지점의 datetime, weight_by~~, is_typhoon을 뽑는다
+    for item in cfg.meta_types:
+        meta[item] = X_tmp[item]
+
     # remove meta from X
+    # 다른지점의 lagging 변수는 살린다
     X = X.drop(columns=list(meta.keys()))
-    
+
     if cfg.each_input_feature:
         # target과 동일한 feature만 입력으로 사용
         X = X.filter(like=cfg.pred_feature)
@@ -137,6 +146,10 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
         assert False, "Write your elegant code here!"
 
     y = _y.filter(like=cfg.pred_feature)
+    if "TWH" in cfg.exp_name and isinstance(cfg.pred_hour, int):
+        y = y.iloc[:, site_idx]  # 다 같은건데 일단은 이렇게 구현해놓음
+    else:
+        assert False, "Logic 새로 코드로 구현해야할듯 ?"
 
     # y = _y.filter(regex=r"(ws|ap)")  # multiple regular expression
 
@@ -155,6 +168,9 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     X_nonan = X.iloc[np.flatnonzero(~drop_mask)]
     y_nonan = y.iloc[np.flatnonzero(~drop_mask)]
 
+    if y_nonan.ndim == 1:
+        y_nonan = pd.DataFrame(y_nonan)
+
     # apply to meta typhoon informations
     for key in meta.keys():
         meta[key] = meta[key][~drop_mask]
@@ -169,6 +185,7 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     (X_nonan.wh_lag00 >= 3).sum()
     # X_nonan[X_nonan.site == "덕적도"]["weight_by_wh"].sum()
     # X_nonan[X_nonan.site == "외연도"]["weight_by_wh"].sum()
+
 
 def load_img_data(cfg: OmegaConf) -> tuple:
     """laod image data list

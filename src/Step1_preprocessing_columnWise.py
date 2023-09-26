@@ -51,8 +51,7 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
         합친 후에도 timestamp_index로 개체를 부르면 여러군데 동시에 불러와지므로
         원치않는 결과가 나올 수 있음.
     """
-    csvs = os.listdir(f"{cfg.qc_csv_path}")
-    csvs = [item for item in csvs if cfg.station in item]
+    csvs = os.listdir(f"{cfg.data_path}/{cfg.station}/해양기상부이")
     sites = [item.split("_")[-1][:-4] for item in csvs]
 
     if "TWH" in cfg.exp_name and cfg.TWH.train_with == "step1Te":
@@ -75,6 +74,8 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
             x["site"] = site
             x["datetime"] = x.index
 
+            # code내에 하드코딩하지말고,
+            #TODO: cfg.meta_types에 명시한 정보대로 메타정보 추가
             if cfg.give_weight_by is not None:
                 if "TWH" in cfg.exp_name:
                     dummy = cfg.give_weight_by.criteria
@@ -109,17 +110,47 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
                 x.loc[time_indices_v2, "is_typhoon"] = 1
                 print(f"{len(time_indices_v2)} hours of typhoon informations updated !")
 
+            # 합치기 전에 개별 site 데이터 시간순서 정렬
+            if not is_df_column_sorted_in_timeOrder(cfg, x):
+                x = x.iloc[:, ::-1]
             x_merging_all_sites.append(x)
+
             if "TWH" in cfg.exp_name:
+                if not is_df_column_sorted_in_timeOrder(cfg, y_TWH, is_future=True):
+                    y_TWH = y_TWH.iloc[:, ::-1]
+                if not is_df_column_sorted_in_timeOrder(
+                    cfg, y_residual, is_future=True
+                ):
+                    y_residual_merged = y_residual_merged.iloc[:, ::-1]
                 y_TWH_merging_all_sites.append(y_TWH)
                 y_residual_merging_all_sites.append(y_residual)
+
             else:
+                if not is_df_column_sorted_in_timeOrder(cfg, y, is_future=True):
+                    y = y.iloc[:, ::-1]
                 y_merging_all_sites.append(y)
 
         # all site merging and save it
+        if cfg.merging_each_site_fashion == "column":
+            axis = 1
+        elif cfg.merging_each_site_fashion == "row":
+            axis = 0
+        else:
+            raise ValueError("Unknown site merging fashion!")
+
+        # merge x
         assert (
             len(set([item.shape[1] for item in x_merging_all_sites])) == 1
         ), "x column size mismatch !"
+        x_merged = pd.concat(x_merging_all_sites, axis=axis)
+
+        # merge y
+        """ 여러 지점 합치는 방식 (column-wise) 구현 고찰
+        column별로 합치면, 모델이 site마다 나와서, 
+        어떤 경우는 site1의 gt값, 어떤 경우는 site2의 gt값으로 한댔음.
+        합쳐서 저장하는건 이 함수의 역할의 끝.
+        사이트 원하는거 추출해서 쓰는거는 pre_train_ml의 역할로 남기자.
+        """
         if "TWH" in cfg.exp_name:
             assert (
                 len(set([item.shape[1] for item in y_TWH_merging_all_sites])) == 1
@@ -127,35 +158,18 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
             assert (
                 len(set([item.shape[1] for item in y_residual_merging_all_sites])) == 1
             ), "y column size mismatch !"
-            y_TWH_merged = pd.concat(y_TWH_merging_all_sites, axis=1)
-            y_residual_merged = pd.concat(y_residual_merging_all_sites, axis=1)
+            y_TWH_merged = pd.concat(y_TWH_merging_all_sites, axis=axis)
+            y_residual_merged = pd.concat(y_residual_merging_all_sites, axis=axis)
         else:
             assert (
                 len(set([item.shape[1] for item in y_merging_all_sites])) == 1
             ), "y column size mismatch !"
-            y_merged = pd.concat(y_merging_all_sites, axis=1)
+            y_merged = pd.concat(y_merging_all_sites, axis=axis)
 
-        x_merged = pd.concat(x_merging_all_sites, axis=1)
+        # multi-index version merging
         # merge along row direction with multi-index (site_name, TimeStamp)
         # x_merged = pd.concat(x_to_be_merged, axis=0, keys=sites)
         # y_merged = pd.concat(y_to_be_merged, axis=0, keys=sites)
-
-        # lagging 순서가 중요한 특히 iter, chain 모드에서는
-        # lagging끝이 맨 왼쪽, lagging00이 맨 오른쪽에 있어야함.
-
-        if not is_df_column_sorted_in_timeOrder(cfg, x_merged):
-            x_merged = x_merged.iloc[:, ::-1]
-
-        if "TWH" in cfg.exp_name:
-            if not is_df_column_sorted_in_timeOrder(cfg, y_TWH_merged, is_future=True):
-                y_TWH_merged = y_TWH_merged.iloc[:, ::-1]
-            if not is_df_column_sorted_in_timeOrder(
-                cfg, y_residual_merged, is_future=True
-            ):
-                y_residual_merged = y_residual_merged.iloc[:, ::-1]
-        else:
-            if not is_df_column_sorted_in_timeOrder(cfg, y_merged, is_future=True):
-                y_merged = y_merged.iloc[:, ::-1]
 
     if not cfg.processed_obs_path.endswith(".pkl"):
         save_fullPath = (

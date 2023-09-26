@@ -50,6 +50,8 @@ step 3. get final performance or visualize results
     - df = df.sort_index()로 시간 순서 맞추기
     - 여러 지점 합치고 나서도 sort_index() 쓰기
     - lagging은 큰숫자부터 작은 숫자로, pred_label은 작은숫자부터 큰 숫자로.
+    - 최적화 팁 : for loop 안에서 concat하지 말고, item들을 따로 list에 모은뒤에 나중에 한번에 pd.concat(items, axis=?)하기
+    
     
   0. 또다시 태풍정보 기상청 정보로 해야함. 자료 간격이 일정하지 않으니, 코딩이 좀 복잡해질듯
   1. 1시간 리샘플링 말고 평균하기
