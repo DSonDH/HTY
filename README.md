@@ -44,8 +44,16 @@ step 2. do trainig / tuning
 step 3. get final performance or visualize results
 
 ## TODOs
-  ## lagging 변수 이름 규칙을 정해야할듯 ?
-  ## 시계열 데이터 다루는 convention을 정리하자.
+  ### raw data 처리할때 테스트 할 항목 정리
+    - nan을 빈칸으로? -로? ""로 ?
+    - timestamp index 중복이 존재하는 경우 어떤걸 선택할지 
+      아님 아예 파일 자체를 바꾸던지
+    - 시간에 따라서 column 갯수가 유지가 되는지, 
+      시간에 따라서 다른 특징이 덮어씌워지진 않는지 (수온에 기압값이 써지고 막 ...)
+    - 시간 순서에 따라서 sorting먼저 하기. 시간 순서가 엉터리일 수 있음
+
+  ### lagging 변수 이름 규칙을 정해야할듯 ?
+  ### 시계열 데이터 다루는 convention을 정리하자.
     - index를 시간으로 하기
     - df = df.sort_index()로 시간 순서 맞추기
     - 여러 지점 합치고 나서도 sort_index() 쓰기

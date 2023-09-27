@@ -15,89 +15,188 @@ LAT_LON_DICT = {
     "Tongyeong": (34.23, 128.13),
 }
 
+RENAMER_KMA = {
+    "일시": "datetime",
+    "풍속(m/s)": "ws",
+    "현지기압(hPa)": "ap",
+    "유의파고(m)": "wh",  # 단위 체크
+    "파주기(sec)": "wp",
+}
 
-def process_one_site(one_buoy_site: str, csv_list: list) -> pd.DataFrame:
-    csv = pd.DataFrame()
+RENAMER_KHOA = {
+    # "관측시간": "datetime",
+    "풍속(m/s)": "ws",
+    "기압(hPa)": "ap",
+    "유의파고(MOSE.HF)(m)": "wh",
+    "유의파주기(MOSE.HF)(sec)": "wp",
+}
 
+
+def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
+    """자료 합치고, qc할거 하고 중간과정 저장하기"""
+    # Incheon : 해양기상
+    # Janghang : 해양기상, 홍수통제
+    # Tongyeong : 해양기상, 해양관측
+
+    # buoyKMA
+    csv = pd.DataFrame(
+        index=pd.date_range(
+            "2013-01-01 00:00",
+            "2023-01-01 00:00",
+            freq="60T",
+            inclusive="left",
+        )
+    )
+    csv_buoyKMA_dirs = os.listdir(f"{cfg.data_path}/{cfg.station}/해양기상부이")
+    for i, csv_buoyKMA in enumerate(csv_buoyKMA_dirs):
+        csv_buoyKMA_tmp = pd.read_csv(
+            f"{cfg.data_path}/{cfg.station}/해양기상부이/{csv_buoyKMA}",
+            encoding="euc-kr",
+        )
+        new_name_buoyKMA = [
+            item + "-buoyKMA" if item != "datetime" else item
+            for item in RENAMER_KMA.values()
+        ]
+        new_name_buoyKMA_dict = {
+            item: value
+            for item, value in zip(RENAMER_KMA.values(), new_name_buoyKMA)
+        }
+        csv_buoyKMA_tmp = csv_buoyKMA_tmp.rename(columns=RENAMER_KMA)[
+            RENAMER_KMA.values()
+        ]
+        csv_buoyKMA_tmp = csv_buoyKMA_tmp.rename(columns=new_name_buoyKMA_dict)
+        csv_buoyKMA_tmp.datetime = pd.to_datetime(csv_buoyKMA_tmp.datetime)
+        csv_buoyKMA_tmp = csv_buoyKMA_tmp.set_index("datetime")
+        csv_buoyKMA_tmp.sort_index(inplace=True)
+        csv_buoyKMA_tmp.drop_duplicates(keep="last", inplace=True)
+
+        # column 별로 이름 다르게 csv에 합치기
+        for feat in new_name_buoyKMA[1:]:
+            csv[f"{feat}{i + 1}"] = csv_buoyKMA_tmp[feat]
+
+    # ASOS
+    csv_asos_dirs = os.listdir(f"{cfg.data_path}/{cfg.station}/종관기상관측")
+    if len(csv_asos_dirs) == 0:
+        csv[f"rain1"] = 1
+        csv[f"solarRadiation1"] = 1
+        csv[f"rain2"] = 1
+        csv[f"solarRadiation2"] = 1
+    else:
+        for csv_asos in csv_asos_dirs:
+            csv_asos_tmp = pd.read_csv(
+                f"{cfg.data_path}/{cfg.station}/종관기상관측/{csv_asos}",
+                encoding="euc_kr",
+            )
+            # csv_hongsu.index = pd.to_datetime(csv_hongsu.index)
+            csv_asos_tmp = csv_asos_tmp.replace(" ", np.nan)
+            csv_asos_tmp.일시 = pd.to_datetime(csv_asos_tmp.일시)
+            csv_asos_tmp = csv_asos_tmp.set_index("일시")
+            csv_asos_tmp.sort_index(inplace=True)
+
+            if "강수량(mm)" in csv_asos_tmp.columns:
+                csv[f"rain{i + 1}"] = csv_asos_tmp["강수량(mm)"]
+                # matching index에만 강수량 추가되는거 확인함
+            else:
+                csv[f"rain{i + 1}"] = 1
+
+            if "일사량" in csv_asos_tmp.columns:
+                csv[f"solarRadiation{i + 1}"] = csv_asos_tmp["일사량"]
+                # matching index에만 강수량 추가되는거 확인함
+            else:
+                csv[f"solarRadiation{i + 1}"] = 1
+
+    # 해양관측부이 자료 읽기
+    if cfg.station == "Tongyeong":
+        csv_buoyKHOA = pd.read_csv(
+            f"{cfg.data_path}/{cfg.station}/해양관측부이/해양관측부이_남해동부.csv",
+            encoding="euc_kr",
+            low_memory=False,
+        )
+        csv_buoyKHOA.관측시간 = pd.to_datetime(csv_buoyKHOA.관측시간)
+        csv_buoyKHOA = csv_buoyKHOA.set_index("관측시간")
+        csv_buoyKHOA.index = csv_buoyKHOA.index.rename("datetime")
+        csv_buoyKHOA.sort_index(inplace=True)
+        # 210901 00:00부터 염분이 사라지고 칼럼인덱스가 하나씩 줄어들어서, 예외처리해야함.
+        index_debug = csv_buoyKHOA.index.get_loc("2021-09-01 00:00:00")
+
+        # new_name_buoyKHOA = [
+        #     item + "-buoyKHOA" if item != "datetime" else item
+        #     for item in RENAMER_KHOA.values()
+        # ]
+
+        csv_buoyKHOA_normal = csv_buoyKHOA.iloc[:index_debug]
+        csv_buoyKHOA_error = csv_buoyKHOA[index_debug:]
+
+        errorFix_column_index = [
+            csv_buoyKHOA_normal.columns.get_loc(item) - 1
+            for item in list(RENAMER_KHOA.keys())
+        ]
+
+        columns_after = csv_buoyKHOA_error.columns[errorFix_column_index]
+        # columns_before = csv_buoyKHOA_error.columns[
+        #     [item + 1 for item in errorFix_column_index]
+        # ]
+        csv_buoyKHOA_error = csv_buoyKHOA_error.loc[:, columns_after]
+
+        RENAMER_KHOA_error = {
+            columns_after[i]: list(RENAMER_KHOA.values())[i]
+            for i in range(len(RENAMER_KHOA))
+        }
+
+        csv_buoyKHOA_normal = csv_buoyKHOA_normal.rename(columns=RENAMER_KHOA)[
+            RENAMER_KHOA.values()
+        ]
+        csv_buoyKHOA_error = csv_buoyKHOA_error.rename(
+            columns=RENAMER_KHOA_error
+        )[RENAMER_KHOA_error.values()]
+
+        csv_buoyKHOA_refined = pd.concat(
+            [csv_buoyKHOA_normal, csv_buoyKHOA_error], axis=0
+        )
+
+        csv_buoyKHOA_refined.drop_duplicates(keep="last", inplace=True)
+
+        intersection = csv.index.intersection(csv_buoyKHOA_refined.index)
+        for feature in cfg.input_features:
+            csv[f"{feature}-buoyKHOA"] = np.nan
+            csv.loc[
+                intersection, f"{feature}-buoyKHOA"
+            ] = csv_buoyKHOA_refined.loc[intersection, f"{feature}"]
+
+    # 홍수통제소 자료 읽기
     if cfg.station == "Janghang":
-        # buoy 자료 읽기
-        csv_buoy = pd.read_csv(
-            f"{cfg.raw_csv_path}/{one_buoy_site}",
-            encoding="euc-kr",
-            index_col="일시",
-        )
-        csv_buoy.index = pd.to_datetime(csv_buoy.index)
+        csv_hongsu_dirs = os.listdir(f"{cfg.data_path}/{cfg.station}/홍수통제소")
+        csv_hongsu_list = []
+        for i, csv_hongsu in enumerate(csv_hongsu_dirs):
+            csv_hongsu_tmp = pd.read_csv(
+                f"{cfg.data_path}/{cfg.station}/홍수통제소/{csv_hongsu}",
+                encoding="euc_kr",
+            )
+            csv_hongsu_tmp.index = pd.to_datetime(csv_hongsu_tmp.index)
+            csv_hongsu_tmp.sort_index(inplace=True)
+            csv_hongsu_tmp = csv_hongsu_tmp.replace(" ", np.nan)
 
-        # 홍수통제소 자료 읽기
-        # TODO 서천군이 그나마 쓸만한 자료같고, 청양군은 장항 두 지점과 너무 멀어보여서 뺌.
-        idx_hongsu = [i for i in range(len(csv_list)) if "서천군" in csv_list[i]][0]
-
-        csv_hongsu = pd.read_csv(
-            f"{cfg.raw_csv_path}/{csv_list[idx_hongsu]}",
-            encoding="euc-kr",
-            index_col="시간",
-        )
-        csv_hongsu.index = pd.to_datetime(csv_hongsu.index)
-        csv_hongsu = csv_hongsu.replace(" ", np.nan)
-
-        # 아래 둘 단위는 ... 그냥 쓰도록 함. 어차피 해양 부이랑 다른 속성의 정보니까.
-        # 부이, 홍수통제소 정보 합침
-        csv_buoy["수위"] = csv_hongsu.수위
+            # 아래 둘 단위는 ... 그냥 쓰도록 함. 어차피 해양 부이랑 다른 속성의 정보니까.
+            # 부이, 홍수통제소 정보 합침
+            csv[f"riverHeight{i + 1}"] = csv_hongsu_tmp.수위
         # 유량은 전부다 0이라 안넣음
         # csv_tmp0["유량"] = csv_tmp1.유량
 
-        csv = csv_buoy.copy()
-        csv = csv.reset_index()
-
-    else:
-        csv = pd.read_csv(f"{cfg.raw_csv_path}/{one_buoy_site}", encoding="euc-kr")
-
     assert len(csv) > 0, "recorded csv has no informations !"
-
-    renamer = {
-        "일시": "일시",
-        "풍속(m/s)": "풍속",
-        "현지기압(hPa)": "기압",
-        "유의파고(m)": "파고",  # 단위 체크
-        "파주기(sec)": "파주기",
-    }
-
-    if cfg.station == "Janghang":
-        renamer.update({"수위": "riverHeight"})
-        # renamer.update({"수위": "riverHeight", "유량": "flowAmount"})
-
-    csv = csv.rename(columns=renamer)[renamer.values()]
-    csv = csv.set_index(pd.to_datetime(csv.일시))
-    csv = csv.drop(columns=["일시"])
-    csv = csv.sort_index()
-
-    new_index = pd.date_range("2013-01-01 00:00:00", "2022-12-31 23:59:00", freq="60T")
 
     # =========== qc ===========
     # 기압 튀는값 제거
-    csv.loc[csv.기압.diff().abs() >= 20, "기압"] = np.nan
+
+    csv = csv.replace("-", np.nan)
+    csv = csv.astype(float)
+    for feat in csv.filter(like="ap").columns:
+        csv.loc[csv[feat].diff().abs() >= 20, feat] = np.nan
 
     # 풍속 0값 제거
-    csv.loc[csv.풍속 == 0, "풍속"] = np.nan
+    for feat in csv.filter(like="ws").columns:
+        csv.loc[csv[feat] == 0, feat] = np.nan
 
-    # # csv 간격이 일정하지 않음 !!
-    # (csv.index[1:] - csv.index[:-1]).unique()
-
-    csv_final = pd.DataFrame(index=new_index)
-
-    for column in csv.columns:
-        csv_final.loc[csv.index, column] = csv[column]
-
-    assert len(csv_final) == len(new_index), "csv time index has stange time values"
-    # 아래 merging 방법은 인덱스가 이상하게 합쳐짐 ... 왜지
-    # csv_final2 = pd.merge(csv_final, csv, left_index=True, right_index=True, how="outer")
-    # csv_final3 = csv_final.join(csv)
-    # csv_final.index = new_index
-
-    csv_final = csv_final.reset_index()
-    csv_final = csv_final.rename(columns={"index": "일시"})
-
-    return csv_final
+    return csv
 
 
 def preprocess(cfg: OmegaConf) -> None:
@@ -126,10 +225,10 @@ def preprocess(cfg: OmegaConf) -> None:
     assert len(csv_buoy_list) > 0, "no raw file available !"
 
     all_sites = [item.split("_")[-1][:-4] for item in csv_buoy_list]
-    for i, tmp_site in enumerate(all_sites):
-        csv_final = process_one_site(csv_buoy_list, csv_list)
+    # for i, tmp_site in enumerate(all_sites):
+    #     csv_final = merge_observatories_and_qc(csv_buoy_list, csv_list)
 
-        csv_final.to_csv(f"{cfg.qc_csv_path}/{cfg.station}_{tmp_site}.csv")
+    #     csv_final.to_csv(f"{cfg.qc_csv_path}/{cfg.station}_{tmp_site}.csv")
 
 
 if __name__ == "__main__":

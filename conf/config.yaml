@@ -58,7 +58,7 @@ TWH:
 
 # ============== iteration lists
 for_loop_items: [stations, pred_features, model_versions, models, pred_hours]
-stations: [Incheon, Janghang, Tongyeong]
+stations: [Janghang, Tongyeong, Incheon]
 pred_features: [residual] # ap, ws, wh , wp, residual
 input_features: [ap, ws, wh , wp]
 input_feature_kor: [기압, 풍속, 파고, 파주기]
