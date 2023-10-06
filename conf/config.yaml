@@ -110,6 +110,8 @@ preprocess_ws_window_in_hour: 6
 min_periods: 1
 processed_obs_path: ./data/processed
 data_img_path:
+check_obs_missing_ratio: true
+check_obs_by_drawing: true
 # ==============
 
 dl_or_ml: # 모델 타입별로 어떤 함수를 call할지 결정하기위해 만듦

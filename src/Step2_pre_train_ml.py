@@ -13,6 +13,7 @@ from Step1_preprocessing_columnWise import (
 )
 from Step1_preprocessing_rowWise import preprocess_pipeline_HTY_rowWise
 from utils import get_column_siteBoundary
+from utils_visualize_HTY import draw_time_series_input_and_save
 
 
 class Custom_kfold_CV:
@@ -127,9 +128,9 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     # 원하는 지점의 datetime, weight_by~~, is_typhoon을 뽑는다
     for item in cfg.meta_types:
         if not "TWH" in cfg.exp_name:
-            meta[item] = X_tmp[item] 
+            meta[item] = X_tmp[item]
         else:
-            meta[item] = X[item] 
+            meta[item] = X[item]
 
     # remove meta from X
     # 다른지점의 lagging 변수는 살린다
@@ -154,7 +155,7 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
         assert False, "Write your elegant code here!"
 
     y = _y.filter(like=cfg.pred_feature)
-    if not("TWH" in cfg.exp_name and isinstance(cfg.pred_hour, int)):
+    if not ("TWH" in cfg.exp_name and isinstance(cfg.pred_hour, int)):
         assert False, "Logic 새로 코드로 구현해야할듯 ?"
 
     # y = _y.filter(regex=r"(ws|ap)")  # multiple regular expression
@@ -174,19 +175,44 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     X_nonan = X.iloc[np.flatnonzero(~drop_mask)]
     y_nonan = y.iloc[np.flatnonzero(~drop_mask)]
 
-    # FIXME: missing value가 많은 이유는 column별로 쌓아서 결측 조건이 늘어났기 때문이다.
-    # row로 쌓았으면 결측도 없고 instance갯수도 배로 늘어났을듯
-    print(f"missing ratio of X : {sum(drop_mask) / len(X) * 100}")
-    for col in X.columns:
-        feat_tmp = X[col]
-        missing_one_feat = sum(feat_tmp.isna()) / len(feat_tmp) * 100
-        print(f"missing ratio of {col} : {missing_one_feat}")
-    print()
+    if cfg.check_obs_missing_ratio:
+        print(f"missing ratio of X : {sum(drop_mask) / len(X) * 100 :.2f}")
+        for col in X.columns:
+            feat_tmp = X[col]
+            missing_one_feat = sum(feat_tmp.isna()) / len(feat_tmp) * 100
+            print(f"missing ratio of {col} : {missing_one_feat :.2f}")
+        print()
 
+    if cfg.check_obs_by_drawing:
+        if not os.path.exists("results/input_visualization"):
+            os.makedirs("results/input_visualization")
+
+        for col in X.filter(like="lag00").columns:
+            X_tmp = X[col]
+
+            indices = X_tmp.index[:: 24 * 60].to_list()
+            indices.append(X_tmp.index[-1])
+            for i, time in enumerate(indices[:-1]):
+                save_path = f"results/input_visualization/{col}_{time}.jpg"
+                data = X.loc[time : indices[i + 1], col]
+                x_index = np.arange(len(data))
+                x_ticks = x_index[:: 24 * 11]
+                xticklabels = data.iloc[x_ticks].index
+
+                draw_time_series_input_and_save(
+                    cfg,
+                    data,
+                    x=x_index,
+                    label_name=col,
+                    save_path=save_path,
+                    x_ticks=x_ticks,
+                    xticklabels=xticklabels,
+                    dpi=100,
+                    dot_size=10,
+                )
+        print()
 
     X.columns
-
-
 
     if y_nonan.ndim == 1:
         y_nonan = pd.DataFrame(y_nonan)
