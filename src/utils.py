@@ -21,7 +21,9 @@ from sklearn.preprocessing import (
 # miscellaneous util files
 
 
-def convert_pred_hours(pred_hour_cfg: List[Union[str, int]]) -> Union[int, np.ndarray]:
+def convert_pred_hours(
+    pred_hour_cfg: List[Union[str, int]]
+) -> Union[int, np.ndarray]:
     """range나 category로 여러 시간대 표기한 것 시간 정보 뽑아내기.
     그냥 숫자 표기했으면 그 숫자 반환
 
@@ -103,7 +105,9 @@ def edit_params_to_optuna_style(
         args = list(_dict.values())[0]
 
         if method_str == "suggest_categorical":
-            assert len(args) > 0, "You should give candidates in the config file !"
+            assert (
+                len(args) > 0
+            ), "You should give candidates in the config file !"
             assert isinstance(
                 args, omegaconf.listconfig.ListConfig
             ), "suggest_categorical type should be a list!"
@@ -213,7 +217,9 @@ def get_mean_std(path):
 def calculate_img_dataset_mean_std(dataset: list) -> tuple:
     """모든 이미지 불러와서 mean, std 계산하고 평균치 반환"""
 
-    means_stds = process_map(get_mean_std, dataset, max_workers=10, chunksize=1)
+    means_stds = process_map(
+        get_mean_std, dataset, max_workers=10, chunksize=1
+    )
 
     mean_std = np.array(means_stds)
     # r, g, b 채널에 대한 각각의 평균 산출
@@ -272,10 +278,13 @@ def apply_fn_each_feature_inverse(
         transformer_tmp = transformers[feat_name]
 
         if d_te.ndim == 1:
-            d_te = transformer_tmp.inverse_transform(np.expand_dims(d_te, axis=1))
+            d_te = transformer_tmp.inverse_transform(
+                np.expand_dims(d_te, axis=1)
+            )
         else:
-            
-            idxes_y = [i for i, item in enumerate(y_features) if feat_name in item]
+            idxes_y = [
+                i for i, item in enumerate(y_features) if feat_name in item
+            ]
             for tmp_idx in idxes_y:
                 d_te[:, tmp_idx] = transformer_tmp.inverse_transform(
                     np.expand_dims(d_te[:, tmp_idx], axis=1)
@@ -285,7 +294,11 @@ def apply_fn_each_feature_inverse(
 
 
 def _transform_one_feature_each_timePoint(
-    fn: object, d_tr: np.ndarray, d_val: np.ndarray, d_te: np.ndarray, indices: list
+    fn: object,
+    d_tr: np.ndarray,
+    d_val: np.ndarray,
+    d_te: np.ndarray,
+    indices: list,
 ) -> tuple:
     """Apply distribution transformer for each feature
     왜 design matrix 통째로 안하냐고?
@@ -383,7 +396,10 @@ def apply_transformer(
         # 모든 lagging 다 가져와서 같이 처리
         idxes_x = [i for i, item in enumerate(X_obs.columns) if feat_x in item]
 
-        if given_transformers is not None and feat_x in given_transformers.keys():
+        if (
+            given_transformers is not None
+            and feat_x in given_transformers.keys()
+        ):
             transformer_tmp = given_transformers[feat_x]
         else:
             transformer_tmp = _get_fitted_transformer(
@@ -401,7 +417,9 @@ def apply_transformer(
         # X에 없는 feature / output이 y에 있지 않다는 가정!
         if cfg.is_regressor:
             # 모든 lagging 다 가져와서 같이 처리
-            idxes_y = [i for i, item in enumerate(y_obs.columns) if feat_x in item]
+            idxes_y = [
+                i for i, item in enumerate(y_obs.columns) if feat_x in item
+            ]
             if len(idxes_y) > 0:
                 y_tr, y_val, y_te = _transform_one_feature_each_timePoint(
                     transformer_tmp, y_tr, y_val, y_te, idxes_y
@@ -411,16 +429,24 @@ def apply_transformer(
     # transform 안된 y feature들 나중에 모아서 처리.
     # y feature is not in X features
     if cfg.is_regressor:
-        unprocessed_y_feat_names = y_features_unique - set(processed_y_feat_names)
+        unprocessed_y_feat_names = y_features_unique - set(
+            processed_y_feat_names
+        )
 
         for idx, feat_y in enumerate(list(unprocessed_y_feat_names)):
-            idxes_y = [i for i, item in enumerate(y_obs.columns) if feat_y in item]
+            idxes_y = [
+                i for i, item in enumerate(y_obs.columns) if feat_y in item
+            ]
 
-            if given_transformers is not None and feat_y in given_transformers.keys():
+            if (
+                given_transformers is not None
+                and feat_y in given_transformers.keys()
+            ):
                 transformer_tmp_y = given_transformers[feat_y]
             else:
                 transformer_tmp_y = _get_fitted_transformer(
-                    np.expand_dims(y_tr[:, idxes_y[0]], axis=1), transformer_name
+                    np.expand_dims(y_tr[:, idxes_y[0]], axis=1),
+                    transformer_name,
                 )
 
             all_transformers.update({feat_y: transformer_tmp_y})
@@ -455,7 +481,9 @@ def is_df_column_sorted_in_timeOrder(
 
     # drop lagging-unrelated informations
     # FIXME hardcodiing !!
-    warnings.simplefilter(action="ignore", category=pd.errors.PerformanceWarning)
+    warnings.simplefilter(
+        action="ignore", category=pd.errors.PerformanceWarning
+    )
 
     # warning에 맞춰서 sorting하는 순간, 시간순서가 의미없이 바뀔 수 있음
     # 시간순서 관계없는 meta 제거
@@ -495,7 +523,9 @@ def is_df_column_sorted_in_timeOrder(
             return False
 
         else:
-            raise ValueError("The column of given DataFrame is irregularly sorted!")
+            raise ValueError(
+                "The column of given DataFrame is irregularly sorted!"
+            )
     else:
         # 과거자료는 index가 클수록 더 과거 미래자료임
         # : 내림차순이 시간순서
@@ -509,15 +539,21 @@ def is_df_column_sorted_in_timeOrder(
             return True
 
         else:
-            raise ValueError("The column of given DataFrame is irregularly sorted!")
+            raise ValueError(
+                "The column of given DataFrame is irregularly sorted!"
+            )
 
 
-def _get_timeIndexSiteBoundary(indicies: pd.core.indexes.datetimes.DatetimeIndex):
+def _get_timeIndexSiteBoundary(
+    indicies: pd.core.indexes.datetimes.DatetimeIndex,
+):
     """다른 site가 되는 지점을 반환. 같은  지점의 끝이 아니라, 다른 지점이 시작되는 위치!"""
     assert len(indicies) > 0, "given indices has no index"
 
     site_time_boundary = [
-        i + 1 for i in range(len(indicies[:-1])) if indicies[i] > indicies[i + 1]
+        i + 1
+        for i in range(len(indicies[:-1]))
+        if indicies[i] > indicies[i + 1]
     ]
 
     return site_time_boundary
@@ -542,7 +578,9 @@ def slice_index_into_timeIndexSiteBoundary(
     return indices_each_site, boundaries
 
 
-def get_intersect_df_of_timeIndexSiteBoundary(df1: pd.DataFrame, df2: pd.DataFrame):
+def get_intersect_df_of_timeIndexSiteBoundary(
+    df1: pd.DataFrame, df2: pd.DataFrame
+):
     """site 구분하면서 feature 합치는 함수
     df1, df2가 모두 같은 site갯수를 가진다 가정.
     1. 각 site별로 df1, df2 나눈다
@@ -550,10 +588,16 @@ def get_intersect_df_of_timeIndexSiteBoundary(df1: pd.DataFrame, df2: pd.DataFra
     3. 합쳐진 각 site정보를 합친다 (row-wise)
     """
     # 지점별 날짜 index, scaler index 얻음
-    indices_eachSite, boundaries1 = slice_index_into_timeIndexSiteBoundary(df1.index)
-    indices_eachSite2, boundaries2 = slice_index_into_timeIndexSiteBoundary(df2.index)
+    indices_eachSite, boundaries1 = slice_index_into_timeIndexSiteBoundary(
+        df1.index
+    )
+    indices_eachSite2, boundaries2 = slice_index_into_timeIndexSiteBoundary(
+        df2.index
+    )
 
-    assert len(indices_eachSite) == len(indices_eachSite2), "feature별 site수가 다름!"
+    assert len(indices_eachSite) == len(
+        indices_eachSite2
+    ), "feature별 site수가 다름!"
 
     # 지점별로 중복 날짜 추출해서 특징 합치기
     boundaries1.append(len(df1))
@@ -615,3 +659,22 @@ def get_column_siteBoundary(
     site_time_boundary.append(len(columns))
 
     return site_time_boundary
+
+
+def is_equivalent_time_interval(
+    interval: pd.core.indexes.datetimes.DatetimeIndex,
+    timeInterval: pd._libs.tslibs.timedeltas.Timedelta,
+) -> bool:
+    assert isinstance(
+        interval, pd.core.indexes.datetimes.DatetimeIndex
+    ), "only pd.core.indexes.datetimes.DatetimeIndex is allowed!"
+
+    analysis = interval.to_series().diff().unique()
+
+    if (
+        len(analysis) == 2
+        and analysis[0] == pd.NaT
+        and analysis[1] == timeInterval
+    ):
+        return True
+    return True

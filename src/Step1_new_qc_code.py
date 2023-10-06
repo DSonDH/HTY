@@ -77,12 +77,10 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
     # ASOS
     csv_asos_dirs = os.listdir(f"{cfg.data_path}/{cfg.station}/종관기상관측")
     if len(csv_asos_dirs) == 0:
-        csv[f"rain1"] = 1
-        csv[f"solarRadiation1"] = 1
-        csv[f"rain2"] = 1
-        csv[f"solarRadiation2"] = 1
+        csv[f"rain"] = -1
+        csv[f"solarRadiation"] = -1
     else:
-        for csv_asos in csv_asos_dirs:
+        for i, csv_asos in enumerate(csv_asos_dirs):
             csv_asos_tmp = pd.read_csv(
                 f"{cfg.data_path}/{cfg.station}/종관기상관측/{csv_asos}",
                 encoding="euc_kr",
@@ -94,16 +92,17 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
             csv_asos_tmp.sort_index(inplace=True)
 
             if "강수량(mm)" in csv_asos_tmp.columns:
-                csv[f"rain{i + 1}"] = csv_asos_tmp["강수량(mm)"]
                 # matching index에만 강수량 추가되는거 확인함
+                csv[f"rain{i + 1}"] = csv_asos_tmp["강수량(mm)"]
+                csv[f"rain{i + 1}"].fillna(0., inplace=True)
             else:
-                csv[f"rain{i + 1}"] = 1
+                csv[f"rain{i + 1}"] = 0
 
             if "일사량" in csv_asos_tmp.columns:
                 csv[f"solarRadiation{i + 1}"] = csv_asos_tmp["일사량"]
                 # matching index에만 강수량 추가되는거 확인함
             else:
-                csv[f"solarRadiation{i + 1}"] = 1
+                csv[f"solarRadiation{i + 1}"] = 0
 
     # 해양관측부이 자료 읽기
     if cfg.station == "Tongyeong":
@@ -156,6 +155,7 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
 
         csv_buoyKHOA_refined.drop_duplicates(keep="last", inplace=True)
 
+        # 여기서 30분 간격 -> 1시간 간격으로 변경됨
         intersection = csv.index.intersection(csv_buoyKHOA_refined.index)
         for feature in cfg.input_features:
             csv[f"{feature}-buoyKHOA"] = np.nan
@@ -170,7 +170,7 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
         for i, csv_hongsu in enumerate(csv_hongsu_dirs):
             csv_hongsu_tmp = pd.read_csv(
                 f"{cfg.data_path}/{cfg.station}/홍수통제소/{csv_hongsu}",
-                encoding="euc_kr",
+                encoding="euc_kr", index_col="시간"
             )
             csv_hongsu_tmp.index = pd.to_datetime(csv_hongsu_tmp.index)
             csv_hongsu_tmp.sort_index(inplace=True)
@@ -179,14 +179,14 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
             # 아래 둘 단위는 ... 그냥 쓰도록 함. 어차피 해양 부이랑 다른 속성의 정보니까.
             # 부이, 홍수통제소 정보 합침
             csv[f"riverHeight{i + 1}"] = csv_hongsu_tmp.수위
-        # 유량은 전부다 0이라 안넣음
-        # csv_tmp0["유량"] = csv_tmp1.유량
+
+    else:
+        csv[f"riverHeight"] = 1
 
     assert len(csv) > 0, "recorded csv has no informations !"
 
     # =========== qc ===========
     # 기압 튀는값 제거
-
     csv = csv.replace("-", np.nan)
     csv = csv.astype(float)
     for feat in csv.filter(like="ap").columns:

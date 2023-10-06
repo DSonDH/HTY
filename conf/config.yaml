@@ -51,19 +51,18 @@ TWH:
   csv_as_input_exp_name: asdfasdfasdf
   data_obs_suffix: ${exp_name}_trainBy_${TWH.train_with}
   TWH_path: /home/sdh/HTY/data/TWH
-  tide_pred_path: /home/sdh/HTY/data/tide_pred
   cv_periods_TWH: [
     [2020-06-01, 2020-09-30],
     ]
 
 # ============== iteration lists
 for_loop_items: [stations, pred_features, model_versions, models, pred_hours]
-stations: [Janghang, Tongyeong, Incheon]
+stations: [Tongyeong, Incheon, Janghang, ]  # FIXME:
 pred_features: [residual] # ap, ws, wh , wp, residual
 input_features: [ap, ws, wh , wp]
 input_feature_kor: [기압, 풍속, 파고, 파주기]
 
-meta_types: [is_typhoon, weight_by_, site, datetime]
+meta_types: [is_typhoon, weight_by_, datetime]  # site는 TWH - column 방향 stack에선 의미없음
 # weight_by_${give_weight_by.foi} 이렇게 되면 좋겠지만, 안되서 ... 코드 내에서 수정함
 
 models: [lgb] #[lgb, xgb]
@@ -90,6 +89,7 @@ lagging_duration: 6 # 48 hour lagging
 
 add_typhoon_info: true
 typhoon_by: KMA  # KMA or RSMC
+typhoon_period_by: distance  # waveheight
 typhoon_csv_path: ./data/typhoon_10year_forecast
 
 # input distribution changing / normalizing

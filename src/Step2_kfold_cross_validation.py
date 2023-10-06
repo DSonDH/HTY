@@ -93,6 +93,8 @@ def evaluate_kfoldCV_ML(
 
     # give less weight in y==0 samples
     class_weight = np.ones_like(y_obs.iloc[:, 0])
+    #FIXME: 파고 높을수록 가중치 높게 가중치 함수 적용 (currnt_WH-3)*50
+    #FIXME: 태풍기간 recorded_dates.py에 기록하기
     if cfg.give_weight_by is not None:
         weight_name = cfg.meta_types[1]
         mask = meta[weight_name] != 0

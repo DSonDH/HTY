@@ -51,12 +51,92 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
         합친 후에도 timestamp_index로 개체를 부르면 여러군데 동시에 불러와지므로
         원치않는 결과가 나올 수 있음.
     """
-    csvs = os.listdir(f"{cfg.data_path}/{cfg.station}/해양기상부이")
-    sites = [item.split("_")[-1][:-4] for item in csvs]
-
     if "TWH" in cfg.exp_name and cfg.TWH.train_with == "step1Te":
         ...
+        assert False, "write your elegant code here!"
     else:
+        if "TWH" in cfg.exp_name:
+            x, y_TWH, y_residual = get_xy(cfg)
+        else:
+            x, y = get_xy(cfg)
+
+        # additional meta information processing block
+        x["datetime"] = x.index
+
+        weight_item = list(
+            filter(lambda x: x.startswith("weight_by"), cfg.meta_types)
+        )
+        if len(weight_item) > 0:
+            if "TWH" in cfg.exp_name:
+                dummy = cfg.give_weight_by.criteria
+                criteria = dummy.split("_")[0]
+                threshold = float(dummy.split("_")[-1])
+                if criteria == "residual":
+                    boolean = y_residual["residual_00_TWH"] >= threshold
+                else:
+                    boolean = y_TWH["gt_01_TWH"].shift(-1) >= threshold
+
+                x[f"weight_by_{criteria}"] = 0
+                x.loc[x.index[boolean], f"weight_by_{criteria}"] = 1
+
+            else:
+                dummy = cfg.give_weight_by.criteria
+                criteria = dummy.split("_")[0]
+                threshold = float(dummy.split("_")[-1])
+                boolean = x[criteria]["lag00"] >= threshold
+
+                x[f"weight_by_{criteria}"] = 0
+
+                x.loc[x.index[boolean], f"weight_by_{criteria}"] = 1  # 4458
+                # x.iloc[np.where(boolean)][f"weight_by_{criteria}"] = 1
+
+        if "is_typhoon" in cfg.meta_types:
+            x["is_typhoon"] = 0
+            # x["typhoon_dist"] = cfg.give_weight_by.default_dist
+            # x["center_pressure"] = -100
+            # x["maxWS"] = -100
+
+            time_indices_v2 = get_typhoon_indices(cfg, x)
+            x.loc[time_indices_v2, "is_typhoon"] = 1
+            print(
+                f"{len(time_indices_v2)} hours of typhoon informations updated !"
+            )
+
+        if "TWH" in cfg.exp_name:
+            if not is_df_column_sorted_in_timeOrder(
+                cfg, y_TWH, is_future=True
+            ):
+                y_TWH = y_TWH.iloc[:, ::-1]
+            if not is_df_column_sorted_in_timeOrder(
+                cfg, y_residual, is_future=True
+            ):
+                y_residual_merged = y_residual_merged.iloc[:, ::-1]
+        else:
+            if not is_df_column_sorted_in_timeOrder(cfg, y, is_future=True):
+                y = y.iloc[:, ::-1]
+
+    # save
+    if not cfg.processed_obs_path.endswith(".pkl"):
+        save_fullPath = (
+            f"{cfg.processed_obs_path}/{cfg.station}_{cfg.data_obs_suffix}.pkl"
+        )
+    else:
+        save_fullPath = cfg.processed_obs_path
+
+    # save preprocessing results
+    if "TWH" in cfg.exp_name:
+        joblib.dump(
+            {
+                "x": x,
+                "y_TWH": y_TWH,
+                "y_residual": y_residual,
+            },
+            save_fullPath,
+        )
+    else:
+        joblib.dump({"x": x, "y": y}, save_fullPath)
+
+    """  #FIXME 여러 지점별로 구해서 합치는 방식
         x_merging_all_sites = []
         y_merging_all_sites = []
         y_TWH_merging_all_sites = []
@@ -75,8 +155,12 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
             x["datetime"] = x.index
 
             # code내에 하드코딩하지말고,
-            #TODO: cfg.meta_types에 명시한 정보대로 메타정보 추가
-            if cfg.give_weight_by is not None:
+            # TODO cfg.meta_types에 명시한 정보대로 메타정보 추가
+
+            weight_item = list(
+                filter(lambda x: x.startswith("weight_by"), cfg.meta_types)
+            )
+            if len(weight_item) > 0:
                 if "TWH" in cfg.exp_name:
                     dummy = cfg.give_weight_by.criteria
                     criteria = dummy.split("_")[0]
@@ -97,10 +181,12 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
 
                     x[f"weight_by_{criteria}"] = 0
 
-                    x.loc[x.index[boolean], f"weight_by_{criteria}"] = 1  # 4458
+                    x.loc[
+                        x.index[boolean], f"weight_by_{criteria}"
+                    ] = 1  # 4458
                     # x.iloc[np.where(boolean)][f"weight_by_{criteria}"] = 1
 
-            if cfg.add_typhoon_info:
+            if "is_typhoon" in cfg.meta_types:
                 x["is_typhoon"] = 0
                 # x["typhoon_dist"] = cfg.give_weight_by.default_dist
                 # x["center_pressure"] = -100
@@ -108,7 +194,9 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
 
                 time_indices_v2 = get_typhoon_indices(cfg, x)
                 x.loc[time_indices_v2, "is_typhoon"] = 1
-                print(f"{len(time_indices_v2)} hours of typhoon informations updated !")
+                print(
+                    f"{len(time_indices_v2)} hours of typhoon informations updated !"
+                )
 
             # 합치기 전에 개별 site 데이터 시간순서 정렬
             if not is_df_column_sorted_in_timeOrder(cfg, x):
@@ -116,7 +204,9 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
             x_merging_all_sites.append(x)
 
             if "TWH" in cfg.exp_name:
-                if not is_df_column_sorted_in_timeOrder(cfg, y_TWH, is_future=True):
+                if not is_df_column_sorted_in_timeOrder(
+                    cfg, y_TWH, is_future=True
+                ):
                     y_TWH = y_TWH.iloc[:, ::-1]
                 if not is_df_column_sorted_in_timeOrder(
                     cfg, y_residual, is_future=True
@@ -126,7 +216,9 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
                 y_residual_merging_all_sites.append(y_residual)
 
             else:
-                if not is_df_column_sorted_in_timeOrder(cfg, y, is_future=True):
+                if not is_df_column_sorted_in_timeOrder(
+                    cfg, y, is_future=True
+                ):
                     y = y.iloc[:, ::-1]
                 y_merging_all_sites.append(y)
 
@@ -145,21 +237,32 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
         x_merged = pd.concat(x_merging_all_sites, axis=axis)
 
         # merge y
-        """ 여러 지점 합치는 방식 (column-wise) 구현 고찰
-        column별로 합치면, 모델이 site마다 나와서, 
-        어떤 경우는 site1의 gt값, 어떤 경우는 site2의 gt값으로 한댔음.
-        합쳐서 저장하는건 이 함수의 역할의 끝.
-        사이트 원하는거 추출해서 쓰는거는 pre_train_ml의 역할로 남기자.
-        """
+        # 여러 지점 합치는 방식 (column-wise) 구현 고찰
+        # column별로 합치면, 모델이 site마다 나와서, 
+        # 어떤 경우는 site1의 gt값, 어떤 경우는 site2의 gt값으로 한댔음.
+        # 합쳐서 저장하는건 이 함수의 역할의 끝.
+        # 사이트 원하는거 추출해서 쓰는거는 pre_train_ml의 역할로 남기자.
+        
         if "TWH" in cfg.exp_name:
             assert (
-                len(set([item.shape[1] for item in y_TWH_merging_all_sites])) == 1
+                len(set([item.shape[1] for item in y_TWH_merging_all_sites]))
+                == 1
             ), "y column size mismatch !"
             assert (
-                len(set([item.shape[1] for item in y_residual_merging_all_sites])) == 1
+                len(
+                    set(
+                        [
+                            item.shape[1]
+                            for item in y_residual_merging_all_sites
+                        ]
+                    )
+                )
+                == 1
             ), "y column size mismatch !"
             y_TWH_merged = pd.concat(y_TWH_merging_all_sites, axis=axis)
-            y_residual_merged = pd.concat(y_residual_merging_all_sites, axis=axis)
+            y_residual_merged = pd.concat(
+                y_residual_merging_all_sites, axis=axis
+            )
         else:
             assert (
                 len(set([item.shape[1] for item in y_merging_all_sites])) == 1
@@ -181,11 +284,16 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
     # save preprocessing results
     if "TWH" in cfg.exp_name:
         joblib.dump(
-            {"x": x_merged, "y_TWH": y_TWH_merged, "y_residual": y_residual_merged},
+            {
+                "x": x_merged,
+                "y_TWH": y_TWH_merged,
+                "y_residual": y_residual_merged,
+            },
             save_fullPath,
         )
     else:
         joblib.dump({"x": x_merged, "y": y_merged}, save_fullPath)
+    """
 
     """ debugging code when using duplicated index 
     x.index[boolean]랑 2229

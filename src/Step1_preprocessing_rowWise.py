@@ -15,6 +15,7 @@ from utils import (
     is_df_column_sorted_in_timeOrder,
     slice_index_into_timeIndexSiteBoundary,
     get_intersect_df_of_timeIndexSiteBoundary,
+    is_equivalent_time_interval,
 )
 from Step1_new_qc_code import merge_observatories_and_qc
 
@@ -36,6 +37,8 @@ LAT_LON_DICT = {
     "Namhae": (34.41, 127.59),
     "Geoje": (34.46, 128.54),
     "Tongyeong": (34.23, 128.13),
+    "Incheon": (37.46, 126.71),
+    "Janghang": (36.00, 126.69),
 }
 
 
@@ -82,7 +85,10 @@ def get_typhoon_indices(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
         "pred" not in x.columns
     ), "test output should not be here for typhoon judgement. 이미 만들어진거 쓰렴."
 
-    rsmc_info = joblib.load("data/typhoon_10year_forecast/typhoon_info.pkl")
+    if cfg.typhoon_by == "RSMC":
+        rsmc_info = joblib.load(
+            "data/typhoon_10year_forecast/typhoon_info.pkl"
+        )
 
     indices = []
     csvs = [item for item in csvs if item.endswith("csv")]
@@ -121,17 +127,12 @@ def get_typhoon_indices(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
                 f"{cfg.typhoon_csv_path}/{csv_name}", encoding="euc-kr"
             )
 
-            # typhoon_dist = calc_typhoon_dist(
-            #     LAT_LON_DICT[cfg.station], csv["위도"], csv["경도"]
-            # )
-            # csv["typhoon_dist"] = typhoon_dist
-
-            # time_indices_real_data = pd.date_range(
-            #     csv["분석시간"].min(), csv["분석시간"].max(), freq="360T"
-            # )
-            time_indices_interpolated_pred = pd.date_range(
-                csv["분석시간"].min(), csv["분석시간"].max(), freq="60T"
+            typhoon_dist = calc_typhoon_dist(
+                LAT_LON_DICT[cfg.station], csv["위도"], csv["경도"]
             )
+            csv["typhoon_dist"] = typhoon_dist
+            csv = csv[csv["분석예측"] == 0].reset_index()
+
         else:
             raise ValueError("specify correct typhoon information source !")
 
@@ -142,26 +143,46 @@ def get_typhoon_indices(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
         #     index=time_indices_interpolated_pred, columns=["typhoon_dist"]
         # )
 
-        # feature of interest
-        # 태풍시기 가장 높은 파고 기준
-        intersect = x.index.intersection(time_indices_interpolated_pred)
-        if len(intersect) > 0:
-            if ("TWH" in cfg.exp_name) and (cfg.TWH.train_with == "step1Te"):
-                foi = x.loc[intersect][f"pred_01_wh"]
+        if cfg.typhoon_period_by == "waveheight":
+            intersect = x.index.intersection(time_indices_interpolated_pred)
+            # feature of interest
+            # 태풍시기 가장 높은 파고 기준
+            if len(intersect) > 0:
+                if ("TWH" in cfg.exp_name) and (
+                    cfg.TWH.train_with == "step1Te"
+                ):
+                    foi = x.loc[intersect][f"pred_01_wh"]
+                else:
+                    foi = x.loc[intersect]["wh"]["lag00"]
             else:
-                foi = x.loc[intersect]["wh"]["lag00"]
+                foi = []
+
+            if len(foi) > 0:
+                criteria_time = foi.index[foi.argmax()]
+
+                time_indices_v2 = pd.date_range(
+                    criteria_time - pd.Timedelta("12H"),
+                    criteria_time + pd.Timedelta("12H"),
+                    freq="60T",
+                )
+                indices.extend(time_indices_v2)
+
+        elif cfg.typhoon_period_by == "distance":
+            # 태풍시기 가장 가까운 거리 기준
+            if len(csv) > 0:
+                foi = csv.typhoon_dist
+                criteria_time = csv["분석시간"][foi.index[foi.argmin()]]
+                criteria_time = pd.to_datetime(criteria_time)
+
+                time_indices_v2 = pd.date_range(
+                    criteria_time - pd.Timedelta("24H"),
+                    criteria_time + pd.Timedelta("24H"),
+                    freq="60T",
+                )
+                indices.extend(time_indices_v2)
+
         else:
-            foi = []
-
-        if len(foi) > 0:
-            criteria_time = foi.index[foi.argmax()]
-
-            time_indices_v2 = pd.date_range(
-                criteria_time - pd.Timedelta("12H"),
-                criteria_time + pd.Timedelta("12H"),
-                freq="60T",
-            )
-            indices.extend(time_indices_v2)
+            raise ValueError("Unknown typhoon information method!")
 
     return indices
 
@@ -190,6 +211,7 @@ def get_xy_from_obs(cfg: OmegaConf) -> tuple:
     """index, column변경하기, lagging 변수 추가 등"""
 
     _csv = merge_observatories_and_qc(cfg)
+
     if "TWH" and not cfg.is_timeseries_forecast:
         df = _csv
     else:
@@ -221,6 +243,9 @@ def get_xy_from_obs(cfg: OmegaConf) -> tuple:
 
     # do pre-processing if you need it
     df = df.fillna(method="ffill", limit=2).fillna(method="bfill", limit=2)
+    df = df.interpolate(
+        method="linear", limit_direction="both", axis=0, limit=3
+    )
 
     if cfg.preprocess_ws_window_in_hour is not None:
         for feat in df.columns:
@@ -321,7 +346,7 @@ def get_x_from_AImodel_pred_output(cfg: OmegaConf) -> pd.DataFrame:
 
 
 def get_tide_pred(cfg: OmegaConf) -> pd.DataFrame:
-    csvs = os.listdir(cfg.TWH.tide_pred_path)
+    csvs = os.listdir(f"{cfg.data_path}/{cfg.station}/조위관측소")
     csvs = [item for item in csvs if cfg.station in item]
 
     assert len(csvs) > 0, "no csv available !"
@@ -349,11 +374,40 @@ def get_tide_pred(cfg: OmegaConf) -> pd.DataFrame:
     return df_merged
 
 
-def get_yTWHLag_and_yResLag(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
-    # Incheon : 조위, 종관
-    # Janghang : 조위, 종관
-    # Tongyeong : 조위, 종관
+def get_tide_pred_TWH(cfg: OmegaConf) -> pd.DataFrame:
+    csvs = os.listdir(f"{cfg.data_path}/{cfg.station}/조위관측소")
 
+    assert len(csvs) > 0, "no csv available !"
+    items = []
+    for csv in csvs:
+        csv_path = f"{cfg.data_path}/{cfg.station}/조위관측소/{csv}"
+        df = pd.read_csv(csv_path, encoding="euc-kr")
+        df = df.set_index("Time")  # record_time
+        df.index = pd.to_datetime(df.index)
+        df = df.sort_index()  # 뒤에서 일정 간격으로 리샘플링하므로 시간순서 맞춰야함
+        # 1시간 간격 resampling
+        # df = df.iloc[::INTERVAL]
+        # df = df.resample(f"{INTERVAL}T").mean()
+
+        items.append(df)
+
+    df_merged = pd.concat(items, axis=0)
+    df_merged = df_merged.sort_index()
+    # df_merged.tide_level = df_merged.tide_level / 100
+
+    assert is_equivalent_time_interval(
+        df_merged.index, pd.Timedelta("60T")
+    ), "Invalid time interval!"
+
+    df_merged.rename(columns={"조위(cm)": "TWH"}, inplace=True)
+    df_merged.TWH = df_merged.TWH / 100
+    df_merged.prd_tide = df_merged.prd_tide / 100
+
+    return df_merged
+
+
+def get_yTWHLag_and_yResLag(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
+    """
     df_tide_pred = get_tide_pred(cfg)
 
     df_TWH = pd.read_csv(f"{cfg.TWH.TWH_path}/TWH_{cfg.station}.csv")
@@ -435,10 +489,13 @@ def get_yTWHLag_and_yResLag(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
         sum(x_filtered2.index != df_TWH_filtered2.index) == 0
     ), "index filtering is nonsensical !"
 
+    """
+    df_tide_pred_TWH = get_tide_pred_TWH(cfg)
+
     # TWH - 예측천문조 = 잔차(해일고)
     y_residual = pd.DataFrame(
-        index=df_TWH_filtered2.index,
-        data=(df_TWH_filtered2.TWH - df_tide_pred_filtered.tide_level),
+        index=df_tide_pred_TWH.index,
+        data=(df_tide_pred_TWH.TWH - df_tide_pred_TWH.prd_tide),
         columns=["residual"],
     )
 
@@ -454,9 +511,22 @@ def get_yTWHLag_and_yResLag(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
     else:
         pred_hours = cfg.pred_hours
 
+    # outlier check
+    maybe_outlier = y_residual[y_residual.residual > 2.5]
+    for item in maybe_outlier.index:
+        idx = df_tide_pred_TWH.index.get_loc(item)
+        print(df_tide_pred_TWH.iloc[idx - 10 : idx + 10])
+
+    # remove nan
+    if cfg.station != "Incheon":
+        df_tide_pred_TWH.loc[maybe_outlier.index] = np.nan
+        y_residual.loc[maybe_outlier.index] = np.nan
+
     y_TWH = pd.concat(
         [
-            df_TWH_filtered2.shift(-1 * pred).add_prefix(f"gt_{pred:02d}_")
+            df_tide_pred_TWH.TWH.to_frame()
+            .shift(-1 * pred)
+            .add_prefix(f"gt_{pred:02d}_")
             for pred in pred_hours
         ],
         axis=1,  # column이 늘어남
@@ -472,14 +542,14 @@ def get_yTWHLag_and_yResLag(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
         axis=1,  # column이 늘어남
     )
 
-    assert len(x_filtered2) == len(y_TWH), "TWH data X, y length mismatch !"
+    assert len(x) == len(y_TWH), "TWH data X, y length mismatch !"
 
     if not is_df_column_sorted_in_timeOrder(cfg, y_TWH, is_future=True):
         y_TWH = y_TWH.iloc[:, ::-1]
     if not is_df_column_sorted_in_timeOrder(cfg, y_res, is_future=True):
         y_res = y_res.iloc[:, ::-1]
 
-    return x_filtered2, y_TWH, y_res
+    return x, y_TWH, y_res
 
 
 def get_xy(cfg: OmegaConf) -> tuple:

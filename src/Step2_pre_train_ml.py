@@ -49,7 +49,9 @@ class Custom_kfold_CV:
         assert len(X) == len(y), "X and y have different length !"
 
         for period in self.cv_periods:
-            test_mask = np.logical_and(period[0] < y.index, y.index <= period[1])
+            test_mask = np.logical_and(
+                period[0] < y.index, y.index <= period[1]
+            )
             X_train = X[~test_mask]
             y_train = y[~test_mask]
 
@@ -70,9 +72,9 @@ class Custom_kfold_CV:
             assert len(set(train_idx) & set(valid_idx)) == 0
             assert len(set(train_idx) & set(test_idx)) == 0
             assert len(set(valid_idx) & set(test_idx)) == 0
-            assert len(test_mask) == len(set(valid_idx)) + len(set(train_idx)) + len(
-                set(test_idx)
-            )
+            assert len(test_mask) == len(set(valid_idx)) + len(
+                set(train_idx)
+            ) + len(set(test_idx))
 
             yield train_idx, valid_idx, test_idx
 
@@ -114,14 +116,20 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     # test2 = X.xs("외연도", level=0)
 
     # 원하는 지점 X의 meta를 추출한다
-    for site_idx in range(len(site_boundary) - 1):
-        X_tmp = X.iloc[:, site_boundary[0 + site_idx] : site_boundary[1 + site_idx]]
-        if X_tmp.site[0] == cfg.site:
-            break
+    if not "TWH" in cfg.exp_name:
+        for site_idx in range(len(site_boundary) - 1):
+            X_tmp = X.iloc[
+                :, site_boundary[0 + site_idx] : site_boundary[1 + site_idx]
+            ]
+            if X_tmp.site[0] == cfg.site:
+                break
 
     # 원하는 지점의 datetime, weight_by~~, is_typhoon을 뽑는다
     for item in cfg.meta_types:
-        meta[item] = X_tmp[item]
+        if not "TWH" in cfg.exp_name:
+            meta[item] = X_tmp[item] 
+        else:
+            meta[item] = X[item] 
 
     # remove meta from X
     # 다른지점의 lagging 변수는 살린다
@@ -146,9 +154,7 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
         assert False, "Write your elegant code here!"
 
     y = _y.filter(like=cfg.pred_feature)
-    if "TWH" in cfg.exp_name and isinstance(cfg.pred_hour, int):
-        y = y.iloc[:, site_idx]  # 다 같은건데 일단은 이렇게 구현해놓음
-    else:
+    if not("TWH" in cfg.exp_name and isinstance(cfg.pred_hour, int)):
         assert False, "Logic 새로 코드로 구현해야할듯 ?"
 
     # y = _y.filter(regex=r"(ws|ap)")  # multiple regular expression
@@ -167,6 +173,20 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     drop_mask = bool1 | bool2
     X_nonan = X.iloc[np.flatnonzero(~drop_mask)]
     y_nonan = y.iloc[np.flatnonzero(~drop_mask)]
+
+    # FIXME: missing value가 많은 이유는 column별로 쌓아서 결측 조건이 늘어났기 때문이다.
+    # row로 쌓았으면 결측도 없고 instance갯수도 배로 늘어났을듯
+    print(f"missing ratio of X : {sum(drop_mask) / len(X) * 100}")
+    for col in X.columns:
+        feat_tmp = X[col]
+        missing_one_feat = sum(feat_tmp.isna()) / len(feat_tmp) * 100
+        print(f"missing ratio of {col} : {missing_one_feat}")
+    print()
+
+
+    X.columns
+
+
 
     if y_nonan.ndim == 1:
         y_nonan = pd.DataFrame(y_nonan)
@@ -213,15 +233,20 @@ def load_img_data(cfg: OmegaConf) -> tuple:
         img_names_2022 = os.listdir(path_2022)
 
         # 이미지 이름에 full_path 더함
-        img_names_2021 = list(map(lambda x: f"{path_2021}/{x}", img_names_2021))
-        img_names_2022 = list(map(lambda x: f"{path_2022}/{x}", img_names_2022))
+        img_names_2021 = list(
+            map(lambda x: f"{path_2021}/{x}", img_names_2021)
+        )
+        img_names_2022 = list(
+            map(lambda x: f"{path_2022}/{x}", img_names_2022)
+        )
         full_names.extend(img_names_2021)
         full_names.extend(img_names_2022)
         full_labels.extend([label] * len(img_names_2021))
         full_labels.extend([label] * len(img_names_2022))
 
     cctv_times = pd.to_datetime(
-        [item.split("_")[-1][:-4] for item in full_names], format="%Y%m%d%H%M%S"
+        [item.split("_")[-1][:-4] for item in full_names],
+        format="%Y%m%d%H%M%S",
     )
     X_img = pd.DataFrame(
         data={"cctv_path": full_names},
