@@ -13,7 +13,7 @@ from Step1_preprocessing_columnWise import (
 )
 from Step1_preprocessing_rowWise import preprocess_pipeline_HTY_rowWise
 from utils import get_column_siteBoundary
-from utils_visualize_HTY import draw_time_series_input_and_save
+from utils_visualize_HTY import draw_time_series_input_and_save, draw_ourlier_check_time_series_input_and_save
 
 
 class Custom_kfold_CV:
@@ -183,9 +183,17 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
             print(f"missing ratio of {col} : {missing_one_feat :.2f}")
         print()
 
+        # FIXME: 갯수확인  ==> dataFrame으로 바꾸기
+        # meta["is_typhoon"].sum()
+        # meta["weight_by_wh"].sum()
+        # (X_nonan.wh_lag00 >= 3).sum()
+
+        # X_nonan[X_nonan.site == "덕적도"]["weight_by_wh"].sum()
+        # X_nonan[X_nonan.site == "외연도"]["weight_by_wh"].sum()
+
     if cfg.check_obs_by_drawing:
-        if not os.path.exists("results/input_visualization"):
-            os.makedirs("results/input_visualization")
+        if not os.path.exists(f"results/input_visualization_{cfg.station}"):
+            os.makedirs(f"results/input_visualization_{cfg.station}")
 
         for col in X.filter(like="lag00").columns:
             X_tmp = X[col]
@@ -193,26 +201,42 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
             indices = X_tmp.index[:: 24 * 60].to_list()
             indices.append(X_tmp.index[-1])
             for i, time in enumerate(indices[:-1]):
-                save_path = f"results/input_visualization/{col}_{time}.jpg"
+                save_path = f"results/input_visualization_{cfg.station}/{col}_{time}.jpg"
                 data = X.loc[time : indices[i + 1], col]
                 x_index = np.arange(len(data))
                 x_ticks = x_index[:: 24 * 11]
                 xticklabels = data.iloc[x_ticks].index
 
-                draw_time_series_input_and_save(
-                    cfg,
-                    data,
-                    x=x_index,
-                    label_name=col,
-                    save_path=save_path,
-                    x_ticks=x_ticks,
-                    xticklabels=xticklabels,
-                    dpi=100,
-                    dot_size=10,
-                )
-        print()
+                # if cfg.station == "Tongyeong" and "ws" in col:
+                #     data = X.loc[time : indices[i + 1], "ws-buoyKHOA_lag00"]
+                #     data2 = X.loc[time : indices[i + 1], "ws-buoyKMA1_lag00"]
+                #     data3 = X.loc[time : indices[i + 1], "ws-buoyKMA2_lag00"]
 
-    X.columns
+                #     draw_ourlier_check_time_series_input_and_save(
+                #         cfg,
+                #         data,
+                #         data2,
+                #         data3,
+                #         x=np.arange(len(data)),
+                #         label_name="ws-buoyKHOA_lag00",
+                #         save_path=f"results/input_visualization_{cfg.station}/outlier_check_{col}_{time}.jpg",
+                #         x_ticks=x_ticks,
+                #         xticklabels=xticklabels,
+                #         dpi=100,
+                #         dot_size=10,
+                #     )
+
+                # draw_time_series_input_and_save(
+                #     cfg,
+                #     data,
+                #     x=x_index,
+                #     label_name=col,
+                #     save_path=save_path,
+                #     x_ticks=x_ticks,
+                #     xticklabels=xticklabels,
+                #     dpi=100,
+                #     dot_size=10,
+                # )
 
     if y_nonan.ndim == 1:
         y_nonan = pd.DataFrame(y_nonan)
@@ -226,11 +250,6 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     cv = Custom_kfold_CV(cfg)
 
     return X_nonan, y_nonan, cv, meta
-    meta["is_typhoon"].sum()
-    meta["weight_by_wh"].sum()
-    (X_nonan.wh_lag00 >= 3).sum()
-    # X_nonan[X_nonan.site == "덕적도"]["weight_by_wh"].sum()
-    # X_nonan[X_nonan.site == "외연도"]["weight_by_wh"].sum()
 
 
 def load_img_data(cfg: OmegaConf) -> tuple:

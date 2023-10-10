@@ -75,7 +75,9 @@ def evaluate_kfoldCV_ML(
     """
 
     if X_obs is not None:
-        assert X_obs.dtypes.value_counts().size > 0, "No any feature is remained !"
+        assert (
+            X_obs.dtypes.value_counts().size > 0
+        ), "No any feature is remained !"
 
         if not cfg.is_regressor:
             y_obs = y_obs.astype(int)
@@ -85,7 +87,9 @@ def evaluate_kfoldCV_ML(
             edited_params = cfg.default_params
         else:
             # new suggested hparams는 cv밖에서 만들어서 cv별 동일하게 적용
-            edited_params = edit_params_to_optuna_style(trial, cfg.tuning_params.copy())
+            edited_params = edit_params_to_optuna_style(
+                trial, cfg.tuning_params.copy()
+            )
 
         edited_params.update(cfg.fixed_params)
         edited_params["num_outputs"] = cfg.num_outputs
@@ -93,15 +97,28 @@ def evaluate_kfoldCV_ML(
 
     # give less weight in y==0 samples
     class_weight = np.ones_like(y_obs.iloc[:, 0])
-    #FIXME: 파고 높을수록 가중치 높게 가중치 함수 적용 (currnt_WH-3)*50
-    #FIXME: 태풍기간 recorded_dates.py에 기록하기
+    # TODO: 태풍기간 recorded_dates.py에 기록하기
     if cfg.give_weight_by is not None:
-        weight_name = cfg.meta_types[1]
-        mask = meta[weight_name] != 0
-        class_weight[mask] = cfg.give_weight_by.weight
+        if "weightFunction" in cfg.exp_name:
+            # residual 높을수록 가중치 높게 주기
+            assert len(y_obs.columns) == 1, "too much criteria for indexing"
+            class_weight = (y_obs - 0.5).clip(
+                1 / cfg.give_weight_by.weight
+            ) * cfg.give_weight_by.weight
+            class_weight = class_weight.values.squeeze()
+        else:
+            weight_name = cfg.meta_types[1]
+            mask = meta[weight_name] != 0
+            class_weight[mask] = cfg.give_weight_by.weight
 
-        mask2 = meta["is_typhoon"] != 0
-        class_weight[mask2] = cfg.give_weight_by.weight_typhoon
+        # mask2 = meta["is_typhoon"] != 0
+        record = meta["is_typhoon"]
+        # record가 불연속이 되는 순간이 태풍기간 경계일 테니까
+        # 아님 경계 뽑아주는 함수 만든거 가져다 쓰던지
+        # 그걸로 딕셔너리화 해서 저장
+
+        # class_weight[mask2] = cfg.give_weight_by.weight_typhoon
+
         # class_weight[mask] = (
         #     1 / X_obs[mask]["typhoon_dist"] * cfg.give_weight_by.weight_numerator
         # )
@@ -178,7 +195,9 @@ def evaluate_kfoldCV_ML(
         y_tr_dummy = y_obs.iloc[train_idx]
 
         if "TWH" in cfg.exp_name and cfg.is_timeseries_forecast:
-            y_te_dummy = y_te_dummy.drop(columns=[f"{cfg.pred_feature}_00_TWH"])
+            y_te_dummy = y_te_dummy.drop(
+                columns=[f"{cfg.pred_feature}_00_TWH"]
+            )
 
         # distribution conversion
         # transform도 cv evaluation loop 안에서 진행해야 독립적으로 생성됨.
@@ -199,7 +218,15 @@ def evaluate_kfoldCV_ML(
                 # FIXME apply_transformer함수는 이미 있는 scaler / transformer를 적용하는건 아니라...
                 # 이 경우에 사용이 불편하네
                 # fn_scale = joblib.load(f"./{cfg.scaler_save_path}")
-                fn_dist, X_tr, X_val, X_te, y_tr, y_val, y_te = apply_transformer(
+                (
+                    fn_dist,
+                    X_tr,
+                    X_val,
+                    X_te,
+                    y_tr,
+                    y_val,
+                    y_te,
+                ) = apply_transformer(
                     cfg,
                     "distribution_convert",
                     X_obs,
@@ -212,7 +239,15 @@ def evaluate_kfoldCV_ML(
                     y_te,
                 )
             else:
-                fn_dist, X_tr, X_val, X_te, y_tr, y_val, y_te = apply_transformer(
+                (
+                    fn_dist,
+                    X_tr,
+                    X_val,
+                    X_te,
+                    y_tr,
+                    y_val,
+                    y_te,
+                ) = apply_transformer(
                     cfg,
                     "distribution_convert",
                     X_obs,
@@ -231,16 +266,52 @@ def evaluate_kfoldCV_ML(
             transformer_stack.append(fn_dist)
 
         if cfg.do_scaling:
-            if os.path.exists(f"{cfg.scaler_save_path}/scaler_X_cv{cv_idx}.h5"):
+            if os.path.exists(
+                f"{cfg.scaler_save_path}/scaler_X_cv{cv_idx}.h5"
+            ):
                 # FIXME apply_transformer함수는 이미 있는 scaler / transformer를 적용하는건 아니라...
                 # 이 경우에 사용이 불편하네
                 # fn_scale = joblib.load(f"./{cfg.scaler_save_path}")
-                fn_scale, X_tr, X_val, X_te, y_tr, y_val, y_te = apply_transformer(
-                    cfg, "scaling", X_obs, y_obs, X_tr, X_val, X_te, y_tr, y_val, y_te
+                (
+                    fn_scale,
+                    X_tr,
+                    X_val,
+                    X_te,
+                    y_tr,
+                    y_val,
+                    y_te,
+                ) = apply_transformer(
+                    cfg,
+                    "scaling",
+                    X_obs,
+                    y_obs,
+                    X_tr,
+                    X_val,
+                    X_te,
+                    y_tr,
+                    y_val,
+                    y_te,
                 )
             else:
-                fn_scale, X_tr, X_val, X_te, y_tr, y_val, y_te = apply_transformer(
-                    cfg, "scaling", X_obs, y_obs, X_tr, X_val, X_te, y_tr, y_val, y_te
+                (
+                    fn_scale,
+                    X_tr,
+                    X_val,
+                    X_te,
+                    y_tr,
+                    y_val,
+                    y_te,
+                ) = apply_transformer(
+                    cfg,
+                    "scaling",
+                    X_obs,
+                    y_obs,
+                    X_tr,
+                    X_val,
+                    X_te,
+                    y_tr,
+                    y_val,
+                    y_te,
                 )
                 joblib.dump(
                     fn_scale,
@@ -367,7 +438,12 @@ def evaluate_kfoldCV_ML(
                 """
                 print("ML learning got error! skip this case")
                 if cfg.is_regressor:
-                    return df_debug, {cfg.best_criteria: np.inf}, obs_pred_allCV, model
+                    return (
+                        df_debug,
+                        {cfg.best_criteria: np.inf},
+                        obs_pred_allCV,
+                        model,
+                    )
                 return df_debug, {cfg.best_criteria: 0}, obs_pred_allCV, model
 
         if cfg.analyze_trainSet:
@@ -413,7 +489,9 @@ def evaluate_kfoldCV_ML(
 
             if "TWH" in cfg.exp_name and cfg.is_timeseries_forecast:
                 obs = y_te_dummy[
-                    y_te_dummy.columns.drop(list(y_te_dummy.filter(regex="00")))
+                    y_te_dummy.columns.drop(
+                        list(y_te_dummy.filter(regex="00"))
+                    )
                 ]
             else:
                 obs = y_te_dummy.values
@@ -442,7 +520,9 @@ def evaluate_kfoldCV_ML(
             ...
             # FIXME regression early stop 기준 ??
 
-        elif not cfg.is_regressor and (scores["F1_macro"] <= (1 / cfg.num_class) * 100):
+        elif not cfg.is_regressor and (
+            scores["F1_macro"] <= (1 / cfg.num_class) * 100
+        ):
             # early stop when f1-macro <= (100 / num_class)%
             print("performance not good !! do ML early stop !!")
             return df_debug, scores, obs_pred_allCV, model

@@ -61,12 +61,14 @@ step 3. get final performance or visualize results
     - 여러 지점 합치고 나서도 sort_index() 쓰기
     - lagging은 큰숫자부터 작은 숫자로, pred_label은 작은숫자부터 큰 숫자로.
     - 최적화 팁 : for loop 안에서 concat하지 말고, item들을 따로 list에 모은뒤에 나중에 한번에 pd.concat(items, axis=?)하기
+    - 시간 최적화 팁 : 호출 빈도가 낮은 함수에서 가장 무거운 작업 하고, 호출 빈도 높은 함수에서 가장 가벼운 작업 해야함. 그리고 함수 호출 수 적을 수록 좋다.
   ### 학습 전 데이터 확인 convention
     - 결측률 확인하여 이상한 점이 없는지 확인
-
+    - 모든 feature 모든 시간에 대해 data 직접 그려보고 눈으로 이상한 점 없는지 확인하기
+    - 여러 관측지점을 활용한다면, 각 관측지점 시계열 그려보고 이상한 패턴을 보이는 지점 없는지 확인
     
   0. lagging 여부에 따른 성능 비교 : lagging duration 24 vs 0
-  1. 가중치 weight 에 따른 성능 분석해보기
+  1. 가중치 weight 주는 방법들 여러가지로 해보고 성능 분석해보기
 
   0. TWH 가시화 디버깅
   0-1. FIXME: TWH로 trainset 분석하려고 하면 오류남.

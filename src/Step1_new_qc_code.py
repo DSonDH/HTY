@@ -162,6 +162,10 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
             csv.loc[
                 intersection, f"{feature}-buoyKHOA"
             ] = csv_buoyKHOA_refined.loc[intersection, f"{feature}"]
+        
+            # 통영 ws가 이상한 값이므로, -1 값으로 채우기
+            if "ws" in feature:
+                csv[f"{feature}-buoyKHOA"] = -1
 
     # 홍수통제소 자료 읽기
     if cfg.station == "Janghang":
@@ -194,6 +198,10 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
 
     # 풍속 0값 제거
     for feat in csv.filter(like="ws").columns:
+        csv.loc[csv[feat] == 0, feat] = np.nan
+
+    # wh 0값 제거
+    for feat in csv.filter(like="wh").columns:
         csv.loc[csv[feat] == 0, feat] = np.nan
 
     return csv

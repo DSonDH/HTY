@@ -38,7 +38,9 @@ def main():
         나중에 남이 cfg수정해도 내꺼는 유지됨!
     """
     # meta_types 이름 수정 (Omegaconfig 문법으로 안되는 부분이 있더라 ...)
-    cfg_base.meta_types[1] = cfg_base.meta_types[1] + cfg_base.give_weight_by.foi
+    cfg_base.meta_types[1] = (
+        cfg_base.meta_types[1] + cfg_base.give_weight_by.foi
+    )
 
     model_cfgs_to_run = []
     for model_name in cfg_base.models:
@@ -58,12 +60,10 @@ def main():
     if cfg_base.on_debug:
         cfg_base.n_trials = cfg_base.debug_N_trial
 
-    # total wave height 예측하는 모델이면 바뀌는 / 간단해지는 부분들 !
-    if "TWH" in cfg_base.exp_name:
+    if "TWH" in cfg_base.exp_name and cfg_base.TWH.train_with == "step1Te":
+        # total wave height에 step1Te로 학습하는 과제면 명세 바뀜.
+        cfg_base.cv_periods = cfg_base.TWH.cv_periods_TWH
         cfg_base.data_obs_suffix = cfg_base.TWH.data_obs_suffix
-
-        if cfg_base.TWH.train_with == "step1Te":
-            cfg_base.cv_periods = cfg_base.TWH.cv_periods_TWH
 
     var_names = [item[:-1] for item in cfg_base.for_loop_items]
 
@@ -82,9 +82,7 @@ def main():
         # FIXME 불필요한 config를 함수 호출 깊이 가져갈 필요가 없음.
         # FIXME 필요한 부분에만 쓰고, 사라지도록 할려면 pop을 써아햠.
 
-        log_prefix = (
-            f"./outputs/log_{cfg_base.exp_name}/{i_var.station}/{i_var.pred_hour}"
-        )
+        log_prefix = f"./outputs/log_{cfg_base.exp_name}/{i_var.station}/{i_var.pred_hour}"
 
         run_mode = "singlerun" if cfg_base.is_singlerun else "multirun"
         if cfg_base.on_debug:
@@ -154,8 +152,14 @@ def main():
                 + "iter / chain 방식으로는 불가능함 !"
                 + "즉 each model로 4to1하던지, each feature로 wh2wh하던지"
             )
+            sites = ["allSite"]
+        else:
+            csvs = os.listdir(f"{cfg.data_path}/{cfg.station}/해양기상부이")
+            sites = [item.split("_")[-1][:-4] for item in csvs]
 
-        if cfg.merging_each_site_fashion == "row":
+        # =================
+        for site in sites:
+            cfg.site = site
             study = optuna.create_study(
                 study_name=(
                     f"{i_var.station}_{site}_{i_var.pred_hour}_{i_var.pred_feature}_"
@@ -196,11 +200,12 @@ def main():
 
                 # save best params and best metrics
                 OmegaConf.save(
-                    study.best_params, f"{cfg.log_path}/best_params_{site}.yaml"
+                    study.best_params,
+                    f"{cfg.log_path}/best_params_{site}.yaml",
                 )
                 shutil.copy(
                     f"{cfg.log_path}/{study.best_trial.number}/metrics_{site}.yaml",
-                    f"{cfg.log_path}/best_metrics.yaml",
+                    f"{cfg.log_path}/best_metrics_{site}.yaml",
                 )
                 if cfg.model_name in cfg.dl_or_ml["dl"] and os.path.exists(
                     f"{cfg.log_path}/{study.best_trial.number}/best_model_{site}.pt"
@@ -209,76 +214,8 @@ def main():
                         f"{cfg.log_path}/{study.best_trial.number}/best_model_{site}.pt",
                         f"{cfg.log_path}/best_model_{site}.pt",
                     )
-
-                # pruning 옵션?
-                # pruning은 early stop과 거의 유사한듯 함.
-                # 더 나은 파라미터 도와주는게 아니라, 엉터리 trial을 빨리 종료하는게 다인듯?
-                # 그래서, cv1 돌고나서 early stop 다르게 한번 더 체크하는 코드 추가함.
-        elif cfg.merging_each_site_fashion == "column":
-            # 항별 site 정보 추가
-            csvs = os.listdir(f"{cfg.data_path}/{cfg.station}/해양기상부이")
-            sites = [item.split("_")[-1][:-4] for item in csvs]
-            # =================
-            for site in sites:
-                cfg.site = site
-                study = optuna.create_study(
-                    study_name=(
-                        f"{i_var.station}_{site}_{i_var.pred_hour}_{i_var.pred_feature}_"
-                        + f"{i_var.model_version}_{i_var.model}_{roc}_{run_mode}"
-                    ),
-                    direction=cfg.direction,
-                    storage=f"sqlite:///{study_name}",
-                    load_if_exists=True,
-                )
-                # loaded_study = optuna.load_study(
-                #     study_name=f"{station}_{pred_hour}_{iter_var.model}_{run_mode}",
-                #     storage=f"sqlite:///{study_name}",
-                # )
-                # for i in range(len(loaded_study.trials)):
-                #     print(loaded_study.trials[i].datetime_start)
-
-                # save current running config.
-                OmegaConf.save(cfg, f"{cfg.log_path}/config_params.yaml")
-
-                if cfg.is_singlerun:
-                    _main_for_optuna(0, cfg)
-                else:
-                    # suppress message printed after each trial finished.
-                    optuna.logging.set_verbosity(optuna.logging.WARN)
-
-                    study.optimize(
-                        lambda trial: _main_for_optuna(trial, cfg),
-                        n_trials=cfg.n_trials,
-                        n_jobs=1,
-                        gc_after_trial=True,
-                        timeout=cfg.timeout,
-                        callbacks=[logging_callback],
-                    )
-                    # optuna 는 objective function을 넘겨줘야하는데,
-                    # 사용자가 추가로 arg넘겨주려면 (나는 cfg 넘겨주고픔)
-                    # 공식문서에 따르면, 이상한 짓을 해야함.
-                    # 클래스로 만들던, lambda를 쓰던 해야함. 난 람다함수 씀.
-
-                    # save best params and best metrics
-                    OmegaConf.save(
-                        study.best_params, f"{cfg.log_path}/best_params_{site}.yaml"
-                    )
-                    shutil.copy(
-                        f"{cfg.log_path}/{study.best_trial.number}/metrics_{site}.yaml",
-                        f"{cfg.log_path}/best_metrics.yaml",
-                    )
-                    if cfg.model_name in cfg.dl_or_ml["dl"] and os.path.exists(
-                        f"{cfg.log_path}/{study.best_trial.number}/best_model_{site}.pt"
-                    ):
-                        shutil.copy(
-                            f"{cfg.log_path}/{study.best_trial.number}/best_model_{site}.pt",
-                            f"{cfg.log_path}/best_model_{site}.pt",
-                        )
-            # =================
-            # site for loop end
-
-        else:
-            raise ValueError("Unknown merging site type!")
+        # =================
+        # site for loop end
 
     # Step3: after tuning, summarize performances
     # HTY는 이코드 아마 안돌아갈거임. 예측시간 대신 feature 이름이 들어가서 ..

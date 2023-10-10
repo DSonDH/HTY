@@ -661,7 +661,45 @@ def draw_time_series_input_and_save(
     axs.minorticks_on()
 
     plt.tight_layout()
+    
+    # TODO: save도 따로 함수로 만들까 .. 저장할 개체, 저장 경로, dpi등 조절할게 나름 있는데
+    plt.savefig(save_path, dpi=dpi)
+    plt.close()
 
+
+def draw_ourlier_check_time_series_input_and_save(
+    cfg: OmegaConf,
+    data1: pd.DataFrame,
+    data2: pd.DataFrame,
+    data3: pd.DataFrame,
+    x: np.ndarray = None,
+    label_name: str = None,
+    save_path: str = None,
+    x_ticks: list = None,
+    xticklabels: list = None,
+    dpi: int = 100,
+    dot_size: float = 10,
+) -> None:
+    ...
+    fig, axs = plt.subplots(nrows=1, figsize=(10, 3))  # , sharex=True
+
+    axs.set_title(f"{cfg.station}")
+    axs.set_ylabel(label_name)
+    axs.scatter(x, data1, label=f"{data1.name}", c="k", s=dot_size)
+    axs.scatter(x, data2, label=f"{data2.name}", c="b", s=dot_size)
+    axs.scatter(x, data3, label=f"{data3.name}", c="g", s=dot_size)
+
+    # axs.set_ylim(Y_RANGE[cfg.pred_feature])
+    axs.set_xticks(x_ticks)
+    axs.set_xticklabels(xticklabels)  # fontsize=12
+
+    axs.legend(loc="upper right")
+    axs.grid(which="major", linestyle="-", linewidth="0.5", color="gray")
+    axs.grid(which="minor", linestyle=":", linewidth="0.1", color="black")
+    axs.minorticks_on()
+
+    plt.tight_layout()
+    
     # TODO: save도 따로 함수로 만들까 .. 저장할 개체, 저장 경로, dpi등 조절할게 나름 있는데
     plt.savefig(save_path, dpi=dpi)
     plt.close()
