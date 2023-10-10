@@ -10,14 +10,15 @@ def get_best_model_results(
     """search all yaml speicified in target_path and return best results"""
     assert target_prefix is not None, "specify metrics.yaml path!"
     assert target_suffix is not None, "specify metrics.yaml path!"
-
+    assert cfg.site is not None, "specify site in config!"
+    
     best_value = np.inf
     best_model_name = None
     best_metrics = None
 
     for model in cfg.models:
         target = f"{target_prefix}/{model}{target_suffix}"
-        all_metric_yamls = list((Path(target)).glob("**/metrics.yaml"))
+        all_metric_yamls = list((Path(target)).glob(f"**/metrics_{cfg.site}.yaml"))
 
         # TODO best model, best param 존재하면 그거 읽고 넘기기.
 

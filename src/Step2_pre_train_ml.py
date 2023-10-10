@@ -13,7 +13,10 @@ from Step1_preprocessing_columnWise import (
 )
 from Step1_preprocessing_rowWise import preprocess_pipeline_HTY_rowWise
 from utils import get_column_siteBoundary
-from utils_visualize_HTY import draw_time_series_input_and_save, draw_ourlier_check_time_series_input_and_save
+from utils_visualize_HTY import (
+    draw_time_series_input_and_save,
+    draw_ourlier_check_time_series_input_and_save,
+)
 
 
 class Custom_kfold_CV:
@@ -109,15 +112,16 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
                 names.append(f"{c1}_{c2}")
         X = X.set_axis(names, axis=1)
 
-    site_boundary = get_column_siteBoundary(cfg, X.columns)
-
-    # multi-index를 쓰는 경우 어떻게 활용하는지 테스트 잠깐 ...
-    # test1 = X.loc["2013-01-01 02:00:00" : "2013-01-01 04:00:00"]
-    # test1 = X.xs("2013-01-01 02:00:00", level=1)
-    # test2 = X.xs("외연도", level=0)
 
     # 원하는 지점 X의 meta를 추출한다
     if not "TWH" in cfg.exp_name:
+        site_boundary = get_column_siteBoundary(cfg, X.columns)
+
+        # multi-index를 쓰는 경우 어떻게 활용하는지 테스트 잠깐 ...
+        # test1 = X.loc["2013-01-01 02:00:00" : "2013-01-01 04:00:00"]
+        # test1 = X.xs("2013-01-01 02:00:00", level=1)
+        # test2 = X.xs("외연도", level=0)
+        
         for site_idx in range(len(site_boundary) - 1):
             X_tmp = X.iloc[
                 :, site_boundary[0 + site_idx] : site_boundary[1 + site_idx]

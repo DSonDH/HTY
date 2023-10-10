@@ -554,6 +554,7 @@ def _get_timeIndexSiteBoundary(
         i + 1
         for i in range(len(indicies[:-1]))
         if indicies[i] > indicies[i + 1]
+        # 시간 역순이 되는 순간도 있지만, 불연속적으로 증가하는 구간도 기준이 될 수 있음.
     ]
 
     return site_time_boundary

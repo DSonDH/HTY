@@ -91,6 +91,7 @@ def get_typhoon_indices(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
         )
 
     indices = []
+    records = []
     csvs = [item for item in csvs if item.endswith("csv")]
     for csv_name in csvs:
         name = csv_name.split("_")[-1][:-4]
@@ -180,6 +181,8 @@ def get_typhoon_indices(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
                     freq="60T",
                 )
                 indices.extend(time_indices_v2)
+                records.append((time_indices_v2.min(), time_indices_v2.max()))
+                # FIXME: records를 상수 파일에 저장하기
 
         else:
             raise ValueError("Unknown typhoon information method!")

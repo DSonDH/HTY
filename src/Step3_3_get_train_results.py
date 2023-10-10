@@ -46,7 +46,7 @@ def get_train_result(cfg: OmegaConf, study_path_to_date: str):
         print(f"refit result: {scores_refit}")
 
     else:
-        model_load = joblib.load(f"{study_path_to_date}/model.h5")
+        model_load = joblib.load(f"{study_path_to_date}/model_{cfg.site}.h5")
 
         # check feature importance
         # each feature 로 계산하는거라 ... 어느 시간이 중요한지정도만 알 수 있음.

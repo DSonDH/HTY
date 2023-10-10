@@ -7,10 +7,6 @@ import optuna
 
 from omegaconf import OmegaConf
 from Step2_pre_train_ml import Custom_kfold_CV
-from Step2_pre_train_dl import (
-    process_obs_img_3Dreshape_or_merge,
-    getDataLoader_and_obs_scaler,
-)
 from lightgbm import log_evaluation
 
 # from torch.utils.tensorboard import SummaryWriter
@@ -21,21 +17,12 @@ from model.load_model import (
     load_chain_ML,
 )
 from utils import (
-    DotDict,
     edit_params_to_optuna_style,
     apply_transformer,
     apply_fn_each_feature_inverse,
     is_df_column_sorted_in_timeOrder,
 )
-from utils_dl import (
-    save_model,
-    EarlyStopping,
-    feedforward_one_batch,
-    select_optimizer,
-    select_loss,
-    custom_learning_rate,
-    get_evaluation_results,
-)
+
 from utils_metrics import (
     calculate_metrics_classification,
     calculate_metrics_regression,
@@ -102,6 +89,7 @@ def evaluate_kfoldCV_ML(
         if "weightFunction" in cfg.exp_name:
             # residual 높을수록 가중치 높게 주기
             assert len(y_obs.columns) == 1, "too much criteria for indexing"
+            #FIXME: 0.5 hard coding !
             class_weight = (y_obs - 0.5).clip(
                 1 / cfg.give_weight_by.weight
             ) * cfg.give_weight_by.weight
@@ -112,11 +100,6 @@ def evaluate_kfoldCV_ML(
             class_weight[mask] = cfg.give_weight_by.weight
 
         # mask2 = meta["is_typhoon"] != 0
-        record = meta["is_typhoon"]
-        # record가 불연속이 되는 순간이 태풍기간 경계일 테니까
-        # 아님 경계 뽑아주는 함수 만든거 가져다 쓰던지
-        # 그걸로 딕셔너리화 해서 저장
-
         # class_weight[mask2] = cfg.give_weight_by.weight_typhoon
 
         # class_weight[mask] = (
@@ -450,8 +433,9 @@ def evaluate_kfoldCV_ML(
             # training이라도 제대로 됬는지 확인하기위해
             pred_test = model.predict(X_tr)
             y_te = y_tr
-            base_te = base_tr
             y_te_dummy = y_tr_dummy
+            if cfg.do_diff_input:
+                base_te = base_tr
         else:
             pred_test = model.predict(X_te)
 
