@@ -102,6 +102,21 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
                 f"{len(time_indices_v2)} hours of typhoon informations updated !"
             )
 
+            # record = []
+            # for time1, time2 in METEO:
+            #     print(time1, time2)
+            #     idx = pd.date_range(time1, time2, freq="60T")
+            #     foi = x.filter(like="ap-buoyKMA1").filter(like="lag00")
+            #     toi_idx = foi.loc[idx].values.argmin()
+
+            #     record.append(
+            #         (
+            #             str(idx[toi_idx] - pd.Timedelta("12H")),
+            #             str(idx[toi_idx] + pd.Timedelta("12H")),
+            #         )
+            #     )
+            
+
         if "TWH" in cfg.exp_name:
             if not is_df_column_sorted_in_timeOrder(
                 cfg, y_TWH, is_future=True

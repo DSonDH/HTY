@@ -94,7 +94,7 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
             if "강수량(mm)" in csv_asos_tmp.columns:
                 # matching index에만 강수량 추가되는거 확인함
                 csv[f"rain{i + 1}"] = csv_asos_tmp["강수량(mm)"]
-                csv[f"rain{i + 1}"].fillna(0., inplace=True)
+                csv[f"rain{i + 1}"].fillna(0.0, inplace=True)
             else:
                 csv[f"rain{i + 1}"] = 0
 
@@ -156,13 +156,23 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
         csv_buoyKHOA_refined.drop_duplicates(keep="last", inplace=True)
 
         # 여기서 30분 간격 -> 1시간 간격으로 변경됨
-        intersection = csv.index.intersection(csv_buoyKHOA_refined.index)
+        csv_buoyKHOA_refined_resampleAvg = (
+            csv_buoyKHOA_refined.replace("-", np.nan)
+            .astype(float)
+            .resample("60T")
+            .mean()
+        )
+
+        intersection = csv.index.intersection(
+            csv_buoyKHOA_refined_resampleAvg.index
+        )
+
         for feature in cfg.input_features:
             csv[f"{feature}-buoyKHOA"] = np.nan
             csv.loc[
                 intersection, f"{feature}-buoyKHOA"
-            ] = csv_buoyKHOA_refined.loc[intersection, f"{feature}"]
-        
+            ] = csv_buoyKHOA_refined_resampleAvg.loc[intersection, f"{feature}"]
+
             # 통영 ws가 이상한 값이므로, -1 값으로 채우기
             if "ws" in feature:
                 csv[f"{feature}-buoyKHOA"] = -1
@@ -174,7 +184,8 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
         for i, csv_hongsu in enumerate(csv_hongsu_dirs):
             csv_hongsu_tmp = pd.read_csv(
                 f"{cfg.data_path}/{cfg.station}/홍수통제소/{csv_hongsu}",
-                encoding="euc_kr", index_col="시간"
+                encoding="euc_kr",
+                index_col="시간",
             )
             csv_hongsu_tmp.index = pd.to_datetime(csv_hongsu_tmp.index)
             csv_hongsu_tmp.sort_index(inplace=True)

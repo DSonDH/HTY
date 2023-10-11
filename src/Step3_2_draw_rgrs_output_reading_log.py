@@ -134,11 +134,9 @@ def select_targets_and_draw_various_plots(
     else:
         # draw timeSerie from point forecasting
         if cfg.analyze_trainSet:
-            dir_path = f"results/Timeseries_{cfg.pred_feature}_{cfg.station}_trainset/"
+            dir_path = f"results/{cfg.exp_name}/Timeseries_{cfg.pred_feature}_{cfg.station}_trainset/"
         else:
-            dir_path = (
-                f"results/Timeseries_{cfg.pred_feature}_{cfg.station}_testset/"
-            )
+            dir_path = f"results/{cfg.exp_name}/Timeseries_{cfg.pred_feature}_{cfg.station}_testset/"
 
         if not os.path.exists(dir_path):
             os.makedirs(dir_path)
@@ -153,8 +151,7 @@ def select_targets_and_draw_various_plots(
             for time in best_csv_tmp.index:
                 if to is not None and time <= to:
                     continue
-                to = time + pd.Timedelta("48H")
-
+                to = time + pd.Timedelta("49H")               
                 save_path = f"{dir_path}/{keyword}_{time}.jpg"
                 data_obs = best_csv_tmp.filter(like="obs").loc[time:to]
                 data_pred = best_csv_tmp.filter(like="pred").loc[time:to]
@@ -170,6 +167,9 @@ def select_targets_and_draw_various_plots(
 
                 # 여러 시간대가 합쳐져서 timedelta로 불러오면 덜 잡히는 instance가 있음
                 # 이들에 대해서 따로 처리해줘야 함.
+
+                best_csv_tmp.index = pd.to_datetime(best_csv_tmp.index)
+                best_csv_tmp.loc["2020-09-02 05:00":"2020-09-03 03:00"]
 
                 draw_time_series_twoData_and_save(
                     cfg,
@@ -450,11 +450,14 @@ if __name__ == "__main__":
 
     # =================
     # FIXME hard coding
-    for dataSet in ["testSet", "trainSet"]:
+    for dataSet in [
+        "testSet",
+        "trainSet",
+    ]:
         if dataSet == "trainSet":
-            cfg_base.analyze_trainset = True
-        else: 
-            cfg_base.analyze_trainset = False
+            cfg_base.analyze_trainSet = True
+        else:
+            cfg_base.analyze_trainSet = False
 
         for site in sites:
             for model_version in cfg_base.model_versions:

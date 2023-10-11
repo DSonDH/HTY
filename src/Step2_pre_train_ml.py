@@ -87,6 +87,22 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     """load preprocessed observation data, remove nan instances and return cv object
     Args:
     """
+    # FIXME time-series forecasting이고, len(pred_h) > 1이고, num_output도 여러개인 3d 데이터가
+    # 출력되어야 한다면, 이 코드 수정해야하고,
+    # config validity check assert문 추가되야하고,
+    # scaler 적용 방식도 바껴야하고
+    # iteration 도는 fitting 함수도 로직이 조금 바껴야하고
+    if cfg.is_timeseries_forecast and cfg.num_outputs > 1:
+        assert False, "Write your elegant code here!"
+
+    # y = _y.filter(regex=r"(ws|ap)")  # multiple regular expression
+
+    if cfg.model_name in cfg.model_using_3d_obs and not cfg.is_lag_used:
+        assert 0, (
+            "model and input processing description does not match !!! \n "
+            "Example : time series 3D data 뽑아야 하는데 lagging 날리는 옵션 넣는 경우"
+        )
+
     meta = {}  # accessory informations for miscellaneous processing.
 
     if not os.path.exists(cfg.processed_obs_path):
@@ -112,22 +128,45 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
                 names.append(f"{c1}_{c2}")
         X = X.set_axis(names, axis=1)
 
+    # # 원하는 지점 X의 meta를 추출한다
+    # if not "TWH" in cfg.exp_name:
+    #     site_boundary = get_column_siteBoundary(cfg, X.columns)
 
-    # 원하는 지점 X의 meta를 추출한다
-    if not "TWH" in cfg.exp_name:
-        site_boundary = get_column_siteBoundary(cfg, X.columns)
+    #     # multi-index를 쓰는 경우 어떻게 활용하는지 테스트 잠깐 ...
+    #     # test1 = X.loc["2013-01-01 02:00:00" : "2013-01-01 04:00:00"]
+    #     # test1 = X.xs("2013-01-01 02:00:00", level=1)
+    #     # test2 = X.xs("외연도", level=0)
 
-        # multi-index를 쓰는 경우 어떻게 활용하는지 테스트 잠깐 ...
-        # test1 = X.loc["2013-01-01 02:00:00" : "2013-01-01 04:00:00"]
-        # test1 = X.xs("2013-01-01 02:00:00", level=1)
-        # test2 = X.xs("외연도", level=0)
-        
-        for site_idx in range(len(site_boundary) - 1):
-            X_tmp = X.iloc[
-                :, site_boundary[0 + site_idx] : site_boundary[1 + site_idx]
-            ]
-            if X_tmp.site[0] == cfg.site:
-                break
+    #     for site_idx in range(len(site_boundary) - 1):
+    #         X_tmp = X.iloc[
+    #             :, site_boundary[0 + site_idx] : site_boundary[1 + site_idx]
+    #         ]
+    #         if X_tmp.site[0] == cfg.site:
+    #             break
+
+    if "TWH" in cfg.exp_name:
+        _y = joblib.load(cfg.processed_obs_path)["y_residual"]
+    else:
+        _y = joblib.load(cfg.processed_obs_path)["y"]
+        _y = _y[_y.columns.drop(list(_y.filter(regex="00")))]
+
+    y = _y.filter(like=cfg.pred_feature)
+    if not ("TWH" in cfg.exp_name and isinstance(cfg.pred_hour, int)):
+        assert False, "Logic 새로 코드로 구현해야할듯 ?"
+
+    # TODO: draw residual histogram
+    from Step1_data_analysis.Draw_histogram import draw_histogram_base
+
+    data = y.values.squeeze()
+    data2 = data[~np.isnan(data)]
+    draw_histogram_base(
+        cfg.pred_feature,
+        data2,
+        cfg.station,
+        f"results/residual_histogram/{cfg.station}_QCversion.jpg",
+        bins_list= np.arange(data2.min(), data2.max(), 0.1), 
+        is_log_scale=True
+    )
 
     # 원하는 지점의 datetime, weight_by~~, is_typhoon을 뽑는다
     for item in cfg.meta_types:
@@ -135,6 +174,20 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
             meta[item] = X_tmp[item]
         else:
             meta[item] = X[item]
+
+        if "weight_by" in item:
+            # FIXME: weight기준이 계속 바뀌고 있으니
+            # weight를 X에 저장해놓지 말고 나중에 계산하는게 맞을듯.
+            # add weight indicator
+            if cfg.give_weight_by is not None:
+                dummy = cfg.give_weight_by.criteria
+                criteria = dummy.split("_")[0]
+                threshold = float(dummy.split("_")[-1])
+                boolean = y["gt_01_TWH"].shift(-1) >= threshold
+
+                meta[f"weight_by_{criteria}"] = 0
+                weight_values = [1 if boolean[i] else 0 for i in range(len(X))]
+                meta.loc[:, f"weight_by_{criteria}"] = weight_values
 
     # remove meta from X
     # 다른지점의 lagging 변수는 살린다
@@ -144,35 +197,10 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
         # target과 동일한 feature만 입력으로 사용
         X = X.filter(like=cfg.pred_feature)
 
-    if "TWH" in cfg.exp_name:
-        _y = joblib.load(cfg.processed_obs_path)["y_residual"]
-    else:
-        _y = joblib.load(cfg.processed_obs_path)["y"]
-        _y = _y[_y.columns.drop(list(_y.filter(regex="00")))]
-
-    # FIXME time-series forecasting이고, len(pred_h) > 1이고, num_output도 여러개인 3d 데이터가
-    # 출력되어야 한다면, 이 코드 수정해야하고,
-    # config validity check assert문 추가되야하고,
-    # scaler 적용 방식도 바껴야하고
-    # iteration 도는 fitting 함수도 로직이 조금 바껴야하고
-    if cfg.is_timeseries_forecast and cfg.num_outputs > 1:
-        assert False, "Write your elegant code here!"
-
-    y = _y.filter(like=cfg.pred_feature)
-    if not ("TWH" in cfg.exp_name and isinstance(cfg.pred_hour, int)):
-        assert False, "Logic 새로 코드로 구현해야할듯 ?"
-
-    # y = _y.filter(regex=r"(ws|ap)")  # multiple regular expression
-
-    if cfg.model_name in cfg.model_using_3d_obs and not cfg.is_lag_used:
-        assert 0, (
-            "model and input processing description does not match !!! \n "
-            "Example : time series 3D data 뽑아야 하는데 lagging 날리는 옵션 넣는 경우"
-        )
-
     if not cfg.is_lag_used:
         X = X.filter(like="lag00")
 
+    # remove nan for X and y
     bool1 = X.isna().any(axis=1) if X.ndim > 1 else X.isna()
     bool2 = y.isna().any(axis=1) if y.ndim > 1 else y.isna()
     drop_mask = bool1 | bool2

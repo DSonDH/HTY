@@ -181,12 +181,16 @@ def get_typhoon_indices(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
                     freq="60T",
                 )
                 indices.extend(time_indices_v2)
-                records.append((time_indices_v2.min(), time_indices_v2.max()))
-                # FIXME: records를 상수 파일에 저장하기
+                # records.append(
+                #     (
+                #         str(criteria_time - pd.Timedelta("12H")),
+                #         str(criteria_time + pd.Timedelta("12H")),
+                #     )
+                # )
 
         else:
             raise ValueError("Unknown typhoon information method!")
-
+    # print(records)
     return indices
 
 
@@ -469,7 +473,7 @@ def get_yTWHLag_and_yResLag(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
 
     # TWH 후처리
     df_TWH_filtered.TWH = df_TWH_filtered.TWH / 100  # 단위 변환
-    # TODO:
+    # TODO
     # A value is trying to be set on a copy of a slice from a DataFrame.
     # Try using .loc[row_indexer,col_indexer] = value instead
 
@@ -552,7 +556,54 @@ def get_yTWHLag_and_yResLag(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
     if not is_df_column_sorted_in_timeOrder(cfg, y_res, is_future=True):
         y_res = y_res.iloc[:, ::-1]
 
-    return x, y_TWH, y_res
+    # outlier qc
+    # print(y_res[np.abs(y_res.values) > 2].index)
+    if cfg.station == "Tongyeong":
+        mask = [
+            "2013-01-17 07:00",
+            "2013-01-17 08:00",
+            "2013-01-17 09:00",
+            "2013-03-02 10:00",
+            "2013-03-02 11:00",
+            "2013-03-02 12:00",
+            "2020-10-16 08:00",
+            "2020-10-16 09:00",
+            "2020-10-16 10:00",
+        ]
+    elif cfg.station == "Incheon":
+        mask = [
+            "2015-02-10 15:00:00",
+            "2015-02-10 16:00:00",
+            "2018-01-03 21:00:00",
+            "2018-01-03 22:00:00",
+            "2018-01-03 23:00:00",
+            "2018-01-04 00:00:00",
+            "2018-01-04 01:00:00",
+            "2018-01-12 14:00:00",
+            "2018-01-12 15:00:00",
+            "2018-01-15 16:00:00",
+            "2018-01-15 17:00:00",
+            "2018-05-18 08:00:00",
+            "2018-08-05 21:00:00",
+            "2018-08-06 08:00:00",
+            "2018-08-06 09:00:00",
+            "2018-08-06 10:00:00",
+            "2018-08-06 12:00:00",
+            "2020-08-25 16:00:00",
+            "2020-08-25 17:00:00",
+            "2020-08-26 15:00:00",
+            "2020-08-26 16:00:00",
+        ]
+    elif cfg.station == "Janghang":
+        mask = ["2022-12-21 04:00"]
+    else:
+        mask = []
+
+    x_qc = x.drop(mask)
+    y_TWH_qc = y_TWH.drop(mask)
+    y_res_qc = y_res.drop(mask)
+
+    return x_qc, y_TWH_qc, y_res_qc
 
 
 def get_xy(cfg: OmegaConf) -> tuple:
@@ -626,19 +677,6 @@ def preprocess_pipeline_HTY_rowWise(cfg: OmegaConf) -> None:
             x_merged
         ), "bug in site information processing!"
         x_merged.loc[:, "site"] = site_values
-
-        # add weight indicator
-        if cfg.give_weight_by is not None:
-            dummy = cfg.give_weight_by.criteria
-            criteria = dummy.split("_")[0]
-            threshold = float(dummy.split("_")[-1])
-            boolean = y_TWH_merged["gt_01_TWH"].shift(-1) >= threshold
-
-            x_merged[f"weight_by_{criteria}"] = 0
-            weight_values = [
-                1 if boolean[i] else 0 for i in range(len(x_merged))
-            ]
-            x_merged.loc[:, f"weight_by_{criteria}"] = weight_values
 
         if cfg.add_typhoon_info:
             x_merged["is_typhoon"] = 0

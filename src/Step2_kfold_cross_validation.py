@@ -84,7 +84,6 @@ def evaluate_kfoldCV_ML(
 
     # give less weight in y==0 samples
     class_weight = np.ones_like(y_obs.iloc[:, 0])
-    # TODO: 태풍기간 recorded_dates.py에 기록하기
     if cfg.give_weight_by is not None:
         if "weightFunction" in cfg.exp_name:
             # residual 높을수록 가중치 높게 주기
@@ -181,6 +180,7 @@ def evaluate_kfoldCV_ML(
             y_te_dummy = y_te_dummy.drop(
                 columns=[f"{cfg.pred_feature}_00_TWH"]
             )
+        
 
         # distribution conversion
         # transform도 cv evaluation loop 안에서 진행해야 독립적으로 생성됨.
@@ -246,7 +246,7 @@ def evaluate_kfoldCV_ML(
                     fn_dist,
                     f"{cfg.dist_transformer_save_path}/dist_transformer_X_cv{cv_idx}.h5",
                 )
-            transformer_stack.append(fn_dist)
+            transformer_stack.append(fn_dist)     
 
         if cfg.do_scaling:
             if os.path.exists(
@@ -479,7 +479,7 @@ def evaluate_kfoldCV_ML(
                 ]
             else:
                 obs = y_te_dummy.values
-
+            
             scores = calculate_metrics_regression(obs=obs, pred=pred_test)
 
         else:

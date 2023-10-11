@@ -683,8 +683,8 @@ def draw_time_series_twoData_and_save(
 
     axs.set_title(f"{cfg.station}")
     axs.set_ylabel(label_name)
-    axs.scatter(x, data_obs, label=f"{label_name}_pred", c="r", s=dot_size)
-    axs.plot(x, data_pred, "--ko", label=f"{label_name}_gt", linewidth=dot_size // 4)
+    axs.scatter(x, data_pred, label=f"{label_name}_pred", c="r", s=dot_size)
+    axs.plot(x, data_obs, "--ko", label=f"{label_name}_gt", linewidth=dot_size // 4)
     # axs.scatter(x, data_pred, label=f"{label_name}_gt", c="b", s=dot_size)
     # axs.set_ylim(Y_RANGE[cfg.pred_feature])
     axs.set_xticks(x_ticks)

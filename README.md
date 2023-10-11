@@ -67,13 +67,15 @@ step 3. get final performance or visualize results
     - 모든 feature 모든 시간에 대해 data 직접 그려보고 눈으로 이상한 점 없는지 확인하기
     - 여러 관측지점을 활용한다면, 각 관측지점 시계열 그려보고 이상한 패턴을 보이는 지점 없는지 확인
     
-  0. lagging 여부에 따른 성능 비교 : lagging duration 24 vs 0
-  1. 가중치 weight 주는 방법들 여러가지로 해보고 성능 분석해보기
-
-  0. TWH 가시화 디버깅
-  0-1. FIXME: TWH로 trainset 분석하려고 하면 오류남.
-  0-2. train_by_Step1Te 로 그림그리는 코드 디버깅 ?
+  1. 가중치 기준 튜닝 (max 20, 0.5기준)
+  1-2. 태풍, 기압점프 시기 잔차 시계열 그림 -> 최대, 최소 파악하기위함이래
   
+  2. 입력값에 residual lagging값 자체를 넣어보면 어떨까? 이미 높은 residual의 변동성은 인지하려고 하는거 같은데, 여기에 실제값을 바탕으로 값을 만들게 하면 좀더 안정적이게 되지 않을까 ?
+  3. 인자별 기여도 확인
+
+
+  0. lagging 여부에 따른 성능 비교 : lagging duration 24 vs 0
+
   2. 학습시기, 테스트 시기 모두 가시화, 강수량 높은시기도 그리기
   3. 특징별 가시화에 입력자료 제거 (pred vs obs 자료만)
   -----

@@ -13,13 +13,18 @@ def draw_histogram_base(
     site_name: str,
     save_path: str,
     num_bins:int = 20,
+    bins_list:list = None,
     is_log_scale:bool = False,
 ):
     plt.close("all")
     fig, ax = plt.subplots(figsize=(13, 7))
     # ax2 = ax.twinx()
 
-    bins = np.linspace(min(data), max(data), num_bins)
+    if bins_list is not None:
+        bins = bins_list
+    else:
+        bins = np.linspace(min(data), max(data), num_bins)
+        
     counts, b, patches = ax.hist(
         data,  # bins=bins,
         edgecolor="black",
