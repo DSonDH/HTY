@@ -29,7 +29,7 @@ all python source codes are here
 step 0. Environment setting
 ```
 conda env create -f environment.yml
-conda activate fogTotal
+conda activate hty
 pip install -r requirements.txt
 ```
 * conda-pack 으로 압축한 fotTotal.tar.gz 경로: /home/sdh/fogTotal/fogTotal.tar.gz
