@@ -2,7 +2,7 @@
 # model 관련 설정, tuning 범위 설정 : 별도의 모델별 config에서 설정하고 나중에 합침.
 
 is_singlerun: false
-exp_name: HeadOnce_TWH_weightCriteria0.5_weight20  # TWH는 config_TWH로 train_TWH로 돌리기
+exp_name: HeadOnce_TWH_weightCrit0.5_weightFunc20_ResidualInInput  # TWH는 config_TWH로 train_TWH로 돌리기
 
 # FIXME: experiment name
 gpu_index: 2 #FIXME:
@@ -18,14 +18,20 @@ give_weight_by:
   # default_dist: -100
   foi: residual
   criteria: ${give_weight_by.foi}_over_0.5
-  weight: 5 # 30  FIXME:
+  weight: 20 # 30  FIXME:
   weight_typhoon: 100
 
   # is_typhoon: 1
-  
+
+check_obs_missing_ratio: false
+check_obs_by_drawing: false
+check_y_by_drawing: false
+check_feature_importance: true
+add_residual_to_input: true
+
 # ============== iteration lists
 for_loop_items: [stations, pred_features, model_versions, models, pred_hours]
-stations: [Tongyeong, Janghang, Incheon, ]  # FIXME:
+stations: [Incheon, Tongyeong, Janghang, ]  # FIXME:
 pred_features: [residual] # ap, ws, wh , wp, residual
 input_features: [ap, ws, wh , wp]
 input_feature_kor: [기압, 풍속, 파고, 파주기]
@@ -111,8 +117,7 @@ preprocess_ws_window_in_hour: 6
 min_periods: 1
 processed_obs_path: ./data/processed
 data_img_path:
-check_obs_missing_ratio: false
-check_obs_by_drawing: false
+
 # ==============
 
 dl_or_ml: # 모델 타입별로 어떤 함수를 call할지 결정하기위해 만듦

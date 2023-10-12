@@ -53,9 +53,7 @@ class Custom_kfold_CV:
         assert len(X) == len(y), "X and y have different length !"
 
         for period in self.cv_periods:
-            test_mask = np.logical_and(
-                period[0] < y.index, y.index <= period[1]
-            )
+            test_mask = np.logical_and(period[0] < y.index, y.index <= period[1])
             X_train = X[~test_mask]
             y_train = y[~test_mask]
 
@@ -76,9 +74,9 @@ class Custom_kfold_CV:
             assert len(set(train_idx) & set(valid_idx)) == 0
             assert len(set(train_idx) & set(test_idx)) == 0
             assert len(set(valid_idx) & set(test_idx)) == 0
-            assert len(test_mask) == len(set(valid_idx)) + len(
-                set(train_idx)
-            ) + len(set(test_idx))
+            assert len(test_mask) == len(set(valid_idx)) + len(set(train_idx)) + len(
+                set(test_idx)
+            )
 
             yield train_idx, valid_idx, test_idx
 
@@ -154,18 +152,18 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     if not ("TWH" in cfg.exp_name and isinstance(cfg.pred_hour, int)):
         assert False, "Logic 새로 코드로 구현해야할듯 ?"
 
-    # TODO: draw residual histogram
+    # draw residual histogram
     from Step1_data_analysis.Draw_histogram import draw_histogram_base
-
     data = y.values.squeeze()
     data2 = data[~np.isnan(data)]
+    data3 = y.diff()
     draw_histogram_base(
         cfg.pred_feature,
-        data2,
+        data3,
         cfg.station,
-        f"results/residual_histogram/{cfg.station}_QCversion.jpg",
-        bins_list= np.arange(data2.min(), data2.max(), 0.1), 
-        is_log_scale=True
+        f"results/residual_histogram/diff_{cfg.station}_QCversion.jpg",
+        bins_list=np.arange(data2.min(), data2.max(), 0.1),
+        is_log_scale=True,
     )
 
     # 원하는 지점의 datetime, weight_by~~, is_typhoon을 뽑는다
@@ -176,18 +174,19 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
             meta[item] = X[item]
 
         if "weight_by" in item:
-            # FIXME: weight기준이 계속 바뀌고 있으니
+            # weight기준이 계속 바뀌고 있으니
             # weight를 X에 저장해놓지 말고 나중에 계산하는게 맞을듯.
             # add weight indicator
             if cfg.give_weight_by is not None:
                 dummy = cfg.give_weight_by.criteria
                 criteria = dummy.split("_")[0]
                 threshold = float(dummy.split("_")[-1])
-                boolean = y["gt_01_TWH"].shift(-1) >= threshold
 
-                meta[f"weight_by_{criteria}"] = 0
+                boolean = y.filter(like=cfg.pred_feature).values >= threshold
                 weight_values = [1 if boolean[i] else 0 for i in range(len(X))]
-                meta.loc[:, f"weight_by_{criteria}"] = weight_values
+                meta[f"weight_by_{criteria}"] = pd.Series(
+                    data=weight_values, index=X.index
+                )
 
     # remove meta from X
     # 다른지점의 lagging 변수는 살린다
@@ -214,14 +213,42 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
             missing_one_feat = sum(feat_tmp.isna()) / len(feat_tmp) * 100
             print(f"missing ratio of {col} : {missing_one_feat :.2f}")
         print()
-
-        # FIXME: 갯수확인  ==> dataFrame으로 바꾸기
+        # FIXME 갯수확인  ==> dataFrame으로 바꾸기
         # meta["is_typhoon"].sum()
         # meta["weight_by_wh"].sum()
         # (X_nonan.wh_lag00 >= 3).sum()
 
         # X_nonan[X_nonan.site == "덕적도"]["weight_by_wh"].sum()
         # X_nonan[X_nonan.site == "외연도"]["weight_by_wh"].sum()
+
+    # 태풍, 기압점프 시기 잔차 시계열 그림 -> 최대, 최소 파악하기위함이래
+    if cfg.check_y_by_drawing:
+        if not os.path.exists(f"results/input_residual_visualization_{cfg.station}"):
+            os.makedirs(f"results/input_residual_visualization_{cfg.station}")
+
+        for col in y_nonan.filter(like=cfg.pred_feature).columns:
+            y_tmp = y_nonan[col]
+
+            indices = y_tmp.index[:: 24 * 30].to_list()
+            indices.append(y_tmp.index[-1])
+            for i, time in enumerate(indices[:-1]):
+                save_path = f"results/input_residual_visualization_{cfg.station}/{col}_{time}.jpg"
+                data = y.loc[time : indices[i + 1], col]
+                x_index = np.arange(len(data))
+                x_ticks = x_index[:: 24 * 11]
+                xticklabels = data.iloc[x_ticks].index
+
+                draw_time_series_input_and_save(
+                    cfg,
+                    data,
+                    x=x_index,
+                    label_name=col,
+                    save_path=save_path,
+                    x_ticks=x_ticks,
+                    xticklabels=xticklabels,
+                    dpi=100,
+                    dot_size=10,
+                )
 
     if cfg.check_obs_by_drawing:
         if not os.path.exists(f"results/input_visualization_{cfg.station}"):
@@ -233,7 +260,9 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
             indices = X_tmp.index[:: 24 * 60].to_list()
             indices.append(X_tmp.index[-1])
             for i, time in enumerate(indices[:-1]):
-                save_path = f"results/input_visualization_{cfg.station}/{col}_{time}.jpg"
+                save_path = (
+                    f"results/input_visualization_{cfg.station}/{col}_{time}.jpg"
+                )
                 data = X.loc[time : indices[i + 1], col]
                 x_index = np.arange(len(data))
                 x_ticks = x_index[:: 24 * 11]
@@ -310,12 +339,8 @@ def load_img_data(cfg: OmegaConf) -> tuple:
         img_names_2022 = os.listdir(path_2022)
 
         # 이미지 이름에 full_path 더함
-        img_names_2021 = list(
-            map(lambda x: f"{path_2021}/{x}", img_names_2021)
-        )
-        img_names_2022 = list(
-            map(lambda x: f"{path_2022}/{x}", img_names_2022)
-        )
+        img_names_2021 = list(map(lambda x: f"{path_2021}/{x}", img_names_2021))
+        img_names_2022 = list(map(lambda x: f"{path_2022}/{x}", img_names_2022))
         full_names.extend(img_names_2021)
         full_names.extend(img_names_2022)
         full_labels.extend([label] * len(img_names_2021))

@@ -307,6 +307,7 @@ def visualize_using_log(
     selected_metrics = [best_metrics[item] for item in metrics]
     df_record.loc[str(cfg.pred_hour), :] = selected_metrics + [best_model_name]
     # show result
+    # FIXME: train / test 따로 ...
     print(
         f"\n----{model_version} {cfg.station}-{cfg.pred_feature} ----\n{df_record}"
     )
@@ -449,7 +450,7 @@ if __name__ == "__main__":
         sites = [item.split("_")[-1][:-4] for item in csvs]
 
     # =================
-    # FIXME hard coding
+    # FIXME: hard coding
     for dataSet in [
         "testSet",
         "trainSet",

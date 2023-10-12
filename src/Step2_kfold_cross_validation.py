@@ -62,9 +62,7 @@ def evaluate_kfoldCV_ML(
     """
 
     if X_obs is not None:
-        assert (
-            X_obs.dtypes.value_counts().size > 0
-        ), "No any feature is remained !"
+        assert X_obs.dtypes.value_counts().size > 0, "No any feature is remained !"
 
         if not cfg.is_regressor:
             y_obs = y_obs.astype(int)
@@ -74,9 +72,7 @@ def evaluate_kfoldCV_ML(
             edited_params = cfg.default_params
         else:
             # new suggested hparams는 cv밖에서 만들어서 cv별 동일하게 적용
-            edited_params = edit_params_to_optuna_style(
-                trial, cfg.tuning_params.copy()
-            )
+            edited_params = edit_params_to_optuna_style(trial, cfg.tuning_params.copy())
 
         edited_params.update(cfg.fixed_params)
         edited_params["num_outputs"] = cfg.num_outputs
@@ -85,14 +81,16 @@ def evaluate_kfoldCV_ML(
     # give less weight in y==0 samples
     class_weight = np.ones_like(y_obs.iloc[:, 0])
     if cfg.give_weight_by is not None:
-        if "weightFunction" in cfg.exp_name:
+        if "weightFunc" in cfg.exp_name:
             # residual 높을수록 가중치 높게 주기
             assert len(y_obs.columns) == 1, "too much criteria for indexing"
-            #FIXME: 0.5 hard coding !
-            class_weight = (y_obs - 0.5).clip(
-                1 / cfg.give_weight_by.weight
+
+            threshold = float(cfg.give_weight_by.criteria.split("_")[-1])
+            class_weight = (
+                (y_obs.values - threshold).clip(0) + 1 / cfg.give_weight_by.weight
             ) * cfg.give_weight_by.weight
-            class_weight = class_weight.values.squeeze()
+            class_weight = class_weight.clip(1, cfg.give_weight_by.weight).squeeze()
+
         else:
             weight_name = cfg.meta_types[1]
             mask = meta[weight_name] != 0
@@ -177,10 +175,7 @@ def evaluate_kfoldCV_ML(
         y_tr_dummy = y_obs.iloc[train_idx]
 
         if "TWH" in cfg.exp_name and cfg.is_timeseries_forecast:
-            y_te_dummy = y_te_dummy.drop(
-                columns=[f"{cfg.pred_feature}_00_TWH"]
-            )
-        
+            y_te_dummy = y_te_dummy.drop(columns=[f"{cfg.pred_feature}_00_TWH"])
 
         # distribution conversion
         # transform도 cv evaluation loop 안에서 진행해야 독립적으로 생성됨.
@@ -246,12 +241,10 @@ def evaluate_kfoldCV_ML(
                     fn_dist,
                     f"{cfg.dist_transformer_save_path}/dist_transformer_X_cv{cv_idx}.h5",
                 )
-            transformer_stack.append(fn_dist)     
+            transformer_stack.append(fn_dist)
 
         if cfg.do_scaling:
-            if os.path.exists(
-                f"{cfg.scaler_save_path}/scaler_X_cv{cv_idx}.h5"
-            ):
+            if os.path.exists(f"{cfg.scaler_save_path}/scaler_X_cv{cv_idx}.h5"):
                 # FIXME apply_transformer함수는 이미 있는 scaler / transformer를 적용하는건 아니라...
                 # 이 경우에 사용이 불편하네
                 # fn_scale = joblib.load(f"./{cfg.scaler_save_path}")
@@ -365,6 +358,57 @@ def evaluate_kfoldCV_ML(
             y_tr = y_tr.squeeze()
             y_val = y_val.squeeze()
 
+        if cfg.add_residual_to_input:
+            # -1부터 -6까지 residual 정보 추가하기. 0은 정답이니까 넣으면 안됨
+            # FIXME scaling 적용해야하지만, 일단은 once방식이니깐 무시
+            residual_for_input = pd.concat(
+                [
+                    y_obs.shift(lag).add_prefix(f"lag_{lag:02d}_")
+                    for lag in range(cfg.lagging_duration, 0, -1)  # 현재는 제외
+                ],
+                axis=1,  # column이 늘어남
+            )
+            residual_for_input.fillna(0, inplace=True)
+            # X_tr = residual_for_input.values[train_idx]
+            # X_val = residual_for_input.values[valid_idx]
+            # X_te = residual_for_input.values[test_idx]
+            # X_obs = residual_for_input
+            X_tr = np.append(
+                X_tr,
+                residual_for_input.values[train_idx],
+                axis=1,
+            )
+            X_val = np.append(
+                X_val,
+                residual_for_input.values[valid_idx],
+                axis=1,
+            )
+            X_te = np.append(
+                X_te,
+                residual_for_input.values[test_idx],
+                axis=1,
+            )
+            X_obs = pd.concat([X_obs, residual_for_input], axis=1)
+
+        # typhoon 정보 나중에 합침. 시계열 처리 편할려고 빼놨으니
+        # 이 정보는 scaler적용이 안되야 하므로 scaler 작업 이후에 여기서 추가함.
+        X_tr = np.append(
+            X_tr,
+            np.expand_dims(meta["is_typhoon"].iloc[train_idx].values, axis=1),
+            axis=1,
+        )
+        X_val = np.append(
+            X_val,
+            np.expand_dims(meta["is_typhoon"].iloc[valid_idx].values, axis=1),
+            axis=1,
+        )
+        X_te = np.append(
+            X_te,
+            np.expand_dims(meta["is_typhoon"].iloc[test_idx].values, axis=1),
+            axis=1,
+        )
+        X_obs["is_typhoon"] = meta["is_typhoon"]
+
         # fit 과정에 사용할 값들 적용
         fit_params["sample_weight"] = class_weight[train_idx]
         if cfg.is_regressor:
@@ -386,9 +430,9 @@ def evaluate_kfoldCV_ML(
                 fit_params[f"verbose"] = False
 
         # loop안에서 모델 빌드해야 model cv독립적으로 생성됨
-        # FIXME: regressor, time_series, multi-output 분류계통에 따라 모델불러오기
-        # FIXME: fogTotal과 통합 ... 고난도일듯
-        # TODO: chain이 multioutput까지 할려면 nested가 되어야할거같은데 모델 호출 순서가 중요할듯함.
+        # FIXME regressor, time_series, multi-output 분류계통에 따라 모델불러오기
+        # FIXME fogTotal과 통합 ... 고난도일듯
+        # TODO chain이 multioutput까지 할려면 nested가 되어야할거같은데 모델 호출 순서가 중요할듯함.
         if cfg.analyze_trainSet:
             # use trained model!
             model = trained_model
@@ -428,6 +472,55 @@ def evaluate_kfoldCV_ML(
                         model,
                     )
                 return df_debug, {cfg.best_criteria: 0}, obs_pred_allCV, model
+
+        if cfg.check_feature_importance:
+            # fi_dict = {k: v for k, v in zip(X_obs.columns, model.feature_importances_)}
+            df_fi = pd.DataFrame.from_dict(
+                {
+                    "feature_name": X_obs.columns,
+                    "importance": model.feature_importances_,
+                },
+            )
+            df_fi.importance = df_fi.importance / df_fi.importance.sum() * 100
+            df_fi.sort_values(by="importance", ascending=False, inplace=True)
+            df_fi.to_csv(
+                f"results/feature_importance/feature_importance_{cfg.station}_{cfg.exp_name}.csv"
+            )
+
+            dict_sum = {}
+            sum = 0
+            items = []
+            cols = list(X_obs.filter(like="01").columns)
+            cols = cols + ["is_typhoon"]
+            for col_name in cols:
+                if "lag" in col_name.split("_")[-1]:
+                    col = col_name.split("_")[0]
+                elif "lag" in col_name.split("_")[0]:
+                    col = col_name.split("_")[2]
+                else:
+                    col = col_name
+
+                indices = [
+                    i for i, name in enumerate(df_fi.feature_name) if col in name
+                ]
+                dict_sum.update({col: df_fi.iloc[indices].importance.sum()})
+                items.extend(df_fi.iloc[indices].feature_name.values)
+                sum += df_fi.iloc[indices].importance.sum()
+
+            df_fi_sum = pd.DataFrame.from_dict(
+                {
+                    "feature_name": dict_sum.keys(),
+                    "importance": dict_sum.values(),
+                },
+            )
+            df_fi_sum.sort_values(by="importance", ascending=False, inplace=True)
+
+            if df_fi_sum.importance.sum() < 100:
+                print(set(X_obs.columns) - set(items))
+
+            df_fi_sum.to_csv(
+                f"results/feature_importance/feature_importance_sum_{cfg.station}_{cfg.exp_name}.csv"
+            )
 
         if cfg.analyze_trainSet:
             # training이라도 제대로 됬는지 확인하기위해
@@ -473,13 +566,11 @@ def evaluate_kfoldCV_ML(
 
             if "TWH" in cfg.exp_name and cfg.is_timeseries_forecast:
                 obs = y_te_dummy[
-                    y_te_dummy.columns.drop(
-                        list(y_te_dummy.filter(regex="00"))
-                    )
+                    y_te_dummy.columns.drop(list(y_te_dummy.filter(regex="00")))
                 ]
             else:
                 obs = y_te_dummy.values
-            
+
             scores = calculate_metrics_regression(obs=obs, pred=pred_test)
 
         else:
@@ -504,9 +595,7 @@ def evaluate_kfoldCV_ML(
             ...
             # FIXME regression early stop 기준 ??
 
-        elif not cfg.is_regressor and (
-            scores["F1_macro"] <= (1 / cfg.num_class) * 100
-        ):
+        elif not cfg.is_regressor and (scores["F1_macro"] <= (1 / cfg.num_class) * 100):
             # early stop when f1-macro <= (100 / num_class)%
             print("performance not good !! do ML early stop !!")
             return df_debug, scores, obs_pred_allCV, model

@@ -572,6 +572,9 @@ def get_yTWHLag_and_yResLag(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
         ]
     elif cfg.station == "Incheon":
         mask = [
+            "2015-02-10 12:00:00",
+            "2015-02-10 13:00:00",
+            "2015-02-10 14:00:00",
             "2015-02-10 15:00:00",
             "2015-02-10 16:00:00",
             "2018-01-03 21:00:00",
@@ -593,6 +596,8 @@ def get_yTWHLag_and_yResLag(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
             "2020-08-25 17:00:00",
             "2020-08-26 15:00:00",
             "2020-08-26 16:00:00",
+            "2020-08-26 17:00:00",
+            "2020-08-26 18:00:00",
         ]
     elif cfg.station == "Janghang":
         mask = ["2022-12-21 04:00"]
