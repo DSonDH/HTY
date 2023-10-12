@@ -71,8 +71,7 @@ step 3. get final performance or visualize results
     - 예측 특징값 자체가 아닌, 잔차를 학습대상으로 삼는다
     - lagging정보를 추가한다
 
-  5. 3개항 2019-09-01 ~ 22-12-31 잔차 값 전달
-  4. 1시간간격 residual 월별평균 잔차값 확인
+  4. 1시간간격 residual 월별평균 잔차값 확인?
 
 
 
