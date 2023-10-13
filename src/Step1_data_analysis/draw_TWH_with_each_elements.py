@@ -173,7 +173,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     cfg_base = OmegaConf.load(f"./conf/{args.config_name}")
-    
+
     if not os.path.exists("results/Explain"):
         os.makedirs("results/Explain")
 
@@ -188,7 +188,7 @@ if __name__ == "__main__":
     for station in cfg_base.stations:
         cfg = cfg_base.copy()
         cfg.station = station
-        # if "TWH" in cfg.exp_name:
+        # if "reproduce" in cfg.exp_name:
         #     cfg.processed_obs_path = "finalize later"
         # else:
         cfg.processed_obs_path = (

@@ -21,11 +21,11 @@ from sklearn.metrics import (
 
 
 def calculate_metrics_classification(
-    obs: pd.Series = None, pred: np.ndarray = None, num_class: int = 2
+    obs: pd.Series = None, infer: np.ndarray = None, num_class: int = 2
 ) -> dict:
     """calculate classification scores
     # CAUTION !!!
-    1. input obs, pred는 모두 round된 결과만 받음.
+    1. input obs, infer는 모두 round된 결과만 받음.
         (확률이 아닌, 라벨을 받음, float아닌 integer)
         함수 안에서 round, argmax 처리 안함 !
         assert obs.dtype() is np.int64 해서 제한 하기에는 ...
@@ -33,17 +33,17 @@ def calculate_metrics_classification(
         다만 확률을 가져다 쓰는거는 user가 알아서 피해야함.
 
     2. zero_division=1.로 설정함.
-        즉 pred, gt 전부 0이면 f1-score는 100%인것임.
+        즉 infer, gt 전부 0이면 f1-score는 100%인것임.
         다르게 설정해야되면 코드 바꿔야 함.
 
     3. class성분이 적어서 confusion matrix 일부 성분만 나와도 억지로 성분 채우도록 함.
         그런데 business logic에 의해 이런 경우는 제끼고자 한다면, 코드 수정할 것.
     """
     assert obs is not None, "give observation (ground truth) data"
-    assert pred is not None, "give predicted data"
-    assert len(obs) == len(pred), "obs, pred length do not same !"
+    assert infer is not None, "give inference data"
+    assert len(obs) == len(infer), "obs, infer length do not same !"
 
-    real_classes = set(np.unique(obs)) | set(np.unique(pred))
+    real_classes = set(np.unique(obs)) | set(np.unique(infer))
 
     if len(real_classes) == 1 and obs[0] == 0:
         print("Only 0 class exist !!")
@@ -51,25 +51,25 @@ def calculate_metrics_classification(
     # actually, using average='macro' in binary classification
     # is not an ordinary way.
     metrics = dict(
-        ACC=accuracy_score(obs, pred),
-        CSI_macro=jaccard_score(obs, pred, average="macro", zero_division=1.0),
-        PAG_macro=precision_score(obs, pred, average="macro", zero_division=1.0),
-        POD_macro=recall_score(obs, pred, average="macro", zero_division=1.0),
-        F1_macro=f1_score(obs, pred, average="macro", zero_division=1.0),
+        ACC=accuracy_score(obs, infer),
+        CSI_macro=jaccard_score(obs, infer, average="macro", zero_division=1.0),
+        PAG_macro=precision_score(obs, infer, average="macro", zero_division=1.0),
+        POD_macro=recall_score(obs, infer, average="macro", zero_division=1.0),
+        F1_macro=f1_score(obs, infer, average="macro", zero_division=1.0),
     )
     if num_class <= 2:
         _metrics = dict(
-            CSI=jaccard_score(obs, pred, average="binary", zero_division=1.0),
-            PAG=precision_score(obs, pred, average="binary", zero_division=1.0),
-            POD=recall_score(obs, pred, average="binary", zero_division=1.0),
-            F1=f1_score(obs, pred, average="binary", zero_division=1.0),
+            CSI=jaccard_score(obs, infer, average="binary", zero_division=1.0),
+            PAG=precision_score(obs, infer, average="binary", zero_division=1.0),
+            POD=recall_score(obs, infer, average="binary", zero_division=1.0),
+            F1=f1_score(obs, infer, average="binary", zero_division=1.0),
         )
     else:
         _metrics = dict(
-            CSI_micro=jaccard_score(obs, pred, average="micro", zero_division=1.0),
-            PAG_micro=precision_score(obs, pred, average="micro", zero_division=1.0),
-            POD_micro=recall_score(obs, pred, average="micro", zero_division=1.0),
-            F1_micro=f1_score(obs, pred, average="micro", zero_division=1.0),
+            CSI_micro=jaccard_score(obs, infer, average="micro", zero_division=1.0),
+            PAG_micro=precision_score(obs, infer, average="micro", zero_division=1.0),
+            POD_micro=recall_score(obs, infer, average="micro", zero_division=1.0),
+            F1_micro=f1_score(obs, infer, average="micro", zero_division=1.0),
         )
     metrics.update(_metrics)
 
@@ -77,7 +77,7 @@ def calculate_metrics_classification(
     # confusion_matrix함수 안쓰고 직접 cm작성하는게 모든 경우 대처하며 심플하고 빠름
     _cm = np.zeros([num_class, num_class])
     for i in range(len(obs)):
-        _cm[obs[i], pred[i]] += 1
+        _cm[obs[i], infer[i]] += 1
 
     cm = _cm.flatten()
     # cm1, cm2, cm3, cm4, cm5, cm6, cm7, cm8, cm9 = cm
@@ -92,63 +92,63 @@ def calculate_metrics_classification(
     test case 1
         num_class = 3
         obs = np.array([0, 0, 0, 0, 0,])
-        pred = np.array([0, 0, 0, 0, 0,])
-        real_classes = set(np.unique(obs)) | set(np.unique(pred))
+        infer = np.array([0, 0, 0, 0, 0,])
+        real_classes = set(np.unique(obs)) | set(np.unique(infer))
 
     test case 2
         num_class = 3
         obs = np.array([0, 0, 0, 0, 0,])
-        pred = np.array([2, 2, 2, 2, 2,])
-        real_classes = set(np.unique(obs)) | set(np.unique(pred))
+        infer = np.array([2, 2, 2, 2, 2,])
+        real_classes = set(np.unique(obs)) | set(np.unique(infer))
 
     test case 3
         num_class = 3
         obs = np.array([2, 2, 2, 2, 2,])
-        pred = np.array([2, 2, 2, 2, 2,])
-        real_classes = set(np.unique(obs)) | set(np.unique(pred))
+        infer = np.array([2, 2, 2, 2, 2,])
+        real_classes = set(np.unique(obs)) | set(np.unique(infer))
 
     test case 3
         num_class = 4
         obs = np.array([1, 2, 2, 2, 2,])
-        pred = np.array([1, 2, 2, 2, 2,])
-        real_classes = set(np.unique(obs)) | set(np.unique(pred))
+        infer = np.array([1, 2, 2, 2, 2,])
+        real_classes = set(np.unique(obs)) | set(np.unique(infer))
 
     test case 4
         num_class = 3
         obs = np.array([1, 1, 1, 1, 1,])
-        pred = np.array([0, 0, 0, 0, 0,])
-        real_classes = set(np.unique(obs)) | set(np.unique(pred))
+        infer = np.array([0, 0, 0, 0, 0,])
+        real_classes = set(np.unique(obs)) | set(np.unique(infer))
     
     test case 5
         num_class = 4
         obs = np.array([0, 1, 1, 2, 2,])
-        pred = np.array([0, 0, 0, 0, 0,])
-        real_classes = set(np.unique(obs)) | set(np.unique(pred))
+        infer = np.array([0, 0, 0, 0, 0,])
+        real_classes = set(np.unique(obs)) | set(np.unique(infer))
 
     test case 5
         num_class = 4
         obs = np.array([0, 1, 2, 2, 2,])
-        pred = np.array([0, 1, 0, 0, 0,])
-        real_classes = set(np.unique(obs)) | set(np.unique(pred))
+        infer = np.array([0, 1, 0, 0, 0,])
+        real_classes = set(np.unique(obs)) | set(np.unique(infer))
 
     test case 6
         num_class = 3
         obs = np.array([0, 0, 0, 2, 2,])
-        pred = np.array([0, 0, 0, 0, 0,])
-        real_classes = set(np.unique(obs)) | set(np.unique(pred))
+        infer = np.array([0, 0, 0, 0, 0,])
+        real_classes = set(np.unique(obs)) | set(np.unique(infer))
 
     test case 7
         num_class = 5
         obs = np.array([0, 0, 0, 1, 2, 2, 3, 3, 3])
-        pred = np.array([1, 2, 3, 1, 2, 2, 3, 3, 3])
-        real_classes = set(np.unique(obs)) | set(np.unique(pred))
+        infer = np.array([1, 2, 3, 1, 2, 2, 3, 3, 3])
+        real_classes = set(np.unique(obs)) | set(np.unique(infer))
     """
 
 
-def calculate_correlation(obs: np.ndarray, pred: np.ndarray) -> float:
+def calculate_correlation(obs: np.ndarray, infer: np.ndarray) -> float:
     """calculate Pearson Correlation Coefficient"""
 
-    def calc_an_intance(obs: np.ndarray, pred: np.ndarray) -> float:
+    def calc_an_intance(obs: np.ndarray, infer: np.ndarray) -> float:
         """this actual correlation calculating function takes 1d data and returns a scalar
         아래 assert문 :
             서로 다른 특성에 대해서 한번에 corr 계산하는게 말이 안된다는 뜻임.
@@ -160,19 +160,19 @@ def calculate_correlation(obs: np.ndarray, pred: np.ndarray) -> float:
             obs.ndim == 1
         ), "observation shape should be 1d array for correlation calculation"
         assert (
-            pred.ndim == 1
-        ), "prediction shape should be 1d array for correlation calculation"
+            infer.ndim == 1
+        ), "inference shape should be 1d array for correlation calculation"
 
-        std_pred = pred.std()
+        std_infer = infer.std()
         std_obs = obs.std()
 
         # prevent zero division and allocate dummy score
-        if (std_obs == 0) or (std_pred * std_obs == 0):
+        if (std_obs == 0) or (std_infer * std_obs == 0):
             return np.float64(1)
 
-        mean_pred = pred.mean()
+        mean_infer = infer.mean()
         mean_obs = obs.mean()
-        corr = ((pred - mean_pred) * (obs - mean_obs)).mean() / (std_pred * std_obs)
+        corr = ((infer - mean_infer) * (obs - mean_obs)).mean() / (std_infer * std_obs)
 
         return corr
 
@@ -181,12 +181,12 @@ def calculate_correlation(obs: np.ndarray, pred: np.ndarray) -> float:
     # 따라서 각각의 time-step, output별로 각각 모든 instance들을 모아서 corr계산후
     # 이들을 모두 더함.
     if obs.ndim == 1:
-        return calc_an_intance(obs, pred)
+        return calc_an_intance(obs, infer)
 
     elif obs.ndim == 2:
         corrs = np.zeros(obs.shape[1])
         for i in range(obs.shape[1]):
-            corrs[i] = calc_an_intance(obs[:, i], pred[:, i])
+            corrs[i] = calc_an_intance(obs[:, i], infer[:, i])
         return corrs.mean()
 
     elif obs.ndim == 3:
@@ -195,7 +195,7 @@ def calculate_correlation(obs: np.ndarray, pred: np.ndarray) -> float:
         count = 0
         for i in range(obs.shape[1]):
             for j in range(obs.shape[2]):
-                corrs[count] = calc_an_intance(obs[:, i, j], pred[:, i, j])
+                corrs[count] = calc_an_intance(obs[:, i, j], infer[:, i, j])
                 count += 1
         return corrs.mean()
     else:
@@ -203,55 +203,55 @@ def calculate_correlation(obs: np.ndarray, pred: np.ndarray) -> float:
 
 
 def calculate_metrics_regression(
-    obs: np.ndarray = None, pred: np.ndarray = None
+    obs: np.ndarray = None, infer: np.ndarray = None
 ) -> dict:
-    """true, pred로 성능 계산
+    """true, infer로 성능 계산
     https://sequence-data.tistory.com/5
     # CAUTION !!
     Args:
         true : np.ndarray (N x M)
-        pred : np.ndarray (N x M)
+        infer : np.ndarray (N x M)
 
     Return:
         A dictionary containing; mae, mse, rmse, corr
 
     test case 1d TS forecasting
         obs = np.array([1., 1., 1., 1.])
-        pred = np.array([1.1, 1.1, 1.1, 1.1])
+        infer = np.array([1.1, 1.1, 1.1, 1.1])
 
     test case 1d TS forecasting2
         obs = np.array([0, 0, 1., 2.1, 2.1])
-        pred = np.array([1, 1, 0.5, 2.1, 2.1])
+        infer = np.array([1, 1, 0.5, 2.1, 2.1])
 
     test case 2d TS forecasting
         obs = np.array([[0, 0, 1, 1], [0, 0, 2.1, 2.1]])
-        pred = np.array([[0, 0, 1, 1], [1, 1, 1.1, 1.1]])
+        infer = np.array([[0, 0, 1, 1], [1, 1, 1.1, 1.1]])
 
     test case 2d multi-output regression
         obs = np.array([[0, 1, 2, 3], [0, 0, 0., 0.]])
-        pred = np.array([[0, 1., 2, 3], [1, 1, 1.1, 1.1]])
+        infer = np.array([[0, 1., 2, 3], [1, 1, 1.1, 1.1]])
 
     test case 3d multi-output TSforecasting
         obs = np.array([[[0, 1, 2, 3], [0, 0, 0., 0.]], [[0, 1, 2, 3], [0, 0, 0., 0.]]])
-        pred = np.array([[[0, 1., 2, 3], [1, 1, 1.1, 1.1]], [[0, 1, 2, 3], [1., 1., 1., 1.]]])
+        infer = np.array([[[0, 1., 2, 3], [1, 1, 1.1, 1.1]], [[0, 1, 2, 3], [1., 1., 1., 1.]]])
     """
     assert (
-        len(obs) > 0 and len(pred) > 0
-    ), "Error of metric_all(): true or pred length is zero"
-    assert len(obs) == len(pred), "obs, pred length do not same !"
+        len(obs) > 0 and len(infer) > 0
+    ), "Error of metric_all(): true or infer length is zero"
+    assert len(obs) == len(infer), "obs, infer length do not same !"
 
     if type(obs) != np.ndarray:
         obs = np.array(obs).squeeze()
-    if type(pred) != np.ndarray:
-        pred = np.array(pred).squeeze()
+    if type(infer) != np.ndarray:
+        infer = np.array(infer).squeeze()
 
     result_dict = dict(
-        mae=np.mean(np.abs(pred - obs)),
-        mse=np.mean((pred - obs) ** 2),
+        mae=np.mean(np.abs(infer - obs)),
+        mse=np.mean((infer - obs) ** 2),
         # rmse는 개별로 루트 씌우는게 아님.
-        rmse=np.sqrt(np.mean((pred - obs) ** 2)),
-        corr=calculate_correlation(obs, pred),
-        r2=r2_score(y_true=obs, y_pred=pred),
+        rmse=np.sqrt(np.mean((infer - obs) ** 2)),
+        corr=calculate_correlation(obs, infer),
+        r2=r2_score(y_true=obs, y_infer=infer),
     )
 
     return result_dict
@@ -280,28 +280,28 @@ def convert_dict_dtypes(input_dict: dict, cfg: OmegaConf) -> dict:
 
 
 # def calculate_metrics_all(
-#     true: np.ndarray = None, pred: np.ndarray = None, num_class: int = 2
+#     true: np.ndarray = None, infer: np.ndarray = None, num_class: int = 2
 # ) -> dict:
-#     """true, pred로 성능 계산
+#     """true, infer로 성능 계산
 #     1. calculate_metrics_regression()로 regression 먼저 계산
 #     2. softmax로 라벨로 바꿈
 #     3. calculate_metrics_classification()로 classification 성능 계산
 #     4. 1, 3결과 merge and return
 #     """
 #     assert not np.isnan(true).any(), "there is nan in true label !"
-#     assert not np.isnan(pred).any(), "there is nan in pred label or probability !"
+#     assert not np.isnan(infer).any(), "there is nan in infer label or probability !"
 
-#     if pred.ndim == 1:  # 이미 label화가 된 경우. ml모델들이 주로 이러함.
-#         score_all = calculate_metrics_regression(true=true, pred=pred)
+#     if infer.ndim == 1:  # 이미 label화가 된 경우. ml모델들이 주로 이러함.
+#         score_all = calculate_metrics_regression(true=true, infer=infer)
 #         score_clsf = calculate_metrics_classification(
-#             obs=true, pred=pred, num_class=num_class
+#             obs=true, infer=infer, num_class=num_class
 #         )
-#     else:  # one-hot prediction probability로 반환받은 경우. dl모델들이 주로 이러함.
-#         # FIXME pred.max(axis=1)이 아니라, 해당 gt의 class label에 해당하는거의 확률값이랑 거리비교해야함.
-#         score_all = calculate_metrics_regression(true=true, pred=pred.max(axis=1))
-#         pred_label = np.argmax(pred, axis=1)
+#     else:  # one-hot inferiction probability로 반환받은 경우. dl모델들이 주로 이러함.
+#         # FIXME infer.max(axis=1)이 아니라, 해당 gt의 class label에 해당하는거의 확률값이랑 거리비교해야함.
+#         score_all = calculate_metrics_regression(true=true, infer=infer.max(axis=1))
+#         infer_label = np.argmax(infer, axis=1)
 #         score_clsf = calculate_metrics_classification(
-#             obs=true, pred=pred_label, num_class=num_class
+#             obs=true, infer=infer_label, num_class=num_class
 #         )
 
 #     regression_metrics = list(score_all.keys())
@@ -319,10 +319,10 @@ def record_one_cv_score(
     scores_3cv_list: list,
     y_te: Union[pd.Series, pd.DataFrame],
     test_outputs: np.ndarray,
-    obs_pred_allCV: pd.DataFrame,
+    obs_infer_allCV: pd.DataFrame,
 ) -> Tuple[pd.DataFrame, list, list]:
-    """k-fold cv evaluation cv별 성능 기록 함수. 성능, obs-pred pair 기록
-    debug 정보 station_{pred_hour}H_cv{cv_idx}" 이름 뒤에 기록함
+    """k-fold cv evaluation cv별 성능 기록 함수. 성능, obs-infer pair 기록
+    debug 정보 station_{infer_hour}H_cv{cv_idx}" 이름 뒤에 기록함
     """
     for_debug_record = {"name": name}
     for_debug_record.update(scores)
@@ -341,46 +341,47 @@ def record_one_cv_score(
             column_name = y_te.columns[i]
 
             # recorde obs
-            if "TWH" in cfg.exp_name:
-                obs_pred = (
+            # FIXME: featurename_lag?? 에서 featurename뒷단에 -obs나 -infer를 붙인다
+            if "reproduce" in cfg.exp_name:
+                obs_infer = (
                     y_te[column_name]
                     .copy()
                     .to_frame(name=column_name.replace("TWH", "obs"))
                 )
-                # record prediction result
+                # record inference result
                 if cfg.merging_each_site_fashion == "row":
-                    obs_pred.loc[
-                        :, f'{column_name.replace("TWH", "pred")}'
+                    obs_infer.loc[
+                        :, f'{column_name.replace("TWH", "infer")}'
                     ] = test_outputs[:, i]
                 else:
-                    obs_pred.loc[
-                        y_te.index, f'{column_name.replace("TWH", "pred")}'
+                    obs_infer.loc[
+                        y_te.index, f'{column_name.replace("TWH", "infer")}'
                     ] = test_outputs[:, i]
             else:
-                obs_pred = (
+                obs_infer = (
                     y_te[column_name]
                     .copy()
-                    .to_frame(name=column_name.replace("pred", "obs"))
+                    .to_frame(name=column_name.replace("infer", "obs"))
                 )
-                # record prediction result
+                # record inference result
                 # 중복 timestamp에도 작동하려면
                 # timestamp 일일이 지정하지말고, :로 일괄처리.
-                # obs_pred는 y_te복사본이라 어차피 shape과 time순서는 같을테니까.
-                obs_pred.loc[:, column_name] = test_outputs[:, i]
+                # obs_infer는 y_te복사본이라 어차피 shape과 time순서는 같을테니까.
+                obs_infer.loc[:, column_name] = test_outputs[:, i]
 
-            obs_pred_allCV = pd.concat([obs_pred_allCV, obs_pred], axis=1)
+            obs_infer_allCV = pd.concat([obs_infer_allCV, obs_infer], axis=1)
     else:
         # classification or one point prediction
-        obs_pred = y_te.copy().to_frame(name="obs")
-        obs_pred.loc[y_te.index, "pred"] = test_outputs
+        obs_infer = y_te.copy().to_frame(name="obs")
+        obs_infer.loc[y_te.index, "infer"] = test_outputs
 
-        obs_pred_allCV = pd.concat([obs_pred_allCV, obs_pred], axis=1)
+        obs_infer_allCV = pd.concat([obs_infer_allCV, obs_infer], axis=1)
 
-    assert len(obs_pred_allCV.columns) == 2 * len(
+    assert len(obs_infer_allCV.columns) == 2 * len(
         y_te.columns
-    ), "obs, pred information was not recorded !"
+    ), "obs, infer information was not recorded !"
 
-    return df_debug, scores_3cv_list, obs_pred_allCV
+    return df_debug, scores_3cv_list, obs_infer_allCV
 
 
 def merge_all_cv_score(
@@ -442,17 +443,17 @@ def computing_confidence_intervals(list_, true_value):
     return (upper, lower)
 
 
-def computeAUROC(obs, pred):
+def computeAUROC(obs, infer):
     """FIXME 다른사람 코드에서 가져온 함수"""
     y_true = np.array(y_true)
-    predictions = np.array(predictions)
+    infer = np.array(infer)
 
-    auc_scores = roc_auc_score(y_true, predictions, average=None)
-    ave_auc_micro = roc_auc_score(y_true, predictions, average="micro")
-    ave_auc_macro = roc_auc_score(y_true, predictions, average="macro")
-    ave_auc_weighted = roc_auc_score(y_true, predictions, average="weighted")
+    auc_scores = roc_auc_score(y_true, infer, average=None)
+    ave_auc_micro = roc_auc_score(y_true, infer, average="micro")
+    ave_auc_macro = roc_auc_score(y_true, infer, average="macro")
+    ave_auc_weighted = roc_auc_score(y_true, infer, average="weighted")
 
-    auprc = average_precision_score(y_true, predictions, average=None)
+    auprc = average_precision_score(y_true, infer, average=None)
 
     auc_scores = []
     auprc_scores = []
@@ -460,9 +461,9 @@ def computeAUROC(obs, pred):
     ci_auprc = []
     if len(y_true.shape) == 1:
         y_true = y_true[:, None]
-        predictions = predictions[:, None]
+        infer = infer[:, None]
     for i in range(y_true.shape[1]):
-        df = pd.DataFrame({"y_truth": y_true[:, i], "y_pred": predictions[:, i]})
+        df = pd.DataFrame({"y_truth": y_true[:, i], "y_infer": infer[:, i]})
 
         test_auprc, test_auroc = None, None  # evaluate_new(df)
         auprc_list, auroc_list = bootstraping_eval(df, num_iter=1000)

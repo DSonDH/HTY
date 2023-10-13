@@ -133,7 +133,10 @@ def visualize_TWH_with_each_elements(cfg: OmegaConf):
                 np.array(FAKE_RIVER) + np.random.random_sample(len(FAKE_RIVER)) * 0.1
             )
             residual2 = twh - tide - fake_rain - fake_river
-            surge = np.clip(residual2, 0.2, np.inf) + np.random.random_sample(len(FAKE_RIVER)) * 0.1
+            surge = (
+                np.clip(residual2, 0.2, np.inf)
+                + np.random.random_sample(len(FAKE_RIVER)) * 0.1
+            )
 
             df = pd.DataFrame(
                 columns=["tide", "river", "rain", "surge"],
@@ -190,7 +193,7 @@ if __name__ == "__main__":
     for station in cfg_base.stations:
         cfg = cfg_base.copy()
         cfg.station = station
-        # if "TWH" in cfg.exp_name:
+        # if "reproduce" in cfg.exp_name:
         #     cfg.processed_obs_path = "finalize later"
         # else:
         cfg.processed_obs_path = (

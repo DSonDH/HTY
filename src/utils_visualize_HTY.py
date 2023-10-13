@@ -48,9 +48,7 @@ def plot_and_save_scatterPlot(
 
     df_typhoon.index = pd.to_datetime(df_typhoon.index)
 
-    fig, axes = plt.subplots(
-        n_rows, n_cols, figsize=(42, 21)
-    )  # figsize(width, height)
+    fig, axes = plt.subplots(n_rows, n_cols, figsize=(42, 21))  # figsize(width, height)
 
     idx = 1
     for row_idx in range(n_rows):
@@ -82,15 +80,11 @@ def plot_and_save_scatterPlot(
             )
 
             # x, y label setting
-            axes[row_idx, col_idx].set_ylabel(
-                df_typhoon.columns[idx - 1], fontsize=13
-            )
+            axes[row_idx, col_idx].set_ylabel(df_typhoon.columns[idx - 1], fontsize=13)
 
         idx += 1
 
-    plt.suptitle(
-        f"{port_name}_{feature_name}_pred[{cfg.pred_hours}]", fontsize=60
-    )
+    plt.suptitle(f"{port_name}_{feature_name}_pred[{cfg.pred_hours}]", fontsize=60)
     fig.tight_layout()
     plt.savefig(
         (
@@ -114,25 +108,20 @@ def get_obs_pred(
     """
     # tide pred는 조석 예측 인공지능모델 결과가 아니라, 조화상수로 예측조위 만든 값임.
     """
-    if "TWH" in cfg.exp_name:
+    if "reproduce" in cfg.exp_name:
         gt_TWH = gt_TWH[gt_TWH.columns[::-1]]  # FIXME: hardcoding
 
         if idx_main == 0:
             # 밑에서 여러 시간 뽑힌거 하나씩 인덱싱해서 추리니까 일단 다뽑기
             # read TWH prediction result
             obs = gt_TWH.loc[time_idx]  # TWH_gt
-            pred_ = (
-                df.loc[time_idx].values + tide_pred.loc[time_idx].values
-            )  # TWH_pred
+            pred_ = df.loc[time_idx].values + tide_pred.loc[time_idx].values  # TWH_pred
 
             if cfg.merging_each_site_fashion == "row":
                 if is_df_column_sorted_in_timeOrder(cfg, obs, is_future=True):
                     idx = [f"pred_{i:02d}_" for i in range(len(obs.columns))]
                 else:
-                    idx = [
-                        f"pred_{i:02d}_"
-                        for i in range(len(obs.columns), 0, -1)
-                    ]
+                    idx = [f"pred_{i:02d}_" for i in range(len(obs.columns), 0, -1)]
             else:
                 idx = [f"pred_{i:02d}_" for i in range(len(obs))]
 
@@ -148,9 +137,7 @@ def get_obs_pred(
             if is_df_column_sorted_in_timeOrder(cfg, gt_TWH, is_future=True):
                 idx = [f"pred_{i:02d}_" for i in range(len(gt_TWH.columns))]
             else:
-                idx = [
-                    f"pred_{i:02d}_" for i in range(len(gt_TWH.columns), 0, -1)
-                ]
+                idx = [f"pred_{i:02d}_" for i in range(len(gt_TWH.columns), 0, -1)]
             obs = pd.Series(data=obs_, index=idx)
 
             pred = df.loc[time_idx]
@@ -202,7 +189,7 @@ def draw_timeseries_one_instance_and_save(
     for idx_main in range(num_main_subplot):
         obs, pred = get_obs_pred(
             cfg,
-            df.filter(like="pred") if "TWH" in cfg.exp_name else df,
+            df.filter(like="pred") if "reproduce" in cfg.exp_name else df,
             time_idx,
             idx_main,
             idx_instance,
@@ -214,7 +201,7 @@ def draw_timeseries_one_instance_and_save(
             axs.set_title(
                 f"{cfg.station}_{save_suffix} {feature_name} prediction from {time_idx}"
             )
-            if "TWH" in cfg.exp_name and idx_main == 0:
+            if "reproduce" in cfg.exp_name and idx_main == 0:
                 axs.scatter(
                     x,
                     tide_pred.loc[time_idx].iloc[idx_instance],
@@ -228,47 +215,35 @@ def draw_timeseries_one_instance_and_save(
                 axs.plot(x, pred, label=f"{cfg.pred_feature}_pred", c="b")
 
             axs.set_ylabel(feature_name)
-            if "TWH" in cfg.exp_name:
+            if "reproduce" in cfg.exp_name:
                 axs.set_ylim(Y_RANGE[cfg.pred_feature])
             else:
                 axs.set_ylim(Y_RANGE[cfg.pred_feature])
             axs.set_xticks(x_ticks)
             axs.set_xticklabels(xticklabels_pred)  # fontsize=12
             axs.legend(loc=legend_loc)
-            axs.grid(
-                which="major", linestyle="-", linewidth="0.5", color="gray"
-            )
-            axs.grid(
-                which="minor", linestyle=":", linewidth="0.1", color="black"
-            )
+            axs.grid(which="major", linestyle="-", linewidth="0.5", color="gray")
+            axs.grid(which="minor", linestyle=":", linewidth="0.1", color="black")
             axs.minorticks_on()
         else:
             axs[idx_main].set_title(
                 f"{cfg.station}_{save_suffix} {feature_name} prediction from {time_idx}"
             )
-            if "TWH" in cfg.exp_name and idx_main == 0:
+            if "reproduce" in cfg.exp_name and idx_main == 0:
                 axs[idx_main].scatter(
                     x,
                     tide_pred.loc[time_idx].iloc[idx_instance],
                     label=f"tide_pred",
                     c="r",
                 )
-                axs[idx_main].scatter(
-                    x, obs, label=f"{feature_name}_obs", c="k"
-                )
-                axs[idx_main].plot(
-                    x, pred, label=f"{feature_name}_pred", c="b"
-                )
+                axs[idx_main].scatter(x, obs, label=f"{feature_name}_obs", c="k")
+                axs[idx_main].plot(x, pred, label=f"{feature_name}_pred", c="b")
             else:
-                axs[idx_main].scatter(
-                    x, obs, label=f"{cfg.pred_feature}_obs", c="k"
-                )
-                axs[idx_main].plot(
-                    x, pred, label=f"{cfg.pred_feature}_pred", c="b"
-                )
+                axs[idx_main].scatter(x, obs, label=f"{cfg.pred_feature}_obs", c="k")
+                axs[idx_main].plot(x, pred, label=f"{cfg.pred_feature}_pred", c="b")
 
             axs[idx_main].set_ylabel(feature_name)
-            if "TWH" in cfg.exp_name:
+            if "reproduce" in cfg.exp_name:
                 axs[idx_main].set_ylim(Y_RANGE[cfg.pred_feature][idx_main])
             else:
                 axs[idx_main].set_ylim(Y_RANGE[cfg.pred_feature])
@@ -294,7 +269,7 @@ def draw_timeseries_one_instance_and_save(
         if not is_df_column_sorted_in_timeOrder(cfg, x_input):
             x_input = x_input[::-1]
 
-        if "TWH" in cfg.exp_name:
+        if "reproduce" in cfg.exp_name:
             x_to_draw = x_input_feat
         else:
             x_to_draw = x_input_feat[1:]
@@ -305,9 +280,7 @@ def draw_timeseries_one_instance_and_save(
         axs[idx_sub + num_main_subplot].set_ylabel(cfg.pred_feature)
         axs[idx_sub + num_main_subplot].set_ylim(Y_RANGE[cfg.pred_feature])
         axs[idx_sub + num_main_subplot].set_xticks(x_ticks)
-        axs[idx_sub + num_main_subplot].set_xticklabels(
-            xticklabels_lag
-        )  # fontsize=12
+        axs[idx_sub + num_main_subplot].set_xticklabels(xticklabels_lag)  # fontsize=12
         axs[idx_sub + num_main_subplot].legend(loc="lower left")
         axs[idx_sub + num_main_subplot].grid(
             which="major", linestyle="-", linewidth="0.5", color="gray"
@@ -324,7 +297,7 @@ def draw_timeseries_one_instance_and_save(
             if not is_df_column_sorted_in_timeOrder(cfg, x_input_feat):
                 x_input_feat = x_input_feat[::-1]
 
-            if "TWH" in cfg.exp_name:
+            if "reproduce" in cfg.exp_name:
                 x_to_draw = x_input_feat
             else:
                 x_to_draw = x_input_feat[1:]
@@ -377,22 +350,20 @@ def plot_and_save_timeseries(
 
     # remove meta data ...
     if sum(["weight_by" in col for col in X_input.columns]) > 0:
-        X_input = X_input[
-            X_input.columns.drop(list(X_input.filter(regex="weight_by")))
-        ]
+        X_input = X_input[X_input.columns.drop(list(X_input.filter(regex="weight_by")))]
 
     if sum(["is_typhoon" in col for col in X_input.columns]) > 0:
         X_input = X_input[
             X_input.columns.drop(list(X_input.filter(regex="is_typhoon")))
         ]
 
-    if "TWH" in cfg.exp_name and cfg.TWH.train_with != "step1Tr":
+    if "reproduce" in cfg.exp_name and cfg.TWH.train_with != "step1Tr":
         # 맨 위 prediction 그리기 + 잔차(해일고) 행
         n_items = len(set([item.split("_")[-1] for item in X_input.columns]))
     else:
         n_items = len(set([item.split("_")[0] for item in X_input.columns]))
 
-    if "TWH" in cfg.exp_name:
+    if "reproduce" in cfg.exp_name:
         num_main_subplot = 2
     else:
         num_main_subplot = 1
@@ -419,7 +390,7 @@ def plot_and_save_timeseries(
     time_indices = df.index
     feature_name = df.columns[0].split("_")[-1]
 
-    if "TWH" in cfg.exp_name:
+    if "reproduce" in cfg.exp_name:
         if cfg.merging_each_site_fashion == "row":
             x = np.arange(len(df.filter(like="obs").columns))
         else:
@@ -492,9 +463,7 @@ def plot_score_per_prediciton_time_barGraph(
     for i in range(len(pred.columns)):
         obs_one_time = obs.filter(like=f"{i + 1:02d}")
         pred_one_time = pred.filter(like=f"{i + 1:02d}")
-        score = calculate_metrics_regression(
-            obs=obs_one_time, pred=pred_one_time
-        )
+        score = calculate_metrics_regression(obs=obs_one_time, infer=pred_one_time)
         r2_list.append(score["r2"])
         rmse_list.append(score["rmse"])
 
@@ -504,9 +473,7 @@ def plot_score_per_prediciton_time_barGraph(
 
     fig, axs = plt.subplots(2, 1, figsize=(10, 7))  # figsize(width, height)
     # axs.set_title("rmse, r2 plot")
-    axs[0].bar(
-        x, rmse_list, label="rmse", color="gray", alpha=1.0, zorder=10.0
-    )
+    axs[0].bar(x, rmse_list, label="rmse", color="gray", alpha=1.0, zorder=10.0)
     # axs2 = axs.twinx()
     axs[0].set_ylabel("rmse", fontsize=label_size)
     axs[0].set_ylim(Y_RANGE[feature_name])
@@ -572,9 +539,7 @@ def plot_score_per_prediciton_time_scatter(
     for i in range(len(pred.columns)):
         obs_one_time = obs.filter(like=f"{i + 1:02d}")
         pred_one_time = pred.filter(like=f"{i + 1:02d}")
-        score = calculate_metrics_regression(
-            obs=obs_one_time, pred=pred_one_time
-        )
+        score = calculate_metrics_regression(obs=obs_one_time, infer=pred_one_time)
         r2_list.append(score["r2"])
         rmse_list.append(score["rmse"])
 
@@ -602,9 +567,7 @@ def plot_score_per_prediciton_time_scatter(
     axs[0].set_xticks(x_ticks)
     axs[0].set_xticklabels(xticklabels_lag)  # fontsize=12
 
-    axs[1].scatter(
-        x, r2_list, label="r2", c="b", alpha=1.0, zorder=1.0, s=scatter_size
-    )
+    axs[1].scatter(x, r2_list, label="r2", c="b", alpha=1.0, zorder=1.0, s=scatter_size)
     axs[1].set_ylabel("r2", fontsize=label_size)
     axs[1].legend(loc="center left")
     axs[1].grid(which="major", linestyle="-", linewidth="0.5", color="gray")
@@ -661,7 +624,7 @@ def draw_time_series_input_and_save(
     axs.minorticks_on()
 
     plt.tight_layout()
-    
+
     # TODO: save도 따로 함수로 만들까 .. 저장할 개체, 저장 경로, dpi등 조절할게 나름 있는데
     plt.savefig(save_path, dpi=dpi)
     plt.close()
@@ -696,7 +659,7 @@ def draw_time_series_twoData_and_save(
     axs.minorticks_on()
 
     plt.tight_layout()
-    
+
     # TODO: save도 따로 함수로 만들까 .. 저장할 개체, 저장 경로, dpi등 조절할게 나름 있는데
     plt.savefig(save_path, dpi=dpi)
     plt.close()
@@ -734,7 +697,7 @@ def draw_ourlier_check_time_series_input_and_save(
     axs.minorticks_on()
 
     plt.tight_layout()
-    
+
     # TODO: save도 따로 함수로 만들까 .. 저장할 개체, 저장 경로, dpi등 조절할게 나름 있는데
     plt.savefig(save_path, dpi=dpi)
     plt.close()

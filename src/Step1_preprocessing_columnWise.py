@@ -13,8 +13,15 @@ sys.path.append("/home/sdh/HTY")
 from data.recorded_dates import METEO, RIVER_HIGH
 from utils import (
     is_df_column_sorted_in_timeOrder,
+    get_multiColName_from_sinlgeCol
 )
-from Step1_preprocessing_rowWise import get_xy, get_typhoon_indices
+from Step1_preprocessing_utils import (
+    get_typhoon_indices,
+    get_Xlag_Xfuture_from_obs,
+    get_x_from_AImodel_pred_output,
+    get_TWHfuture_and_RESfuture,
+    get_RESlag,
+)
 
 ports_code2en_dict = {
     "SF_0001": "Busan",
@@ -39,96 +46,102 @@ LAT_LON_DICT = {
 
 def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
     """preprocessing whole procedures.
-    for each site,
-        get x and y, add meta informations
-
-    merge all site informations and save
-
-    # Warning! row로 여러 지점을 합칠 때 duplicate timestamp들을 만들어놓으면,
-    나중에 엉뚱한 시간대를 건드려서 원하지 않는 결과가 나올 수 있음 !!!!!
-        np.where()을 쓰거나, site마다 따로 처리해서 맨 마지막에 합치거나 해야함.
-        또는 timestamp_index별 true false로
-        합친 후에도 timestamp_index로 개체를 부르면 여러군데 동시에 불러와지므로
-        원치않는 결과가 나올 수 있음.
+    각각의 특징용 y는 여기서 pred_feature 필터하지 않고, step2 과정에서 뽑으니
+    여기서는 전체를 저장하고 반환하기만 하면 됨
     """
-    if "TWH" in cfg.exp_name and cfg.TWH.train_with == "step1Te":
+    if "reproduce" in cfg.exp_name and cfg.TWH.train_with == "step1Te":
         ...
         assert False, "write your elegant code here!"
-    else:
-        if "TWH" in cfg.exp_name:
-            x, y_TWH, y_residual = get_xy(cfg)
-        else:
-            x, y = get_xy(cfg)
 
-        # additional meta information processing block
-        x["datetime"] = x.index
+    # 재료 준비
+    if cfg.TWH.train_with == "step1Tr":
+        x_lag_from_raw, x_future = get_Xlag_Xfuture_from_obs(cfg)
+        x_lag, TWH_future, res_future = get_TWHfuture_and_RESfuture(cfg, x_lag_from_raw)
+        x_future = x_future.loc[x_lag.index]
 
-        weight_item = list(
-            filter(lambda x: x.startswith("weight_by"), cfg.meta_types)
-        )
-        if len(weight_item) > 0:
-            if "TWH" in cfg.exp_name:
-                dummy = cfg.give_weight_by.criteria
-                criteria = dummy.split("_")[0]
-                threshold = float(dummy.split("_")[-1])
-                if criteria == "residual":
-                    boolean = y_residual["residual_00_TWH"] >= threshold
-                else:
-                    boolean = y_TWH["gt_01_TWH"].shift(-1) >= threshold
+    elif cfg.TWH.train_with == "step1Te":
+        x_from_model = get_x_from_AImodel_pred_output(cfg)
+        x_lag, TWH_future, res_future = get_TWHfuture_and_RESfuture(cfg, x_from_model)
 
-                x[f"weight_by_{criteria}"] = 0
-                x.loc[x.index[boolean], f"weight_by_{criteria}"] = 1
+    # 재료들로 후처리
+    if "reproduce" in cfg.exp_name:
+        x_lag = x_lag
+        y_TWH = TWH_future
+        y_residual = res_future
 
-            else:
-                dummy = cfg.give_weight_by.criteria
-                criteria = dummy.split("_")[0]
-                threshold = float(dummy.split("_")[-1])
-                boolean = x[criteria]["lag00"] >= threshold
-
-                x[f"weight_by_{criteria}"] = 0
-
-                x.loc[x.index[boolean], f"weight_by_{criteria}"] = 1  # 4458
-                # x.iloc[np.where(boolean)][f"weight_by_{criteria}"] = 1
-
-        if "is_typhoon" in cfg.meta_types:
-            x["is_typhoon"] = 0
-            # x["typhoon_dist"] = cfg.give_weight_by.default_dist
-            # x["center_pressure"] = -100
-            # x["maxWS"] = -100
-
-            time_indices_v2 = get_typhoon_indices(cfg, x)
-            x.loc[time_indices_v2, "is_typhoon"] = 1
-            print(
-                f"{len(time_indices_v2)} hours of typhoon informations updated !"
-            )
-
-            # record = []
-            # for time1, time2 in METEO:
-            #     print(time1, time2)
-            #     idx = pd.date_range(time1, time2, freq="60T")
-            #     foi = x.filter(like="ap-buoyKMA1").filter(like="lag00")
-            #     toi_idx = foi.loc[idx].values.argmin()
-
-            #     record.append(
-            #         (
-            #             str(idx[toi_idx] - pd.Timedelta("12H")),
-            #             str(idx[toi_idx] + pd.Timedelta("12H")),
-            #         )
-            #     )
+    elif "predict" in cfg.exp_name:
+        if "residual" in cfg.input_features:
+            target = res_future.filter(like="00")
+            target = target.rename(columns={target.columns[0] : "residual"})
+            res_lag = get_RESlag(target, cfg.lagging_duration, is_lag0_included=True)
             
+            names = get_multiColName_from_sinlgeCol(res_lag.columns)
+            res_lag = res_lag.set_axis(names, axis=1)
+            x_lag = pd.concat([x_lag, res_lag], axis=1)
+        y = x_future
+    else:
+        raise ValueError
 
-        if "TWH" in cfg.exp_name:
-            if not is_df_column_sorted_in_timeOrder(
-                cfg, y_TWH, is_future=True
-            ):
-                y_TWH = y_TWH.iloc[:, ::-1]
-            if not is_df_column_sorted_in_timeOrder(
-                cfg, y_residual, is_future=True
-            ):
-                y_residual_merged = y_residual_merged.iloc[:, ::-1]
+    # additional meta information processing block
+    x_lag["datetime"] = x_lag.index
+
+    weight_item = list(filter(lambda x: x_lag.startswith("weight_by"), cfg.meta_types))
+    if len(weight_item) > 0:
+        if "reproduce" in cfg.exp_name:
+            dummy = cfg.give_weight_by.criteria
+            criteria = dummy.split("_")[0]
+            threshold = float(dummy.split("_")[-1])
+            if criteria == "residual":
+                boolean = y_residual["residual_00_TWH"] >= threshold
+            else:
+                boolean = y_TWH["gt_01_TWH"].shift(-1) >= threshold
+
+            x_lag[f"weight_by_{criteria}"] = 0
+            x_lag.loc[x_lag.index[boolean], f"weight_by_{criteria}"] = 1
+
         else:
-            if not is_df_column_sorted_in_timeOrder(cfg, y, is_future=True):
-                y = y.iloc[:, ::-1]
+            dummy = cfg.give_weight_by.criteria
+            criteria = dummy.split("_")[0]
+            threshold = float(dummy.split("_")[-1])
+            boolean = x_lag[criteria]["lag00"] >= threshold
+
+            x_lag[f"weight_by_{criteria}"] = 0
+
+            x_lag.loc[x_lag.index[boolean], f"weight_by_{criteria}"] = 1  # 4458
+            # x_lag.iloc[np.where(boolean)][f"weight_by_{criteria}"] = 1
+
+    if "is_typhoon" in cfg.meta_types:
+        x_lag["is_typhoon"] = 0
+        # x_lag["typhoon_dist"] = cfg.give_weight_by.default_dist
+        # x_lag["center_pressure"] = -100
+        # x_lag["maxWS"] = -100
+
+        time_indices_v2 = get_typhoon_indices(cfg, x_lag)
+        x_lag.loc[time_indices_v2, "is_typhoon"] = 1
+        print(f"{len(time_indices_v2)} hours of typhoon informations updated !")
+
+        # record = []
+        # for time1, time2 in METEO:
+        #     print(time1, time2)
+        #     idx = pd.date_range(time1, time2, freq="60T")
+        #     foi = x_lag.filter(like="ap-buoyKMA1").filter(like="lag00")
+        #     toi_idx = foi.loc[idx].values.argmin()
+
+        #     record.append(
+        #         (
+        #             str(idx[toi_idx] - pd.Timedelta("12H")),
+        #             str(idx[toi_idx] + pd.Timedelta("12H")),
+        #         )
+        #     )
+
+    if "reproduce" in cfg.exp_name:
+        if not is_df_column_sorted_in_timeOrder(cfg, y_TWH, is_future=True):
+            y_TWH = y_TWH.iloc[:, ::-1]
+        if not is_df_column_sorted_in_timeOrder(cfg, y_residual, is_future=True):
+            y_residual_merged = y_residual_merged.iloc[:, ::-1]
+    else:
+        if not is_df_column_sorted_in_timeOrder(cfg, y, is_future=True):
+            y = y.iloc[:, ::-1]
 
     # save
     if not cfg.processed_obs_path.endswith(".pkl"):
@@ -139,17 +152,17 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
         save_fullPath = cfg.processed_obs_path
 
     # save preprocessing results
-    if "TWH" in cfg.exp_name:
+    if "reproduce" in cfg.exp_name:
         joblib.dump(
             {
-                "x": x,
+                "x": x_lag,
                 "y_TWH": y_TWH,
                 "y_residual": y_residual,
             },
             save_fullPath,
         )
     else:
-        joblib.dump({"x": x, "y": y}, save_fullPath)
+        joblib.dump({"x": x_lag, "y": y}, save_fullPath)
 
     """  #FIXME 여러 지점별로 구해서 합치는 방식
         x_merging_all_sites = []
@@ -160,7 +173,7 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
         for site in sites:
             cfg.site = site
 
-            if "TWH" in cfg.exp_name:
+            if "reproduce" in cfg.exp_name:
                 x, y_TWH, y_residual = get_xy(cfg)
             else:
                 x, y = get_xy(cfg)
@@ -176,7 +189,7 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
                 filter(lambda x: x.startswith("weight_by"), cfg.meta_types)
             )
             if len(weight_item) > 0:
-                if "TWH" in cfg.exp_name:
+                if "reproduce" in cfg.exp_name:
                     dummy = cfg.give_weight_by.criteria
                     criteria = dummy.split("_")[0]
                     threshold = float(dummy.split("_")[-1])
@@ -218,7 +231,7 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
                 x = x.iloc[:, ::-1]
             x_merging_all_sites.append(x)
 
-            if "TWH" in cfg.exp_name:
+            if "reproduce" in cfg.exp_name:
                 if not is_df_column_sorted_in_timeOrder(
                     cfg, y_TWH, is_future=True
                 ):
@@ -258,7 +271,7 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
         # 합쳐서 저장하는건 이 함수의 역할의 끝.
         # 사이트 원하는거 추출해서 쓰는거는 pre_train_ml의 역할로 남기자.
         
-        if "TWH" in cfg.exp_name:
+        if "reproduce" in cfg.exp_name:
             assert (
                 len(set([item.shape[1] for item in y_TWH_merging_all_sites]))
                 == 1
@@ -297,7 +310,7 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
         save_fullPath = cfg.processed_obs_path
 
     # save preprocessing results
-    if "TWH" in cfg.exp_name:
+    if "reproduce" in cfg.exp_name:
         joblib.dump(
             {
                 "x": x_merged,

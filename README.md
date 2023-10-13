@@ -54,7 +54,17 @@ step 3. get final performance or visualize results
     - 시간 순서에 따라서 sorting먼저 하기. 시간 순서가 엉터리일 수 있음
     - df.describe()로 outlier 없는지 확인
 
-  ### lagging 변수 이름 규칙을 정해야할듯 ?
+  ### lagging, futureLagging 변수 이름 규칙을 정해야할듯 ?
+    - featName_lag00로 정하자...
+    - featName안에서는 ws-buoyKMA 처럼 -로 구분하도록
+    - featName_futured00로 정하자...
+
+  ### 모델 결과 pre/suffix 이름 규칙
+    - pred 라고 하면 예측obs랑 헷갈림
+    - infer 라고 하면 모델 결과라고 명확해짐
+    - 정답 정보는 obs, 모델 결과는 infer
+
+
   ### 시계열 데이터 다루는 convention을 정리하자.
     - index를 시간으로 하기
     - df = df.sort_index()로 시간 순서 맞추기
@@ -62,6 +72,12 @@ step 3. get final performance or visualize results
     - lagging은 큰숫자부터 작은 숫자로, pred_label은 작은숫자부터 큰 숫자로.
     - 최적화 팁 : for loop 안에서 concat하지 말고, item들을 따로 list에 모은뒤에 나중에 한번에 pd.concat(items, axis=?)하기
     - 시간 최적화 팁 : 호출 빈도가 낮은 함수에서 가장 무거운 작업 하고, 호출 빈도 높은 함수에서 가장 가벼운 작업 해야함. 그리고 함수 호출 수 적을 수록 좋다.
+    - !!! 시간 빈게 있으면 shift, diff시 불균일한 시간점프를 할 수 있다. shift, diff전에는 무조건 모든 자료가 동일한 시간간격임을 assert해야함. 
+    즉 전처리 단계에서 (nan 날리는 순간 전까지) 결측있다고 그 시간대를 날리는게 아니라, 그 시간 모든 데이터를 nan으로 하는게 바람직함.
+    다만, test2 = test.shift(periods=1)로 하면 문제가 생기고 (index그대로, 값이 이동)
+    test3 = test.shift(periods=2, freq="60T")로 하면 값은 그대로, inddex가 이동함
+    test3으로 하면 문제는 생기지 않지만, 없던 인덱스가 새로 생기니까 인덱스 추가처리 필요
+
   ### 학습 전 데이터 확인 convention
     - 결측률 확인하여 이상한 점이 없는지 확인
     - 모든 feature 모든 시간에 대해 data 직접 그려보고 눈으로 이상한 점 없는지 확인하기
@@ -71,14 +87,16 @@ step 3. get final performance or visualize results
     - 예측 특징값 자체가 아닌, 잔차를 학습대상으로 삼는다
     - lagging정보를 추가한다
 
-  4. 1시간간격 residual 월별평균 잔차값 확인?
-
+  1. 가중치를 입력자료 가 아닌 미래의 답 단에서 기준 만족 시 부여하기
+    - lagging, future(futureLagging) 이름 모든 과정에서 통일하기. 모델 예측결과 저장하는것도 수정해야함.
+    - 기압 1030기준 diff max 20
+    - 풍속 15기준 max 20
+    - 파고 기존 파고 기준
+    - 파주기 가중치 x
+    - residual : residual 0.5 이상
 
 
   0. lagging 여부에 따른 성능 비교 : lagging duration 24 vs 0
-
-  2. 학습시기, 테스트 시기 모두 가시화, 강수량 높은시기도 그리기
-  3. 특징별 가시화에 입력자료 제거 (pred vs obs 자료만)
   -----
   <!-- 6. row wise하게 : y_site 별로 모델 2개 따로 생성되도록 학습.
   7. row wise하게 붙인거 + 가중치 잘못준거 가시화 -->
@@ -94,6 +112,3 @@ step 3. get final performance or visualize results
   * 딥러닝이면 시계열 representation 학습하게도, augmentation기법 적용하기도 할텐데...
   -------------------------------------
   0. fogTotal과 합칠여지 있는 부분 합치기.
-  4. 태풍 전후 +-2일에 대해 최대조위잔차 스칼라값을 태풍별로 그려서 통계내기
-  5. 실제 데이터 갯수, tr, test 기간 정리해서 어떤 태풍 학습하는지 체크
-  6. 기압 갑자기 낮아지는 기압점프 기간 반영?

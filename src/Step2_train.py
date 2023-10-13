@@ -30,6 +30,15 @@ def main():
 
     cfg_base = OmegaConf.load(f"./conf/{args.config_name}")
 
+    if "reproduce" in cfg_base.exp_name:
+        cfg_base.pred_hours = [0]
+        cfg_base.is_timeseries_forecast = False
+        cfg_base.do_diff_input = False
+    else:
+        cfg_base.pred_hours = ["range(1_24_1)"]
+        cfg_base.is_timeseries_forecast = True
+        cfg_base.do_diff_input = True
+    
     # os.system(f'export CUDA_VISIBLE_DEVICES="{cfg_base.gpu_index}"')
     os.environ["CUDA_VISIBLE_DEVICES"] = f"{cfg_base.gpu_index}"
 
@@ -37,10 +46,6 @@ def main():
         불러올 cfg들 미리 불러와서 iterable 개체에 넣어두면, 
         나중에 남이 cfg수정해도 내꺼는 유지됨!
     """
-    # meta_types 이름 수정 (Omegaconfig 문법으로 안되는 부분이 있더라 ...)
-    cfg_base.meta_types[1] = (
-        cfg_base.meta_types[1] + cfg_base.give_weight_by.foi
-    )
 
     model_cfgs_to_run = []
     for model_name in cfg_base.models:
@@ -82,7 +87,14 @@ def main():
         # FIXME 불필요한 config를 함수 호출 깊이 가져갈 필요가 없음.
         # FIXME 필요한 부분에만 쓰고, 사라지도록 할려면 pop을 써아햠.
 
-        log_prefix = f"./outputs/log_{cfg_base.exp_name}/{i_var.station}/{i_var.pred_hour}"
+        # pred_feature로 가중치 주는게 상식적임
+        cfg_base.give_weight_by.foi = i_var.pred_feature
+        # meta_types 이름 수정 (Omegaconfig 문법으로 안되는 부분이 있더라 ...)
+        cfg_base.meta_types[1] = cfg_base.meta_types[1] + cfg_base.give_weight_by.foi
+
+        log_prefix = (
+            f"./outputs/log_{cfg_base.exp_name}/{i_var.station}/{i_var.pred_hour}"
+        )
 
         run_mode = "singlerun" if cfg_base.is_singlerun else "multirun"
         if cfg_base.on_debug:
@@ -145,7 +157,7 @@ def main():
         )
         # processed_img = f"data/processed/${station}_${cfg.data_img_suffix}.pkl"
 
-        if "TWH" in cfg.exp_name:
+        if "reproduce" in cfg.exp_name:
             assert not cfg.each_input_feature, "일단은 모든 4가지 input feature 쓰기로 함"
             assert cfg.head_mechanism == "once", (
                 "TWH은 4가지 특징으로 1가지 특징 예측하는건데, "

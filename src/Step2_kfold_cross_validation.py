@@ -81,6 +81,7 @@ def evaluate_kfoldCV_ML(
     # give less weight in y==0 samples
     class_weight = np.ones_like(y_obs.iloc[:, 0])
     if cfg.give_weight_by is not None:
+        # FIXME: TS-forecasting이면 복수개 판단해야하므로 연산 조금 바뀜
         if "weightFunc" in cfg.exp_name:
             # residual 높을수록 가중치 높게 주기
             assert len(y_obs.columns) == 1, "too much criteria for indexing"
@@ -90,7 +91,6 @@ def evaluate_kfoldCV_ML(
                 (y_obs.values - threshold).clip(0) + 1 / cfg.give_weight_by.weight
             ) * cfg.give_weight_by.weight
             class_weight = class_weight.clip(1, cfg.give_weight_by.weight).squeeze()
-
         else:
             weight_name = cfg.meta_types[1]
             mask = meta[weight_name] != 0
@@ -139,7 +139,7 @@ def evaluate_kfoldCV_ML(
             # 특징별로 시간순서 정렬이 다르다면, 그 특징만 재정렬해서 합치면 되는데
             # 귀찮아서 일단 전처리 코드 탓으로 돌림. 일단 내 코드에서는 문제 안생김
             X_obs_tmp = X_obs.filter(like=in_feat)
-            if "TWH" in cfg.exp_name and cfg.TWH.train_with == "step1Te":
+            if "reproduce" in cfg.exp_name and cfg.TWH.train_with == "step1Te":
                 assert is_df_column_sorted_in_timeOrder(
                     cfg, X_obs_tmp, is_future=True
                 ), f"time series '{in_feat}' order should be reordered!"
@@ -174,7 +174,7 @@ def evaluate_kfoldCV_ML(
         y_te_dummy = y_obs.iloc[test_idx]
         y_tr_dummy = y_obs.iloc[train_idx]
 
-        if "TWH" in cfg.exp_name and cfg.is_timeseries_forecast:
+        if "reproduce" in cfg.exp_name and cfg.is_timeseries_forecast:
             y_te_dummy = y_te_dummy.drop(columns=[f"{cfg.pred_feature}_00_TWH"])
 
         # distribution conversion
@@ -311,15 +311,15 @@ def evaluate_kfoldCV_ML(
         # model.fit(X_tr, y_tr, **fit_params)
 
         if cfg.do_diff_input:
-            if "TWH" in cfg.exp_name:
+            if "reproduce" in cfg.exp_name:
                 idx = [
                     i
                     for i, item in enumerate(y_obs.columns)
-                    if item == f"{cfg.pred_feature}_00_TWH"
+                    if item == f"{cfg.pred_feature}_future00"
                 ][0]
 
                 # 나중에 y_obs로 inverse-transform하므로 lag00있으면 안됨
-                y_obs = y_obs.drop(columns=[f"{cfg.pred_feature}_00_TWH"])
+                y_obs = y_obs.drop(columns=[f"{cfg.pred_feature}_future00"])
 
                 base_tr = np.expand_dims(y_tr[:, idx], axis=1)
                 base_val = np.expand_dims(y_val[:, idx], axis=1)
@@ -358,16 +358,20 @@ def evaluate_kfoldCV_ML(
             y_tr = y_tr.squeeze()
             y_val = y_val.squeeze()
 
+        """ legacy : residual을 나중에 합치는 방식
         if cfg.add_residual_to_input:
             # -1부터 -6까지 residual 정보 추가하기. 0은 정답이니까 넣으면 안됨
             # FIXME scaling 적용해야하지만, 일단은 once방식이니깐 무시
-            residual_for_input = pd.concat(
+            dummy = pd.concat(
                 [
-                    y_obs.shift(lag).add_prefix(f"lag_{lag:02d}_")
+                    y_obs.shift(lag, freq="60T").add_prefix(f"lag_{lag:02d}_")
                     for lag in range(cfg.lagging_duration, 0, -1)  # 현재는 제외
                 ],
                 axis=1,  # column이 늘어남
+                # join="inner",
             )
+            residual_for_input = pd.DataFrame(index=y_obs.index, columns=dummy.columns)
+            residual_for_input[dummy.columns] = dummy
             residual_for_input.fillna(0, inplace=True)
             # X_tr = residual_for_input.values[train_idx]
             # X_val = residual_for_input.values[valid_idx]
@@ -388,7 +392,10 @@ def evaluate_kfoldCV_ML(
                 residual_for_input.values[test_idx],
                 axis=1,
             )
-            X_obs = pd.concat([X_obs, residual_for_input], axis=1)
+            X_obs = pd.concat([X_obs, residual_for_input], axis=1)        
+        """
+        # FIXME: TWH 이면 현재 residual 삭제
+        print()
 
         # typhoon 정보 나중에 합침. 시계열 처리 편할려고 빼놨으니
         # 이 정보는 scaler적용이 안되야 하므로 scaler 작업 이후에 여기서 추가함.
@@ -524,24 +531,24 @@ def evaluate_kfoldCV_ML(
 
         if cfg.analyze_trainSet:
             # training이라도 제대로 됬는지 확인하기위해
-            pred_test = model.predict(X_tr)
+            infer_test = model.predict(X_tr)
             y_te = y_tr
             y_te_dummy = y_tr_dummy
             if cfg.do_diff_input:
                 base_te = base_tr
         else:
-            pred_test = model.predict(X_te)
+            infer_test = model.predict(X_te)
 
         if cfg.is_timeseries_forecast:
             if cfg.num_outputs > 1:
-                assert pred_test.ndim == 3, "Invalid test result shape!"
+                assert infer_test.ndim == 3, "Invalid test result shape!"
             else:
-                assert pred_test.ndim == 2, "Invalid test result shape!"
+                assert infer_test.ndim == 2, "Invalid test result shape!"
         else:
             if cfg.num_outputs > 1:
-                assert pred_test.ndim == 2, "Invalid test result shape!"
+                assert infer_test.ndim == 2, "Invalid test result shape!"
             else:
-                assert pred_test.ndim == 1, "Invalid test result shape!"
+                assert infer_test.ndim == 1, "Invalid test result shape!"
 
         # get test score
         try:
@@ -550,9 +557,9 @@ def evaluate_kfoldCV_ML(
             assert ~pd.isnull(y_te).any(), "nan wasn't removed !"
 
         if cfg.do_diff_input:
-            pred_test_dummy = pred_test
-            pred_test_cumsum = np.cumsum(pred_test_dummy, axis=1)
-            pred_test = pred_test_cumsum + base_te
+            infer_test_dummy = infer_test
+            infer_test_cumsum = np.cumsum(infer_test_dummy, axis=1)
+            infer_test = infer_test_cumsum + base_te
 
         # TODO 이 밑에 코드는 dl과 같아서, 나중에 dl과 합치는 접점 중 하나임.
         if cfg.is_regressor:
@@ -560,23 +567,23 @@ def evaluate_kfoldCV_ML(
 
             for _ in range(len(transformer_stack)):
                 # y 가 single feature이고, X안에 있는 특징이라는 가정.
-                pred_test = apply_fn_each_feature_inverse(
-                    cfg, transformer_stack.pop(-1), pred_test, y_obs.columns
+                infer_test = apply_fn_each_feature_inverse(
+                    cfg, transformer_stack.pop(-1), infer_test, y_obs.columns
                 )
 
-            if "TWH" in cfg.exp_name and cfg.is_timeseries_forecast:
+            if "reproduce" in cfg.exp_name and cfg.is_timeseries_forecast:
                 obs = y_te_dummy[
                     y_te_dummy.columns.drop(list(y_te_dummy.filter(regex="00")))
                 ]
             else:
                 obs = y_te_dummy.values
 
-            scores = calculate_metrics_regression(obs=obs, pred=pred_test)
+            scores = calculate_metrics_regression(obs=obs, infer=infer_test)
 
         else:
             scores = calculate_metrics_classification(
                 obs=y_te,
-                pred=pred_test,
+                infer=infer_test,
                 num_class=cfg.num_class,
             )
 
@@ -587,7 +594,7 @@ def evaluate_kfoldCV_ML(
             df_debug,
             scores_cv_list,
             y_te_dummy,
-            pred_test,
+            infer_test,
             obs_pred_allCV,
         )
 

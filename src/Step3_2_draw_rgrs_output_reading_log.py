@@ -60,9 +60,7 @@ def select_targets_and_draw_various_plots(
     intersection_noTyphoon_weightTarget = best_csv.drop(
         intersection_typhoon_weightTarget
     ).index
-    intersection_meteo_weightTarget = intersection_meteo.intersection(
-        idx_weighted_time
-    )
+    intersection_meteo_weightTarget = intersection_meteo.intersection(idx_weighted_time)
     intersection_weightTarget = best_csv.index.intersection(idx_weighted_time)
 
     # FIXME 그리고자 하는 것 최종 선택 !
@@ -82,9 +80,7 @@ def select_targets_and_draw_various_plots(
     if tide_pred is not None:
         tide_pred_typhoon_to_plot = tide_pred.loc[intersection_typhoon, :]
         tide_pred_meteo_to_plot = tide_pred.loc[intersection_meteo, :]
-        tide_pred_weightTarget_to_plot = tide_pred.loc[
-            intersection_weightTarget, :
-        ]
+        tide_pred_weightTarget_to_plot = tide_pred.loc[intersection_weightTarget, :]
         tide_pred_riverHigh_to_plot = tide_pred.loc[intersection_riverHigh, :]
     else:
         tide_pred_typhoon_to_plot = None
@@ -151,7 +147,7 @@ def select_targets_and_draw_various_plots(
             for time in best_csv_tmp.index:
                 if to is not None and time <= to:
                     continue
-                to = time + pd.Timedelta("49H")               
+                to = time + pd.Timedelta("49H")
                 save_path = f"{dir_path}/{keyword}_{time}.jpg"
                 data_obs = best_csv_tmp.filter(like="obs").loc[time:to]
                 data_pred = best_csv_tmp.filter(like="pred").loc[time:to]
@@ -252,7 +248,7 @@ def visualize_using_log(
         print("best model metrics is strange !!!")
         return
 
-    if "TWH" in cfg.exp_name and cfg.TWH.train_with == "step1Te":
+    if "reproduce" in cfg.exp_name and cfg.TWH.train_with == "step1Te":
         # FIXME 일단 lgb만 돌리고 있어서 lgb로 하드코딩함.
         # TWH 모델 입력자료 가시화를 위한 데이터 부르기
         # 특징별 예측 모델의 결과로 학습하는 경우면, 모델 output record를 다시 읽는것
@@ -307,10 +303,8 @@ def visualize_using_log(
     selected_metrics = [best_metrics[item] for item in metrics]
     df_record.loc[str(cfg.pred_hour), :] = selected_metrics + [best_model_name]
     # show result
-    # FIXME: train / test 따로 ...
-    print(
-        f"\n----{model_version} {cfg.station}-{cfg.pred_feature} ----\n{df_record}"
-    )
+    # FIXME: train / test 따로 보여줘야함
+    print(f"\n----{model_version} {cfg.station}-{cfg.pred_feature} ----\n{df_record}")
 
     # model prediction result 불러오기
     if cfg.analyze_trainSet:
@@ -318,9 +312,7 @@ def visualize_using_log(
         best_csv = get_train_result(cfg, study_path_to_date)
     else:
         # check test results of best model
-        best_csv_str = (
-            f"{study_path_to_date}/obs_pred_allCV_best_{cfg.site}.csv"
-        )
+        best_csv_str = f"{study_path_to_date}/obs_pred_allCV_best_{cfg.site}.csv"
         best_csv = pd.read_csv(best_csv_str)
 
         if best_csv.columns[0] == "Unnamed: 0":
@@ -335,7 +327,7 @@ def visualize_using_log(
     # train 분석모드이건, test 분석모드이건, best_csv의 index에 해당하는 아이를 불러오면 됨.
     gt_TWH = None
     tide_pred = None
-    if "TWH" in cfg.exp_name:
+    if "reproduce" in cfg.exp_name:
         # load grount truth TWH
         gt_TWH = joblib.load(cfg.processed_obs_path)["y_TWH"].reset_index()
 
@@ -350,9 +342,7 @@ def visualize_using_log(
         gt_TWH = gt_TWH.loc[pd.to_datetime(best_csv.index.unique())]
 
         # laod prediction target : y_residual
-        y_residual = joblib.load(cfg.processed_obs_path)[
-            "y_residual"
-        ].reset_index()
+        y_residual = joblib.load(cfg.processed_obs_path)["y_residual"].reset_index()
 
         if y_residual.columns[0] == "index":
             y_residual = y_residual.set_index("index")
@@ -365,8 +355,7 @@ def visualize_using_log(
         y_residual = y_residual.loc[pd.to_datetime(best_csv.index.unique())]
 
         columns = [
-            f"tidePred_{int(item.split('_')[1]):02d}_tide"
-            for item in gt_TWH.columns
+            f"tidePred_{int(item.split('_')[1]):02d}_tide" for item in gt_TWH.columns
         ]
 
         assert (
@@ -384,9 +373,7 @@ def visualize_using_log(
             tide_pred = tide_pred[
                 tide_pred.columns.drop(list(tide_pred.filter(regex="00")))
             ]
-            gt_TWH = gt_TWH[
-                gt_TWH.columns.drop(list(gt_TWH.filter(regex="00")))
-            ]
+            gt_TWH = gt_TWH[gt_TWH.columns.drop(list(gt_TWH.filter(regex="00")))]
 
     # plot many things
     select_targets_and_draw_various_plots(
@@ -401,9 +388,7 @@ def visualize_using_log(
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(
-        description="HTY result visualization code"
-    )
+    parser = argparse.ArgumentParser(description="HTY result visualization code")
     parser.add_argument(
         "--config_name",
         type=str,
@@ -420,9 +405,7 @@ if __name__ == "__main__":
     cfg_base.pred_hours_decoded = convert_pred_hours(pred_hours)
 
     # meta_types 이름 수정 (Omegaconfig 문법으로 안되는 부분이 있더라 ...)
-    cfg_base.meta_types[1] = (
-        cfg_base.meta_types[1] + cfg_base.give_weight_by.foi
-    )
+    cfg_base.meta_types[1] = cfg_base.meta_types[1] + cfg_base.give_weight_by.foi
     if cfg_base.is_regressor:
         roc = "rgrs"
     else:
@@ -466,7 +449,9 @@ if __name__ == "__main__":
                     cfg = cfg_base.copy()
                     cfg.station = station
                     cfg.site = site
-                    cfg.processed_obs_path = f"{cfg.processed_obs_path}/{station}_{cfg.data_obs_suffix}.pkl"
+                    cfg.processed_obs_path = (
+                        f"{cfg.processed_obs_path}/{station}_{cfg.data_obs_suffix}.pkl"
+                    )
 
                     for pred_hour in pred_hours:
                         cfg.pred_hour = pred_hour

@@ -6,8 +6,7 @@ import matplotlib.pyplot as plt
 
 
 from omegaconf import OmegaConf
-from Step1_data_analysis.Draw_histogram import draw_histogram_base
-
+from utils import is_equivalent_time_interval
 
 LAT_LON_DICT = {
     "Namhae": (34.41, 127.59),
@@ -111,6 +110,7 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
             encoding="euc_kr",
             low_memory=False,
         )
+
         csv_buoyKHOA.관측시간 = pd.to_datetime(csv_buoyKHOA.관측시간)
         csv_buoyKHOA = csv_buoyKHOA.set_index("관측시간")
         csv_buoyKHOA.index = csv_buoyKHOA.index.rename("datetime")
@@ -178,9 +178,8 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
                 csv[f"{feature}-buoyKHOA"] = -1
 
     # 홍수통제소 자료 읽기
-    if cfg.station == "Janghang":
-        csv_hongsu_dirs = os.listdir(f"{cfg.data_path}/{cfg.station}/홍수통제소")
-        csv_hongsu_list = []
+    csv_hongsu_dirs = os.listdir(f"{cfg.data_path}/{cfg.station}/홍수통제소")
+    if len(csv_hongsu_dirs) > 0:
         for i, csv_hongsu in enumerate(csv_hongsu_dirs):
             csv_hongsu_tmp = pd.read_csv(
                 f"{cfg.data_path}/{cfg.station}/홍수통제소/{csv_hongsu}",
@@ -190,11 +189,7 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
             csv_hongsu_tmp.index = pd.to_datetime(csv_hongsu_tmp.index)
             csv_hongsu_tmp.sort_index(inplace=True)
             csv_hongsu_tmp = csv_hongsu_tmp.replace(" ", np.nan)
-
-            # 아래 둘 단위는 ... 그냥 쓰도록 함. 어차피 해양 부이랑 다른 속성의 정보니까.
-            # 부이, 홍수통제소 정보 합침
             csv[f"riverHeight{i + 1}"] = csv_hongsu_tmp.수위
-
     else:
         csv[f"riverHeight"] = 1
 
@@ -204,6 +199,12 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
     # 기압 튀는값 제거
     csv = csv.replace("-", np.nan)
     csv = csv.astype(float)
+
+    assert is_equivalent_time_interval(
+        csv.index, pd.Timedelta("60T")
+    ), "There is missing timepoint. diff method will lead to nonsensical value!"
+
+
     for feat in csv.filter(like="ap").columns:
         csv.loc[csv[feat].diff().abs() >= 20, feat] = np.nan
 

@@ -12,7 +12,7 @@ from Step1_preprocessing_columnWise import (
     preprocess_pipeline_HTY_columnWise,
 )
 from Step1_preprocessing_rowWise import preprocess_pipeline_HTY_rowWise
-from utils import get_column_siteBoundary
+from utils import get_column_siteBoundary, get_singleColName_from_multiCol
 from utils_visualize_HTY import (
     draw_time_series_input_and_save,
     draw_ourlier_check_time_series_input_and_save,
@@ -116,18 +116,14 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
 
     X = joblib.load(cfg.processed_obs_path)["x"]
 
-    if (not "TWH" in cfg.exp_name) or cfg.TWH.train_with == "step1Tr":
+    if (not "reproduce" in cfg.exp_name) or cfg.TWH.train_with == "step1Tr":
         # 이중 column 처리
-        names = []
-        for c1, c2 in X.columns:
-            if c2 == "":
-                names.append(f"{c1}")
-            else:
-                names.append(f"{c1}_{c2}")
+                
+        names = get_singleColName_from_multiCol(X.columns)
         X = X.set_axis(names, axis=1)
 
     # # 원하는 지점 X의 meta를 추출한다
-    # if not "TWH" in cfg.exp_name:
+    # if not "reproduce" in cfg.exp_name:
     #     site_boundary = get_column_siteBoundary(cfg, X.columns)
 
     #     # multi-index를 쓰는 경우 어떻게 활용하는지 테스트 잠깐 ...
@@ -142,18 +138,19 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     #         if X_tmp.site[0] == cfg.site:
     #             break
 
-    if "TWH" in cfg.exp_name:
+    if "reproduce" in cfg.exp_name:
         _y = joblib.load(cfg.processed_obs_path)["y_residual"]
     else:
         _y = joblib.load(cfg.processed_obs_path)["y"]
         _y = _y[_y.columns.drop(list(_y.filter(regex="00")))]
 
     y = _y.filter(like=cfg.pred_feature)
-    if not ("TWH" in cfg.exp_name and isinstance(cfg.pred_hour, int)):
+    if not ("reproduce" in cfg.exp_name and isinstance(cfg.pred_hour, int)):
         assert False, "Logic 새로 코드로 구현해야할듯 ?"
 
     # draw residual histogram
     from Step1_data_analysis.Draw_histogram import draw_histogram_base
+
     data = y.values.squeeze()
     data2 = data[~np.isnan(data)]
     data3 = y.diff()
@@ -168,7 +165,7 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
 
     # 원하는 지점의 datetime, weight_by~~, is_typhoon을 뽑는다
     for item in cfg.meta_types:
-        if not "TWH" in cfg.exp_name:
+        if not "reproduce" in cfg.exp_name:
             meta[item] = X_tmp[item]
         else:
             meta[item] = X[item]
