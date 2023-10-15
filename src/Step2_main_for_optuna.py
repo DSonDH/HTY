@@ -64,14 +64,16 @@ def _main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
             "fix config.yaml or recheck label data !"
         )
     else:
-        if y_obs.ndim == 1:
-            real_num_class = 1
+        # vis classification or regression
+        if cfg.is_regressor:
+            unique_items = set([item.split('_')[0] for item in y_obs.columns])
+            real_num_class = len(unique_items)
         else:
-            real_num_class = len(set([item.split("_")[-1] for item in y_obs.columns]))
-        assert cfg.num_class == real_num_class, (
-            "num_class in config.yaml does not match with actual num_classes. \n"
-            "fix config.yaml or recheck label data !"
-        )
+            assert False, "write your elegant code here!"
+    assert cfg.num_class == real_num_class, (
+        "num_class in config.yaml does not match with actual num_classes. \n"
+        "fix config.yaml or recheck label data !"
+    )
 
     # scaler 저장 위치 설정 (hydra안쓰면서 cfg 없는 항목 추가 가능해짐)
     if cfg.scaler_save_path is None:

@@ -13,9 +13,9 @@ sys.path.append("/home/sdh/HTY")
 from data.recorded_dates import METEO, RIVER_HIGH
 from utils import (
     is_df_column_sorted_in_timeOrder,
-    slice_index_into_timeIndexSiteBoundary,
     get_intersect_df_of_timeIndexSiteBoundary,
     is_equivalent_time_interval,
+    get_multiColName_from_sinlgeCol,
 )
 from Step1_new_qc_code import merge_observatories_and_qc
 
@@ -334,7 +334,7 @@ def get_Xlag_Xfuture_from_obs(cfg: OmegaConf) -> tuple:
 
     x = pd.concat(
         [
-            df.shift(lag).add_prefix(f"lag_{lag:02d}_")
+            df.shift(lag).add_suffix(f"_lag{lag:02d}")
             for lag in range(cfg.lagging_duration, -1, -1)
         ],
         axis=1,  # column이 늘어남
@@ -351,17 +351,14 @@ def get_Xlag_Xfuture_from_obs(cfg: OmegaConf) -> tuple:
 
     # 미래 자료는 낮은 index부터 높은 index가 시간순서에 맞음
     y = pd.concat(
-        [df.shift(-1 * pred).add_prefix(f"pred_{pred:02d}_") for pred in pred_hours],
+        [df.shift(-1 * pred).add_suffix(f"_future{pred:02d}") for pred in pred_hours],
         axis=1,  # column이 늘어남
     )
 
     x.index.name = "datetime"
     y.index.name = "datetime"
 
-    index = [(i.split("_")[0] + i.split("_")[1], i.split("_")[2]) for i in x.columns]
-    col1 = [index[i][1] for i in range(len(index))]
-    col2 = [index[i][0] for i in range(len(index))]
-    x.columns = [col1, col2]  # 2중 column
+    x.columns = get_multiColName_from_sinlgeCol(x.columns)
 
     x.to_csv(
         f"data/processed/{cfg.station}_obs_all_observatory_merged_lag.csv",
@@ -399,6 +396,9 @@ def get_TWHfuture_and_RESfuture(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
     assert is_equivalent_time_interval(
         y_residual.index, pd.Timedelta("60T")
     ), "There is missing timepoint. shift method will lead to nonsensical value!"
+
+    if "reproduce" in cfg.exp_name:
+        x.drop(columns=list(x.filter(regex="lag00").columns), inplace=True)
 
     y_TWH = pd.concat(
         [

@@ -51,25 +51,45 @@ def calculate_metrics_classification(
     # actually, using average='macro' in binary classification
     # is not an ordinary way.
     metrics = dict(
-        ACC=accuracy_score(obs, infer),
-        CSI_macro=jaccard_score(obs, infer, average="macro", zero_division=1.0),
-        PAG_macro=precision_score(obs, infer, average="macro", zero_division=1.0),
-        POD_macro=recall_score(obs, infer, average="macro", zero_division=1.0),
-        F1_macro=f1_score(obs, infer, average="macro", zero_division=1.0),
+        ACC=accuracy_score(y_true=obs, y_pred=infer),
+        CSI_macro=jaccard_score(
+            y_true=obs, y_pred=infer, average="macro", zero_division=1.0
+        ),
+        PAG_macro=precision_score(
+            y_true=obs, y_pred=infer, average="macro", zero_division=1.0
+        ),
+        POD_macro=recall_score(
+            y_true=obs, y_pred=infer, average="macro", zero_division=1.0
+        ),
+        F1_macro=f1_score(y_true=obs, y_pred=infer, average="macro", zero_division=1.0),
     )
     if num_class <= 2:
         _metrics = dict(
-            CSI=jaccard_score(obs, infer, average="binary", zero_division=1.0),
-            PAG=precision_score(obs, infer, average="binary", zero_division=1.0),
-            POD=recall_score(obs, infer, average="binary", zero_division=1.0),
-            F1=f1_score(obs, infer, average="binary", zero_division=1.0),
+            CSI=jaccard_score(
+                y_true=obs, y_pred=infer, average="binary", zero_division=1.0
+            ),
+            PAG=precision_score(
+                y_true=obs, y_pred=infer, average="binary", zero_division=1.0
+            ),
+            POD=recall_score(
+                y_true=obs, y_pred=infer, average="binary", zero_division=1.0
+            ),
+            F1=f1_score(y_true=obs, y_pred=infer, average="binary", zero_division=1.0),
         )
     else:
         _metrics = dict(
-            CSI_micro=jaccard_score(obs, infer, average="micro", zero_division=1.0),
-            PAG_micro=precision_score(obs, infer, average="micro", zero_division=1.0),
-            POD_micro=recall_score(obs, infer, average="micro", zero_division=1.0),
-            F1_micro=f1_score(obs, infer, average="micro", zero_division=1.0),
+            CSI_micro=jaccard_score(
+                y_true=obs, y_pred=infer, average="micro", zero_division=1.0
+            ),
+            PAG_micro=precision_score(
+                y_true=obs, y_pred=infer, average="micro", zero_division=1.0
+            ),
+            POD_micro=recall_score(
+                y_true=obs, y_pred=infer, average="micro", zero_division=1.0
+            ),
+            F1_micro=f1_score(
+                y_true=obs, y_pred=infer, average="micro", zero_division=1.0
+            ),
         )
     metrics.update(_metrics)
 
@@ -251,7 +271,7 @@ def calculate_metrics_regression(
         # rmse는 개별로 루트 씌우는게 아님.
         rmse=np.sqrt(np.mean((infer - obs) ** 2)),
         corr=calculate_correlation(obs, infer),
-        r2=r2_score(y_true=obs, y_infer=infer),
+        r2=r2_score(y_true=obs, y_pred=infer),
     )
 
     return result_dict
@@ -318,7 +338,7 @@ def record_one_cv_score(
     df_debug: pd.DataFrame,
     scores_3cv_list: list,
     y_te: Union[pd.Series, pd.DataFrame],
-    test_outputs: np.ndarray,
+    test_infer_outputs: np.ndarray,
     obs_infer_allCV: pd.DataFrame,
 ) -> Tuple[pd.DataFrame, list, list]:
     """k-fold cv evaluation cv별 성능 기록 함수. 성능, obs-infer pair 기록
@@ -346,34 +366,30 @@ def record_one_cv_score(
                 obs_infer = (
                     y_te[column_name]
                     .copy()
-                    .to_frame(name=column_name.replace("TWH", "obs"))
+                    .to_frame(name=column_name + "_obs")
                 )
                 # record inference result
                 if cfg.merging_each_site_fashion == "row":
                     obs_infer.loc[
-                        :, f'{column_name.replace("TWH", "infer")}'
-                    ] = test_outputs[:, i]
+                        :, f'{column_name + "_infer"}'
+                    ] = test_infer_outputs[:, i]
                 else:
                     obs_infer.loc[
-                        y_te.index, f'{column_name.replace("TWH", "infer")}'
-                    ] = test_outputs[:, i]
+                        y_te.index, f'{column_name + "_infer"}'
+                    ] = test_infer_outputs[:, i]
             else:
-                obs_infer = (
-                    y_te[column_name]
-                    .copy()
-                    .to_frame(name=column_name.replace("infer", "obs"))
-                )
+                obs_infer = y_te[column_name].copy().to_frame(name=column_name + "_obs")
                 # record inference result
                 # 중복 timestamp에도 작동하려면
                 # timestamp 일일이 지정하지말고, :로 일괄처리.
                 # obs_infer는 y_te복사본이라 어차피 shape과 time순서는 같을테니까.
-                obs_infer.loc[:, column_name] = test_outputs[:, i]
+                obs_infer.loc[:, column_name + "_infer"] = test_infer_outputs[:, i]
 
             obs_infer_allCV = pd.concat([obs_infer_allCV, obs_infer], axis=1)
     else:
         # classification or one point prediction
         obs_infer = y_te.copy().to_frame(name="obs")
-        obs_infer.loc[y_te.index, "infer"] = test_outputs
+        obs_infer.loc[y_te.index, "infer"] = test_infer_outputs
 
         obs_infer_allCV = pd.concat([obs_infer_allCV, obs_infer], axis=1)
 

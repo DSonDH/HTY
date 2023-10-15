@@ -31,14 +31,21 @@ def main():
     cfg_base = OmegaConf.load(f"./conf/{args.config_name}")
 
     if "reproduce" in cfg_base.exp_name:
+        assert not cfg_base.each_input_feature, "일단은 모든 4가지 input feature 쓰기로 함"
+        assert cfg_base.head_mechanism == "once", (
+            "TWH은 5가지 특징으로 1가지 특징 예측하는건데, "
+            + "iter / chain 방식으로는 불가능함 ! 즉 each model로 5to1만 상식적인 구현"
+        )
         cfg_base.pred_hours = [0]
         cfg_base.is_timeseries_forecast = False
         cfg_base.do_diff_input = False
+        cfg_base.y_keyword = "residual"
     else:
         cfg_base.pred_hours = ["range(1_24_1)"]
         cfg_base.is_timeseries_forecast = True
         cfg_base.do_diff_input = True
-    
+        cfg_base.y_keyword = "buoyKMA"
+
     # os.system(f'export CUDA_VISIBLE_DEVICES="{cfg_base.gpu_index}"')
     os.environ["CUDA_VISIBLE_DEVICES"] = f"{cfg_base.gpu_index}"
 
@@ -46,7 +53,6 @@ def main():
         불러올 cfg들 미리 불러와서 iterable 개체에 넣어두면, 
         나중에 남이 cfg수정해도 내꺼는 유지됨!
     """
-
     model_cfgs_to_run = []
     for model_name in cfg_base.models:
         _cfg_model = OmegaConf.load(f"./conf/model/{model_name}.yaml")
@@ -65,7 +71,7 @@ def main():
     if cfg_base.on_debug:
         cfg_base.n_trials = cfg_base.debug_N_trial
 
-    if "TWH" in cfg_base.exp_name and cfg_base.TWH.train_with == "step1Te":
+    if "reproduce" in cfg_base.exp_name and cfg_base.TWH.train_with == "step1Te":
         # total wave height에 step1Te로 학습하는 과제면 명세 바뀜.
         cfg_base.cv_periods = cfg_base.TWH.cv_periods_TWH
         cfg_base.data_obs_suffix = cfg_base.TWH.data_obs_suffix
@@ -87,66 +93,13 @@ def main():
         # FIXME 불필요한 config를 함수 호출 깊이 가져갈 필요가 없음.
         # FIXME 필요한 부분에만 쓰고, 사라지도록 할려면 pop을 써아햠.
 
-        # pred_feature로 가중치 주는게 상식적임
-        cfg_base.give_weight_by.foi = i_var.pred_feature
-        # meta_types 이름 수정 (Omegaconfig 문법으로 안되는 부분이 있더라 ...)
-        cfg_base.meta_types[1] = cfg_base.meta_types[1] + cfg_base.give_weight_by.foi
-
-        log_prefix = (
-            f"./outputs/log_{cfg_base.exp_name}/{i_var.station}/{i_var.pred_hour}"
-        )
-
         run_mode = "singlerun" if cfg_base.is_singlerun else "multirun"
         if cfg_base.on_debug:
             run_mode += "_debug"
 
-        # 학습의 시간 흐름을 보기 위해서 for loop 안에서 시간 측정 !
-        criteria_time = datetime.today()
-        str_YMD = criteria_time.strftime("%Y-%m-%d")
-        str_HMS = criteria_time.strftime("%H-%M-%S")
-
-        log_path = (
-            f"{log_prefix}/{i_var.pred_feature}/{i_var.model_version}/"
-            + f"{i_var.model}_{roc}/{run_mode}/{str_YMD}/{str_HMS}"
-        )
-
-        study_name = (
-            f"./outputs/log_{cfg_base.exp_name}/"
-            f"study_{cfg_base.exp_name}_{run_mode}.db"
-        )
-
-        if cfg_base.is_singlerun:
-            os.makedirs(log_path)
-        else:
-            if not os.path.exists(
-                (
-                    f"{log_prefix}/{i_var.pred_feature}/{i_var.model_version}/"
-                    + f"{i_var.model}_{roc}/{run_mode}"
-                )
-            ):
-                # 시간 빼고 폴더 존재 확인함.
-                os.makedirs(log_path)
-            else:
-                if not cfg_base.on_debug:
-                    print(
-                        f"\n{log_prefix}/{i_var.pred_feature}/{i_var.model_version}"
-                        + f"/{i_var.model}_{roc} multirun already done !"
-                    )
-                    continue
-                else:
-                    # 디버깅중이면 코드 자주 반복해서 돌릴거니깐...
-                    os.makedirs(log_path)
-
-                    # remove existing db for collision error.
-                    # reloading 방식이 되면 trial 2부터 시작되서 동작 이상해짐.
-                    if os.path.exists(study_name):
-                        os.remove(study_name)
-                    # shutil.rmtree(f"{log_prefix}/{model}/{run_mode}")
-
         model_idx = cfg_base.models.index(i_var.model)
         cfg_model = model_cfgs_to_run[model_idx]
         cfg = OmegaConf.merge(cfg_base, cfg_model)
-        cfg.log_path = log_path
         cfg.station = i_var.station
         cfg.pred_feature = i_var.pred_feature
         cfg.model_version = i_var.model_version
@@ -158,12 +111,6 @@ def main():
         # processed_img = f"data/processed/${station}_${cfg.data_img_suffix}.pkl"
 
         if "reproduce" in cfg.exp_name:
-            assert not cfg.each_input_feature, "일단은 모든 4가지 input feature 쓰기로 함"
-            assert cfg.head_mechanism == "once", (
-                "TWH은 4가지 특징으로 1가지 특징 예측하는건데, "
-                + "iter / chain 방식으로는 불가능함 !"
-                + "즉 each model로 4to1하던지, each feature로 wh2wh하던지"
-            )
             sites = ["allSite"]
         else:
             csvs = os.listdir(f"{cfg.data_path}/{cfg.station}/해양기상부이")
@@ -171,7 +118,60 @@ def main():
 
         # =================
         for site in sites:
+            cfg.sites = sites
             cfg.site = site
+
+            # log path도 추가로 파고 그 아래에 저장하도록 설계해야함 !!
+            log_prefix = (
+                f"./outputs/log_{cfg_base.exp_name}/{i_var.station}/{site}/"
+                + f"{i_var.pred_hour}"
+            )
+
+            # 학습의 시간 흐름을 보기 위해서 for loop 안에서 시간 측정 !
+            criteria_time = datetime.today()
+            str_YMD = criteria_time.strftime("%Y-%m-%d")
+            str_HMS = criteria_time.strftime("%H-%M-%S")
+
+            log_path = (
+                f"{log_prefix}/{i_var.pred_feature}/{i_var.model_version}/"
+                + f"{i_var.model}_{roc}/{run_mode}/{str_YMD}/{str_HMS}"
+            )
+            cfg.log_path = log_path
+
+            study_name = (
+                f"./outputs/log_{cfg_base.exp_name}/"
+                f"study_{cfg_base.exp_name}_{run_mode}.db"
+            )
+
+            # log folder 관리
+            if cfg_base.is_singlerun:
+                os.makedirs(log_path)
+            else:
+                # 시간 빼고 폴더 존재 확인함.
+                if not os.path.exists(
+                    (
+                        f"{log_prefix}/{i_var.pred_feature}/{i_var.model_version}/"
+                        + f"{i_var.model}_{roc}/{run_mode}"
+                    )
+                ):
+                    os.makedirs(log_path)
+                else:
+                    if not cfg_base.on_debug:
+                        print(
+                            f"\n{log_prefix}/{i_var.pred_feature}/{i_var.model_version}"
+                            + f"/{i_var.model}_{roc} multirun already done !"
+                        )
+                        continue
+                    else:
+                        # 디버깅중이면 코드 자주 반복해서 돌릴거니깐...
+                        os.makedirs(log_path)
+
+                        # remove existing db for collision error.
+                        # reloading 방식이 되면 trial 2부터 시작되서 동작 이상해짐.
+                        if os.path.exists(study_name):
+                            os.remove(study_name)
+                        # shutil.rmtree(f"{log_prefix}/{model}/{run_mode}")
+
             study = optuna.create_study(
                 study_name=(
                     f"{i_var.station}_{site}_{i_var.pred_hour}_{i_var.pred_feature}_"

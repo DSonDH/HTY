@@ -263,10 +263,7 @@ def apply_fn_each_feature_inverse(
     """Apply inverse transform for each feature only for test y set"""
     assert d_te is not None, "invalid inverse target"
 
-    if "TWH" and not cfg.is_timeseries_forecast:
-        y_features_unique = set([item.split("_")[0] for item in y_features])
-    else:
-        y_features_unique = set([item.split("_")[-1] for item in y_features])
+    y_features_unique = set([item.split("_")[0] for item in y_features])
 
     for feat_name in y_features_unique:
         transformer_tmp = transformers[feat_name]
@@ -654,11 +651,12 @@ def get_singleColName_from_multiCol(
 
 
 def get_multiColName_from_sinlgeCol(
-    columns: pd.core.indexes.base.Index, sep: str = "_"
+    columns: Union[pd.core.indexes.base.Index, str], sep: str = "_"
 ) -> list:
-    names = []
-    for col in columns:
-        c1 = col.split(sep)[0]
-        c2 = col.split(sep)[1]
-        names.append((c1, c2))
-    return names
+    if isinstance(columns[0], str):
+        col1 = [col.split(sep)[0] for col in columns]
+        col2 = [col.split(sep)[1] for col in columns]
+    else:
+        col1 = [col[0] for col in columns]
+        col2 = [col[1] for col in columns]
+    return [col1, col2]

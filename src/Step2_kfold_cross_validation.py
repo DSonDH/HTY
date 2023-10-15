@@ -60,6 +60,8 @@ def evaluate_kfoldCV_ML(
     """
     kfold evaluation 방식이므로, k개 연도를 돌아가면서 평가함
     """
+    if "reproduce" in cfg.exp_name:
+        assert len(X_obs.filter(like="lag00").columns) == 0, "lag00 should be only in y"
 
     if X_obs is not None:
         assert X_obs.dtypes.value_counts().size > 0, "No any feature is remained !"
@@ -81,19 +83,28 @@ def evaluate_kfoldCV_ML(
     # give less weight in y==0 samples
     class_weight = np.ones_like(y_obs.iloc[:, 0])
     if cfg.give_weight_by is not None:
-        # FIXME: TS-forecasting이면 복수개 판단해야하므로 연산 조금 바뀜
+        if len(y_obs.columns) > 0:
+            target_value = y_obs.values.max(axis=1)  # instance별로 계산
+        else:
+            target_value = y_obs.values
+
+        threshold = cfg.give_weight_by.thresh_dict[cfg.pred_feature]
+
         if "weightFunc" in cfg.exp_name:
             # residual 높을수록 가중치 높게 주기
-            assert len(y_obs.columns) == 1, "too much criteria for indexing"
-
-            threshold = float(cfg.give_weight_by.criteria.split("_")[-1])
+            if cfg.pred_feature == "ap":
+                value = threshold - target_value
+            else:
+                value = target_value - threshold
             class_weight = (
-                (y_obs.values - threshold).clip(0) + 1 / cfg.give_weight_by.weight
+                (value).clip(0) + 1 / cfg.give_weight_by.weight
             ) * cfg.give_weight_by.weight
             class_weight = class_weight.clip(1, cfg.give_weight_by.weight).squeeze()
         else:
-            weight_name = cfg.meta_types[1]
-            mask = meta[weight_name] != 0
+            if cfg.pred_feature == "ap":
+                mask = target_value < threshold
+            else:
+                mask = target_value > threshold
             class_weight[mask] = cfg.give_weight_by.weight
 
         # mask2 = meta["is_typhoon"] != 0
@@ -149,7 +160,7 @@ def evaluate_kfoldCV_ML(
                     "chain",
                 ], "this experiment only supports 'once' head mechanism"
 
-        for pred_feat in cfg.pred_features:
+        for pred_feat in cfg.pred_feature:
             y_df_tmp = y_obs.filter(like=pred_feat)
             assert is_df_column_sorted_in_timeOrder(
                 cfg, y_df_tmp, is_future=True
@@ -311,38 +322,24 @@ def evaluate_kfoldCV_ML(
         # model.fit(X_tr, y_tr, **fit_params)
 
         if cfg.do_diff_input:
-            if "reproduce" in cfg.exp_name:
-                idx = [
-                    i
-                    for i, item in enumerate(y_obs.columns)
-                    if item == f"{cfg.pred_feature}_future00"
-                ][0]
+            assert "reproduce" not in cfg.exp_name, "None sensical experiment setting!"
 
-                # 나중에 y_obs로 inverse-transform하므로 lag00있으면 안됨
-                y_obs = y_obs.drop(columns=[f"{cfg.pred_feature}_future00"])
+            idx = [
+                i
+                for i, item in enumerate(X_obs.filter(like="lag00").columns)
+                if cfg.pred_feature in item
+            ][0]
 
-                base_tr = np.expand_dims(y_tr[:, idx], axis=1)
-                base_val = np.expand_dims(y_val[:, idx], axis=1)
-                base_te = np.expand_dims(y_te[:, idx], axis=1)
-                y_tr = np.diff(y_tr, axis=1)
-                y_val = np.diff(y_val, axis=1)
-            else:
-                idx = [
-                    i
-                    for i, item in enumerate(X_obs.columns)
-                    if item == f"{cfg.pred_feature}_lag00"
-                ][0]
+            base_tr = np.expand_dims(X_tr[:, idx], axis=1)
+            base_val = np.expand_dims(X_val[:, idx], axis=1)
+            base_te = np.expand_dims(X_te[:, idx], axis=1)
 
-                base_tr = np.expand_dims(X_tr[:, idx], axis=1)
-                base_val = np.expand_dims(X_val[:, idx], axis=1)
-                base_te = np.expand_dims(X_te[:, idx], axis=1)
+            # y_tr_pad = np.pad(y_tr, ((0, 0), (1, 0)), constant_values=0)  # 위, 아래, 좌, 우
+            y_tr_pad = np.concatenate([base_tr, y_tr], axis=1)
+            y_tr = np.diff(y_tr_pad, axis=1)
 
-                # y_tr_pad = np.pad(y_tr, ((0, 0), (1, 0)), constant_values=0)  # 위, 아래, 좌, 우
-                y_tr_pad = np.concatenate([base_tr, y_tr], axis=1)
-                y_tr = np.diff(y_tr_pad, axis=1)
-
-                y_val_pad = np.concatenate([base_val, y_val], axis=1)
-                y_val = np.diff(y_val_pad, axis=1)
+            y_val_pad = np.concatenate([base_val, y_val], axis=1)
+            y_val = np.diff(y_val_pad, axis=1)
 
             # 이건 궂이 만들 필요 없음
             # y_te_pad = np.concatenate([base_te, y_te], axis=1)
@@ -394,8 +391,6 @@ def evaluate_kfoldCV_ML(
             )
             X_obs = pd.concat([X_obs, residual_for_input], axis=1)        
         """
-        # FIXME: TWH 이면 현재 residual 삭제
-        print()
 
         # typhoon 정보 나중에 합침. 시계열 처리 편할려고 빼놨으니
         # 이 정보는 scaler적용이 안되야 하므로 scaler 작업 이후에 여기서 추가함.

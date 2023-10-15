@@ -17,8 +17,7 @@ n_trials: 5  # FIXME 나중에 성능 좀 나온다 싶으면 올리기.
 timeout: null  # python의 None
 give_weight_by:
   # default_dist: -100
-  foi: # code 내에서 pred_feature로 바꿔야함
-  criteria: ${give_weight_by.foi}_over_0.5
+  thresh_dict: {ap: 995, ws: 15, wh: 4, wp: 999, residual: 0.5}
   weight: 20 # 30  FIXME:
   weight_typhoon: 100
 
@@ -32,12 +31,12 @@ check_feature_importance: false
 # ============== iteration lists
 for_loop_items: [stations, pred_features, model_versions, models, pred_hours]
 stations: [Incheon, Tongyeong, Janghang, ]  # FIXME:
-pred_features: [ap, ws, wh , wp, residual] # ap, ws, wh , wp, residual
-input_features: [ap, ws, wh , wp, residual]
+pred_features: [residual, ap, ws, wh , wp, ] # ap, ws, wh , wp, residual
+input_features: [ap, ws, wh , wp, residual,]
 input_feature_kor: [기압, 풍속, 파고, 파주기]
 
-meta_types: [is_typhoon, weight_by_, datetime]  # site는 TWH - column 방향 stack에선 의미없음
-# weight_by_${give_weight_by.foi} 이렇게 되면 좋겠지만, 안되서 ... 코드 내에서 수정함
+meta_types: [is_typhoon, datetime]  # site는 TWH - column 방향 stack에선 의미없음
+# weight_by_... 는 전처리에서 수행하지 않고 step2_kfoldCV에서 수행하기로 함
 
 models: [lgb] #[lgb, xgb]
 # model_versions: [both_version, typhoon_version, non_typhoon_version]
@@ -100,7 +99,7 @@ dist_transform_fn: quantile  # box-cox, yeo-johnson, quantile 중 하나
 do_scaling: true # FIXME
 scaler: standard  # standard, minmax 중 하나
 scaler_save_path:
-# do_diff_input: false
+# do_diff_input: predict : true, reproduce: false로 main에서 자동 세팅함
 
 val_split_ratio: 5 # 1/N 의 N을 뜻함. default: 5 (20%)
 

@@ -12,7 +12,11 @@ from Step1_preprocessing_columnWise import (
     preprocess_pipeline_HTY_columnWise,
 )
 from Step1_preprocessing_rowWise import preprocess_pipeline_HTY_rowWise
-from utils import get_column_siteBoundary, get_singleColName_from_multiCol
+from utils import (
+    get_column_siteBoundary,
+    get_singleColName_from_multiCol,
+    is_df_column_sorted_in_timeOrder,
+)
 from utils_visualize_HTY import (
     draw_time_series_input_and_save,
     draw_ourlier_check_time_series_input_and_save,
@@ -118,7 +122,7 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
 
     if (not "reproduce" in cfg.exp_name) or cfg.TWH.train_with == "step1Tr":
         # 이중 column 처리
-                
+
         names = get_singleColName_from_multiCol(X.columns)
         X = X.set_axis(names, axis=1)
 
@@ -144,33 +148,41 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
         _y = joblib.load(cfg.processed_obs_path)["y"]
         _y = _y[_y.columns.drop(list(_y.filter(regex="00")))]
 
-    y = _y.filter(like=cfg.pred_feature)
-    if not ("reproduce" in cfg.exp_name and isinstance(cfg.pred_hour, int)):
-        assert False, "Logic 새로 코드로 구현해야할듯 ?"
+    idx = cfg.sites.index(cfg.site) + 1
 
-    # draw residual histogram
-    from Step1_data_analysis.Draw_histogram import draw_histogram_base
+    # feature prediction 단계에서는 어려 KMAbuoy 중에 한 지점 골라야 함.
+    # residual은 station안에 sites마다 동일하므로 다르게 처리
+    if cfg.pred_feature != "residual":
+        y = _y.filter(like=cfg.pred_feature).filter(like=f"{cfg.y_keyword}{idx}")
+    else:
+        y = _y.filter(like=cfg.pred_feature)
 
-    data = y.values.squeeze()
-    data2 = data[~np.isnan(data)]
-    data3 = y.diff()
-    draw_histogram_base(
-        cfg.pred_feature,
-        data3,
-        cfg.station,
-        f"results/residual_histogram/diff_{cfg.station}_QCversion.jpg",
-        bins_list=np.arange(data2.min(), data2.max(), 0.1),
-        is_log_scale=True,
-    )
+    if cfg.is_timeseries_forecast:
+        if not is_df_column_sorted_in_timeOrder(cfg, y, is_future=True):
+            y = y.iloc[:, ::-1]
+    # # draw residual histogram
+    # from Step1_data_analysis.Draw_histogram import draw_histogram_base
+
+    # data = y.values.squeeze()
+    # data2 = data[~np.isnan(data)]
+    # data3 = y.diff()
+    # draw_histogram_base(
+    #     cfg.pred_feature,
+    #     data3,
+    #     cfg.station,
+    #     f"results/residual_histogram/diff_{cfg.station}_QCversion.jpg",
+    #     bins_list=np.arange(data2.min(), data2.max(), 0.1),
+    #     is_log_scale=True,
+    # )
 
     # 원하는 지점의 datetime, weight_by~~, is_typhoon을 뽑는다
     for item in cfg.meta_types:
-        if not "reproduce" in cfg.exp_name:
-            meta[item] = X_tmp[item]
-        else:
-            meta[item] = X[item]
+        # if not "reproduce" in cfg.exp_name:
+        #     meta[item] = X_tmp[item]
+        # else:
+        meta[item] = X[item]
 
-        if "weight_by" in item:
+        if "reproduce" in cfg.exp_name and "weight_by" in item:
             # weight기준이 계속 바뀌고 있으니
             # weight를 X에 저장해놓지 말고 나중에 계산하는게 맞을듯.
             # add weight indicator
@@ -188,6 +200,8 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     # remove meta from X
     # 다른지점의 lagging 변수는 살린다
     X = X.drop(columns=list(meta.keys()))
+    if len(X.filter(like="weight").columns) > 0:
+        X = X[X.columns.drop(list(X.filter(regex="weight_by")))]
 
     if cfg.each_input_feature:
         # target과 동일한 feature만 입력으로 사용
@@ -195,6 +209,12 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
 
     if not cfg.is_lag_used:
         X = X.filter(like="lag00")
+
+    if "predict" in cfg.exp_name:
+        # 귀찮지만, 각 관측지점 별로 예측 수행해야함.
+        # 해양기상부이 지점별로임 !
+
+        ...
 
     # remove nan for X and y
     bool1 = X.isna().any(axis=1) if X.ndim > 1 else X.isna()

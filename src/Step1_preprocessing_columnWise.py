@@ -11,10 +11,7 @@ from pathlib import Path
 
 sys.path.append("/home/sdh/HTY")
 from data.recorded_dates import METEO, RIVER_HIGH
-from utils import (
-    is_df_column_sorted_in_timeOrder,
-    get_multiColName_from_sinlgeCol
-)
+from utils import is_df_column_sorted_in_timeOrder, get_multiColName_from_sinlgeCol
 from Step1_preprocessing_utils import (
     get_typhoon_indices,
     get_Xlag_Xfuture_from_obs,
@@ -72,43 +69,51 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
     elif "predict" in cfg.exp_name:
         if "residual" in cfg.input_features:
             target = res_future.filter(like="00")
-            target = target.rename(columns={target.columns[0] : "residual"})
+            target = target.rename(columns={target.columns[0]: "residual"})
             res_lag = get_RESlag(target, cfg.lagging_duration, is_lag0_included=True)
-            
+
             names = get_multiColName_from_sinlgeCol(res_lag.columns)
             res_lag = res_lag.set_axis(names, axis=1)
             x_lag = pd.concat([x_lag, res_lag], axis=1)
-        y = x_future
+        y = pd.concat([x_future, res_future], axis=1)
     else:
         raise ValueError
 
     # additional meta information processing block
     x_lag["datetime"] = x_lag.index
 
-    weight_item = list(filter(lambda x: x_lag.startswith("weight_by"), cfg.meta_types))
-    if len(weight_item) > 0:
-        if "reproduce" in cfg.exp_name:
-            dummy = cfg.give_weight_by.criteria
-            criteria = dummy.split("_")[0]
-            threshold = float(dummy.split("_")[-1])
-            if criteria == "residual":
-                boolean = y_residual["residual_00_TWH"] >= threshold
-            else:
-                boolean = y_TWH["gt_01_TWH"].shift(-1) >= threshold
 
-            x_lag[f"weight_by_{criteria}"] = 0
-            x_lag.loc[x_lag.index[boolean], f"weight_by_{criteria}"] = 1
+    # !!! weight주는거는 Step2_kfold_cross_validation코드에서 수행하는걸로 바꿈.
+    # weight_item = list(filter(lambda x: x.startswith("weight_by"), cfg.meta_types))
+    # if len(weight_item) > 0:
+    #     if "reproduce" in cfg.exp_name:
+    #         dummy = cfg.give_weight_by.criteria
+    #         criteria = dummy.split("_")[0]
+    #         threshold = float(dummy.split("_")[-1])
+    #         if criteria == "residual":
+    #             boolean = y_residual["residual_lag00"] >= threshold
 
-        else:
-            dummy = cfg.give_weight_by.criteria
-            criteria = dummy.split("_")[0]
-            threshold = float(dummy.split("_")[-1])
-            boolean = x_lag[criteria]["lag00"] >= threshold
+    #         x_lag[f"weight_by_{criteria}"] = 0
+    #         x_lag.loc[x_lag.index[boolean], f"weight_by_{criteria}"] = 1
 
-            x_lag[f"weight_by_{criteria}"] = 0
+    #     else:
+    #         for criteria in cfg.pred_features:
+    #             threshold = cfg.give_weight_by.thresh_dict[criteria]
+                
+    #             #FIXME 00이 아니라, 하나의 값이라도 기준치 이상이면 
+    #             threshold_target = x_lag.filter(like=criteria).filter(like="lag00")
 
-            x_lag.loc[x_lag.index[boolean], f"weight_by_{criteria}"] = 1  # 4458
-            # x_lag.iloc[np.where(boolean)][f"weight_by_{criteria}"] = 1
+    #             if len(threshold_target.columns) > 1:
+    #                 threshold_target = threshold_target.iloc[:, 0]
+
+    #             if criteria == "ap":
+    #                 boolean = (threshold_target.values <= threshold).squeeze()
+    #             else:
+    #                 boolean = (threshold_target.values >= threshold).squeeze()
+
+    #             x_lag[f"weight_by_{criteria}"] = 0
+    #             x_lag.loc[x_lag.index[boolean], f"weight_by_{criteria}"] = 1  # 4458
+    #         # x_lag.iloc[np.where(boolean)][f"weight_by_{criteria}"] = 1
 
     if "is_typhoon" in cfg.meta_types:
         x_lag["is_typhoon"] = 0
@@ -139,9 +144,9 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
             y_TWH = y_TWH.iloc[:, ::-1]
         if not is_df_column_sorted_in_timeOrder(cfg, y_residual, is_future=True):
             y_residual_merged = y_residual_merged.iloc[:, ::-1]
-    else:
-        if not is_df_column_sorted_in_timeOrder(cfg, y, is_future=True):
-            y = y.iloc[:, ::-1]
+    # else: # FIXME residual 추가되면서 시간순서 좀 꼬임
+    #     if not is_df_column_sorted_in_timeOrder(cfg, y, is_future=True):
+    #         y = y.iloc[:, ::-1]
 
     # save
     if not cfg.processed_obs_path.endswith(".pkl"):

@@ -167,7 +167,7 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
             csv_buoyKHOA_refined_resampleAvg.index
         )
 
-        for feature in cfg.input_features:
+        for feature in ["ap", "wh", "ws", "wp"]:
             csv[f"{feature}-buoyKHOA"] = np.nan
             csv.loc[
                 intersection, f"{feature}-buoyKHOA"
