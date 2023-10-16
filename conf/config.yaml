@@ -8,7 +8,7 @@ exp_name: predict_HeadOnce_weightCrit0.5_weightFunc20_ResidualInInput
 
 gpu_index: 2 #FIXME:
 
-on_debug: true  # FIXME:  
+on_debug: false  # FIXME:  
 debug_N_trial: 2
 # debug면 dl train, val 횟수 1회씩, n_trials 2회로 바꿈.
 
@@ -86,7 +86,7 @@ labeling_by_cctv_or_vis: obs  # cctv, vis, obs 중 하나.
 # obs는 sequence 자체를 예측하는 task인 경우임.
 is_lag_used: true  # dl모델로 time series 3D 데이터 쓸거면 반드시 true로 해야함.
 
-lagging_duration: 6 # 48 hour lagging
+lagging_duration: 6 #FIXME: 48 hour lagging
 
 add_typhoon_info: true
 typhoon_by: KMA  # KMA or RSMC

@@ -31,6 +31,40 @@ from utils_metrics import (
 )
 
 
+def get_class_weight(cfg:OmegaConf, y_obs: pd.DataFrame) -> np.ndarray:
+    # give less weight in y==0 samples
+    class_weight = np.ones_like(y_obs.iloc[:, 0])
+    
+    if cfg.give_weight_by is not None:
+        if len(y_obs.columns) > 0:
+            target_value = y_obs.values.max(axis=1)  # instance별로 계산
+        else:
+            target_value = y_obs.values
+
+        threshold = cfg.give_weight_by.thresh_dict[cfg.pred_feature]
+
+        if "weightFunc" in cfg.exp_name:
+            # residual 높을수록 가중치 높게 주기
+            if cfg.pred_feature == "ap":
+                value = threshold - target_value
+            else:
+                value = target_value - threshold
+            class_weight = (
+                (value).clip(0) + 1 / cfg.give_weight_by.weight
+            ) * cfg.give_weight_by.weight
+            class_weight = class_weight.clip(1, cfg.give_weight_by.weight).squeeze()
+        else:
+            if cfg.pred_feature == "ap":
+                mask = target_value < threshold
+            else:
+                mask = target_value > threshold
+            class_weight[mask] = cfg.give_weight_by.weight
+
+    # is_weighted = class_weight > 1
+
+    return class_weight
+
+
 def evaluate_kfoldCV_DL(
     cfg: OmegaConf,
     trial: optuna.trial._trial.Trial,
@@ -80,32 +114,7 @@ def evaluate_kfoldCV_ML(
         edited_params["num_outputs"] = cfg.num_outputs
         edited_params["is_regressor"] = cfg.is_regressor
 
-    # give less weight in y==0 samples
-    class_weight = np.ones_like(y_obs.iloc[:, 0])
-    if cfg.give_weight_by is not None:
-        if len(y_obs.columns) > 0:
-            target_value = y_obs.values.max(axis=1)  # instance별로 계산
-        else:
-            target_value = y_obs.values
-
-        threshold = cfg.give_weight_by.thresh_dict[cfg.pred_feature]
-
-        if "weightFunc" in cfg.exp_name:
-            # residual 높을수록 가중치 높게 주기
-            if cfg.pred_feature == "ap":
-                value = threshold - target_value
-            else:
-                value = target_value - threshold
-            class_weight = (
-                (value).clip(0) + 1 / cfg.give_weight_by.weight
-            ) * cfg.give_weight_by.weight
-            class_weight = class_weight.clip(1, cfg.give_weight_by.weight).squeeze()
-        else:
-            if cfg.pred_feature == "ap":
-                mask = target_value < threshold
-            else:
-                mask = target_value > threshold
-            class_weight[mask] = cfg.give_weight_by.weight
+    class_weight= get_class_weight(cfg, y_obs)
 
         # mask2 = meta["is_typhoon"] != 0
         # class_weight[mask2] = cfg.give_weight_by.weight_typhoon

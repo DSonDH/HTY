@@ -9,16 +9,17 @@ import argparse
 from pathlib import Path
 from omegaconf import DictConfig, OmegaConf
 
-from utils import convert_pred_hours
+from utils import convert_pred_hours, is_df_column_sorted_in_timeOrder
 
-from Step1_preprocessing_rowWise import (
-    get_typhoon_indices,
+from Step1_preprocessing_utils import (
     get_meteoTsunami_indices,
     get_riverHigh_indices,
     get_x_from_AImodel_pred_output,
 )
+
+from Step2_kfold_cross_validation import get_class_weight
+
 from utils_visualize_HTY import (
-    plot_and_save_timeseries,
     plot_and_save_scatterPlot,
     plot_score_per_prediciton_time_scatter,
     plot_score_per_prediciton_time_barGraph,
@@ -46,7 +47,7 @@ def select_targets_and_draw_various_plots(
     typhoon_indices = is_typhoon[is_typhoon > 0].index
     meteo_indices = get_meteoTsunami_indices()
     riverHigh_indices = get_riverHigh_indices()
-    idx_weighted_time = weight.index[weight > 0]
+    idx_weighted_time = X_input[weight > 1].index
 
     intersection_typhoon = best_csv.index.intersection(typhoon_indices)
     intersection_noTyphoon = best_csv.drop(intersection_typhoon).index
@@ -113,30 +114,83 @@ def select_targets_and_draw_various_plots(
     ]
 
     suffix = "_trainSet" if cfg.analyze_trainSet else ""
+    if cfg.analyze_trainSet:
+        dir_path = (
+            f"results/{cfg.exp_name}/Timeseries_{cfg.pred_feature}_"
+            + f"{cfg.station}_{cfg.site}_trainset/"
+        )
+    else:
+        dir_path = (
+            f"results/{cfg.exp_name}/Timeseries_{cfg.pred_feature}_"
+            + f"{cfg.station}_{cfg.site}_testset/"
+        )
+
+    if not os.path.exists(dir_path):
+        os.makedirs(dir_path)
 
     if cfg.is_timeseries_forecast:
         # cfg.draw_target_keywords 가 2개 세팅되어있으면 list들에서 앞에 2개만 꺼내쓰네
         for best_csv_tmp, tide_pred_tmp, gt_TWH_tmp, keyword in zip(
             best_csvs, tide_preds, gt_TWHs, cfg.draw_target_keywords
         ):
-            plot_and_save_timeseries(
-                cfg,
-                best_csv_tmp,
-                X_input,
-                save_suffix=f"_{keyword}{suffix}",
-                tide_pred=tide_pred_tmp,
-                gt_TWH=gt_TWH_tmp,
-            )
+            assert len(X_input.columns) > 0, "strange X_input"
+
+            n_items = len(set([item.split("_")[0] for item in X_input.columns]))
+            num_main_subplot = 2 if "reproduce" in cfg.exp_name else 1
+            nrows = n_items + num_main_subplot
+            if cfg.off_drawing_input:
+                nrows = nrows - n_items
+
+            FIG_SIZE = (10, nrows * 3)
+            Y_RANGE = {
+                "ap": [950, 1045],
+                "wh": [0, 14],
+                "ws": [0, 24],
+                "wp": [0, 17],
+                "riverHeight": [0, 5],
+                "residual": [-2, 2],
+            }
+
+            legend_loc = "upper center"
+
+            fontsize = 12
+            time_indices = best_csv_tmp.index
+            feature_name = best_csv_tmp.columns[0].split("_")[-1]
+
+            input_ts = X_input.filter(like=cfg.pred_feature)
+            obs_ts = best_csv_tmp.filter(like="obs")
+            infer_ts = best_csv_tmp.filter(like="infer")
+            dummy_ts = input_ts.copy()
+            dummy_ts[:] = np.nan
+
+            data_obs = pd.concat([input_ts, obs_ts], axis=1)
+            data_infer = pd.concat([dummy_ts, infer_ts], axis=1)
+
+            x = np.arange(len(data_infer.columns))
+            x_ticks = x[::3]
+            xticklabels = [f"+{i-6}h" if i >= 6 else f"-{6-i}h" for i in x][::3]
+
+            for i, time_idx in enumerate(time_indices):
+                # 인접한 시간 너무 많이 뽑아봤자 안보니깐 추출 간격 줄임.
+                if not i % (len(cfg.pred_hours_decoded[0]) // 2) == 0:
+                    continue
+                save_path = f"{dir_path}/{keyword}_{time_idx}.jpg"
+                draw_time_series_twoData_and_save(
+                    cfg,
+                    data_obs.loc[time_idx],
+                    data_infer.loc[time_idx],
+                    x=x,
+                    title=f"{cfg.station}_{cfg.site}_{cfg.pred_feature}",
+                    label_name=cfg.pred_feature,
+                    save_path=save_path,
+                    x_ticks=x_ticks,
+                    xticklabels=xticklabels,
+                    dpi=100,
+                    dot_size=10,
+                    y_range=Y_RANGE[cfg.pred_feature],
+                )
     else:
         # draw timeSerie from point forecasting
-        if cfg.analyze_trainSet:
-            dir_path = f"results/{cfg.exp_name}/Timeseries_{cfg.pred_feature}_{cfg.station}_trainset/"
-        else:
-            dir_path = f"results/{cfg.exp_name}/Timeseries_{cfg.pred_feature}_{cfg.station}_testset/"
-
-        if not os.path.exists(dir_path):
-            os.makedirs(dir_path)
-
         for best_csv_tmp, tide_pred_tmp, gt_TWH_tmp, keyword in zip(
             best_csvs, tide_preds, gt_TWHs, cfg.draw_target_keywords
         ):
@@ -224,7 +278,7 @@ def visualize_using_log(
 
     # best model 추려서 결과 확인
     target_prefix = (
-        f"./outputs/log_{cfg.exp_name}/{cfg.station}/{cfg.pred_hour}/"
+        f"./outputs/log_{cfg.exp_name}/{cfg.station}/{cfg.site}/{cfg.pred_hour}/"
         + f"{cfg.pred_feature}/{cfg.model_version}/"
     )
     target_suffix = f"_{roc}"
@@ -248,23 +302,12 @@ def visualize_using_log(
         print("best model metrics is strange !!!")
         return
 
+    # X 불러오기
     if "reproduce" in cfg.exp_name and cfg.TWH.train_with == "step1Te":
         # FIXME 일단 lgb만 돌리고 있어서 lgb로 하드코딩함.
         # TWH 모델 입력자료 가시화를 위한 데이터 부르기
         # 특징별 예측 모델의 결과로 학습하는 경우면, 모델 output record를 다시 읽는것
         X_input = get_x_from_AImodel_pred_output(cfg)
-
-        # 두가지 meta정보가 필요한데, 학습결과로 저장하지 않으니,
-        # 각 feature모델 학습용 데이터에서 끌고오기로 함.
-        X_input_dummy = joblib.load(cfg.processed_obs_path)["x"]
-        meta["is_typhoon"] = X_input_dummy.is_typhoon
-        weight_by = cfg.give_weight_by.criteria
-        weight_name = f"weight_by_{weight_by.split('_')[0]}"
-        meta[weight_name] = X_input_dummy[weight_name]
-        meta["datetime"] = X_input_dummy["datetime"]
-        if cfg.merging_each_site_fashion == "row":
-            meta["site"] = X_input_dummy["site"]
-        del X_input_dummy
 
     else:
         # 관측자료를 입력으로 하는경우: 전처리 결과 읽음
@@ -278,57 +321,12 @@ def visualize_using_log(
                 names.append(f"{c1}_{c2}")
         X_input = X_input.set_axis(names, axis=1)
 
-        meta["is_typhoon"] = X_input.is_typhoon
-        weight_by = cfg.give_weight_by.criteria
-        weight_name = f"weight_by_{weight_by.split('_')[0]}"
-        meta[weight_name] = X_input[weight_name]
-        meta["datetime"] = X_input["datetime"]
-        if cfg.merging_each_site_fashion == "row":
-            meta["site"] = X_input["site"]
-
-        # remove meta from X
-        X_input = X_input.drop(columns=list(meta.keys()))
-
-    if cfg.merging_each_site_fashion == "column":
-        meta["site"] = cfg.site
-
-    if cfg.each_input_feature:
-        # target과 동일한 feature만 입력으로 사용
-        X_input = X_input.filter(like=cfg.pred_feature)
-
-    assert len(X_input.columns) > 0, "no features remained !"
-
-    # filter metrics with metrics specified on configure file
-    metrics = cfg.metrics[roc]
-    selected_metrics = [best_metrics[item] for item in metrics]
-    df_record.loc[str(cfg.pred_hour), :] = selected_metrics + [best_model_name]
-    # show result
-    # FIXME: train / test 따로 보여줘야함
-    print(f"\n----{model_version} {cfg.station}-{cfg.pred_feature} ----\n{df_record}")
-
-    # model prediction result 불러오기
-    if cfg.analyze_trainSet:
-        # check train results of best model (refit if needed)
-        best_csv = get_train_result(cfg, study_path_to_date)
-    else:
-        # check test results of best model
-        best_csv_str = f"{study_path_to_date}/obs_pred_allCV_best_{cfg.site}.csv"
-        best_csv = pd.read_csv(best_csv_str)
-
-        if best_csv.columns[0] == "Unnamed: 0":
-            best_csv = best_csv.set_index("Unnamed: 0")
-        elif best_csv.columns[0] == "Time":
-            best_csv = best_csv.set_index("Time")
-        else:
-            best_csv = best_csv.set_index("datetime")
-        best_csv.index = pd.to_datetime(best_csv.index)
-
     # total wave height 정답값 (ground truth TWH) 같이 그려야하니 저장한 자료 불러오기
     # train 분석모드이건, test 분석모드이건, best_csv의 index에 해당하는 아이를 불러오면 됨.
     gt_TWH = None
     tide_pred = None
     if "reproduce" in cfg.exp_name:
-        # load grount truth TWH
+        # reproduction task에서의 y 불러오기
         gt_TWH = joblib.load(cfg.processed_obs_path)["y_TWH"].reset_index()
 
         if gt_TWH.columns[0] == "index":
@@ -374,13 +372,78 @@ def visualize_using_log(
                 tide_pred.columns.drop(list(tide_pred.filter(regex="00")))
             ]
             gt_TWH = gt_TWH[gt_TWH.columns.drop(list(gt_TWH.filter(regex="00")))]
+    else:
+        # prediction task에서의 y 불러오기
+        _y = joblib.load(cfg.processed_obs_path)["y"]
+        _y = _y[_y.columns.drop(list(_y.filter(regex="00")))]
+
+        if cfg.pred_feature != "residual":
+            idx = cfg.sites.index(cfg.site) + 1
+            y = _y.filter(like=cfg.pred_feature).filter(like=f"{cfg.y_keyword}{idx}")
+        else:
+            y = _y.filter(like=cfg.pred_feature)
+
+        if cfg.is_timeseries_forecast:
+            if not is_df_column_sorted_in_timeOrder(cfg, y, is_future=True):
+                y = y.iloc[:, ::-1]
+
+    meta["is_typhoon"] = X_input.is_typhoon
+    meta["datetime"] = X_input["datetime"]
+    if cfg.merging_each_site_fashion == "row":
+        meta["site"] = X_input["site"]
+
+    # remove meta from X
+    X_input = X_input.drop(columns=list(meta.keys()))
+
+    # add additional meta
+    if "reproduce" in cfg.exp_name:
+        meta[f"weight_by_{cfg.pred_feature}"] = get_class_weight(cfg, y_residual)
+    else:
+        meta[f"weight_by_{cfg.pred_feature}"] = get_class_weight(cfg, y)
+
+    if cfg.merging_each_site_fashion == "column":
+        meta["site"] = cfg.site
+
+    if cfg.each_input_feature:
+        # target과 동일한 feature만 입력으로 사용
+        X_input = X_input.filter(like=cfg.pred_feature)
+
+    assert len(X_input.columns) > 0, "no features remained !"
+
+    # filter metrics with metrics specified on configure file
+    metrics = cfg.metrics[roc]
+    selected_metrics = [best_metrics[item] for item in metrics]
+    df_record.loc[str(cfg.pred_hour), :] = selected_metrics + [best_model_name]
+
+    # model prediction result 불러오기
+    if cfg.analyze_trainSet:
+        # check train results of best model (refit if needed)
+        best_csv = get_train_result(cfg, study_path_to_date)
+    else:
+        # check test results of best model
+        best_csv_str = f"{study_path_to_date}/obs_pred_allCV_best_{cfg.site}.csv"
+        best_csv = pd.read_csv(best_csv_str)
+
+        if best_csv.columns[0] == "Unnamed: 0":
+            best_csv = best_csv.set_index("Unnamed: 0")
+        elif best_csv.columns[0] == "Time":
+            best_csv = best_csv.set_index("Time")
+        else:
+            best_csv = best_csv.set_index("datetime")
+        best_csv.index = pd.to_datetime(best_csv.index)
+
+    # show result
+    # FIXME: train / test 다시 성능계산해서 보여줘야 함.
+    print(
+        f"\n----{model_version} {cfg.station}-{cfg.site}-{cfg.pred_feature} ----\n{df_record}"
+    )
 
     # plot many things
     select_targets_and_draw_various_plots(
         cfg,
         best_csv,
         meta["is_typhoon"],
-        meta[weight_name],
+        meta[f"weight_by_{cfg.pred_feature}"],
         X_input,
         tide_pred=tide_pred,
         gt_TWH=gt_TWH,
@@ -400,19 +463,29 @@ if __name__ == "__main__":
 
     cfg_base = OmegaConf.load(f"./conf/{args.config_name}")
 
-    pred_hours = cfg_base.pred_hours
+    if "reproduce" in cfg_base.exp_name:
+        pred_hours = [0]
+        cfg_base.is_timeseries_forecast = False
+        cfg_base.do_diff_input = False
+        cfg_base.y_keyword = "residual"
+    elif "predict" in cfg_base.exp_name:
+        cfg_base.is_timeseries_forecast = True
+        pred_hours = ["range(1_24_1)"]
+        cfg_base.do_diff_input = True
+        cfg_base.y_keyword = "buoyKMA"
+    else:
+        raise ValueError()
 
     cfg_base.pred_hours_decoded = convert_pred_hours(pred_hours)
 
     # meta_types 이름 수정 (Omegaconfig 문법으로 안되는 부분이 있더라 ...)
-    cfg_base.meta_types[1] = cfg_base.meta_types[1] + cfg_base.give_weight_by.foi
     if cfg_base.is_regressor:
         roc = "rgrs"
     else:
         roc = "clsf"
     cfg_base.roc = roc
 
-    if "TWH" in cfg_base.exp_name and cfg_base.TWH.train_with == "step1Te":
+    if "reproduce" in cfg_base.exp_name and cfg_base.TWH.train_with == "step1Te":
         cfg_base.data_obs_suffix = cfg_base.TWH.data_obs_suffix
         cfg_base.cv_periods = cfg_base.TWH.cv_periods_TWH
 
@@ -426,29 +499,30 @@ if __name__ == "__main__":
     if not os.path.exists(save_dir):
         os.makedirs(save_dir)
 
-    if "TWH" in cfg_base.exp_name:
-        sites = ["allSite"]
-    else:
-        csvs = os.listdir(f"{cfg_base.data_path}/{cfg_base.station}/해양기상부이")
-        sites = [item.split("_")[-1][:-4] for item in csvs]
-
     # =================
     # FIXME: hard coding
-    for dataSet in [
-        "testSet",
-        "trainSet",
-    ]:
+    for dataSet in ["trainSet", "testSet"]:
         if dataSet == "trainSet":
             cfg_base.analyze_trainSet = True
         else:
             cfg_base.analyze_trainSet = False
 
-        for site in sites:
-            for model_version in cfg_base.model_versions:
-                for station in cfg_base.stations:
+        for station in cfg_base.stations:
+            cfg_base.station = station
+
+            if "reproduce" in cfg_base.exp_name:
+                sites = ["allSite"]
+            else:
+                csvs = os.listdir(f"{cfg_base.data_path}/{cfg_base.station}/해양기상부이")
+                sites = [item.split("_")[-1][:-4] for item in csvs]
+
+            cfg_base.sites = sites
+
+            for site in sites:
+                cfg_base.site = site
+
+                for model_version in cfg_base.model_versions:
                     cfg = cfg_base.copy()
-                    cfg.station = station
-                    cfg.site = site
                     cfg.processed_obs_path = (
                         f"{cfg.processed_obs_path}/{station}_{cfg.data_obs_suffix}.pkl"
                     )

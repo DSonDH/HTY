@@ -83,12 +83,6 @@ def main():
         # iteration variable setting
         i_var = DotDict(dict(zip(var_names, item)))
 
-        print(f"\n\n{'=' * 20} now experimenting {'=' * 20}")
-        print(f"exp_name : {cfg_base.exp_name}")
-        for k, v in i_var.items():
-            print(f"{k} : {v}")
-        print(f"{'=' * 60}")
-
         # TODO 밑에 변수들 순서가 좀 의식의 흐름인데, 깔끔하게 정리할 수 있을듯...
         # FIXME 불필요한 config를 함수 호출 깊이 가져갈 필요가 없음.
         # FIXME 필요한 부분에만 쓰고, 사라지도록 할려면 pop을 써아햠.
@@ -118,6 +112,13 @@ def main():
 
         # =================
         for site in sites:
+            print(f"\n\n{'=' * 20} now experimenting {'=' * 20}")
+            print(f"exp_name : {cfg_base.exp_name}")
+            for k, v in i_var.items():
+                print(f"{k} : {v}")
+            print(f"site : {site}")
+            print(f"{'=' * 60}")
+
             cfg.sites = sites
             cfg.site = site
 

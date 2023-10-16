@@ -10,10 +10,12 @@ import matplotlib.font_manager
 
 FONT_NAME = "Time_New_Roman"
 fe = matplotlib.font_manager.FontEntry(
-    fname="/usr/share/fonts/truetype/msttcorefonts/Times_New_Roman.ttf",
+    # fname="/usr/share/fonts/truetype/msttcorefonts/Times_New_Roman.ttf",
+    fname="/usr/share/fonts/nanum/NanumGothic.ttf",
     name=FONT_NAME,
 )
 matplotlib.font_manager.fontManager.ttflist.insert(0, fe)
+plt.rcParams['axes.unicode_minus'] = False
 plt.rcParams["font.family"] = FONT_NAME
 
 TYPHOON_TIMES = {  # 상륙 전후 3일로 보는게 좋음
@@ -334,104 +336,6 @@ def draw_timeseries_one_instance_and_save(
     plt.close()
 
 
-def plot_and_save_timeseries(
-    cfg: OmegaConf,
-    df: pd.DataFrame,
-    X_input: pd.DataFrame,
-    save_suffix: str = "",
-    tide_pred: pd.DataFrame = None,
-    gt_TWH: pd.DataFrame = None,
-) -> None:
-    """FIXME: too specific function!
-    아래서 전처리하는 부분을 함수 호출 전에 처리해야지 재사용 가능한 함수를 만들 수 있음 !
-    """
-
-    assert len(X_input.columns) > 0, "strange X_input"
-
-    # remove meta data ...
-    if sum(["weight_by" in col for col in X_input.columns]) > 0:
-        X_input = X_input[X_input.columns.drop(list(X_input.filter(regex="weight_by")))]
-
-    if sum(["is_typhoon" in col for col in X_input.columns]) > 0:
-        X_input = X_input[
-            X_input.columns.drop(list(X_input.filter(regex="is_typhoon")))
-        ]
-
-    if "reproduce" in cfg.exp_name and cfg.TWH.train_with != "step1Tr":
-        # 맨 위 prediction 그리기 + 잔차(해일고) 행
-        n_items = len(set([item.split("_")[-1] for item in X_input.columns]))
-    else:
-        n_items = len(set([item.split("_")[0] for item in X_input.columns]))
-
-    if "reproduce" in cfg.exp_name:
-        num_main_subplot = 2
-    else:
-        num_main_subplot = 1
-
-    nrows = n_items + num_main_subplot
-
-    if cfg.off_drawing_input:
-        nrows = nrows - n_items
-
-    FIG_SIZE = (10, nrows * 3)
-    Y_RANGE = {
-        "ap": [950, 1045],
-        "wh": [0, 14],
-        "ws": [0, 24],
-        "wp": [0, 17],
-        "riverHeight": [0, 5],
-        "residual": [[-1, 10], [-1, 1]],
-    }
-
-    legend_loc = "upper center"
-
-    fontsize = 12
-
-    time_indices = df.index
-    feature_name = df.columns[0].split("_")[-1]
-
-    if "reproduce" in cfg.exp_name:
-        if cfg.merging_each_site_fashion == "row":
-            x = np.arange(len(df.filter(like="obs").columns))
-        else:
-            x = np.arange(len(df.columns))
-    else:
-        x = np.arange(len(df.filter(like="obs").columns))
-
-    x_ticks = x[::4]
-    xticklabels_lag = [f"-{i}h" for i in x_ticks[::-1]]
-    xticklabels_pred = [f"{i + 1}h" for i in x_ticks]
-
-    for i, time_idx in enumerate(time_indices):
-        # 인접한 시간 너무 많이 뽑아봤자 안보니깐 추출 간격 줄임.
-        if not i % (len(cfg.pred_hours_decoded[0]) // 2) == 0:
-            continue
-
-        num_instance = df.filter(like="obs").loc[time_idx, :].ndim
-        assert num_instance > 0, "invalid instance for drawing !"
-        for idx_instance in range(num_instance):
-            draw_timeseries_one_instance_and_save(
-                cfg,
-                idx_instance,
-                nrows,
-                FIG_SIZE,
-                num_main_subplot,
-                df,
-                time_idx,
-                save_suffix,
-                feature_name,
-                x,
-                Y_RANGE,
-                x_ticks,
-                xticklabels_pred,
-                legend_loc,
-                X_input,
-                xticklabels_lag,
-                tide_pred=tide_pred,
-                gt_TWH=gt_TWH,
-            )
-
-
 def plot_score_per_prediciton_time_barGraph(
     cfg: OmegaConf,
     port_name: str,
@@ -635,21 +539,24 @@ def draw_time_series_twoData_and_save(
     data_obs: pd.DataFrame,
     data_pred: pd.DataFrame,
     x: np.ndarray = None,
+    title: str = "",
     label_name: str = None,
     save_path: str = None,
     x_ticks: list = None,
     xticklabels: list = None,
     dpi: int = 100,
     dot_size: float = 10,
+    y_range: list = None,
 ) -> None:
     fig, axs = plt.subplots(nrows=1, figsize=(10, 3))  # , sharex=True
 
-    axs.set_title(f"{cfg.station}")
+    axs.set_title(title)
     axs.set_ylabel(label_name)
     axs.scatter(x, data_pred, label=f"{label_name}_pred", c="r", s=dot_size)
     axs.plot(x, data_obs, "--ko", label=f"{label_name}_gt", linewidth=dot_size // 4)
     # axs.scatter(x, data_pred, label=f"{label_name}_gt", c="b", s=dot_size)
-    # axs.set_ylim(Y_RANGE[cfg.pred_feature])
+    if y_range is not None:
+        axs.set_ylim(y_range)
     axs.set_xticks(x_ticks)
     axs.set_xticklabels(xticklabels)  # fontsize=12
 
