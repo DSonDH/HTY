@@ -334,6 +334,7 @@ def get_Xlag_Xfuture_from_obs(cfg: OmegaConf) -> tuple:
         df.index, pd.Timedelta("60T")
     ), "There is missing timepoint. shift method will lead to nonsensical value!"
 
+    #FIXME: test3 = test.shift(periods=2, freq="60T")
     x = pd.concat(
         [
             df.shift(lag).add_suffix(f"_lag{lag:02d}")
@@ -352,6 +353,7 @@ def get_Xlag_Xfuture_from_obs(cfg: OmegaConf) -> tuple:
         pred_hours = cfg.pred_hours
 
     # 미래 자료는 낮은 index부터 높은 index가 시간순서에 맞음
+    #FIXME: test3 = test.shift(periods=2, freq="60T")
     y = pd.concat(
         [df.shift(-1 * pred).add_suffix(f"_future{pred:02d}") for pred in pred_hours],
         axis=1,  # column이 늘어남
@@ -402,6 +404,7 @@ def get_TWHfuture_and_RESfuture(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
     if "reproduce" in cfg.exp_name:
         x.drop(columns=list(x.filter(regex="lag00").columns), inplace=True)
 
+    #FIXME: test3 = test.shift(periods=2, freq="60T")
     y_TWH = pd.concat(
         [
             df_tide_pred_TWH.TWH.to_frame()
@@ -412,6 +415,7 @@ def get_TWHfuture_and_RESfuture(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
         axis=1,  # column이 늘어남
     )
 
+    #FIXME: test3 = test.shift(periods=2, freq="60T")
     y_res = pd.concat(
         [
             y_residual.shift(-1 * pred).add_suffix(f"_future{pred:02d}")  # 미래의 정보를 현재로
@@ -593,7 +597,8 @@ def get_RESlag(
         final_idx = -1
     else:
         final_idx = 0
-
+    
+    #FIXME: test3 = test.shift(periods=2, freq="60T")
     dummy = pd.concat(
         [
             df.shift(lag, freq=freq).add_suffix(f"_lag{lag:02d}")
