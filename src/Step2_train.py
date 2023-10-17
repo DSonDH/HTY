@@ -33,18 +33,20 @@ def main():
     if "reproduce" in cfg_base.exp_name:
         assert not cfg_base.each_input_feature, "일단은 모든 4가지 input feature 쓰기로 함"
         assert cfg_base.head_mechanism == "once", (
-            "TWH은 5가지 특징으로 1가지 특징 예측하는건데, "
+            "reproduce 과정은 5가지 특징으로 1가지 특징 예측하는건데, "
             + "iter / chain 방식으로는 불가능함 ! 즉 each model로 5to1만 상식적인 구현"
         )
         cfg_base.pred_hours = [0]
         cfg_base.is_timeseries_forecast = False
         cfg_base.do_diff_input = False
         cfg_base.y_keyword = "residual"
+        cfg_base.data_obs_suffix += "_reproduce"
     else:
         cfg_base.pred_hours = ["range(1_24_1)"]
         cfg_base.is_timeseries_forecast = True
         cfg_base.do_diff_input = True
         cfg_base.y_keyword = "buoyKMA"
+        cfg_base.data_obs_suffix += "_predict"
 
     # os.system(f'export CUDA_VISIBLE_DEVICES="{cfg_base.gpu_index}"')
     os.environ["CUDA_VISIBLE_DEVICES"] = f"{cfg_base.gpu_index}"
@@ -71,10 +73,10 @@ def main():
     if cfg_base.on_debug:
         cfg_base.n_trials = cfg_base.debug_N_trial
 
-    if "reproduce" in cfg_base.exp_name and cfg_base.TWH.train_with == "step1Te":
+    if "reproduce" in cfg_base.exp_name and cfg_base.reproduce.train_with == "step1Te":
         # total wave height에 step1Te로 학습하는 과제면 명세 바뀜.
-        cfg_base.cv_periods = cfg_base.TWH.cv_periods_TWH
-        cfg_base.data_obs_suffix = cfg_base.TWH.data_obs_suffix
+        cfg_base.cv_periods = cfg_base.reproduce.cv_periods_reproduce
+        cfg_base.data_obs_suffix = cfg_base.reproduce.data_obs_suffix
 
     var_names = [item[:-1] for item in cfg_base.for_loop_items]
 
@@ -172,10 +174,10 @@ def main():
 
                         # shutil.rmtree(f"{log_prefix}/{model}/{run_mode}")
                         if os.path.exists(study_name):
-                            # FIXME 디버깅 모드에서 폴더만 지우고 db안지우면 
+                            # FIXME 디버깅 모드에서 폴더만 지우고 db안지우면
                             # 다음 디버깅에 0아니라 1부터 trial 폴더 생김
                             os.remove(study_name)
-                            
+
             study = optuna.create_study(
                 study_name=(
                     f"{i_var.station}_{site}_{i_var.pred_hour}_{i_var.pred_feature}_"

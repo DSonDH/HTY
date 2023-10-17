@@ -199,8 +199,6 @@ if __name__ == "__main__":
         cfg.processed_obs_path = (
             f"{cfg.processed_obs_path}/{station}_{cfg.data_obs_suffix}.pkl"
         )
-        cfg.processed_TWH_path = (
-            f"{cfg.processed_obs_path}{station}_{cfg.TWH.data_obs_suffix}.pkl"
-        )
+        cfg.processed_TWH_path = f"{cfg.processed_obs_path}{station}_{cfg.reproducecfg.TWH.data_obs_suffix}.pkl"
 
         visualize_TWH_with_each_elements(cfg)

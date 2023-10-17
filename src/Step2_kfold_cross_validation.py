@@ -159,7 +159,7 @@ def evaluate_kfoldCV_ML(
             # 특징별로 시간순서 정렬이 다르다면, 그 특징만 재정렬해서 합치면 되는데
             # 귀찮아서 일단 전처리 코드 탓으로 돌림. 일단 내 코드에서는 문제 안생김
             X_obs_tmp = X_obs.filter(like=in_feat)
-            if "reproduce" in cfg.exp_name and cfg.TWH.train_with == "step1Te":
+            if "reproduce" in cfg.exp_name and cfg.reproduce.train_with == "step1Te":
                 assert is_df_column_sorted_in_timeOrder(
                     cfg, X_obs_tmp, is_future=True
                 ), f"time series '{in_feat}' order should be reordered!"

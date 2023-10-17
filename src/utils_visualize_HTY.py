@@ -15,7 +15,7 @@ fe = matplotlib.font_manager.FontEntry(
     name=FONT_NAME,
 )
 matplotlib.font_manager.fontManager.ttflist.insert(0, fe)
-plt.rcParams['axes.unicode_minus'] = False
+plt.rcParams["axes.unicode_minus"] = False
 plt.rcParams["font.family"] = FONT_NAME
 
 TYPHOON_TIMES = {  # 상륙 전후 3일로 보는게 좋음
@@ -535,32 +535,53 @@ def draw_time_series_input_and_save(
 
 
 def draw_time_series_twoData_and_save(
-    cfg: OmegaConf,
     data_obs: pd.DataFrame,
     data_pred: pd.DataFrame,
+    data_other: pd.DataFrame = None,
     x: np.ndarray = None,
     title: str = "",
     label_name: str = None,
+    label_other_name: str = None,
     save_path: str = None,
     x_ticks: list = None,
     xticklabels: list = None,
     dpi: int = 100,
     dot_size: float = 10,
+    line_width: float = 2.5,
     y_range: list = None,
+    scatter_marker: str = "o",
+    legend_loc: str = "upper left",
 ) -> None:
     fig, axs = plt.subplots(nrows=1, figsize=(10, 3))  # , sharex=True
 
     axs.set_title(title)
     axs.set_ylabel(label_name)
-    axs.scatter(x, data_pred, label=f"{label_name}_pred", c="r", s=dot_size)
-    axs.plot(x, data_obs, "--ko", label=f"{label_name}_gt", linewidth=dot_size // 4)
-    # axs.scatter(x, data_pred, label=f"{label_name}_gt", c="b", s=dot_size)
+    axs.scatter(
+        x,
+        data_pred,
+        label=f"{label_name}_pred",
+        c="r",
+        s=dot_size,
+        marker=scatter_marker,
+    )
+    axs.plot(x, data_obs, "--ko", label=f"{label_name}_gt", linewidth=line_width)
+
+    if data_other is not None:
+        axs.scatter(
+            x,
+            data_other,
+            label=label_other_name,
+            c="b",
+            s=dot_size,
+            marker=scatter_marker,
+        )
+
     if y_range is not None:
         axs.set_ylim(y_range)
     axs.set_xticks(x_ticks)
     axs.set_xticklabels(xticklabels)  # fontsize=12
 
-    axs.legend(loc="upper right")
+    axs.legend(loc=legend_loc)
     axs.grid(which="major", linestyle="-", linewidth="0.5", color="gray")
     axs.grid(which="minor", linestyle=":", linewidth="0.1", color="black")
     axs.minorticks_on()

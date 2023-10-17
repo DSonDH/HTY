@@ -42,9 +42,6 @@ def select_targets_and_draw_various_plots(
     # FIXME 여기서도, 2개 지점 중 한 지점만 대상인데, time index로 잡아버려서 나중에
     # 유의미하지 않은 지점의 같은 시점도 잡혀버리지는 않나 ?
     # is_typhoon는 딱히 지점별로 중복이랄 것 없이 태풍 정보 가져옴.
-
-    best_csv.index = pd.to_datetime(best_csv.index)
-
     typhoon_indices = is_typhoon[is_typhoon > 0].index
     meteo_indices = get_meteoTsunami_indices()
     riverHigh_indices = get_riverHigh_indices()
@@ -118,20 +115,24 @@ def select_targets_and_draw_various_plots(
     if cfg.analyze_trainSet:
         dir_path = (
             f"results/{cfg.exp_name}/Timeseries_{cfg.pred_feature}_"
-            + f"{cfg.station}_{cfg.site}_trainset/"
+            + f"{cfg.station}_{cfg.site}_trainset"
         )
     else:
         dir_path = (
             f"results/{cfg.exp_name}/Timeseries_{cfg.pred_feature}_"
-            + f"{cfg.station}_{cfg.site}_testset/"
+            + f"{cfg.station}_{cfg.site}_testset"
         )
 
     if not os.path.exists(dir_path):
         os.makedirs(dir_path)
 
+    if cfg.draw_numerical_model_together:
+        df_NM = pd.read_csv("data/수치모델/processed_NM.csv", index_col="Unnamed: 0")
+        df_NM.index = pd.to_datetime(df_NM.index)
+
     if cfg.is_timeseries_forecast:
         # cfg.draw_target_keywords 가 2개 세팅되어있으면 list들에서 앞에 2개만 꺼내쓰네
-        for best_csv_tmp, tide_pred_tmp, gt_TWH_tmp, keyword in zip(
+        for best_csv_tmp, tidePred_tmp, gt_TWH_tmp, keyword in zip(
             best_csvs, tide_preds, gt_TWHs, cfg.draw_target_keywords
         ):
             assert len(X_input.columns) > 0, "strange X_input"
@@ -153,7 +154,6 @@ def select_targets_and_draw_various_plots(
             }
 
             legend_loc = "upper center"
-
             fontsize = 12
             time_indices = best_csv_tmp.index
             feature_name = best_csv_tmp.columns[0].split("_")[-1]
@@ -198,7 +198,7 @@ def select_targets_and_draw_various_plots(
                 )
     else:
         # draw timeSerie from point forecasting
-        for best_csv_tmp, tide_pred_tmp, gt_TWH_tmp, keyword in zip(
+        for best_csv_tmp, tidePred_tmp, gt_TWH_tmp, keyword in zip(
             best_csvs, tide_preds, gt_TWHs, cfg.draw_target_keywords
         ):
             # typhoon, meteo, weightTarget, riverhigh시기 별로 각각 그림
@@ -209,9 +209,21 @@ def select_targets_and_draw_various_plots(
                 if to is not None and time <= to:
                     continue
                 to = time + pd.Timedelta("49H")
+
                 save_path = f"{dir_path}/{keyword}_{time}.jpg"
                 data_obs = best_csv_tmp.filter(like="obs").loc[time:to]
-                data_pred = best_csv_tmp.filter(like="pred").loc[time:to]
+                data_pred = best_csv_tmp.filter(like="infer").loc[time:to]
+                data_tidePred = tidePred_tmp.loc[time:to]
+
+                # if draw TWH not residual
+                data_obs[:] = data_obs.values + data_tidePred.values
+                data_pred[:] = data_pred.values + data_tidePred.values
+
+                # Numerical model자료는 full time으로 있지만 obs,pred는 결측 존재
+                data_NM = df_NM.filter(like=cfg.station).loc[data_pred.index]
+
+                if len(data_NM) != len(data_obs):
+                    raise ValueError("numerical data has less data than obs!")
 
                 x_index = np.arange(len(data_obs))
 
@@ -226,19 +238,22 @@ def select_targets_and_draw_various_plots(
                 # 이들에 대해서 따로 처리해줘야 함.
 
                 best_csv_tmp.index = pd.to_datetime(best_csv_tmp.index)
-                best_csv_tmp.loc["2020-09-02 05:00":"2020-09-03 03:00"]
 
                 draw_time_series_twoData_and_save(
-                    cfg,
                     data_obs,
                     data_pred,
+                    data_other=data_NM,
                     x=x_index,
                     label_name=cfg.pred_feature,
+                    label_other_name="numerical model",
                     save_path=save_path,
                     x_ticks=x_ticks,
                     xticklabels=xticklabels,
                     dpi=100,
-                    dot_size=10,
+                    dot_size=40,
+                    line_width=4,
+                    scatter_marker="x",
+                    legend_loc="upper left",
                 )
 
     # # obs, pred scatter plot
@@ -312,7 +327,7 @@ def visualize_using_log(
         return
 
     # X 불러오기
-    if "reproduce" in cfg.exp_name and cfg.TWH.train_with == "step1Te":
+    if "reproduce" in cfg.exp_name and cfg.reproduce.train_with == "step1Te":
         # FIXME 일단 lgb만 돌리고 있어서 lgb로 하드코딩함.
         # TWH 모델 입력자료 가시화를 위한 데이터 부르기
         # 특징별 예측 모델의 결과로 학습하는 경우면, 모델 output record를 다시 읽는것
@@ -345,8 +360,8 @@ def visualize_using_log(
         else:
             gt_TWH = gt_TWH.set_index("datetime")
 
-        # unique()안하면 중복 index가 여러번 호출되서 2 * 2배 됨
-        gt_TWH = gt_TWH.loc[pd.to_datetime(best_csv.index.unique())]
+        # # unique()안하면 중복 index가 여러번 호출되서 2 * 2배 됨
+        # gt_TWH = gt_TWH.loc[pd.to_datetime(best_csv.index.unique())]
 
         # laod prediction target : y_residual
         y_residual = joblib.load(cfg.processed_obs_path)["y_residual"].reset_index()
@@ -358,12 +373,8 @@ def visualize_using_log(
         else:
             y_residual = y_residual.set_index("datetime")
 
-        # unique()안하면 중복 index가 여러번 호출되서 2 * 2배 됨
-        y_residual = y_residual.loc[pd.to_datetime(best_csv.index.unique())]
-
-        columns = [
-            f"tidePred_{int(item.split('_')[1]):02d}_tide" for item in gt_TWH.columns
-        ]
+        # # unique()안하면 중복 index가 여러번 호출되서 2 * 2배 됨
+        # y_residual = y_residual.loc[pd.to_datetime(best_csv.index.unique())]
 
         assert (
             sum(gt_TWH.index.unique() != y_residual.index.unique()) == 0
@@ -373,7 +384,7 @@ def visualize_using_log(
         tide_pred = pd.DataFrame(
             index=y_residual.index,
             data=(gt_TWH.values - y_residual.values),
-            columns=columns,
+            columns=["tidePred_future00"],
         )
 
         if cfg.is_timeseries_forecast:
@@ -424,6 +435,8 @@ def visualize_using_log(
     if cfg.analyze_trainSet:
         # check train results of best model (refit if needed)
         best_csv = get_train_result(cfg, study_path_to_date)
+        # raise ValueError("Number of features of the model must "
+        # ValueError: Number of features of the model must match the input. Model n_features_ is 98 and input n_features is 79
     else:
         # check test results of best model
         best_csv_str = f"{study_path_to_date}/obs_pred_allCV_best_{cfg.site}.csv"
@@ -435,13 +448,14 @@ def visualize_using_log(
             best_csv = best_csv.set_index("Time")
         else:
             best_csv = best_csv.set_index("datetime")
-        best_csv.index = pd.to_datetime(best_csv.index)
+    best_csv.index = pd.to_datetime(best_csv.index)
 
     # filter metrics with metrics specified on configure file
     metrics = cfg.metrics[roc]
     recalc_metrics = calculate_metrics_regression(
         obs=best_csv.filter(like="obs"), infer=best_csv.filter(like="infer")
     )
+
     recalc_selected_metrics = [recalc_metrics[item] for item in metrics]
     df_record.loc[str(cfg.pred_hour), :] = recalc_selected_metrics + [best_model_name]
 
@@ -480,11 +494,15 @@ if __name__ == "__main__":
         cfg_base.is_timeseries_forecast = False
         cfg_base.do_diff_input = False
         cfg_base.y_keyword = "residual"
+        cfg_base.data_obs_suffix += "_reproduce"
+
     elif "predict" in cfg_base.exp_name:
         cfg_base.is_timeseries_forecast = True
         pred_hours = ["range(1_24_1)"]
         cfg_base.do_diff_input = True
         cfg_base.y_keyword = "buoyKMA"
+        cfg_base.data_obs_suffix += "_predict"
+
     else:
         raise ValueError()
 
@@ -497,9 +515,9 @@ if __name__ == "__main__":
         roc = "clsf"
     cfg_base.roc = roc
 
-    if "reproduce" in cfg_base.exp_name and cfg_base.TWH.train_with == "step1Te":
-        cfg_base.data_obs_suffix = cfg_base.TWH.data_obs_suffix
-        cfg_base.cv_periods = cfg_base.TWH.cv_periods_TWH
+    if "reproduce" in cfg_base.exp_name and cfg_base.reproduce.train_with == "step1Te":
+        cfg_base.data_obs_suffix = cfg_base.reproduce.data_obs_suffix
+        cfg_base.cv_periods = cfg_base.reproduce.cv_periods_TWH
 
     df_record = pd.DataFrame(
         columns=cfg_base.metrics[roc] + ["model"],
@@ -515,7 +533,7 @@ if __name__ == "__main__":
     # FIXME: hard coding
     for dataSet in [
         "testSet",
-        "trainSet",
+        # "trainSet",
     ]:
         if dataSet == "trainSet":
             cfg_base.analyze_trainSet = True
@@ -530,7 +548,6 @@ if __name__ == "__main__":
             else:
                 csvs = os.listdir(f"{cfg_base.data_path}/{cfg_base.station}/해양기상부이")
                 sites = [item.split("_")[-1][:-4] for item in csvs]
-
             cfg_base.sites = sites
 
             for site in sites:
@@ -545,8 +562,7 @@ if __name__ == "__main__":
                     for pred_hour in pred_hours:
                         cfg.pred_hour = pred_hour
 
-                        # for feature in cfg.pred_features:
-                        for feature in ["wh"]:  # FIXME: remove it
+                        for feature in cfg.pred_features:
                             # if feature == "wp":
                             #     continue
 

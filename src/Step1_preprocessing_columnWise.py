@@ -46,17 +46,17 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
     각각의 특징용 y는 여기서 pred_feature 필터하지 않고, step2 과정에서 뽑으니
     여기서는 전체를 저장하고 반환하기만 하면 됨
     """
-    if "reproduce" in cfg.exp_name and cfg.TWH.train_with == "step1Te":
+    if "reproduce" in cfg.exp_name and cfg.reproduce.train_with == "step1Te":
         ...
         assert False, "write your elegant code here!"
 
     # 재료 준비
-    if cfg.TWH.train_with == "step1Tr":
+    if cfg.reproduce.train_with == "step1Tr":
         x_lag_from_raw, x_future = get_Xlag_Xfuture_from_obs(cfg)
         x_lag, TWH_future, res_future = get_TWHfuture_and_RESfuture(cfg, x_lag_from_raw)
         x_future = x_future.loc[x_lag.index]
 
-    elif cfg.TWH.train_with == "step1Te":
+    elif cfg.reproduce.train_with == "step1Te":
         x_from_model = get_x_from_AImodel_pred_output(cfg)
         x_lag, TWH_future, res_future = get_TWHfuture_and_RESfuture(cfg, x_from_model)
 

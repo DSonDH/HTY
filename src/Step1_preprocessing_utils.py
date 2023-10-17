@@ -141,7 +141,9 @@ def get_typhoon_indices(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
             # feature of interest
             # 태풍시기 가장 높은 파고 기준
             if len(intersect) > 0:
-                if ("reproduce" in cfg.exp_name) and (cfg.TWH.train_with == "step1Te"):
+                if ("reproduce" in cfg.exp_name) and (
+                    cfg.reproduce.train_with == "step1Te"
+                ):
                     foi = x.loc[intersect][f"pred_01_wh"]
                 else:
                     foi = x.loc[intersect]["wh"]["lag00"]
@@ -208,7 +210,7 @@ def get_x_from_AImodel_pred_output(cfg: OmegaConf) -> pd.DataFrame:
     df_all_features = []
     for feature in cfg.input_features:
         target = (
-            f"./outputs/log_{cfg.TWH.csv_as_input_exp_name}/{cfg.station}/"
+            f"./outputs/log_{cfg.reproduce.csv_as_input_exp_name}/{cfg.station}/"
             + f"{cfg.pred_hour}/{feature}/{cfg.model_version}/"
             + f"{cfg.model_name}_{cfg.roc}"
         )
@@ -250,7 +252,7 @@ def get_tide_pred(cfg: OmegaConf) -> pd.DataFrame:
 
     items = []
     for csv in csvs:
-        csv_path = f"{cfg.TWH.tide_pred_path}/{csv}"
+        csv_path = f"{cfg.reproduce.tide_pred_path}/{csv}"
 
         df = pd.read_csv(csv_path)
         df = df.set_index("record_time")
@@ -496,7 +498,7 @@ def get_TWHfuture_and_RESfuture(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
     """
     df_tide_pred = get_tide_pred(cfg)
 
-    df_TWH = pd.read_csv(f"{cfg.TWH.TWH_path}/TWH_{cfg.station}.csv")
+    df_TWH = pd.read_csv(f"{cfg.reproduce.TWH_path}/TWH_{cfg.station}.csv")
 
     # 안쓰는 특징들 버리자. 파주기는 원래 없는듯.
     df_TWH = df_TWH.drop(columns=["풍향(deg)", "풍속(m/s)", "기압(hPa)"])

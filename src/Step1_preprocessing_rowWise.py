@@ -45,7 +45,7 @@ def preprocess_pipeline_HTY_rowWise(cfg: OmegaConf) -> None:
     csvs = [item for item in csvs if cfg.station in item]
     sites = [item.split("_")[-1][:-4] for item in csvs]
 
-    if "reproduce" in cfg.exp_name and cfg.TWH.train_with == "step1Te":
+    if "reproduce" in cfg.exp_name and cfg.reproduce.train_with == "step1Te":
         # 이미 지점별로 합쳐짐
         x_merged, y_TWH_merged, y_residual_merged = get_Xlag_TWHlag_RESlag(cfg)
         x_merged["datetime"] = x_merged.index
@@ -97,12 +97,12 @@ def preprocess_pipeline_HTY_rowWise(cfg: OmegaConf) -> None:
             cfg.site = site
 
             # 이 로직 아닐수도 있는데, 수정필요하면 하기
-            if cfg.TWH.train_with == "step1Tr":
+            if cfg.reproduce.train_with == "step1Tr":
                 x_lag_from_raw, y_lag = get_Xlag_Xfuture_from_obs(cfg)
                 x_lag, TWH_lag, res_lag = get_TWHfuture_and_RESfuture(
                     cfg, x_lag_from_raw
                 )
-            elif cfg.TWH.train_with == "step1Te":
+            elif cfg.reproduce.train_with == "step1Te":
                 x_from_model = get_x_from_AImodel_pred_output(cfg)
                 x_lag, TWH_lag, res_lag = get_TWHfuture_and_RESfuture(cfg, x_from_model)
 

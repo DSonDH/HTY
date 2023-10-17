@@ -2,8 +2,8 @@
 # model 관련 설정, tuning 범위 설정 : 별도의 모델별 config에서 설정하고 나중에 합침.
 
 is_singlerun: false
-exp_name: predict_HeadOnce_weightCrit0.5_weightFunc20_ResidualInInput
-# exp_name: reproduce_HeadOnce_weightCrit0.5_weightFunc20_ResidualInInput
+# exp_name: predict_HeadOnce_weightCrit0.5_weightFunc20_ResidualInInput
+exp_name: reproduce_HeadOnce_weightCrit0.5_weightFunc20_ResidualInInput
 # FIXME: experiment name
 
 gpu_index: 2 #FIXME:
@@ -30,10 +30,10 @@ check_feature_importance: false
 
 # ============== iteration lists
 for_loop_items: [stations, pred_features, model_versions, models, pred_hours]
-stations: [Incheon, Tongyeong, Janghang, ]  # FIXME:
-pred_features: [ap, ws, wh , wp, ] # ap, ws, wh , wp, residual
+stations: [Incheon, Janghang, Tongyeong, ]  # FIXME:
+pred_features: [residual,] # FIXME: ap, ws, wh , wp, residual
 input_features: [ap, ws, wh , wp, residual,]
-input_feature_kor: [기압, 풍속, 파고, 파주기]
+input_feature_kor: [기압, 풍속, 파고, 파주기, 조위잔차]
 
 meta_types: [is_typhoon, datetime]  # site는 TWH - column 방향 stack에선 의미없음
 # weight_by_... 는 전처리에서 수행하지 않고 step2_kfoldCV에서 수행하기로 함
@@ -58,21 +58,21 @@ head_mechanism: once  # 기본은 once
 # [once, chain, iterative]
 each_input_feature: false  # true: target과 동일한 feature만 입력으로 사용
 
-data_obs_suffix: lag${lagging_duration}_TWH
+data_obs_suffix: lag${lagging_duration}
 
 off_drawing_input: true
 off_drawing_input_featurePred: true
+draw_numerical_model_together: true
 
 draw_target_keywords: [typhoon, meteo] #[typhoon, meteo, highWH, riverHigh]
-analyze_trainSet: false #FIXME:
+# analyze_trainSet: false
 refit: false
 
-TWH:
+reproduce:
+  csv_as_input_exp_name: 
   train_with: step1Tr # step1Te
-  csv_as_input_exp_name: asdfasdfasdf
-  data_obs_suffix: ${exp_name}_trainBy_${TWH.train_with}
-  TWH_path: /home/sdh/HTY/data/TWH
-  cv_periods_TWH: [
+  data_obs_suffix: ${exp_name}_trainBy_${reproduce.train_with}
+  cv_periods_reproduce: [
     [2020-06-01, 2020-09-30],
     ]
 

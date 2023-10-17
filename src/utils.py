@@ -353,7 +353,7 @@ def apply_transformer(
         y_features_unique = set(
             [item.split("_")[-1] for item in y_obs.filter(like="01").columns]
         )
-    if "reproduce" in cfg.exp_name and cfg.TWH.train_with == "step1Te":
+    if "reproduce" in cfg.exp_name and cfg.reproduce.train_with == "step1Te":
         X_features_unique = set(
             [item.split("_")[-1] for item in X_obs.filter(like="01").columns]
         )

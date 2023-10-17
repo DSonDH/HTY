@@ -120,7 +120,7 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
 
     X = joblib.load(cfg.processed_obs_path)["x"]
 
-    if (not "reproduce" in cfg.exp_name) or cfg.TWH.train_with == "step1Tr":
+    if (not "reproduce" in cfg.exp_name) or cfg.reproduce.train_with == "step1Tr":
         # 이중 column 처리
 
         names = get_singleColName_from_multiCol(X.columns)
