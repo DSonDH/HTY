@@ -31,10 +31,10 @@ from utils_metrics import (
 )
 
 
-def get_class_weight(cfg:OmegaConf, y_obs: pd.DataFrame) -> np.ndarray:
+def get_class_weight(cfg: OmegaConf, y_obs: pd.DataFrame) -> np.ndarray:
     # give less weight in y==0 samples
     class_weight = np.ones_like(y_obs.iloc[:, 0])
-    
+
     if cfg.give_weight_by is not None:
         if len(y_obs.columns) > 0:
             target_value = y_obs.values.max(axis=1)  # instance별로 계산
@@ -114,14 +114,14 @@ def evaluate_kfoldCV_ML(
         edited_params["num_outputs"] = cfg.num_outputs
         edited_params["is_regressor"] = cfg.is_regressor
 
-    class_weight= get_class_weight(cfg, y_obs)
+    class_weight = get_class_weight(cfg, y_obs)
 
-        # mask2 = meta["is_typhoon"] != 0
-        # class_weight[mask2] = cfg.give_weight_by.weight_typhoon
+    # mask2 = meta["is_typhoon"] != 0
+    # class_weight[mask2] = cfg.give_weight_by.weight_typhoon
 
-        # class_weight[mask] = (
-        #     1 / X_obs[mask]["typhoon_dist"] * cfg.give_weight_by.weight_numerator
-        # )
+    # class_weight[mask] = (
+    #     1 / X_obs[mask]["typhoon_dist"] * cfg.give_weight_by.weight_numerator
+    # )
 
     if cfg.model_version == "typhoon_version":
         mask = meta["is_typhoon"] == 1
@@ -145,7 +145,7 @@ def evaluate_kfoldCV_ML(
         X_obs = pd.concat([X_obs, df_month_onehot], axis=1)
 
     fit_params = {}
-    obs_pred_allCV = pd.DataFrame()
+    obs_infer_allCV = pd.DataFrame()
     scores_cv_list = []
 
     # iterate over split
@@ -479,10 +479,10 @@ def evaluate_kfoldCV_ML(
                     return (
                         df_debug,
                         {cfg.best_criteria: np.inf},
-                        obs_pred_allCV,
+                        obs_infer_allCV,
                         model,
                     )
-                return df_debug, {cfg.best_criteria: 0}, obs_pred_allCV, model
+                return df_debug, {cfg.best_criteria: 0}, obs_infer_allCV, model
 
         if cfg.check_feature_importance:
             # fi_dict = {k: v for k, v in zip(X_obs.columns, model.feature_importances_)}
@@ -591,7 +591,7 @@ def evaluate_kfoldCV_ML(
                 num_class=cfg.num_class,
             )
 
-        df_debug, scores_cv_list, obs_pred_allCV = record_one_cv_score(
+        df_debug, scores_cv_list, obs_infer_allCV = record_one_cv_score(
             cfg,
             f"{cfg.station}_{cfg.pred_hour}H_cv{cv_idx}",
             scores,
@@ -599,7 +599,7 @@ def evaluate_kfoldCV_ML(
             scores_cv_list,
             y_te_dummy,
             infer_test,
-            obs_pred_allCV,
+            obs_infer_allCV,
         )
 
         if cfg.is_regressor and (scores["mae"] >= 0.99):
@@ -609,7 +609,7 @@ def evaluate_kfoldCV_ML(
         elif not cfg.is_regressor and (scores["F1_macro"] <= (1 / cfg.num_class) * 100):
             # early stop when f1-macro <= (100 / num_class)%
             print("performance not good !! do ML early stop !!")
-            return df_debug, scores, obs_pred_allCV, model
+            return df_debug, scores, obs_infer_allCV, model
 
     # 3 fold evaluation done. merge cross validation results.
     """ df_debug과 scores_dict의 차이점
@@ -623,4 +623,4 @@ def evaluate_kfoldCV_ML(
     """
     scores_dict = merge_all_cv_score(list(scores.keys()), scores_cv_list, cfg)
 
-    return df_debug, scores_dict, obs_pred_allCV, model
+    return df_debug, scores_dict, obs_infer_allCV, model

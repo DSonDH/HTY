@@ -79,7 +79,9 @@ def _main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     if cfg.scaler_save_path is None:
         cfg.scaler_save_path = f"{cfg.log_path}"
 
-    suffix = "" if cfg.merging_each_site_fashion != "column" else f"_{cfg.site}"
+    # suffix = "" if cfg.merging_each_site_fashion != "column" else f"_{cfg.site}"
+    suffix = f"_{cfg.site}"
+    suffix += "_debug" if cfg.on_debug else ""
 
     # result save 저장 위치 설정
     if cfg.is_singlerun:

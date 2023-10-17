@@ -10,6 +10,7 @@ from pathlib import Path
 from omegaconf import DictConfig, OmegaConf
 
 from utils import convert_pred_hours, is_df_column_sorted_in_timeOrder
+from utils_metrics import calculate_metrics_regression
 
 from Step1_preprocessing_utils import (
     get_meteoTsunami_indices,
@@ -143,12 +144,12 @@ def select_targets_and_draw_various_plots(
 
             FIG_SIZE = (10, nrows * 3)
             Y_RANGE = {
-                "ap": [950, 1045],
-                "wh": [0, 14],
-                "ws": [0, 24],
-                "wp": [0, 17],
+                "ap": [970, 1025],
+                "wh": [0, 6],
+                "ws": [0, 15],
+                "wp": [0, 10],
                 "riverHeight": [0, 5],
-                "residual": [-2, 2],
+                "residual": [-1.5, 1.5],
             }
 
             legend_loc = "upper center"
@@ -157,7 +158,13 @@ def select_targets_and_draw_various_plots(
             time_indices = best_csv_tmp.index
             feature_name = best_csv_tmp.columns[0].split("_")[-1]
 
-            input_ts = X_input.filter(like=cfg.pred_feature)
+            if cfg.pred_feature != "residual":
+                site_idx = cfg.sites.index(cfg.site) + 1
+                input_ts = X_input.filter(like=cfg.pred_feature).filter(
+                    like=f"{cfg.y_keyword}{site_idx}"
+                )
+            else:
+                input_ts = X_input.filter(like=cfg.pred_feature)
             obs_ts = best_csv_tmp.filter(like="obs")
             infer_ts = best_csv_tmp.filter(like="infer")
             dummy_ts = input_ts.copy()
@@ -172,7 +179,7 @@ def select_targets_and_draw_various_plots(
 
             for i, time_idx in enumerate(time_indices):
                 # 인접한 시간 너무 많이 뽑아봤자 안보니깐 추출 간격 줄임.
-                if not i % (len(cfg.pred_hours_decoded[0]) // 2) == 0:
+                if not i % (len(cfg.pred_hours_decoded[0]) // 4) == 0:
                     continue
                 save_path = f"{dir_path}/{keyword}_{time_idx}.jpg"
                 draw_time_series_twoData_and_save(
@@ -180,7 +187,7 @@ def select_targets_and_draw_various_plots(
                     data_obs.loc[time_idx],
                     data_infer.loc[time_idx],
                     x=x,
-                    title=f"{cfg.station}_{cfg.site}_{cfg.pred_feature}",
+                    title=f"{cfg.station}_{cfg.site}_{cfg.pred_feature}_{time_idx}",
                     label_name=cfg.pred_feature,
                     save_path=save_path,
                     x_ticks=x_ticks,
@@ -275,6 +282,8 @@ def visualize_using_log(
     global variable처럼 이 함수 내에도 활용이 되네 ...
     """
     meta = {}
+
+    site_idx = cfg.sites.index(cfg.site) + 1
 
     # best model 추려서 결과 확인
     target_prefix = (
@@ -378,8 +387,9 @@ def visualize_using_log(
         _y = _y[_y.columns.drop(list(_y.filter(regex="00")))]
 
         if cfg.pred_feature != "residual":
-            idx = cfg.sites.index(cfg.site) + 1
-            y = _y.filter(like=cfg.pred_feature).filter(like=f"{cfg.y_keyword}{idx}")
+            y = _y.filter(like=cfg.pred_feature).filter(
+                like=f"{cfg.y_keyword}{site_idx}"
+            )
         else:
             y = _y.filter(like=cfg.pred_feature)
 
@@ -410,11 +420,6 @@ def visualize_using_log(
 
     assert len(X_input.columns) > 0, "no features remained !"
 
-    # filter metrics with metrics specified on configure file
-    metrics = cfg.metrics[roc]
-    selected_metrics = [best_metrics[item] for item in metrics]
-    df_record.loc[str(cfg.pred_hour), :] = selected_metrics + [best_model_name]
-
     # model prediction result 불러오기
     if cfg.analyze_trainSet:
         # check train results of best model (refit if needed)
@@ -432,8 +437,15 @@ def visualize_using_log(
             best_csv = best_csv.set_index("datetime")
         best_csv.index = pd.to_datetime(best_csv.index)
 
+    # filter metrics with metrics specified on configure file
+    metrics = cfg.metrics[roc]
+    recalc_metrics = calculate_metrics_regression(
+        obs=best_csv.filter(like="obs"), infer=best_csv.filter(like="infer")
+    )
+    recalc_selected_metrics = [recalc_metrics[item] for item in metrics]
+    df_record.loc[str(cfg.pred_hour), :] = recalc_selected_metrics + [best_model_name]
+
     # show result
-    # FIXME: train / test 다시 성능계산해서 보여줘야 함.
     print(
         f"\n----{model_version} {cfg.station}-{cfg.site}-{cfg.pred_feature} ----\n{df_record}"
     )
@@ -501,7 +513,10 @@ if __name__ == "__main__":
 
     # =================
     # FIXME: hard coding
-    for dataSet in ["trainSet", "testSet"]:
+    for dataSet in [
+        "testSet",
+        "trainSet",
+    ]:
         if dataSet == "trainSet":
             cfg_base.analyze_trainSet = True
         else:
@@ -530,7 +545,8 @@ if __name__ == "__main__":
                     for pred_hour in pred_hours:
                         cfg.pred_hour = pred_hour
 
-                        for feature in cfg.pred_features:
+                        # for feature in cfg.pred_features:
+                        for feature in ["wh"]:  # FIXME: remove it
                             # if feature == "wp":
                             #     continue
 

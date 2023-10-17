@@ -87,17 +87,11 @@ step 3. get final performance or visualize results
     - 예측 특징값 자체가 아닌, 잔차를 학습대상으로 삼는다
     - lagging정보를 추가한다
 
-  0. 결과 정리 (가시화)
-    - 항별 지점별 태풍케이스1, 기압점프케이스1
-
-  1. 가중치를 입력자료 가 아닌 미래의 답 단에서 기준 만족 시 부여하기
-    - lagging, future(futureLagging) 이름 모든 과정에서 통일하기. 모델 예측결과 저장하는것도 수정해야함.
-    - 기압 1030기준 diff max 20
-    - 풍속 15기준 max 20
-    - 파고 기존 파고 기준
-    - 파주기 가중치 x
-    - residual : residual 0.5 이상
-
+  # TODO list
+  2. 수치모델 합쳐서 가시화
+    - 가시화 한 하루즈음 데이터로도 성능 내서 그림에 표기
+  3. 수치모델과 함께 성능비교하기
+  4. 발표자료 작성
 
   0. lagging 여부에 따른 성능 비교 : lagging duration 24 vs 0
   -----

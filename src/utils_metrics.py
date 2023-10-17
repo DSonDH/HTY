@@ -361,7 +361,6 @@ def record_one_cv_score(
             column_name = y_te.columns[i]
 
             # recorde obs
-            # FIXME: featurename_lag?? 에서 featurename뒷단에 -obs나 -infer를 붙인다
             if "reproduce" in cfg.exp_name:
                 obs_infer = (
                     y_te[column_name]

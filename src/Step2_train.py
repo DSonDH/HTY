@@ -169,10 +169,13 @@ def main():
 
                         # remove existing db for collision error.
                         # reloading 방식이 되면 trial 2부터 시작되서 동작 이상해짐.
-                        if os.path.exists(study_name):
-                            os.remove(study_name)
-                        # shutil.rmtree(f"{log_prefix}/{model}/{run_mode}")
 
+                        # shutil.rmtree(f"{log_prefix}/{model}/{run_mode}")
+                        if os.path.exists(study_name):
+                            # FIXME 디버깅 모드에서 폴더만 지우고 db안지우면 
+                            # 다음 디버깅에 0아니라 1부터 trial 폴더 생김
+                            os.remove(study_name)
+                            
             study = optuna.create_study(
                 study_name=(
                     f"{i_var.station}_{site}_{i_var.pred_hour}_{i_var.pred_feature}_"
