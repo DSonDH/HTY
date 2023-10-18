@@ -216,15 +216,7 @@ def evaluate_kfoldCV_ML(
                 # FIXME apply_transformer함수는 이미 있는 scaler / transformer를 적용하는건 아니라...
                 # 이 경우에 사용이 불편하네
                 # fn_scale = joblib.load(f"./{cfg.scaler_save_path}")
-                (
-                    fn_dist,
-                    X_tr,
-                    X_val,
-                    X_te,
-                    y_tr,
-                    y_val,
-                    y_te,
-                ) = apply_transformer(
+                (fn_dist, X_tr, X_val, X_te, y_tr, y_val, y_te) = apply_transformer(
                     cfg,
                     "distribution_convert",
                     X_obs,
@@ -237,15 +229,7 @@ def evaluate_kfoldCV_ML(
                     y_te,
                 )
             else:
-                (
-                    fn_dist,
-                    X_tr,
-                    X_val,
-                    X_te,
-                    y_tr,
-                    y_val,
-                    y_te,
-                ) = apply_transformer(
+                (fn_dist, X_tr, X_val, X_te, y_tr, y_val, y_te) = apply_transformer(
                     cfg,
                     "distribution_convert",
                     X_obs,
@@ -268,46 +252,12 @@ def evaluate_kfoldCV_ML(
                 # FIXME apply_transformer함수는 이미 있는 scaler / transformer를 적용하는건 아니라...
                 # 이 경우에 사용이 불편하네
                 # fn_scale = joblib.load(f"./{cfg.scaler_save_path}")
-                (
-                    fn_scale,
-                    X_tr,
-                    X_val,
-                    X_te,
-                    y_tr,
-                    y_val,
-                    y_te,
-                ) = apply_transformer(
-                    cfg,
-                    "scaling",
-                    X_obs,
-                    y_obs,
-                    X_tr,
-                    X_val,
-                    X_te,
-                    y_tr,
-                    y_val,
-                    y_te,
+                (fn_scale, X_tr, X_val, X_te, y_tr, y_val, y_te) = apply_transformer(
+                    cfg, "scaling", X_obs, y_obs, X_tr, X_val, X_te, y_tr, y_val, y_te
                 )
             else:
-                (
-                    fn_scale,
-                    X_tr,
-                    X_val,
-                    X_te,
-                    y_tr,
-                    y_val,
-                    y_te,
-                ) = apply_transformer(
-                    cfg,
-                    "scaling",
-                    X_obs,
-                    y_obs,
-                    X_tr,
-                    X_val,
-                    X_te,
-                    y_tr,
-                    y_val,
-                    y_te,
+                (fn_scale, X_tr, X_val, X_te, y_tr, y_val, y_te) = apply_transformer(
+                    cfg, "scaling", X_obs, y_obs, X_tr, X_val, X_te, y_tr, y_val, y_te
                 )
                 joblib.dump(
                     fn_scale,

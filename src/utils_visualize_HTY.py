@@ -549,7 +549,11 @@ def draw_time_series_twoData_and_save(
     xticklabels: list = None,
     dpi: int = 100,
     dot_size: float = 10,
+    line_color: str = "black",
+    line_alpha: float = 1.0,
     line_width: float = 2.5,
+    zorder_plot: int = 0,
+    zorder_scatter: int = 0,
     y_range: list = None,
     scatter_marker: str = "o",
     legend_loc: str = "upper left",
@@ -558,6 +562,26 @@ def draw_time_series_twoData_and_save(
 
     axs.set_title(title)
     axs.set_ylabel(y_label_name)
+
+    # axs.scatter(
+    #     x,
+    #     data_obs,
+    #     label=f"{label_name1}",
+    #     c="k",
+    #     s=dot_size,
+    #     marker=scatter_marker,
+    # )
+
+    axs.plot(
+        x,
+        data_obs,
+        "--o",
+        color=line_color,
+        alpha=line_alpha,
+        label=f"{label_name1}",
+        linewidth=line_width,
+        zorder=zorder_plot,
+    )
     axs.scatter(
         x,
         data_pred,
@@ -565,17 +589,8 @@ def draw_time_series_twoData_and_save(
         c="r",
         s=dot_size,
         marker=scatter_marker,
+        zorder=zorder_scatter,
     )
-    
-    axs.scatter(
-        x,
-        data_obs,
-        label=f"{label_name1}",
-        c="k",
-        s=dot_size,
-        marker=scatter_marker,
-    )
-    # axs.plot(x, data_obs, "--ko", label=f"{label_name1}", linewidth=line_width)
 
     if data_other is not None:
         axs.scatter(

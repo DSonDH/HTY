@@ -334,14 +334,14 @@ def get_Xlag_Xfuture_from_obs(cfg: OmegaConf) -> tuple:
         df.index, pd.Timedelta("60T")
     ), "There is missing timepoint. shift method will lead to nonsensical value!"
 
-    #FIXME: test3 = test.shift(periods=2, freq="60T")
+    idx_original = df.index.copy()
     x = pd.concat(
         [
-            df.shift(lag).add_suffix(f"_lag{lag:02d}")
+            df.shift(periods=lag, freq="60T").add_suffix(f"_lag{lag:02d}")
             for lag in range(cfg.lagging_duration, -1, -1)
         ],
         axis=1,  # column이 늘어남
-    )
+    ).loc[idx_original]
 
     if isinstance(cfg.pred_hour, str):
         values = cfg.pred_hour[6:-1]
@@ -353,21 +353,22 @@ def get_Xlag_Xfuture_from_obs(cfg: OmegaConf) -> tuple:
         pred_hours = cfg.pred_hours
 
     # 미래 자료는 낮은 index부터 높은 index가 시간순서에 맞음
-    #FIXME: test3 = test.shift(periods=2, freq="60T")
     y = pd.concat(
-        [df.shift(-1 * pred).add_suffix(f"_future{pred:02d}") for pred in pred_hours],
+        [
+            df.shift(periods=-pred, freq="60T").add_suffix(f"_future{pred:02d}")
+            for pred in pred_hours
+        ],
         axis=1,  # column이 늘어남
-    )
+    ).loc[idx_original]
 
     x.index.name = "datetime"
     y.index.name = "datetime"
 
     x.columns = get_multiColName_from_sinlgeCol(x.columns)
-
-    x.to_csv(
-        f"data/processed/{cfg.station}_obs_all_observatory_merged_lag.csv",
-        encoding="euc-kr",
-    )
+    # x.to_csv(
+    #     f"data/processed/{cfg.station}_obs_all_observatory_merged_lag.csv",
+    #     encoding="euc-kr",
+    # )
 
     return x, y
 
@@ -404,25 +405,26 @@ def get_TWHfuture_and_RESfuture(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
     if "reproduce" in cfg.exp_name:
         x.drop(columns=list(x.filter(regex="lag00").columns), inplace=True)
 
-    #FIXME: test3 = test.shift(periods=2, freq="60T")
+    idx_original = y_residual.index.copy()
     y_TWH = pd.concat(
         [
             df_tide_pred_TWH.TWH.to_frame()
-            .shift(-1 * pred)
+            .shift(periods=-pred, freq="60T")
             .add_suffix(f"_future{pred:02d}")
             for pred in pred_hours
         ],
         axis=1,  # column이 늘어남
-    )
+    ).loc[idx_original]
 
-    #FIXME: test3 = test.shift(periods=2, freq="60T")
     y_res = pd.concat(
         [
-            y_residual.shift(-1 * pred).add_suffix(f"_future{pred:02d}")  # 미래의 정보를 현재로
+            y_residual.shift(periods=-pred, freq="60T").add_suffix(
+                f"_future{pred:02d}"
+            )  # 미래의 정보를 현재로
             for pred in pred_hours
         ],
         axis=1,  # column이 늘어남
-    )
+    ).loc[idx_original]
 
     assert len(x) == len(y_TWH), "TWH data X, y length mismatch !"
 
@@ -597,7 +599,7 @@ def get_RESlag(
         final_idx = -1
     else:
         final_idx = 0
-    
+
     dummy = pd.concat(
         [
             df.shift(lag, freq=freq).add_suffix(f"_lag{lag:02d}")

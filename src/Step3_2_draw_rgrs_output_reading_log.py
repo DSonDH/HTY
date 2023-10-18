@@ -153,8 +153,6 @@ def select_targets_and_draw_various_plots(
                 "residual": [-1.5, 1.5],
             }
 
-            legend_loc = "upper center"
-            fontsize = 12
             time_indices = best_csv_tmp.index
             feature_name = best_csv_tmp.columns[0].split("_")[-1]
 
@@ -195,6 +193,8 @@ def select_targets_and_draw_various_plots(
                     dpi=100,
                     dot_size=10,
                     y_range=Y_RANGE[cfg.pred_feature],
+                    # legend_loc = "upper center"
+                    # fontsize = 12
                 )
     else:
         # draw timeSerie from point forecasting
@@ -215,12 +215,22 @@ def select_targets_and_draw_various_plots(
                 data_pred = best_csv_tmp.filter(like="infer").loc[time:to]
                 data_tidePred = tidePred_tmp.loc[time:to]
 
+                # filtering
+                itsct = data_obs.index.intersection(df_NM.index)
+                if len(itsct) == 0:
+                    continue
+                else:
+                    data_obs = data_obs.loc[itsct]
+                    data_pred = data_pred.loc[itsct]
+                    data_NM = df_NM.loc[itsct]
+
                 # if draw TWH not residual
-                data_obs[:] = data_obs.values + data_tidePred.values
-                data_pred[:] = data_pred.values + data_tidePred.values
+                # data_obs[:] = data_obs.values
+                # data_pred[:] = data_pred.values
 
                 # Numerical model자료는 full time으로 있지만 obs,pred는 결측 존재
-                data_NM = df_NM.filter(like=cfg.station).loc[data_pred.index]
+                data_NM = data_NM.filter(like=cfg.station).loc[data_pred.index]
+                data_NM[:] = data_NM.values - data_tidePred.values
 
                 if len(data_NM) != len(data_obs):
                     raise ValueError("numerical data has less data than obs!")
@@ -239,20 +249,33 @@ def select_targets_and_draw_various_plots(
 
                 best_csv_tmp.index = pd.to_datetime(best_csv_tmp.index)
 
+                rmse_obs_pred = np.sqrt(
+                    np.mean((data_pred.values - data_obs.values) ** 2)
+                )
+                rmse_obs_NM = np.sqrt(np.mean((data_NM.values - data_obs.values) ** 2))
+
                 draw_time_series_twoData_and_save(
                     data_obs,
                     data_pred,
                     data_other=data_NM,
+                    title=f"RMSE(ours): {rmse_obs_pred: .2f}m,  RMSE(MOHID): {rmse_obs_NM: .2f}m",
                     x=x_index,
-                    label_name=cfg.pred_feature,
+                    y_label_name="residual(m)",
+                    y_range=[-1.6, 1.6],
+                    label_name1=f"{cfg.pred_feature}_obs",
+                    label_name2=f"{cfg.pred_feature}_pred",
                     label_other_name="numerical model",
                     save_path=save_path,
                     x_ticks=x_ticks,
                     xticklabels=xticklabels,
                     dpi=100,
                     dot_size=40,
+                    line_color="k",
+                    line_alpha=1.0,
                     line_width=4,
-                    scatter_marker="x",
+                    zorder_plot=0,
+                    zorder_scatter=1,
+                    scatter_marker="o",
                     legend_loc="upper left",
                 )
 
@@ -460,8 +483,10 @@ def visualize_using_log(
     df_record.loc[str(cfg.pred_hour), :] = recalc_selected_metrics + [best_model_name]
 
     # show result
+    dataset = "trainSet" if cfg_base.analyze_trainSet else "testSet"
     print(
-        f"\n----{model_version} {cfg.station}-{cfg.site}-{cfg.pred_feature} ----\n{df_record}"
+        f"\n----{dataset} {model_version} {cfg.station}-{cfg.site}-"
+        + f"{cfg.pred_feature} ----\n{df_record}"
     )
 
     # plot many things
@@ -532,8 +557,8 @@ if __name__ == "__main__":
     # =================
     # FIXME: hard coding
     for dataSet in [
+        "trainSet",
         "testSet",
-        # "trainSet",
     ]:
         if dataSet == "trainSet":
             cfg_base.analyze_trainSet = True

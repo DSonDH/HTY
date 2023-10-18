@@ -6,6 +6,7 @@ import numpy as np
 import netCDF4 as nc
 
 from utils_visualize_HTY import draw_time_series_twoData_and_save
+from utils_metrics import calculate_correlation
 
 X_incheon = joblib.load("data/processed/Incheon_lag6_predict.pkl")["x"]
 X_janghang = joblib.load("data/processed/Janghang_lag6_predict.pkl")["x"]
@@ -14,7 +15,7 @@ X_tongyeong = joblib.load("data/processed/Tongyeong_lag6_predict.pkl")["x"]
 
 for feature in ["ws", "ap"]:
     wrf_data = nc.Dataset(f"data/수치모델/WRF_{feature}.nc")
-
+    y_label_name = "WS(m/s)" if feature == "ws" else "AP(hPa)"
     # read nc data
     var = wrf_data.variables
     if feature == "ap":
@@ -60,10 +61,10 @@ for feature in ["ws", "ap"]:
             assert np.abs(lat - latlon_station[site][0]).mask.sum() == 0
             assert np.abs(lon - latlon_station[site][1]).mask.sum() == 0
 
-            mask_lat = dist_lat < 1.0
-            mask_lon = dist_lon < 1.0
+            mask_lat = dist_lat < 0.5
+            mask_lon = dist_lon < 0.5
             mask = mask_lat & mask_lon
-            mask.sum() / lat.size  # 대략 3%
+            mask.sum() / lat.size  # 대략 %
 
             # average data of the area, plot time-series
             filtered_data = data.data[:, mask]
@@ -110,6 +111,16 @@ for feature in ["ws", "ap"]:
                 idx_end = target[i + 1]
                 save_path = f"{dir_path}/{idx_start}.jpg"
 
+                df_KMA_nonan = df_KMA.dropna()
+                df_WRF_nonan = df_WRF.dropna()
+                itsct = df_KMA_nonan.index.intersection(df_WRF_nonan.index)
+                df_KMA_nonan = df_KMA_nonan.loc[itsct]
+                df_WRF_nonan = df_WRF_nonan.loc[itsct]
+                rmse = np.sqrt(
+                    np.mean((df_KMA_nonan.values - df_WRF_nonan.values) ** 2)
+                )
+                corr = calculate_correlation(df_KMA_nonan.values, df_WRF_nonan.values)
+
                 kma_tmp = df_KMA.loc[idx_start:idx_end]
                 wrf_tmp = df_WRF.loc[idx_start:idx_end]
                 x = np.arange(len(kma_tmp))
@@ -118,7 +129,8 @@ for feature in ["ws", "ap"]:
                     kma_tmp,
                     wrf_tmp,
                     x=kma_tmp.index,
-                    title=f"{station}_{site}_{feature}_{idx_start}",
+                    title=f"{station}_{site}_{feature}_{idx_start}\n RMSE: {rmse :.2f}(m/s),  corr: {corr :.2f}",
+                    y_label_name=y_label_name,
                     label_name1="KMA",
                     label_name2="WRF",
                     save_path=save_path,

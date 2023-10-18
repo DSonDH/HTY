@@ -65,7 +65,7 @@ off_drawing_input_featurePred: true
 draw_numerical_model_together: true
 
 draw_target_keywords: [typhoon, meteo] #[typhoon, meteo, highWH, riverHigh]
-# analyze_trainSet: false
+analyze_trainSet: false
 refit: false
 
 reproduce:

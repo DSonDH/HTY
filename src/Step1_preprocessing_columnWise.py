@@ -62,7 +62,13 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
 
     # 재료들로 후처리
     if "reproduce" in cfg.exp_name:
-        x_lag = x_lag
+        res_lag = get_RESlag(res_future, cfg.lagging_duration, is_lag0_included=False)
+        new_col_name = [item.replace("_future00", "") for item in res_lag.columns]
+        res_lag = res_lag.set_axis(new_col_name, axis=1)
+
+        names = get_multiColName_from_sinlgeCol(res_lag.columns)
+        res_lag = res_lag.set_axis(names, axis=1)
+        x_lag = pd.concat([x_lag, res_lag], axis=1)
         y_TWH = TWH_future
         y_residual = res_future
 

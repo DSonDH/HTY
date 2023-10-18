@@ -213,8 +213,7 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     if "predict" in cfg.exp_name:
         # 귀찮지만, 각 관측지점 별로 예측 수행해야함.
         # 해양기상부이 지점별로임 !
-
-        ...
+        assert False, "Write your elegant code here!"
 
     # remove nan for X and y
     bool1 = X.isna().any(axis=1) if X.ndim > 1 else X.isna()

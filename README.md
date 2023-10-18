@@ -93,11 +93,11 @@ step 3. get final performance or visualize results
   
 
   # TODO list
-  1. 수치모델 ap, ws 대체 가능성 확인 작업
-  2. 수치모델 합쳐서 가시화
-    - 가시화 한 하루즈음 데이터로도 성능 내서 그림에 표기
-  3. 수치모델과 함께 성능비교하기
+  1. train 기간 시계열 그리려면 오류나는거 해결?
+  2. TWH 수치모델과 함께 성능비교하기
+  3. TWH로 성능내는건 hist2d heatmap으로 그려보기 binsize 0.1m
   4. 발표자료 작성
+
 
   0. lagging 여부에 따른 성능 비교 : lagging duration 24 vs 0
   -----
