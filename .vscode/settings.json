@@ -6,4 +6,5 @@
     },
     
     "editor.formatOnSave": true,
+    // "debug.inlineValues": "on",
 }

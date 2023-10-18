@@ -79,7 +79,7 @@ df_a0Total.drop(index="2023-01-01", inplace=True)
 
 mohid_time_load = np.load("data/수치모델/MOHID_time2.npy")
 mohid_times = [
-    pd.to_datetime("1900-01-01 00:00") + pd.Timedelta(hours=item)
+    pd.to_datetime("1900-01-01 00:00") + pd.Timedelta(hours=item + 9)
     for item in mohid_time_load
 ]  # 2019-09-03 12:00 ~ 2023-09-14 11:00
 

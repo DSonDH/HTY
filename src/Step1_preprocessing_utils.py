@@ -598,7 +598,6 @@ def get_RESlag(
     else:
         final_idx = 0
     
-    #FIXME: test3 = test.shift(periods=2, freq="60T")
     dummy = pd.concat(
         [
             df.shift(lag, freq=freq).add_suffix(f"_lag{lag:02d}")

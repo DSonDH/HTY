@@ -540,9 +540,11 @@ def draw_time_series_twoData_and_save(
     data_other: pd.DataFrame = None,
     x: np.ndarray = None,
     title: str = "",
-    label_name: str = None,
+    y_label_name: str = None,
+    label_name1: str = None,
+    label_name2: str = None,
     label_other_name: str = None,
-    save_path: str = None,
+    save_path: str = "./default_image_name.jpg",
     x_ticks: list = None,
     xticklabels: list = None,
     dpi: int = 100,
@@ -555,16 +557,25 @@ def draw_time_series_twoData_and_save(
     fig, axs = plt.subplots(nrows=1, figsize=(10, 3))  # , sharex=True
 
     axs.set_title(title)
-    axs.set_ylabel(label_name)
+    axs.set_ylabel(y_label_name)
     axs.scatter(
         x,
         data_pred,
-        label=f"{label_name}_pred",
+        label=f"{label_name2}",
         c="r",
         s=dot_size,
         marker=scatter_marker,
     )
-    axs.plot(x, data_obs, "--ko", label=f"{label_name}_gt", linewidth=line_width)
+    
+    axs.scatter(
+        x,
+        data_obs,
+        label=f"{label_name1}",
+        c="k",
+        s=dot_size,
+        marker=scatter_marker,
+    )
+    # axs.plot(x, data_obs, "--ko", label=f"{label_name1}", linewidth=line_width)
 
     if data_other is not None:
         axs.scatter(
@@ -578,8 +589,10 @@ def draw_time_series_twoData_and_save(
 
     if y_range is not None:
         axs.set_ylim(y_range)
-    axs.set_xticks(x_ticks)
-    axs.set_xticklabels(xticklabels)  # fontsize=12
+    if x_ticks is not None:
+        axs.set_xticks(x_ticks)
+    if xticklabels is not None:
+        axs.set_xticklabels(xticklabels)  # fontsize=12
 
     axs.legend(loc=legend_loc)
     axs.grid(which="major", linestyle="-", linewidth="0.5", color="gray")
