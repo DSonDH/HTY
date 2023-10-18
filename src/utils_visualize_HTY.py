@@ -336,6 +336,53 @@ def draw_timeseries_one_instance_and_save(
     plt.close()
 
 
+def plot_bar_graph_and_save(
+    x_labels: list,
+    data1: list,
+    data2: list,
+    data1_label: str = "",
+    data2_label: str = "",
+    ylabel: str = "",
+    title: str = "",
+    width: float = 0.35,  # the width of the bars
+    save_path:str = "./",
+    dpi:int = 100,
+    legend_loc: str = "upper left",
+) -> None:
+    x = np.arange(len(x_labels))  # the label locations
+
+    fig, ax = plt.subplots()
+    rects1 = ax.bar(x - width / 2, data1, width, label=data1_label)
+    rects2 = ax.bar(x + width / 2, data2, width, label=data2_label)
+
+    # Add some text for labels, title and custom x-axis tick labels, etc.
+    ax.set_ylabel(ylabel)
+    ax.set_title(title)
+    ax.set_xticks(x)
+    ax.set_xticklabels(x_labels)
+    ax.legend(loc=legend_loc)    
+
+    def autolabel(rects):
+        """Attach a text label above each bar in *rects*, displaying its height."""
+        for rect in rects:
+            height = rect.get_height()
+            ax.annotate(
+                "{}".format(height),
+                xy=(rect.get_x() + rect.get_width() / 2, height),
+                xytext=(0, 3),  # 3 points vertical offset
+                textcoords="offset points",
+                ha="center",
+                va="bottom",
+            )
+
+    autolabel(rects1)
+    autolabel(rects2)
+
+    fig.tight_layout()
+    plt.savefig(save_path, dpi=dpi)
+    plt.close()
+
+
 def plot_score_per_prediciton_time_barGraph(
     cfg: OmegaConf,
     port_name: str,

@@ -25,6 +25,7 @@ from utils_visualize_HTY import (
     plot_score_per_prediciton_time_scatter,
     plot_score_per_prediciton_time_barGraph,
     draw_time_series_twoData_and_save,
+    plot_bar_graph_and_save,
 )
 from Step3_3_get_train_results import get_train_result
 from Step3_utils import get_best_model_results
@@ -129,6 +130,50 @@ def select_targets_and_draw_various_plots(
     if cfg.draw_numerical_model_together:
         df_NM = pd.read_csv("data/수치모델/processed_NM.csv", index_col="Unnamed: 0")
         df_NM.index = pd.to_datetime(df_NM.index)
+
+    if cfg.draw_performance_bargraph:
+        # typhoon era
+        typhoon_obs = best_csv_typhoon_to_plot.filter(like="obs")
+        typhoon_pred = best_csv_typhoon_to_plot.filter(like="infer")
+        score_typhoon = calculate_metrics_regression(
+            obs=typhoon_obs, infer=typhoon_pred
+        )
+
+        # meteo era
+        meteo_obs = best_csv_meteo_to_plot.filter(like="obs")
+        meteo_pred = best_csv_meteo_to_plot.filter(like="infer")
+        score_meteo = calculate_metrics_regression(obs=meteo_obs, infer=meteo_pred)
+
+        # all era
+        data_obs = best_csv.filter(like="obs")
+        data_pred = best_csv.filter(like="infer")
+        score_all = calculate_metrics_regression(obs=data_obs, infer=data_pred)
+
+        values1 = np.round(
+            [score_typhoon["rmse"], score_meteo["rmse"], score_all["rmse"]], 4
+        )
+        values2 = np.round(
+            [score_typhoon["corr"], score_meteo["corr"], score_all["corr"]], 4
+        )
+        bar_graph_path = f"results/{cfg.exp_name}/metric_bargraph"
+        if not os.path.exists(bar_graph_path):
+            os.makedirs(bar_graph_path)
+
+        dataset = "trainSet" if cfg_base.analyze_trainSet else "testSet"
+        save_path = f"{bar_graph_path}/{cfg.station}_bargraph_{dataset}.jpg"
+        plot_bar_graph_and_save(
+            x_labels=["typhoon", "meteo", "all"],
+            data1=values1,
+            data2=values2,
+            data1_label="RMSE",
+            data2_label="Corr",
+            ylabel="",
+            title=f"{cfg.station}",
+            width=0.35,
+            save_path=save_path,
+            dpi=100,
+            legend_loc="upper left",
+        )
 
     if cfg.is_timeseries_forecast:
         # cfg.draw_target_keywords 가 2개 세팅되어있으면 list들에서 앞에 2개만 꺼내쓰네
