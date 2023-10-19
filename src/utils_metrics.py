@@ -265,6 +265,13 @@ def calculate_metrics_regression(
     if type(infer) != np.ndarray:
         infer = np.array(infer).squeeze()
 
+    # FIXME: obs, infer모두 1차원이어야 함
+    assert False, "다른 metric은 이런 문제 없는지 확인 !!!"
+    if infer.ndim > 1:
+        infer = infer.squeeze()
+    if obs.ndim > 1:
+        obs = obs.squeeze()
+    
     result_dict = dict(
         mae=np.mean(np.abs(infer - obs)),
         mse=np.mean((infer - obs) ** 2),

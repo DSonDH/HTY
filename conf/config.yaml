@@ -60,11 +60,13 @@ each_input_feature: false  # true: target과 동일한 feature만 입력으로 �
 
 data_obs_suffix: lag${lagging_duration}
 
+# step3 drawing related options!
 off_drawing_input: true
 off_drawing_input_featurePred: true
 draw_numerical_model_together: true
-draw_performance_bargraph: false
-draw_hist2d: true
+draw_performance_bargraph: true
+draw_hist2d: false
+
 
 draw_target_keywords: [typhoon, meteo] #[typhoon, meteo, highWH, riverHigh]
 analyze_trainSet: false

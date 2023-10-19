@@ -113,21 +113,6 @@ def select_targets_and_draw_various_plots(
         gt_TWH_riverHigh_to_plot,
     ]
 
-    suffix = "_trainSet" if cfg.analyze_trainSet else ""
-    if cfg.analyze_trainSet:
-        dir_path = (
-            f"results/{cfg.exp_name}/Timeseries_{cfg.pred_feature}_"
-            + f"{cfg.station}_{cfg.site}_trainset"
-        )
-    else:
-        dir_path = (
-            f"results/{cfg.exp_name}/Timeseries_{cfg.pred_feature}_"
-            + f"{cfg.station}_{cfg.site}_testset"
-        )
-
-    if not os.path.exists(dir_path):
-        os.makedirs(dir_path)
-
     if cfg.draw_numerical_model_together:
         df_NM = pd.read_csv("data/수치모델/processed_NM.csv", index_col="Unnamed: 0")
         df_NM.index = pd.to_datetime(df_NM.index)
@@ -136,26 +121,91 @@ def select_targets_and_draw_various_plots(
         # typhoon era
         typhoon_obs = best_csv_typhoon_to_plot.filter(like="obs")
         typhoon_pred = best_csv_typhoon_to_plot.filter(like="infer")
-        score_typhoon = calculate_metrics_regression(
-            obs=typhoon_obs, infer=typhoon_pred
+
+        itsct1 = typhoon_pred.index.intersection(df_NM.index)
+        gt_TWH_typhoon = gt_TWH_typhoon_to_plot.loc[itsct1]
+        residual_typhoon = tide_pred_typhoon_to_plot.loc[itsct1]
+        TWHmodel_typhoon = (
+            typhoon_pred.loc[itsct1].values
+            + tide_pred_typhoon_to_plot.loc[itsct1].values
         )
+        TWH_MOHID_typhoon = df_NM.loc[itsct1, cfg.station]
 
         # meteo era
         meteo_obs = best_csv_meteo_to_plot.filter(like="obs")
         meteo_pred = best_csv_meteo_to_plot.filter(like="infer")
-        score_meteo = calculate_metrics_regression(obs=meteo_obs, infer=meteo_pred)
+
+        itsct2 = meteo_pred.index.intersection(df_NM.index)
+        gt_TWH_meteo = gt_TWH_meteo_to_plot.loc[itsct2]
+        residual_meteo = tide_pred_meteo_to_plot.loc[itsct2]
+        TWHmodel_meteo = (
+            meteo_pred.loc[itsct2].values + tide_pred_meteo_to_plot.loc[itsct2].values
+        )
+        TWH_MOHID_meteo = df_NM.loc[itsct2, cfg.station]
 
         # all era
         data_obs = best_csv.filter(like="obs")
         data_pred = best_csv.filter(like="infer")
-        score_all = calculate_metrics_regression(obs=data_obs, infer=data_pred)
 
-        values1 = np.round(
-            [score_typhoon["rmse"], score_meteo["rmse"], score_all["rmse"]], 4
+        itsct3 = best_csv.index.intersection(df_NM.index)
+        gt_TWH_all = gt_TWH.loc[itsct3]
+        residual_all = tide_pred.loc[itsct3]
+        TWHmodel_all = data_pred.loc[itsct3].values + tide_pred.loc[itsct3].values
+        TWH_MOHID_all = df_NM.loc[itsct3, cfg.station]
+
+        def get_rmse(obs=any, infer=any):
+            return np.sqrt(np.mean((obs - infer) ** 2))
+
+        values1 = (
+            np.round(
+                [
+                    get_rmse(
+                        gt_TWH_typhoon.values.squeeze(),
+                        residual_typhoon.values.squeeze(),
+                    ),
+                    get_rmse(
+                        gt_TWH_meteo.values.squeeze(), residual_meteo.values.squeeze()
+                    ),
+                    get_rmse(
+                        gt_TWH_all.values.squeeze(), residual_all.values.squeeze()
+                    ),
+                ],
+                4,
+            )
+            * 100
         )
-        values2 = np.round(
-            [score_typhoon["corr"], score_meteo["corr"], score_all["corr"]], 4
+        values2 = (
+            np.round(
+                [
+                    get_rmse(
+                        gt_TWH_typhoon.values.squeeze(), TWHmodel_typhoon.squeeze()
+                    ),
+                    get_rmse(gt_TWH_meteo.values.squeeze(), TWHmodel_meteo.squeeze()),
+                    get_rmse(gt_TWH_all.values.squeeze(), TWHmodel_all.squeeze()),
+                ],
+                4,
+            )
+            * 100
         )
+        values3 = (
+            np.round(
+                [
+                    get_rmse(
+                        gt_TWH_typhoon.values.squeeze(),
+                        TWH_MOHID_typhoon.values.squeeze(),
+                    ),
+                    get_rmse(
+                        gt_TWH_meteo.values.squeeze(), TWH_MOHID_meteo.values.squeeze()
+                    ),
+                    get_rmse(
+                        gt_TWH_all.values.squeeze(), TWH_MOHID_all.values.squeeze()
+                    ),
+                ],
+                4,
+            )
+            * 100
+        )
+
         bar_graph_path = f"results/{cfg.exp_name}/metric_bargraph"
         if not os.path.exists(bar_graph_path):
             os.makedirs(bar_graph_path)
@@ -166,11 +216,13 @@ def select_targets_and_draw_various_plots(
             x_labels=["typhoon", "meteo", "all"],
             data1=values1,
             data2=values2,
-            data1_label="RMSE",
-            data2_label="Corr",
-            ylabel="",
+            data3=values3,
+            data1_label="residual",
+            data2_label="Ours",
+            data3_label="MOHID",
+            ylabel="RMSE(cm)",
             title=f"{cfg.station}",
-            width=0.35,
+            width=0.15,
             save_path=save_path,
             dpi=100,
             legend_loc="upper left",
@@ -180,14 +232,16 @@ def select_targets_and_draw_various_plots(
         data_obs = best_csv.filter(like="obs")
         data_pred = best_csv.filter(like="infer")
 
-        gt_TWH
-        tide_pred
         itsct = best_csv.index.intersection(gt_TWH.index)
-
-        data_TWH = gt_TWH.loc[itsct]
+        data_TWH_obs = gt_TWH.loc[itsct]
         data_TWH_pred = (
             best_csv.loc[itsct].filter(like="infer") + tide_pred.loc[itsct].values
         )
+
+        itsct2 = data_TWH_obs.index.intersection(df_NM.index)
+        data_TWH_NM = data_NM.loc[itsct2]
+        data_TWH_obs = data_TWH_obs.loc[itsct2]
+        data_TWH_pred = data_TWH_pred.loc[itsct2]
 
         hist2d_path = f"results/{cfg.exp_name}/hist2d"
         if not os.path.exists(hist2d_path):
@@ -199,9 +253,10 @@ def select_targets_and_draw_various_plots(
         value_range = {"Incheon": [-1, 10], "Janghang": [-1, 8.2], "Tongyeong": [-1, 4]}
 
         plot_hist2d_and_save(
-            data_TWH.squeeze(),
+            data_TWH_obs.squeeze(),
             data_TWH_pred.squeeze(),
             figsize=[7, 7],
+            font_size=15,
             font_weight="bold",
             suptitle=f"{cfg.station}",
             x_range=value_range[cfg.station],
@@ -212,7 +267,22 @@ def select_targets_and_draw_various_plots(
             cbar_fraction=0.047,
             save_path=save_path,
         )
-    return
+
+    if cfg.analyze_trainSet:
+        dir_path = (
+            # f"results/{cfg.exp_name}/Timeseries_TWH_"
+            f"results/{cfg.exp_name}/Timeseries_{cfg.pred_feature}_"
+            + f"{cfg.station}_{cfg.site}_trainset"
+        )
+    else:
+        dir_path = (
+            # f"results/{cfg.exp_name}/Timeseries_TWH_"
+            f"results/{cfg.exp_name}/Timeseries_{cfg.pred_feature}_"
+            + f"{cfg.station}_{cfg.site}_testset"
+        )
+
+    if not os.path.exists(dir_path):
+        os.makedirs(dir_path)
 
     if cfg.is_timeseries_forecast:
         # cfg.draw_target_keywords 가 2개 세팅되어있으면 list들에서 앞에 2개만 꺼내쓰네
@@ -307,14 +377,15 @@ def select_targets_and_draw_various_plots(
                     data_obs = data_obs.loc[itsct]
                     data_pred = data_pred.loc[itsct]
                     data_NM = df_NM.loc[itsct]
-
-                # if draw TWH not residual
-                # data_obs[:] = data_obs.values
-                # data_pred[:] = data_pred.values
+                    data_tidePred = data_tidePred.loc[itsct]
 
                 # Numerical model자료는 full time으로 있지만 obs,pred는 결측 존재
                 data_NM = data_NM.filter(like=cfg.station).loc[data_pred.index]
-                data_NM[:] = data_NM.values - data_tidePred.values
+                data_NM[:] = data_NM.values - (data_tidePred.values + data_obs.values)
+
+                # if draw TWH not residual
+                # data_obs[:] = data_obs.values + data_tidePred.values
+                # data_pred[:] = data_pred.values + data_tidePred.values
 
                 if len(data_NM) != len(data_obs):
                     raise ValueError("numerical data has less data than obs!")
@@ -334,9 +405,13 @@ def select_targets_and_draw_various_plots(
                 best_csv_tmp.index = pd.to_datetime(best_csv_tmp.index)
 
                 rmse_obs_pred = np.sqrt(
-                    np.mean((data_pred.values - data_obs.values) ** 2)
+                    np.mean(
+                        (data_pred.values.squeeze() - data_obs.values.squeeze()) ** 2
+                    )
                 )
-                rmse_obs_NM = np.sqrt(np.mean((data_NM.values - data_obs.values) ** 2))
+                rmse_obs_NM = np.sqrt(
+                    np.mean((data_NM.values.squeeze() - data_obs.values.squeeze()) ** 2)
+                )
 
                 draw_time_series_twoData_and_save(
                     data_obs,
@@ -344,12 +419,11 @@ def select_targets_and_draw_various_plots(
                     data_other=data_NM,
                     title=f"RMSE(ours): {rmse_obs_pred: .2f}m,  RMSE(MOHID): {rmse_obs_NM: .2f}m",
                     x=x_index,
-                    y_label_name="residual(m)",
-                    y_range=[-1.6, 1.6],
-                    label_name1=f"{cfg.pred_feature}_obs",
-                    label_name2=f"{cfg.pred_feature}_pred",
-                    label_other_name="numerical model",
-                    save_path=save_path,
+                    y_label_name="tide (m)",
+                    # y_range=[-1.6, 1.6],
+                    label_name1=f"tide_obs",
+                    label_name2=f"tide_reproduced",
+                    label_other_name="MOHID",
                     x_ticks=x_ticks,
                     xticklabels=xticklabels,
                     dpi=100,
@@ -360,7 +434,8 @@ def select_targets_and_draw_various_plots(
                     zorder_plot=0,
                     zorder_scatter=1,
                     scatter_marker="o",
-                    legend_loc="upper left",
+                    legend_loc="upper right",
+                    save_path=save_path,
                 )
 
     # # obs, pred scatter plot

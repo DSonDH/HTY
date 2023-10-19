@@ -340,8 +340,10 @@ def plot_bar_graph_and_save(
     x_labels: list,
     data1: list,
     data2: list,
+    data3: list,
     data1_label: str = "",
     data2_label: str = "",
+    data3_label: str = "",
     ylabel: str = "",
     title: str = "",
     width: float = 0.35,  # the width of the bars
@@ -352,8 +354,9 @@ def plot_bar_graph_and_save(
     x = np.arange(len(x_labels))  # the label locations
 
     fig, ax = plt.subplots()
-    rects1 = ax.bar(x - width / 2, data1, width, label=data1_label)
-    rects2 = ax.bar(x + width / 2, data2, width, label=data2_label)
+    rects1 = ax.bar(x - width*1.5, data1, width, label=data1_label)
+    rects2 = ax.bar(x + width*0, data2, width, label=data2_label)
+    rects3 = ax.bar(x + width*1.5, data3, width, label=data3_label)
 
     # Add some text for labels, title and custom x-axis tick labels, etc.
     ax.set_ylabel(ylabel)
@@ -367,7 +370,7 @@ def plot_bar_graph_and_save(
         for rect in rects:
             height = rect.get_height()
             ax.annotate(
-                "{}".format(height),
+                f"{height :.2f}",
                 xy=(rect.get_x() + rect.get_width() / 2, height),
                 xytext=(0, 3),  # 3 points vertical offset
                 textcoords="offset points",
@@ -377,6 +380,7 @@ def plot_bar_graph_and_save(
 
     autolabel(rects1)
     autolabel(rects2)
+    autolabel(rects3)
 
     fig.tight_layout()
     plt.savefig(save_path, dpi=dpi)
@@ -713,6 +717,7 @@ def plot_hist2d_and_save(
     n_fig_col: int = 1,
     figsize: tuple = (5, 5),
     font_weight: str = None,
+    font_size:int = 10,
     suptitle: str = "",
     hist_bins: int = 100,
     x_range: list = [0, 1],
@@ -727,7 +732,7 @@ def plot_hist2d_and_save(
     dpi: int = 100,
 ) -> None:
     fig, ax = plt.subplots(n_fig_row, n_fig_col, figsize=figsize, sharey=True)
-    fig.suptitle(suptitle, fontweight=font_weight)
+    fig.suptitle(suptitle, fontweight=font_weight, fontsize=font_size)
 
     # c1 = ax[1].hist2d(
     #     data1,
@@ -752,12 +757,12 @@ def plot_hist2d_and_save(
             x2, y2, c1[0].transpose(), cmap=plt.cm.jet, vmin=cbar_min, vmax=cbar_max
         )
         cbar = fig.colorbar(cax, ax=ax, fraction=cbar_fraction, pad=cbar_pad)
-        cbar.set_label("Number of data", weight=font_weight)
+        cbar.set_label("Number of data", weight=font_weight, fontsize=font_size)
         ax.plot(x_range, y_range, "r", lw=1, alpha=0.5)
         ax.set_xlim(x_range)
         ax.set_ylim(y_range)
-        ax.set_xlabel(xlabel, weight=font_weight)
-        ax.set_ylabel(ylabel, weight=font_weight)
+        ax.set_xlabel(xlabel, weight=font_weight, fontsize=font_size)
+        ax.set_ylabel(ylabel, weight=font_weight, fontsize=font_size)
         ax.axes.set_aspect("equal")
     else:
         assert False, "Modify above code like : ax[i, j]"
