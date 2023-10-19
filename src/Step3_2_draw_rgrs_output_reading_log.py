@@ -26,6 +26,7 @@ from utils_visualize_HTY import (
     plot_score_per_prediciton_time_barGraph,
     draw_time_series_twoData_and_save,
     plot_bar_graph_and_save,
+    plot_hist2d_and_save,
 )
 from Step3_3_get_train_results import get_train_result
 from Step3_utils import get_best_model_results
@@ -175,6 +176,44 @@ def select_targets_and_draw_various_plots(
             legend_loc="upper left",
         )
 
+    if cfg.draw_hist2d:
+        data_obs = best_csv.filter(like="obs")
+        data_pred = best_csv.filter(like="infer")
+
+        gt_TWH
+        tide_pred
+        itsct = best_csv.index.intersection(gt_TWH.index)
+
+        data_TWH = gt_TWH.loc[itsct]
+        data_TWH_pred = (
+            best_csv.loc[itsct].filter(like="infer") + tide_pred.loc[itsct].values
+        )
+
+        hist2d_path = f"results/{cfg.exp_name}/hist2d"
+        if not os.path.exists(hist2d_path):
+            os.makedirs(hist2d_path)
+
+        dataset = "trainSet" if cfg_base.analyze_trainSet else "testSet"
+        save_path = f"{hist2d_path}/{cfg.station}_histo2d_{dataset}.jpg"
+
+        value_range = {"Incheon": [-1, 10], "Janghang": [-1, 8.2], "Tongyeong": [-1, 4]}
+
+        plot_hist2d_and_save(
+            data_TWH.squeeze(),
+            data_TWH_pred.squeeze(),
+            figsize=[7, 7],
+            font_weight="bold",
+            suptitle=f"{cfg.station}",
+            x_range=value_range[cfg.station],
+            y_range=value_range[cfg.station],
+            xlabel="observation",
+            ylabel="prediction",
+            cbar_max=150,
+            cbar_fraction=0.047,
+            save_path=save_path,
+        )
+    return
+
     if cfg.is_timeseries_forecast:
         # cfg.draw_target_keywords 가 2개 세팅되어있으면 list들에서 앞에 2개만 꺼내쓰네
         for best_csv_tmp, tidePred_tmp, gt_TWH_tmp, keyword in zip(
@@ -242,7 +281,7 @@ def select_targets_and_draw_various_plots(
                     # fontsize = 12
                 )
     else:
-        # draw timeSerie from point forecasting
+        # draw timeSeries from point forecasting
         for best_csv_tmp, tidePred_tmp, gt_TWH_tmp, keyword in zip(
             best_csvs, tide_preds, gt_TWHs, cfg.draw_target_keywords
         ):

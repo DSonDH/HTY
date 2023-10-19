@@ -90,6 +90,8 @@ step 3. get final performance or visualize results
     - 예측 특징값 자체가 아닌, 잔차를 학습대상으로 삼는다
     - lagging정보를 추가한다
 
+
+  ### 그리는 함수 이름을 draw~로 할지 plot~로 할지? visualize~는 이름길어서 별로
   
 
   # TODO list

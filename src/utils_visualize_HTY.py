@@ -345,8 +345,8 @@ def plot_bar_graph_and_save(
     ylabel: str = "",
     title: str = "",
     width: float = 0.35,  # the width of the bars
-    save_path:str = "./",
-    dpi:int = 100,
+    save_path: str = "./default_image_name.jpg",
+    dpi: int = 100,
     legend_loc: str = "upper left",
 ) -> None:
     x = np.arange(len(x_labels))  # the label locations
@@ -360,7 +360,7 @@ def plot_bar_graph_and_save(
     ax.set_title(title)
     ax.set_xticks(x)
     ax.set_xticklabels(x_labels)
-    ax.legend(loc=legend_loc)    
+    ax.legend(loc=legend_loc)
 
     def autolabel(rects):
         """Attach a text label above each bar in *rects*, displaying its height."""
@@ -704,3 +704,62 @@ def draw_ourlier_check_time_series_input_and_save(
     # TODO: save도 따로 함수로 만들까 .. 저장할 개체, 저장 경로, dpi등 조절할게 나름 있는데
     plt.savefig(save_path, dpi=dpi)
     plt.close()
+
+
+def plot_hist2d_and_save(
+    data1: np.ndarray,
+    data2: np.ndarray,
+    n_fig_row: int = 1,
+    n_fig_col: int = 1,
+    figsize: tuple = (5, 5),
+    font_weight: str = None,
+    suptitle: str = "",
+    hist_bins: int = 100,
+    x_range: list = [0, 1],
+    y_range: list = [0, 1],
+    cbar_min: int = 0,
+    cbar_max: int = 50,
+    cbar_fraction: float = 0.025,
+    cbar_pad: float = 0.02,
+    xlabel: str = "",
+    ylabel: str = "",
+    save_path: str = "./default_image_name.jpg",
+    dpi: int = 100,
+) -> None:
+    fig, ax = plt.subplots(n_fig_row, n_fig_col, figsize=figsize, sharey=True)
+    fig.suptitle(suptitle, fontweight=font_weight)
+
+    # c1 = ax[1].hist2d(
+    #     data1,
+    #     data2,
+    #     bins=100,
+    #     range=[x_range, y_range],
+    #     cmap=plt.cm.jet,
+    #     vmin=0,
+    #     vmax=50,
+    # )
+    c1 = np.histogram2d(
+        data1,
+        data2,
+        bins=hist_bins,
+        # range=[x_range, y_range],
+    )
+    c1[0][c1[0] == 0] = np.nan
+    x2, y2 = np.meshgrid(c1[2], c1[1])
+
+    if n_fig_row == 1 and n_fig_col == 1:
+        cax = ax.pcolor(
+            x2, y2, c1[0].transpose(), cmap=plt.cm.jet, vmin=cbar_min, vmax=cbar_max
+        )
+        cbar = fig.colorbar(cax, ax=ax, fraction=cbar_fraction, pad=cbar_pad)
+        cbar.set_label("Number of data", weight=font_weight)
+        ax.plot(x_range, y_range, "r", lw=1, alpha=0.5)
+        ax.set_xlim(x_range)
+        ax.set_ylim(y_range)
+        ax.set_xlabel(xlabel, weight=font_weight)
+        ax.set_ylabel(ylabel, weight=font_weight)
+        ax.axes.set_aspect("equal")
+    else:
+        assert False, "Modify above code like : ax[i, j]"
+
+    plt.savefig(save_path, dpi=dpi)

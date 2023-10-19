@@ -63,7 +63,8 @@ data_obs_suffix: lag${lagging_duration}
 off_drawing_input: true
 off_drawing_input_featurePred: true
 draw_numerical_model_together: true
-draw_performance_bargraph: true
+draw_performance_bargraph: false
+draw_hist2d: true
 
 draw_target_keywords: [typhoon, meteo] #[typhoon, meteo, highWH, riverHigh]
 analyze_trainSet: false
