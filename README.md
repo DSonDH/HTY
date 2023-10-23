@@ -69,7 +69,7 @@ step 3. get final performance or visualize results
     - index를 시간으로 하기
     - df = df.sort_index()로 시간 순서 맞추기
     - 여러 지점 합치고 나서도 sort_index() 쓰기
-    - lagging은 큰숫자부터 작은 숫자로, pred_label은 작은숫자부터 큰 숫자로.
+    - 시간순서에 맞게 : lagging은 큰숫자부터 작은 숫자로, pred_label은 작은숫자부터 큰 숫자로.
     - 최적화 팁 : for loop 안에서 concat하지 말고, item들을 따로 list에 모은뒤에 나중에 한번에 pd.concat(items, axis=?)하기
     - 시간 최적화 팁 : 호출 빈도가 낮은 함수에서 가장 무거운 작업 하고, 호출 빈도 높은 함수에서 가장 가벼운 작업 해야함. 그리고 함수 호출 수 적을 수록 좋다.
     - !!! 시간 빈게 있으면 shift, diff시 불균일한 시간점프를 할 수 있다. shift, diff전에는 무조건 모든 자료가 동일한 시간간격임을 assert해야함. 
@@ -93,9 +93,16 @@ step 3. get final performance or visualize results
 
   ### 그리는 함수 이름을 draw~로 할지 plot~로 할지? visualize~는 이름길어서 별로
   
+  ### bgk: 막대그래프로 여러 성능을 그리면, 본인 성능은 가장 오른쪽에 둔다
 
   # TODO list
-  1. 장항 강수 출렁이는 시기 (ex: 2018-07 초반) 조사하여 분석대상시기 추가
+  1. 예측모델 학습
+    
+  2. 수치모델 선택
+    CWW3: wh, wp
+    3h 라서 일단 그려보고 보간할지 결정
+    [제주 부산 대전 강원] 넷중에 어떤 걸 쓸지 항별로 결정
+
 
   0. lagging 여부에 따른 성능 비교 : lagging duration 24 vs 0
   -----

@@ -14,7 +14,7 @@ from utils_metrics import calculate_metrics_regression
 
 from Step1_preprocessing_utils import (
     get_meteoTsunami_indices,
-    get_riverHigh_indices,
+    get_riverHeight_indices,
     get_x_from_AImodel_pred_output,
 )
 
@@ -47,13 +47,13 @@ def select_targets_and_draw_various_plots(
 
     typhoon_indices = is_typhoon[is_typhoon > 0].index
     meteo_indices = get_meteoTsunami_indices()
-    riverHigh_indices = get_riverHigh_indices()
+    riverHeight_indices = get_riverHeight_indices()
     idx_weighted_time = X_input[weight > 1].index
 
     intersection_typhoon = best_csv.index.intersection(typhoon_indices)
     intersection_noTyphoon = best_csv.drop(intersection_typhoon).index
     intersection_meteo = best_csv.index.intersection(meteo_indices)
-    intersection_riverHigh = best_csv.index.intersection(riverHigh_indices)
+    intersection_riverHeight = best_csv.index.intersection(riverHeight_indices)
 
     # 현재시간이 파고 3? 5?이상인 것들 혹은 residual이 높은 것들
     intersection_typhoon_weightTarget = intersection_typhoon.intersection(
@@ -70,48 +70,48 @@ def select_targets_and_draw_various_plots(
     best_csv_typhoon_to_plot = best_csv.loc[intersection_typhoon, :]
     best_csv_meteo_to_plot = best_csv.loc[intersection_meteo, :]
     best_csv_weightTarget_to_plot = best_csv.loc[intersection_weightTarget, :]
-    best_csv_riverHigh_to_plot = best_csv.loc[intersection_riverHigh, :]
+    best_csv_riverHeight_to_plot = best_csv.loc[intersection_riverHeight, :]
 
     best_csvs = [
         best_csv_typhoon_to_plot,
         best_csv_meteo_to_plot,
         best_csv_weightTarget_to_plot,
-        best_csv_riverHigh_to_plot,
+        best_csv_riverHeight_to_plot,
     ]
 
     if tide_pred is not None:
         tide_pred_typhoon_to_plot = tide_pred.loc[intersection_typhoon, :]
         tide_pred_meteo_to_plot = tide_pred.loc[intersection_meteo, :]
         tide_pred_weightTarget_to_plot = tide_pred.loc[intersection_weightTarget, :]
-        tide_pred_riverHigh_to_plot = tide_pred.loc[intersection_riverHigh, :]
+        tide_pred_riverHeight_to_plot = tide_pred.loc[intersection_riverHeight, :]
     else:
         tide_pred_typhoon_to_plot = None
         tide_pred_meteo_to_plot = None
         tide_pred_weightTarget_to_plot = None
-        tide_pred_riverHigh_to_plot = None
+        tide_pred_riverHeight_to_plot = None
 
     tide_preds = [
         tide_pred_typhoon_to_plot,
         tide_pred_meteo_to_plot,
         tide_pred_weightTarget_to_plot,
-        tide_pred_riverHigh_to_plot,
+        tide_pred_riverHeight_to_plot,
     ]
 
     if gt_TWH is not None:
         gt_TWH_typhoon_to_plot = gt_TWH.loc[intersection_typhoon, :]
         gt_TWH_meteo_to_plot = gt_TWH.loc[intersection_meteo, :]
         gt_TWH_weightTarget_to_plot = gt_TWH.loc[intersection_weightTarget, :]
-        gt_TWH_riverHigh_to_plot = gt_TWH.loc[intersection_riverHigh, :]
+        gt_TWH_riverHeight_to_plot = gt_TWH.loc[intersection_riverHeight, :]
     else:
         gt_TWH_typhoon_to_plot = None
         gt_TWH_meteo_to_plot = None
         gt_TWH_weightTarget_to_plot = None
-        gt_TWH_riverHigh_to_plot = None
+        gt_TWH_riverHeight_to_plot = None
     gt_TWHs = [
         gt_TWH_typhoon_to_plot,
         gt_TWH_meteo_to_plot,
         gt_TWH_weightTarget_to_plot,
-        gt_TWH_riverHigh_to_plot,
+        gt_TWH_riverHeight_to_plot,
     ]
 
     suffix = "_trainSet" if cfg.analyze_trainSet else ""
@@ -201,7 +201,7 @@ def select_targets_and_draw_various_plots(
         for best_csv_tmp, tide_pred_tmp, gt_TWH_tmp, keyword in zip(
             best_csvs, tide_preds, gt_TWHs, cfg.draw_target_keywords
         ):
-            # typhoon, meteo, weightTarget, riverhigh시기 별로 각각 그림
+            # typhoon, meteo, weightTarget, riverheight시기 별로 각각 그림
             # 예측 결과 시간 instance 따라서 잘라서 그리면 됨.
 
             to = None

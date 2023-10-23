@@ -265,18 +265,20 @@ def calculate_metrics_regression(
     if type(infer) != np.ndarray:
         infer = np.array(infer).squeeze()
 
-    # FIXME: obs, infer모두 1차원이어야 함
-    assert False, "다른 metric은 이런 문제 없는지 확인 !!!"
     if infer.ndim > 1:
         infer = infer.squeeze()
     if obs.ndim > 1:
         obs = obs.squeeze()
-    
+
     result_dict = dict(
         mae=np.mean(np.abs(infer - obs)),
         mse=np.mean((infer - obs) ** 2),
-        # rmse는 개별로 루트 씌우는게 아님.
+        # 주의 : 1차원 인데 squeeze안되서 ** 2 하면 element-wise가 아니라,
+        # N x 1 * 1 X N = N x N 으로 결과 나와버림 !!
         rmse=np.sqrt(np.mean((infer - obs) ** 2)),
+        # rmse는 개별로 루트 씌우는게 아님.
+        # 주의 : 1차원 인데 squeeze안되서 ** 2 하면 element-wise가 아니라,
+        # N x 1 * 1 X N = N x N 으로 결과 나와버림 !!
         corr=calculate_correlation(obs, infer),
         r2=r2_score(y_true=obs, y_pred=infer),
     )
@@ -369,16 +371,12 @@ def record_one_cv_score(
 
             # recorde obs
             if "reproduce" in cfg.exp_name:
-                obs_infer = (
-                    y_te[column_name]
-                    .copy()
-                    .to_frame(name=column_name + "_obs")
-                )
+                obs_infer = y_te[column_name].copy().to_frame(name=column_name + "_obs")
                 # record inference result
                 if cfg.merging_each_site_fashion == "row":
-                    obs_infer.loc[
-                        :, f'{column_name + "_infer"}'
-                    ] = test_infer_outputs[:, i]
+                    obs_infer.loc[:, f'{column_name + "_infer"}'] = test_infer_outputs[
+                        :, i
+                    ]
                 else:
                     obs_infer.loc[
                         y_te.index, f'{column_name + "_infer"}'

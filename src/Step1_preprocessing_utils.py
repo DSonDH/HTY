@@ -186,7 +186,7 @@ def get_typhoon_indices(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
     return indices
 
 
-def get_riverHigh_indices() -> list:
+def get_riverHeight_indices() -> list:
     indices = []
     for i in range(len(RIVER_HIGH)):
         start, end = RIVER_HIGH[i]
@@ -353,13 +353,20 @@ def get_Xlag_Xfuture_from_obs(cfg: OmegaConf) -> tuple:
         pred_hours = cfg.pred_hours
 
     # 미래 자료는 낮은 index부터 높은 index가 시간순서에 맞음
-    y = pd.concat(
+    y_dummy = pd.concat(
         [
             df.shift(periods=-pred, freq="60T").add_suffix(f"_future{pred:02d}")
             for pred in pred_hours
         ],
         axis=1,  # column이 늘어남
-    ).loc[idx_original]
+    )
+
+    if 0 not in pred_hours:
+        y_dummy.loc[
+            idx_original[-1]
+        ] = np.nan  # 현재 정보가 없으면, 마지막 인덱스 자료는 사라지게 되므로. 따로 처리해야함.
+
+    y = y_dummy.loc[idx_original]
 
     x.index.name = "datetime"
     y.index.name = "datetime"

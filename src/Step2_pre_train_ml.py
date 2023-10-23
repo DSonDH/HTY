@@ -152,9 +152,10 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
 
     # feature prediction 단계에서는 어려 KMAbuoy 중에 한 지점 골라야 함.
     # residual은 station안에 sites마다 동일하므로 다르게 처리
-    if cfg.pred_feature != "residual":
+    if "predict" in cfg.exp_name:
         y = _y.filter(like=cfg.pred_feature).filter(like=f"{cfg.y_keyword}{idx}")
     else:
+        # 조위는 site별로 동일하므로 
         y = _y.filter(like=cfg.pred_feature)
 
     if cfg.is_timeseries_forecast:
@@ -209,11 +210,6 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
 
     if not cfg.is_lag_used:
         X = X.filter(like="lag00")
-
-    if "predict" in cfg.exp_name:
-        # 귀찮지만, 각 관측지점 별로 예측 수행해야함.
-        # 해양기상부이 지점별로임 !
-        assert False, "Write your elegant code here!"
 
     # remove nan for X and y
     bool1 = X.isna().any(axis=1) if X.ndim > 1 else X.isna()
