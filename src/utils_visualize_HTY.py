@@ -1,3 +1,4 @@
+from typing import List
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
@@ -25,11 +26,69 @@ plt.rcParams["axes.unicode_minus"] = False
 plt.rcParams["font.family"] = FONT_NAME
 
 
-def draw_map_using_mplToolkits(
+def draw_pcolormesh_map_using_mplToolkits(
+    lon,
+    lat,
+    data,
+    font_weight: str = "bold",
+    font_size: int = 10,
+    title: str = "",
+    title_fontSize: int = 10,
+    colors: List[tuple] = [],
+    legend_size: int = 10,
+    legend_weight: str = "bold",
+    legend_loc: str = "lower right",
+    cbar_label: str = "",
+    cbar_min: int = 0,
+    cbar_max: int = 50,
+    cbar_fraction: float = 0.025,
+    cbar_pad: float = 0.02,
+    save_path: str = "./image.jpg",
+) -> None:
+    plt.ioff()
+    fig, ax = plt.subplots(nrows=1, ncols=1, dpi=100, figsize=(15, 30))
+    ax = plt.gca()
+    m = Basemap(
+        projection="merc",
+        lat_0=37.35,
+        lon_0=126.58,
+        resolution="l",
+        llcrnrlat=31,
+        urcrnrlat=39.0,
+        llcrnrlon=122,
+        urcrnrlon=133,
+    )  # peninsula boundary
+    m.drawcoastlines()
+    m.drawcountries()
+    m.drawmapboundary()
+
+    # draw pcolormesh
+    x, y = m(lon, lat)
+
+    # x = linspace(0, map.urcrnrx, data.shape[1])
+    # y = linspace(0, map.urcrnry, data.shape[0])
+
+    # xx, yy = np.meshgrid(x, y)
+    # m.pcolormesh(xx, yy, data)
+    pcm = m.pcolormesh(x, y, data)
+
+    ax.set_title(title, fontsize=title_fontSize)
+    ax.legend(prop={"size": legend_size, "weight": legend_weight}, loc=legend_loc)
+    # plt.scatter(x2,y2, c=perf_spot[:,1], s=1)  # draw MSE
+
+    cbar = fig.colorbar(pcm, ax=ax, fraction=cbar_fraction, pad=cbar_pad)
+    cbar.set_label(cbar_label, weight=font_weight, fontsize=font_size)
+    plt.clim(cbar_min, cbar_max)
+    fig.savefig(save_path, bbox_inches="tight")  # plt.show()
+    plt.close()
+
+
+def draw_scatter_map_using_mplToolkits(
     lon,
     lat,
     title: str = "",
     title_fontSize: int = 10,
+    colors: List[tuple] = [],
     legend_size: int = 10,
     legend_weight: str = "bold",
     legend_loc: str = "lower right",
@@ -51,10 +110,10 @@ def draw_map_using_mplToolkits(
     m.drawcoastlines()
     m.drawcountries()
     m.drawmapboundary()
-    # KODC sites
+
     x1, y1 = m(lon, lat)  # lon lat 순서로 그려야함
     im1 = m.scatter(
-        x1, y1, marker="o", color="b", s=2, label="observation"
+        x1, y1, marker="o", color=colors, s=2, label="observation"
     )  # draw MSE
 
     ax.set_title(title, fontsize=title_fontSize)
@@ -101,7 +160,7 @@ def draw_map(save_path: str, lat: np.ndarray, lon: np.ndarray) -> None:
     #                     filter = 'skyblue'
     #                     ).add_to(myMap)
 
-    myMap.save(f'{save_path[:-4]}.html')
+    myMap.save(f"{save_path[:-4]}.html")
     asyncio.run(map_to_png(save_path, myMap))
     # img_data = myMap._to_png(5)
     # img = Image.open(io.BytesIO(img_data))

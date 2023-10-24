@@ -144,30 +144,40 @@ def evaluate_kfoldCV_ML(
 
         X_obs = pd.concat([X_obs, df_month_onehot], axis=1)
 
+
+    # lagging 순서가 중요한 특히 iter, chain 모드에서는
+    # lagging끝이 맨 왼쪽, lagging00이 맨 오른쪽에 있어야함.
+    # FIXME load_obs_data에서 cfg.input_features에 맞게 필터링 안한걸 받아야 함
+    for in_feat in cfg.input_features:
+        # 특징별로 시간순서 정렬이 다르다면, 그 특징만 재정렬해서 합치면 되는데
+        # 귀찮아서 일단 전처리 코드 탓으로 돌림. 일단 내 코드에서는 문제 안생김
+        X_obs_tmp = X_obs.filter(like=in_feat)
+        if "reproduce" in cfg.exp_name and cfg.reproduce.train_with == "step1Te":
+            assert is_df_column_sorted_in_timeOrder(
+                cfg, X_obs_tmp, is_future=True
+            ), f"time series '{in_feat}' order should be reordered!"
+        elif cfg.merging_each_site_fashion == "column":
+            assert cfg.head_mechanism not in [
+                "iterative",
+                "chain",
+            ], "this experiment only supports 'once' head mechanism"
+
+    # filter X_obs
+    column_select = []
+    for col in X_obs.columns:
+        for item in cfg.input_features:
+            if item in col:
+                column_select.append(col)
+                break
+    X_obs = X_obs[column_select]
+
     fit_params = {}
     obs_infer_allCV = pd.DataFrame()
     scores_cv_list = []
-
     # iterate over split
     cv_idx = 0
     for train_idx, valid_idx, test_idx in cv.split(X_obs, y_obs):
         cv_idx += 1
-
-        # lagging 순서가 중요한 특히 iter, chain 모드에서는
-        # lagging끝이 맨 왼쪽, lagging00이 맨 오른쪽에 있어야함.
-        for in_feat in cfg.input_features:
-            # 특징별로 시간순서 정렬이 다르다면, 그 특징만 재정렬해서 합치면 되는데
-            # 귀찮아서 일단 전처리 코드 탓으로 돌림. 일단 내 코드에서는 문제 안생김
-            X_obs_tmp = X_obs.filter(like=in_feat)
-            if "reproduce" in cfg.exp_name and cfg.reproduce.train_with == "step1Te":
-                assert is_df_column_sorted_in_timeOrder(
-                    cfg, X_obs_tmp, is_future=True
-                ), f"time series '{in_feat}' order should be reordered!"
-            elif cfg.merging_each_site_fashion == "column":
-                assert cfg.head_mechanism not in [
-                    "iterative",
-                    "chain",
-                ], "this experiment only supports 'once' head mechanism"
 
         for pred_feat in cfg.pred_feature:
             y_df_tmp = y_obs.filter(like=pred_feat)
@@ -183,7 +193,7 @@ def evaluate_kfoldCV_ML(
             X_te = X_obs.iloc[test_idx].values
             y_te = y_obs.iloc[test_idx].values
         else:
-            X_tr = X_obs.iloc[train_idx]
+            X_tr = X_obs.iloc[train_idx]# FIXME load_obs_data에서 cfg.input_features에 맞게 필터링 안한걸 받아야 함
             y_tr = y_obs.iloc[train_idx]
             X_val = X_obs.iloc[valid_idx]
             y_val = y_obs.iloc[valid_idx]
@@ -368,7 +378,7 @@ def evaluate_kfoldCV_ML(
             np.expand_dims(meta["is_typhoon"].iloc[test_idx].values, axis=1),
             axis=1,
         )
-        X_obs["is_typhoon"] = meta["is_typhoon"]
+        X_obs.loc[:, "is_typhoon"] = meta["is_typhoon"].values
 
         # fit 과정에 사용할 값들 적용
         fit_params["sample_weight"] = class_weight[train_idx]

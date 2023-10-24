@@ -4,10 +4,14 @@ import joblib
 import pandas as pd
 import numpy as np
 import netCDF4 as nc
+import matplotlib.cm as cm
 
 from utils_visualize_HTY import draw_time_series_twoData_and_save
 from utils_metrics import calculate_correlation
-from utils_visualize_HTY import draw_map_using_mplToolkits
+from utils_visualize_HTY import (
+    draw_scatter_map_using_mplToolkits,
+    draw_pcolormesh_map_using_mplToolkits,
+)
 
 X_incheon = joblib.load("data/processed/Incheon_lag6_predict.pkl")["x"]
 X_janghang = joblib.load("data/processed/Janghang_lag6_predict.pkl")["x"]
@@ -18,27 +22,19 @@ for obsName in ["busn", "dajn", "gwju", "jeju"]:
     cww3_data = nc.Dataset(f"data/수치모델/CWW3_{obsName}-total.nc")
     var = cww3_data.variables
 
-    for feature in ["wp", "wh"]:
+    for feature in [
+        "wh",
+        # "wp",
+    ]:
         y_label_name = "WP" if feature == "wp" else "WH(m)"
 
         data = var[feature][:]  # (10216, 106, 121)
+        data[data == -9999] = np.nan
 
         lat = var["lat"][:]  # (106, 121)
         lon = var["lon"][:]  # (106, 121)
         time = var["time"][:]  # (10216,)
 
-        # FIXME: draw scatter plot
-        # 특정시점의 파고 2d맵 그려보기
-        draw_map_using_mplToolkits(
-            lon.flatten(),
-            lat.flatten(),
-            title=f"{obsName}_{feature}",
-            title_fontSize=30,
-            save_path=f"results/CWW3_KMA_timeseries/{obsName}_2dmap.jpg",
-        )
-
-        continue
-        
         cww3_times = [
             pd.to_datetime("1900-01-01 00:00") + pd.Timedelta(hours=item + 9)  # UTC + 9
             for item in time
@@ -46,6 +42,29 @@ for obsName in ["busn", "dajn", "gwju", "jeju"]:
 
         print(f"{obsName} lat range: {lat.min()} ~ {lat.max()}")
         print(f"{obsName} lon range: {lon.min()} ~ {lon.max()}")
+
+        # draw scatter plot
+        draw_pcolormesh_map_using_mplToolkits(
+            lon.data,
+            lat.data,
+            data[0, ...].data,
+            title=f"{obsName}_{feature}",
+            title_fontSize=30,
+            cbar_label="wh(m)",
+            cbar_min=0,
+            cbar_max=2,
+            save_path=f"results/CWW3_KMA_timeseries/{obsName}_pcolormesh.jpg",
+        )
+
+        # draw_scatter_map_using_mplToolkits(
+        #     lon.flatten(),
+        #     lat.flatten(),
+        #     title=f"{obsName}_{feature}",
+        #     title_fontSize=30,
+        #     save_path=f"results/CWW3_KMA_timeseries/{obsName}_pcolormesh.jpg",
+        # )
+
+        continue
 
         idx_near_area = []
         lat_lon_Incheon = []
@@ -83,7 +102,6 @@ for obsName in ["busn", "dajn", "gwju", "jeju"]:
                 # average data of the area, plot time-series
                 filtered_data = data.data[:, mask]
 
-                filtered_data[filtered_data == -9999] = np.nan
                 if not sum(~np.isnan(filtered_data)).any():
                     continue
 
@@ -109,6 +127,7 @@ for obsName in ["busn", "dajn", "gwju", "jeju"]:
                         .filter(like=f"{site_idx + 1}")
                     )
 
+                # CWW3이랑 KMA둘 다 3시간 간격이 되는지 확인
                 intersection = df_CWW3.index.intersection(df_KMA.index)
                 df_KMA = df_KMA.loc[intersection]
                 df_CWW3 = df_CWW3.loc[intersection]

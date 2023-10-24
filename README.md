@@ -96,11 +96,8 @@ step 3. get final performance or visualize results
   ### bgk: 막대그래프로 여러 성능을 그리면, 본인 성능은 가장 오른쪽에 둔다
 
   # TODO list
-  1. 예측모델 학습: 장항 수위 예측 잘되는지 확인
-    
   2. 수치모델 선택
     CWW3: wh, wp
-    제주도 자료 추가,
     한 시점의 파고 강원도 제외 4지점 그려보기
     3h 맞는지 확인
     

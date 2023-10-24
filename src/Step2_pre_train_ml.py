@@ -87,7 +87,11 @@ class Custom_kfold_CV:
 
 def load_obs_data(cfg: OmegaConf) -> tuple:
     """load preprocessed observation data, remove nan instances and return cv object
+    # FIXME cfg.input_features으로 필터링 안한걸 받아야 함. 나중에 cv split 내부에서 필터링 함
+    # TODO: 이런 세세한 구현은 일반화 함수에는 적합하지 않은 코드임. 나중에 모두 삭제할 것.
+    # TODO: 나중에 사용자가 알아서 원하는 위치에 구현하도록 하는게 맞다...
     Args:
+    
     """
     # FIXME time-series forecasting이고, len(pred_h) > 1이고, num_output도 여러개인 3d 데이터가
     # 출력되어야 한다면, 이 코드 수정해야하고,
@@ -227,6 +231,15 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
 
     if not cfg.is_lag_used:
         X = X.filter(like="lag00")
+
+    # FIXME 여기서 필터링 하지 않고 cv split이후에 필터링 하기로 약속함.
+    # column_select = []
+    # for col in X.columns:
+    #     for item in cfg.input_features:
+    #         if item in col:
+    #             column_select.append(col)
+    #             break
+    # X2 = X[column_select]
 
     # remove nan for X and y
     bool1 = X.isna().any(axis=1) if X.ndim > 1 else X.isna()
