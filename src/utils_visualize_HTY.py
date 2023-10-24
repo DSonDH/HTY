@@ -1,12 +1,18 @@
-from typing import Union
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
+import matplotlib.font_manager
+import folium
+import asyncio
+
 from omegaconf import OmegaConf
 from utils_metrics import calculate_metrics_regression
 from utils import is_df_column_sorted_in_timeOrder
+from folium import utilities
+from pyppeteer import launch
+from mpl_toolkits.basemap import Basemap
+from mpl_toolkits.axes_grid1 import make_axes_locatable
 
-import matplotlib.font_manager
 
 FONT_NAME = "Time_New_Roman"
 fe = matplotlib.font_manager.FontEntry(
@@ -18,22 +24,88 @@ matplotlib.font_manager.fontManager.ttflist.insert(0, fe)
 plt.rcParams["axes.unicode_minus"] = False
 plt.rcParams["font.family"] = FONT_NAME
 
-TYPHOON_TIMES = {  # 상륙 전후 3일로 보는게 좋음
-    "BAVI": ["20200825", "20200828"],
-    "CHABA": ["20160927", "20161007"],
-    "CHAN-HOM": ["20150629", "20150714"],
-    "DANAS": ["20131003", "20131010"],
-    "HAISHEN": ["20200905", "20200908"],
-    "MAYSAK": ["20200901", "20200904"],
-    "HINNAMNOR": ["20220903", "20220907"],
-    "KONG-REY": ["20180928", "20181008"],
-    "LINGLING": ["20190904", "20190909"],
-    "MITAG": ["20190929", "20191004"],
-    "NAKRI": ["20140729", "20140804"],
-    "OMAIS": ["20210821", "20210825"],
-    "SOULIK": ["20180815", "20180826"],
-    "TAPAH": ["20190921", "20190924"],
-}
+
+def draw_map_using_mplToolkits(
+    lon,
+    lat,
+    title: str = "",
+    title_fontSize: int = 10,
+    legend_size: int = 10,
+    legend_weight: str = "bold",
+    legend_loc: str = "lower right",
+    save_path: str = "./image.jpg",
+) -> None:
+    plt.ioff()
+    fig, ax = plt.subplots(nrows=1, ncols=1, dpi=100, figsize=(15, 30))
+    ax = plt.gca()
+    m = Basemap(
+        projection="merc",
+        lat_0=37.35,
+        lon_0=126.58,
+        resolution="l",
+        llcrnrlat=31,
+        urcrnrlat=39.0,
+        llcrnrlon=122,
+        urcrnrlon=133,
+    )  # peninsula boundary
+    m.drawcoastlines()
+    m.drawcountries()
+    m.drawmapboundary()
+    # KODC sites
+    x1, y1 = m(lon, lat)  # lon lat 순서로 그려야함
+    im1 = m.scatter(
+        x1, y1, marker="o", color="b", s=2, label="observation"
+    )  # draw MSE
+
+    ax.set_title(title, fontsize=title_fontSize)
+    ax.legend(prop={"size": legend_size, "weight": legend_weight}, loc=legend_loc)
+    # plt.scatter(x2,y2, c=perf_spot[:,1], s=1)  # draw MSE
+    fig.savefig(save_path, bbox_inches="tight")  # plt.show()
+    plt.close()
+
+
+# 만든 지도를 png파일로 캡쳐해서 저장하는 함수
+async def map_to_png(save_name: str, map: object) -> None:
+    html = map.get_root().render()
+    browser = await launch(headless=True)
+
+    page = await browser.newPage()  # linux는 여기서 안되는거같네 .. ?
+    with utilities.temp_html_filepath(html) as fname:
+        await page.goto("file://{path}".format(path=fname))
+
+    img_data = await page.screenshot(
+        {
+            "path": f"{save_name}",
+            "fullPage": "true",
+        }
+    )
+    await browser.close()
+
+
+def draw_map(save_path: str, lat: np.ndarray, lon: np.ndarray) -> None:
+    myMap = folium.Map(location=[36.85, 127.07], zoom_start=6, tiles="Stamen Terrain")
+    for lat, lon in zip(lat, lon):
+        # folium.Marker([lat, lon], icon=folium.Icon(color='red')
+        #               ).add_to(myMap)
+        folium.Circle(
+            [lat, lon],
+            radius=10_000,
+            fill_color="red",
+            fill_opacity=0.5,
+            color="black",
+            weight=1,
+        ).add_to(myMap)
+    # folium.CircleMarker([36.472, 127.00],
+    #                     radius=100,
+    #                     color='blue',
+    #                     filter = 'skyblue'
+    #                     ).add_to(myMap)
+
+    myMap.save(f'{save_path[:-4]}.html')
+    asyncio.run(map_to_png(save_path, myMap))
+    # img_data = myMap._to_png(5)
+    # img = Image.open(io.BytesIO(img_data))
+    # img.save("image.png")
 
 
 def plot_and_save_scatterPlot(
@@ -354,9 +426,9 @@ def plot_bar_graph_and_save(
     x = np.arange(len(x_labels))  # the label locations
 
     fig, ax = plt.subplots()
-    rects1 = ax.bar(x - width*1.5, data1, width, label=data1_label)
-    rects2 = ax.bar(x + width*0, data2, width, label=data2_label)
-    rects3 = ax.bar(x + width*1.5, data3, width, label=data3_label)
+    rects1 = ax.bar(x - width * 1.5, data1, width, label=data1_label)
+    rects2 = ax.bar(x + width * 0, data2, width, label=data2_label)
+    rects3 = ax.bar(x + width * 1.5, data3, width, label=data3_label)
 
     # Add some text for labels, title and custom x-axis tick labels, etc.
     ax.set_ylabel(ylabel)
@@ -717,7 +789,7 @@ def plot_hist2d_and_save(
     n_fig_col: int = 1,
     figsize: tuple = (5, 5),
     font_weight: str = None,
-    font_size:int = 10,
+    font_size: int = 10,
     suptitle: str = "",
     hist_bins: int = 100,
     x_range: list = [0, 1],

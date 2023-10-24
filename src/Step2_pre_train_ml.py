@@ -153,14 +153,31 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     # feature prediction 단계에서는 어려 KMAbuoy 중에 한 지점 골라야 함.
     # residual은 station안에 sites마다 동일하므로 다르게 처리
     if "predict" in cfg.exp_name:
-        y = _y.filter(like=cfg.pred_feature).filter(like=f"{cfg.y_keyword}{idx}")
+        if cfg.pred_feature != "residual":
+            if cfg.pred_feature == "riverHeight":
+                y = _y.filter(like=f"{cfg.pred_feature}{cfg.riverHeightIdx}")
+            else:
+                y = _y.filter(like=cfg.pred_feature).filter(
+                    like=f"{cfg.y_keyword}{idx}"
+                )
+        else:
+            y = _y.filter(like=cfg.pred_feature)
     else:
-        # 조위는 site별로 동일하므로 
+        # 조위는 site별로 동일하므로
         y = _y.filter(like=cfg.pred_feature)
 
     if cfg.is_timeseries_forecast:
+        """
+        exp_name : predict_HeadOnce
+        pred_feature : riverHeight
+        model_version : both_version
+        model : lgb
+        pred_hour : range(1_24_1)
+        site : 신안
+        """
         if not is_df_column_sorted_in_timeOrder(cfg, y, is_future=True):
             y = y.iloc[:, ::-1]
+
     # # draw residual histogram
     # from Step1_data_analysis.Draw_histogram import draw_histogram_base
 

@@ -2,12 +2,12 @@
 # model 관련 설정, tuning 범위 설정 : 별도의 모델별 config에서 설정하고 나중에 합침.
 
 is_singlerun: false
-exp_name: predict_HeadOnce  # predict / reproduce
+exp_name: predict_HeadOnce_noWP  # predict / reproduce
 # FIXME: experiment name
 
 gpu_index: 3 #FIXME:
 
-on_debug: false  # FIXME:  
+on_debug: true  # FIXME:  
 debug_N_trial: 2
 # debug면 dl train, val 횟수 1회씩, n_trials 2회로 바꿈.
 
@@ -16,7 +16,7 @@ n_trials: 5  # FIXME 나중에 성능 좀 나온다 싶으면 올리기.
 timeout: null  # python의 None
 give_weight_by:
   # default_dist: -100
-  thresh_dict: {ap: 995, ws: 15, wh: 4, wp: 999, residual: 0.5}
+  thresh_dict: {ap: 995, ws: 15, wh: 4, wp: 999, residual: 0.5, riverHeight: 3.5}
   weight: 20 # 30  FIXME:
   weight_typhoon: 100
 
@@ -31,8 +31,9 @@ check_feature_importance: false
 # 항별로 pred_features에 예외가 생겨서 station는 따로 for loop 돌림
 for_loop_items: [pred_features, model_versions, models, pred_hours]
 stations: [Janghang, Tongyeong, Incheon, ]  # FIXME:
-pred_features: [ap, ws, wh , wp, residual,] # FIXME: ap, ws, wh , wp, residual
-input_features: [ap, ws, wh , wp, residual,]
+pred_features: [ap, ws, wh , residual, ] # FIXME: ap, ws, wh , wp, residual
+
+input_features: [ap, ws, wh , residual, ]
 input_feature_kor: [기압, 풍속, 파고, 파주기, 조위잔차]
 
 meta_types: [is_typhoon, datetime]  # site는 TWH - column 방향 stack에선 의미없음

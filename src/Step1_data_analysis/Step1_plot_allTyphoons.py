@@ -3,12 +3,8 @@ import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 import getKhoa
-import folium
-import asyncio
 
 from haversine import haversine
-from folium import utilities
-from pyppeteer import launch
 
 from sklearn.linear_model import Ridge
 from sklearn.preprocessing import PolynomialFeatures
@@ -54,41 +50,6 @@ def down_obs_api(roi:str, toi:list, foi:list, station_type:str
     df_out = df_out.rename(columns={'record_time' : 'time'})
     return df_out
 
-
-# 만든 지도를 png파일로 캡쳐해서 저장하는 함수
-async def map_to_png(save_name:str, map:object) -> None:
-    html = map.get_root().render()
-    browser = await launch(headless=True)
-
-    page = await browser.newPage()
-    with utilities.temp_html_filepath(html) as fname:
-        await page.goto('file://{path}'.format(path=fname))
-
-    img_data = await page.screenshot({'path': f'{save_name}',
-                                      'fullPage': 'true',})
-    await browser.close()
-    
-
-def draw_map(save_path:str, lat:np.ndarray, lon:np.ndarray) -> None:
-    myMap = folium.Map(location=[36.85, 127.07], 
-                       zoom_start=6, 
-                       tiles='Stamen Terrain')
-    for lat, lon in zip(lat, lon):
-        # folium.Marker([lat, lon], icon=folium.Icon(color='red')
-        #               ).add_to(myMap)
-        folium.Circle([lat, lon], 
-                      radius=10_000, fill_color="red", fill_opacity=0.5, 
-                      color="black", weight=1
-                      ).add_to(myMap)
-    # folium.CircleMarker([36.472, 127.00],
-    #                     radius=100,
-    #                     color='blue',
-    #                     filter = 'skyblue'
-    #                     ).add_to(myMap)
-    
-    myMap.save(f'{save_path[:-4]}.html')
-    asyncio.run(map_to_png(save_path, myMap))
-    
 
 def plot_timeseries(df_merge: pd.DataFrame, 
                     lat:float,
