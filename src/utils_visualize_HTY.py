@@ -26,6 +26,50 @@ plt.rcParams["axes.unicode_minus"] = False
 plt.rcParams["font.family"] = FONT_NAME
 
 
+def plot_and_save_scatterPlot(
+    data1,
+    data2,
+    fig_size: tuple = (10, 10),
+    scatter_color: str = "gray",
+    scatter_size: int = 10,
+    scatter_alpha: float = 1.0,
+    scatter_zorder: int = 10,
+    font_weight: str = "bold",
+    font_size: int = 10,
+    title: str = "",
+    title_fontSize: int = 10,
+    ylabel: str = "",
+    tick_size: int = 10,
+    legend_size: int = 10,
+    legend_weight: str = "bold",
+    legend_loc: str = "lower right",
+    save_path: str = "./image.jpg",
+):
+    fig, axes = plt.subplots(1, 1, figsize=fig_size)  # figsize(width, height)
+
+    axes.scatter(
+        data1,
+        data2,
+        color=scatter_color,
+        s=scatter_size,
+        alpha=scatter_alpha,
+        zorder=scatter_zorder,
+    )
+
+    # base red line
+    axes.plot(axes.get_xlim(), axes.get_ylim(), "r", lw=1, alpha=0.5)
+
+    axes.set_ylabel(ylabel, fontsize=font_size, weight=font_weight)
+    axes.set_title(title, fontsize=title_fontSize, weight=font_weight)
+
+    axes.xaxis.set_tick_params(labelsize=tick_size)
+    axes.yaxis.set_tick_params(labelsize=tick_size)
+
+    fig.tight_layout()
+    plt.savefig(save_path, dpi=100)
+    plt.close()
+
+
 def draw_pcolormesh_map_using_mplToolkits(
     lon,
     lat,
@@ -165,68 +209,6 @@ def draw_map(save_path: str, lat: np.ndarray, lon: np.ndarray) -> None:
     # img_data = myMap._to_png(5)
     # img = Image.open(io.BytesIO(img_data))
     # img.save("image.png")
-
-
-def plot_and_save_scatterPlot(
-    port_name: str,
-    feature_name: str,
-    model_version: str,
-    df_typhoon: pd.DataFrame,
-    df_non_typhoon: pd.DataFrame,
-    cfg: OmegaConf,
-    save_suffix: str = "",
-):
-    n_rows = 4
-    n_cols = (len(df_typhoon.columns) // 2) // n_rows
-
-    df_typhoon.index = pd.to_datetime(df_typhoon.index)
-
-    fig, axes = plt.subplots(n_rows, n_cols, figsize=(42, 21))  # figsize(width, height)
-
-    idx = 1
-    for row_idx in range(n_rows):
-        for col_idx in range(n_cols):
-            obs_typhoon = df_typhoon.filter(like=f"obs_{idx:02d}")
-            pred_typhoon = df_typhoon.filter(like=f"pred_{idx:02d}")
-
-            obs_non_typhoon = df_non_typhoon.filter(like=f"obs_{idx:02d}")
-            pred_non_typhoon = df_non_typhoon.filter(like=f"pred_{idx:02d}")
-
-            # non-typhoon
-            axes[row_idx, col_idx].scatter(
-                obs_non_typhoon,
-                pred_non_typhoon,
-                color="gray",
-                s=10,
-                alpha=1.0,
-                zorder=10,
-            )
-
-            # typhoon
-            axes[row_idx, col_idx].scatter(
-                obs_typhoon,
-                pred_typhoon,
-                color="red",
-                s=10,
-                alpha=1.0,
-                zorder=10,
-            )
-
-            # x, y label setting
-            axes[row_idx, col_idx].set_ylabel(df_typhoon.columns[idx - 1], fontsize=13)
-
-        idx += 1
-
-    plt.suptitle(f"{port_name}_{feature_name}_pred[{cfg.pred_hours}]", fontsize=60)
-    fig.tight_layout()
-    plt.savefig(
-        (
-            f"{cfg.save_dir}/scatterPlot_{port_name}_{feature_name}_{model_version}_"
-            + f"pred[{cfg.pred_hours}]{save_suffix}.jpg"
-        ),
-        # dpi=200,
-    )
-    plt.close()
 
 
 def get_obs_pred(

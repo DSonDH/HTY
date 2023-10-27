@@ -9,7 +9,7 @@ import matplotlib.cm as cm
 from utils_visualize_HTY import draw_time_series_twoData_and_save
 from utils_metrics import calculate_correlation
 from utils_visualize_HTY import (
-    draw_scatter_map_using_mplToolkits,
+    plot_hist2d_and_save,
     draw_pcolormesh_map_using_mplToolkits,
 )
 
@@ -64,7 +64,7 @@ for obsName in ["busn", "dajn", "gwju", "jeju"]:
         #     save_path=f"results/CWW3_KMA_timeseries/{obsName}_pcolormesh.jpg",
         # )
 
-        continue
+        # continue
 
         idx_near_area = []
         lat_lon_Incheon = []
@@ -127,7 +127,7 @@ for obsName in ["busn", "dajn", "gwju", "jeju"]:
                         .filter(like=f"{site_idx + 1}")
                     )
 
-                # CWW3이랑 KMA둘 다 3시간 간격이 되는지 확인
+                # CWW3이랑 KMA둘 다 3시간 간격 됨
                 intersection = df_CWW3.index.intersection(df_KMA.index)
                 df_KMA = df_KMA.loc[intersection]
                 df_CWW3 = df_CWW3.loc[intersection]
@@ -136,16 +136,43 @@ for obsName in ["busn", "dajn", "gwju", "jeju"]:
                 if (~df_CWW3.isna().values).sum() == 0:
                     continue
 
+                # draw scatter plot
+                dir_path = f"results/CWW3_KMA_timeseries/dataof_{obsName}_{station}_{site}_{feature}"
+                if not os.path.exists(dir_path):
+                    os.makedirs(dir_path)
+                save_path = f"{dir_path}/CWW3_KMA_scatter_plot.jpg"
+
+                bool1 = df_KMA.isna().any(axis=1) if df_KMA.ndim > 1 else df_KMA.isna()
+                bool2 = df_CWW3.isna().any(axis=1) if df_CWW3.ndim > 1 else df_CWW3.isna()
+                drop_mask = bool1 | bool2
+
+                df_KMA_nonan = df_KMA[~drop_mask]
+                df_CWW3_nonan = df_CWW3[~drop_mask]
+
+                current_max = np.max([df_CWW3_nonan.max(), df_KMA_nonan.max()])
+
+                # scatter plot 추가
+                plot_hist2d_and_save(
+                    df_KMA_nonan.values.squeeze(),  # 정답
+                    df_CWW3_nonan.values.squeeze(),  # 비교군
+                    figsize=(5, 5),
+                    font_weight="bold",
+                    suptitle=f"{obsName}_{station}_{site}_{feature}",
+                    x_range=[-1, current_max + 1],
+                    y_range=[-1, current_max + 1],
+                    cbar_min=0,
+                    cbar_max=50,
+                    cbar_fraction = 0.047,
+                    ylabel=feature,
+                    save_path=save_path,
+                )
+
                 # data_CWW3_avg, data_KMA 두개 두달씩 시계열 그려보기
                 target = [df_CWW3.index[0]]
                 target.extend(
                     list(pd.date_range(df_CWW3.index[0], df_CWW3.index[-1], freq="2M"))
                 )
                 target.append(df_CWW3.index[-1])
-
-                dir_path = f"results/CWW3_KMA_timeseries/dataof_{obsName}_{station}_{site}_{feature}"
-                if not os.path.exists(dir_path):
-                    os.makedirs(dir_path)
 
                 for i in range(len(target) - 1):
                     idx_start = target[i]
