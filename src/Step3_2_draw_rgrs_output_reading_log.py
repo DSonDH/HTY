@@ -21,9 +21,6 @@ from Step1_preprocessing_utils import (
 from Step2_kfold_cross_validation import get_class_weight
 
 from utils_visualize_HTY import (
-    plot_and_save_scatterPlot,
-    plot_score_per_prediciton_time_scatter,
-    plot_score_per_prediciton_time_barGraph,
     draw_time_series_twoData_and_save,
     plot_bar_graph_and_save,
     plot_hist2d_and_save,
@@ -580,9 +577,12 @@ def visualize_using_log(
         _y = _y[_y.columns.drop(list(_y.filter(regex="00")))]
 
         if cfg.pred_feature != "residual":
-            y = _y.filter(like=cfg.pred_feature).filter(
-                like=f"{cfg.y_keyword}{site_idx}"
-            )
+            if cfg.pred_feature == "riverHeight":
+                y = _y.filter(like=f"{cfg.pred_feature}{site_idx}")
+            else:
+                y = _y.filter(like=cfg.pred_feature).filter(
+                    like=f"{cfg.y_keyword}{site_idx}"
+                )
         else:
             y = _y.filter(like=cfg.pred_feature)
 
@@ -638,15 +638,25 @@ def visualize_using_log(
         obs=best_csv.filter(like="obs"), infer=best_csv.filter(like="infer")
     )
 
+    dataset = "trainSet" if cfg_base.analyze_trainSet else "testSet"
+
     recalc_selected_metrics = [recalc_metrics[item] for item in metrics]
-    df_record.loc[str(cfg.pred_hour), :] = recalc_selected_metrics + [best_model_name]
+
+    df_record.loc[len(df_record), :] = (
+        [f"{cfg.station}-{cfg.site}-{cfg.pred_feature}", cfg.pred_hour, dataset]
+        + recalc_selected_metrics
+        + [best_model_name]
+    )
+
+    # ["times", "dataSet", "mae", "mse", "rmse", "corr", "r2", "model"]
 
     # show result
-    dataset = "trainSet" if cfg_base.analyze_trainSet else "testSet"
     print(
         f"\n----{dataset} {model_version} {cfg.station}-{cfg.site}-"
-        + f"{cfg.pred_feature} ----\n{df_record}"
+        + f"{cfg.pred_feature} ----\n{df_record.iloc[len(df_record) - 1]}"
     )
+
+    return df_record
 
     # plot many things
     select_targets_and_draw_various_plots(
@@ -714,10 +724,24 @@ if __name__ == "__main__":
         os.makedirs(save_dir)
 
     # =================
+    df_record = pd.DataFrame(
+        columns=[
+            "station-site-feature",
+            "times",
+            "dataSet",
+            "mae",
+            "mse",
+            "rmse",
+            "corr",
+            "r2",
+            "model",
+        ]
+    )
+
     # FIXME: hard coding
     for dataSet in [
         "trainSet",
-        "testSet",
+        # "testSet",
     ]:
         if dataSet == "trainSet":
             cfg_base.analyze_trainSet = True
@@ -753,4 +777,19 @@ if __name__ == "__main__":
                             cfg.pred_feature = feature
                             cfg.model_version = model_version
 
-                            visualize_using_log(cfg, roc, df_record)
+                            df_record = visualize_using_log(cfg, roc, df_record)
+
+            if "predict" in cfg.exp_name and station == "Janghang":
+                cfg.pred_feature = "riverHeight"
+
+                csvs = os.listdir(f"{cfg.data_path}/{cfg.station}/홍수통제소")
+                sites = [item.split("_")[-1][:-4] for item in csvs]
+                cfg.sites = sites
+
+                for site in sites:
+                    cfg.site = site
+
+                    df_record = visualize_using_log(cfg, roc, df_record)
+
+    print(df_record)
+    df_record.to_csv(f"results/summary_{cfg.exp_name}.csv", encoding="euc-kr")

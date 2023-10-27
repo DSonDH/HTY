@@ -43,7 +43,7 @@ def get_class_weight(cfg: OmegaConf, y_obs: pd.DataFrame) -> np.ndarray:
 
         threshold = cfg.give_weight_by.thresh_dict[cfg.pred_feature]
 
-        if "weightFunc" in cfg.exp_name:
+        if cfg.give_weight_by.weight_style == "function":
             # residual 높을수록 가중치 높게 주기
             if cfg.pred_feature == "ap":
                 value = threshold - target_value
@@ -378,7 +378,9 @@ def evaluate_kfoldCV_ML(
             np.expand_dims(meta["is_typhoon"].iloc[test_idx].values, axis=1),
             axis=1,
         )
-        X_obs.loc[:, "is_typhoon"] = meta["is_typhoon"].values
+        X_obs2 = X_obs.copy()  # returning-a-view-versus-a-copy warining없애려고 이짓 함...
+        X_obs2.loc[:, "is_typhoon2"] = meta["is_typhoon"].copy().values
+        X_obs = X_obs2
 
         # fit 과정에 사용할 값들 적용
         fit_params["sample_weight"] = class_weight[train_idx]

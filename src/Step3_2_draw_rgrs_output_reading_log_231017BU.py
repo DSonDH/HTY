@@ -21,9 +21,6 @@ from Step1_preprocessing_utils import (
 from Step2_kfold_cross_validation import get_class_weight
 
 from utils_visualize_HTY import (
-    plot_and_save_scatterPlot,
-    plot_score_per_prediciton_time_scatter,
-    plot_score_per_prediciton_time_barGraph,
     draw_time_series_twoData_and_save,
 )
 from Step3_3_get_train_results import get_train_result

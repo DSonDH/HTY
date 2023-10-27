@@ -69,14 +69,22 @@ step 3. get final performance or visualize results
     - index를 시간으로 하기
     - df = df.sort_index()로 시간 순서 맞추기
     - 여러 지점 합치고 나서도 sort_index() 쓰기
-    - 시간순서에 맞게 : lagging은 큰숫자부터 작은 숫자로, pred_label은 작은숫자부터 큰 숫자로.
+    - 시간순서에 맞게 : lagging은 큰숫자부터 작은 숫자로, future은 작은숫자부터 큰 숫자로.
     - 최적화 팁 : for loop 안에서 concat하지 말고, item들을 따로 list에 모은뒤에 나중에 한번에 pd.concat(items, axis=?)하기
     - 시간 최적화 팁 : 호출 빈도가 낮은 함수에서 가장 무거운 작업 하고, 호출 빈도 높은 함수에서 가장 가벼운 작업 해야함. 그리고 함수 호출 수 적을 수록 좋다.
     - !!! 시간 빈게 있으면 shift, diff시 불균일한 시간점프를 할 수 있다. shift, diff전에는 무조건 모든 자료가 동일한 시간간격임을 assert해야함. 
     즉 전처리 단계에서 (nan 날리는 순간 전까지) 결측있다고 그 시간대를 날리는게 아니라, 그 시간 모든 데이터를 nan으로 하는게 바람직함.
     다만, test2 = test.shift(periods=1)로 하면 문제가 생기고 (index그대로, 값이 이동)
     test3 = test.shift(periods=2, freq="60T")로 하면 값은 그대로, inddex가 이동함
-    test3으로 하면 문제는 생기지 않지만, 없던 인덱스가 새로 생기니까 인덱스 추가처리 필요
+    test3으로 하면 문제는 생기지 않지만, 
+    없던 인덱스가 새로 생기니까 기존 인덱스로 뽑는 추가처리 필요
+    y_dummy = pd.concat(
+      [
+          df.shift(periods=-pred, freq="60T").add_suffix(f"_future{pred:02d}")
+          for pred in pred_hours
+      ],
+      axis=1,  # column이 늘어남
+    ).loc[df.index]  # 다시 원래 index만 추출하려면 꼭 해야함
 
   ### 학습 전 데이터 확인 convention
     - 결측률 확인하여 이상한 점이 없는지 확인
@@ -96,13 +104,18 @@ step 3. get final performance or visualize results
   ### bgk: 막대그래프로 여러 성능을 그리면, 본인 성능은 가장 오른쪽에 둔다
 
   # TODO list
-  2. 수치모델 선택
-    CWW3: wh, wp
-    한 시점의 파고 강원도 제외 4지점 그려보기
-    3h 맞는지 확인
-    
-    [제주 부산 대전 강원] 넷중에 어떤 걸 쓸지 항별로 결정
+  * 11월 초에 마지막 진도보고 있다고 함
 
+  1. (시간 걸릴듯) 장항 - 신안 제외 예측모델링, 신안제외 마라도추가 예측모델링
+  2. (시간 얼마 안걸릴듯) 장항 - 신안 제외 총수위재현모델링, 신안제외 마라도추가 총수위재현모델링
+  3. 예측모델 수치모델 vs 예측모델 성능비교 (예측시간별로)
+  4. KMA - 수치모델 잔차를 예측? 추정? 하는 모델 학습해서 성능 확인해봐도 될듯 !
+  -> 수치모델 + 인공지능 모델로 하던지, 
+  -> 처음 몇 시간은 인공지능 나중 몇시간은 수치모델로 하던지 더 나은걸로 하겠다고 하기
+
+
+
+  
 
   0. lagging 여부에 따른 성능 비교 : lagging duration 24 vs 0
   -----

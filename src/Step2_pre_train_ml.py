@@ -159,7 +159,7 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     if "predict" in cfg.exp_name:
         if cfg.pred_feature != "residual":
             if cfg.pred_feature == "riverHeight":
-                y = _y.filter(like=f"{cfg.pred_feature}{cfg.riverHeightIdx}")
+                y = _y.filter(like=f"{cfg.pred_feature}{idx}")
             else:
                 y = _y.filter(like=cfg.pred_feature).filter(
                     like=f"{cfg.y_keyword}{idx}"
