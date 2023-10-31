@@ -130,6 +130,9 @@ def main():
 
     cfg_base = OmegaConf.load(f"./conf/{args.config_name}")
 
+    if "obsNMresidual" in cfg_base.exp_name:
+        assert "predict" in cfg_base.exp_name, "obsNMresidual is only for predict task!" 
+
     if "reproduce" in cfg_base.exp_name:
         assert not cfg_base.each_input_feature, "일단은 모든 4가지 input feature 쓰기로 함"
         assert cfg_base.head_mechanism == "once", (
@@ -144,7 +147,10 @@ def main():
     else:
         cfg_base.pred_hours = ["range(1_24_1)"]
         cfg_base.is_timeseries_forecast = True
-        cfg_base.do_diff_input = True
+        if "obsNMresidual" in cfg_base.exp_name:
+            cfg_base.do_diff_input = False
+        else:
+            cfg_base.do_diff_input = True
         cfg_base.y_keyword = "buoyKMA"
         cfg_base.data_obs_suffix += "_predict"
 

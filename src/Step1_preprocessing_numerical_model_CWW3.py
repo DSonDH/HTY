@@ -1,10 +1,10 @@
 from typing import List
+import sys
 import os
 import joblib
 import pandas as pd
 import numpy as np
 import netCDF4 as nc
-import matplotlib.cm as cm
 
 from utils_visualize_HTY import draw_time_series_twoData_and_save
 from utils_metrics import calculate_correlation
@@ -13,9 +13,13 @@ from utils_visualize_HTY import (
     draw_pcolormesh_map_using_mplToolkits,
 )
 
-X_incheon = joblib.load("data/processed/Incheon_lag6_predict.pkl")["x"]
-X_janghang = joblib.load("data/processed/Janghang_lag6_predict.pkl")["x"]
-X_tongyeong = joblib.load("data/processed/Tongyeong_lag6_predict.pkl")["x"]
+sys.path.append("/home/sdh/HTY")
+from data.recorded_latlon import latlon
+
+
+# X_incheon = joblib.load("data/processed/Incheon_lag6_predict.pkl")["x"]
+# X_janghang = joblib.load("data/processed/Janghang_lag6_predict.pkl")["x"]
+# X_tongyeong = joblib.load("data/processed/Tongyeong_lag6_predict.pkl")["x"]
 
 
 for obsName in ["busn", "dajn", "gwju", "jeju"]:
@@ -68,22 +72,6 @@ for obsName in ["busn", "dajn", "gwju", "jeju"]:
 
         idx_near_area = []
         lat_lon_Incheon = []
-
-        latlon = {
-            "Incheon": {
-                "덕적도": (37.24, 126.02),
-                "외연도": (36.25, 125.75),
-            },
-            "Janghang": {
-                "신안": (34.73, 126.24),
-                "외연도": (36.25, 125.75),
-                "칠발도": (34.80, 125.78),
-            },
-            "Tongyeong": {
-                "거제도": (34.77, 128.90),
-                "거문도": (34.00, 127.50),
-            },
-        }
         for station in ["Incheon", "Janghang", "Tongyeong"]:
             latlon_station = latlon[station]
             for site_idx, site in enumerate(list(latlon_station.keys())):
@@ -107,6 +95,10 @@ for obsName in ["busn", "dajn", "gwju", "jeju"]:
 
                 data_CWW3_avg = np.nanmean(filtered_data, axis=1)
                 df_CWW3 = pd.DataFrame(index=cww3_times, data=data_CWW3_avg)
+
+
+                df_CWW3.to_csv(f"data/수치모델/CWW3_{station}_{site}_{feature}.csv")
+                continue
 
                 if station == "Incheon":
                     df_KMA = (
@@ -143,7 +135,9 @@ for obsName in ["busn", "dajn", "gwju", "jeju"]:
                 save_path = f"{dir_path}/CWW3_KMA_scatter_plot.jpg"
 
                 bool1 = df_KMA.isna().any(axis=1) if df_KMA.ndim > 1 else df_KMA.isna()
-                bool2 = df_CWW3.isna().any(axis=1) if df_CWW3.ndim > 1 else df_CWW3.isna()
+                bool2 = (
+                    df_CWW3.isna().any(axis=1) if df_CWW3.ndim > 1 else df_CWW3.isna()
+                )
                 drop_mask = bool1 | bool2
 
                 df_KMA_nonan = df_KMA[~drop_mask]
@@ -162,7 +156,7 @@ for obsName in ["busn", "dajn", "gwju", "jeju"]:
                     y_range=[-1, current_max + 1],
                     cbar_min=0,
                     cbar_max=50,
-                    cbar_fraction = 0.047,
+                    cbar_fraction=0.047,
                     ylabel=feature,
                     save_path=save_path,
                 )
@@ -185,7 +179,13 @@ for obsName in ["busn", "dajn", "gwju", "jeju"]:
                     df_KMA_nonan = df_KMA_nonan.loc[itsct]
                     df_CWW3_nonan = df_CWW3_nonan.loc[itsct]
                     rmse = np.sqrt(
-                        np.mean((df_KMA_nonan.values - df_CWW3_nonan.values) ** 2)
+                        np.mean(
+                            (
+                                df_KMA_nonan.values.squeeze()
+                                - df_CWW3_nonan.values.squeeze()
+                            )
+                            ** 2
+                        )
                     )
                     corr = calculate_correlation(
                         df_KMA_nonan.values, df_CWW3_nonan.values

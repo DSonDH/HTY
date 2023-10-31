@@ -21,7 +21,7 @@ from Step1_new_qc_code import merge_observatories_and_qc
 
 from Step1_preprocessing_utils import (
     get_typhoon_indices,
-    get_Xlag_Xfuture_from_obs,
+    get_Xlag_Xfuture_after_reading_obs,
     get_x_from_AImodel_pred_output,
     get_TWHfuture_and_RESfuture,
 )
@@ -98,7 +98,7 @@ def preprocess_pipeline_HTY_rowWise(cfg: OmegaConf) -> None:
 
             # 이 로직 아닐수도 있는데, 수정필요하면 하기
             if cfg.reproduce.train_with == "step1Tr":
-                x_lag_from_raw, y_lag = get_Xlag_Xfuture_from_obs(cfg)
+                x_lag_from_raw, y_lag = get_Xlag_Xfuture_after_reading_obs(cfg)
                 x_lag, TWH_lag, res_lag = get_TWHfuture_and_RESfuture(
                     cfg, x_lag_from_raw
                 )
@@ -124,7 +124,7 @@ def preprocess_pipeline_HTY_rowWise(cfg: OmegaConf) -> None:
                     dummy = cfg.give_weight_by.criteria
                     criteria = dummy.split("_")[0]
                     threshold = float(dummy.split("_")[-1])
-                    #FIXME: test3 = test.shift(periods=2, freq="60T")
+                    # FIXME: test3 = test.shift(periods=2, freq="60T")
                     boolean = y_TWH["gt_01_TWH"].shift(-1) >= threshold
 
                     x_lag[f"weight_by_{criteria}"] = 0
