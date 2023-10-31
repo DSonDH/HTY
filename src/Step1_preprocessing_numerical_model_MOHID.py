@@ -60,7 +60,7 @@ data = {
 
 all_times = pd.date_range(
     "2013-01-01 00:00", "2023-01-01 00:00", freq="60T", inclusive="both"
-)
+)  # FIXME 얘는 +9시간 안해도 됨 .. ? 일단 값 차이는 거의 없을것임 나중에 1/100하니 0.001 정도
 df_a0Total = pd.DataFrame(index=all_times, columns=data.keys())
 
 for station in list(data.keys()):

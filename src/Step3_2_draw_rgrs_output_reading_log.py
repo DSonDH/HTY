@@ -693,7 +693,10 @@ if __name__ == "__main__":
     elif "predict" in cfg_base.exp_name:
         cfg_base.is_timeseries_forecast = True
         pred_hours = ["range(1_24_1)"]
-        cfg_base.do_diff_input = True
+        if "obsNMresidual" in cfg_base.exp_name:
+            cfg_base.do_diff_input = False
+        else:
+            cfg_base.do_diff_input = True
         cfg_base.y_keyword = "buoyKMA"
         cfg_base.data_obs_suffix += "_predict"
 

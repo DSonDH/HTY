@@ -303,7 +303,7 @@ def get_tide_pred_TWH(cfg: OmegaConf) -> pd.DataFrame:
     return df_merged
 
 
-def get_Xlag_Xfuture_from_obs(cfg: OmegaConf) -> tuple:
+def get_Xlag_Xfuture_after_reading_obs(cfg: OmegaConf) -> tuple:
     """index, column변경하기, lagging 변수 추가 등"""
 
     df = merge_observatories_and_qc(cfg)
@@ -327,12 +327,17 @@ def get_Xlag_Xfuture_from_obs(cfg: OmegaConf) -> tuple:
                     .mean()
                 )
 
-    # instance extraction
-    # lag 높은숫자 -> 낮은 숫자가 시간순서에 맞음
+    x, y = get_Xlag_Xfuture(cfg, df)
 
-    assert is_equivalent_time_interval(
-        df.index, pd.Timedelta("60T")
-    ), "There is missing timepoint. shift method will lead to nonsensical value!"
+    return x, y
+
+
+def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
+    """index, column변경하기, lagging 변수 추가 등"""
+
+    # assert is_equivalent_time_interval(
+    #     df.index, pd.Timedelta("60T")
+    # ), "There is missing timepoint. shift method will lead to nonsensical value!"
 
     idx_original = df.index.copy()
     x = pd.concat(
@@ -365,8 +370,17 @@ def get_Xlag_Xfuture_from_obs(cfg: OmegaConf) -> tuple:
         y_dummy.loc[
             idx_original[-1]
         ] = np.nan  # 현재 정보가 없으면, 마지막 인덱스 자료는 사라지게 되므로. 따로 처리해야함.
+    # 마지막 인덱스 외에도, lagging시간보다 더 길게 결측이 연속되면 새로만들어진 y_dummy
+    # 에 자료가 없게된다. 이럴경우는 미리 이런 인덱스 찾아서 예외처리 해도되고,
+    # 그냥 나중에 결과적으로 나오는 인덱스를 예외처리해도 됨.
+    # 일단 후자로 처리함.
+    not_exis_idx = df.index.difference(y_dummy.index)
+    y = y_dummy.loc[idx_original.difference(not_exis_idx)]
+    for idx in not_exis_idx:
+        y.loc[idx] = np.nan
+    y.sort_index(inplace=True)
 
-    y = y_dummy.loc[idx_original]
+    assert (y.index != df.index).sum() == 0, "index processing has some bug !!!"   
 
     x.index.name = "datetime"
     y.index.name = "datetime"
@@ -376,6 +390,8 @@ def get_Xlag_Xfuture_from_obs(cfg: OmegaConf) -> tuple:
     #     f"data/processed/{cfg.station}_obs_all_observatory_merged_lag.csv",
     #     encoding="euc-kr",
     # )
+
+    assert (y.index != x.index).sum() == 0, "index processing has some bug !!!"   
 
     return x, y
 

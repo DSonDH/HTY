@@ -1,5 +1,6 @@
 from typing import List
 import os
+import sys
 import joblib
 import pandas as pd
 import numpy as np
@@ -8,9 +9,13 @@ import netCDF4 as nc
 from utils_visualize_HTY import draw_time_series_twoData_and_save
 from utils_metrics import calculate_correlation
 
-X_incheon = joblib.load("data/processed/Incheon_lag6_predict.pkl")["x"]
-X_janghang = joblib.load("data/processed/Janghang_lag6_predict.pkl")["x"]
-X_tongyeong = joblib.load("data/processed/Tongyeong_lag6_predict.pkl")["x"]
+sys.path.append("/home/sdh/HTY")
+from data.recorded_latlon import latlon
+
+
+# X_incheon = joblib.load("data/processed/Incheon_lag6_predict.pkl")["x"]
+# X_janghang = joblib.load("data/processed/Janghang_lag6_predict.pkl")["x"]
+# X_tongyeong = joblib.load("data/processed/Tongyeong_lag6_predict.pkl")["x"]
 
 
 for feature in ["ws", "ap"]:
@@ -34,23 +39,7 @@ for feature in ["ws", "ap"]:
     # select near area index
     idx_near_area = []
     lat_lon_Incheon = []
-
-    latlon = {
-        "Incheon": {
-            "덕적도": (37.24, 126.02),
-            "외연도": (36.25, 125.75),
-        },
-        "Janghang": {
-            "신안": (34.73, 126.24),
-            "외연도": (36.25, 125.75),
-            "칠발도": (34.80, 125.78),
-        },
-        "Tongyeong": {
-            "거제도": (34.77, 128.90),
-            "거문도": (34.00, 127.50),
-        },
-    }
-
+    df_WRF_oneFeature_allStations = pd.DataFrame(index=wrf_times)
     for station in ["Incheon", "Janghang", "Tongyeong"]:
         latlon_station = latlon[station]
         for site_idx, site in enumerate(list(latlon_station.keys())):
@@ -70,6 +59,13 @@ for feature in ["ws", "ap"]:
             filtered_data = data.data[:, mask]
             data_WRF_avg = filtered_data.mean(axis=1)
             df_WRF = pd.DataFrame(index=wrf_times, data=data_WRF_avg)
+
+            df_WRF.to_csv(f"data/수치모델/WRF_{station}_{site}_{feature}.csv")
+            continue
+
+            df_WRF_oneFeature_allStations.loc[
+                wrf_times, f"{station}_{site}"
+            ] = data_WRF_avg
 
             if station == "Incheon":
                 df_KMA = (
@@ -117,7 +113,10 @@ for feature in ["ws", "ap"]:
                 df_KMA_nonan = df_KMA_nonan.loc[itsct]
                 df_WRF_nonan = df_WRF_nonan.loc[itsct]
                 rmse = np.sqrt(
-                    np.mean((df_KMA_nonan.values - df_WRF_nonan.values) ** 2)
+                    np.mean(
+                        (df_KMA_nonan.values.squeeze() - df_WRF_nonan.values.squeeze())
+                        ** 2
+                    )
                 )
                 corr = calculate_correlation(df_KMA_nonan.values, df_WRF_nonan.values)
 

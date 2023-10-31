@@ -2,12 +2,12 @@
 # model 관련 설정, tuning 범위 설정 : 별도의 모델별 config에서 설정하고 나중에 합침.
 
 is_singlerun: false
-exp_name: predict_HeadOnce_noWP  # predict / reproduce
+exp_name: predict_HeadOnce_noWP_obsNMresidual  # predict / reproduce
 # FIXME: experiment name
 
-gpu_index: 1 #FIXME:
+gpu_index: 0 #FIXME:
 
-on_debug: false  # FIXME:  
+on_debug: true  # FIXME:  
 debug_N_trial: 2
 # debug면 dl train, val 횟수 1회씩, n_trials 2회로 바꿈.
 
@@ -18,7 +18,7 @@ give_weight_by:
   # default_dist: -100
   weight_style: "function"  # constant
   thresh_dict: {ap: 995, ws: 15, wh: 4, wp: 999, residual: 0.5, riverHeight: 3.5}
-  weight: 20 # 30  FIXME:
+  weight: 20 # 30  FIXME
   weight_typhoon: 100
 
   # is_typhoon: 1
@@ -31,7 +31,7 @@ check_feature_importance: false
 # ============== iteration lists
 # 항별로 pred_features에 예외가 생겨서 station는 따로 for loop 돌림
 for_loop_items: [pred_features, model_versions, models, pred_hours]
-stations: [ Incheon, Janghang, Tongyeong, ]  # FIXME:
+stations: [ Janghang, Tongyeong, Incheon, ]  # FIXME:
 pred_features: [ap, ws, wh , residual, ] # FIXME: ap, ws, wh , residual  # wp, 
 input_features: [ap, ws, wh , residual, rain, solarRadiation, riverHeight]
 input_feature_kor: [기압, 풍속, 파고, 조위잔차, 강수량, 일사량, 강수위]
@@ -91,7 +91,7 @@ labeling_by_cctv_or_vis: obs  # cctv, vis, obs 중 하나.
 # obs는 sequence 자체를 예측하는 task인 경우임.
 is_lag_used: true  # dl모델로 time series 3D 데이터 쓸거면 반드시 true로 해야함.
 
-lagging_duration: 6 #FIXME: 48 hour lagging
+lagging_duration: 6 #FIXME 48 hour lagging
 
 add_typhoon_info: true
 typhoon_by: KMA  # KMA or RSMC

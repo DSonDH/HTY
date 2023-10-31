@@ -14,7 +14,7 @@ from data.recorded_dates import METEO, RIVER_HIGH
 from utils import is_df_column_sorted_in_timeOrder, get_multiColName_from_sinlgeCol
 from Step1_preprocessing_utils import (
     get_typhoon_indices,
-    get_Xlag_Xfuture_from_obs,
+    get_Xlag_Xfuture_after_reading_obs,
     get_x_from_AImodel_pred_output,
     get_TWHfuture_and_RESfuture,
     get_RESlag,
@@ -52,7 +52,7 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
 
     # 재료 준비
     if cfg.reproduce.train_with == "step1Tr":
-        x_lag_from_raw, x_future = get_Xlag_Xfuture_from_obs(cfg)
+        x_lag_from_raw, x_future = get_Xlag_Xfuture_after_reading_obs(cfg)
         x_lag, TWH_future, res_future = get_TWHfuture_and_RESfuture(cfg, x_lag_from_raw)
         x_future = x_future.loc[x_lag.index]
 
@@ -88,7 +88,6 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
     # additional meta information processing block
     x_lag["datetime"] = x_lag.index
 
-
     # !!! weight주는거는 Step2_kfold_cross_validation코드에서 수행하는걸로 바꿈.
     # weight_item = list(filter(lambda x: x.startswith("weight_by"), cfg.meta_types))
     # if len(weight_item) > 0:
@@ -105,8 +104,8 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
     #     else:
     #         for criteria in cfg.pred_features:
     #             threshold = cfg.give_weight_by.thresh_dict[criteria]
-                
-    #             #FIXME 00이 아니라, 하나의 값이라도 기준치 이상이면 
+
+    #             #FIXME 00이 아니라, 하나의 값이라도 기준치 이상이면
     #             threshold_target = x_lag.filter(like=criteria).filter(like="lag00")
 
     #             if len(threshold_target.columns) > 1:

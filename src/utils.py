@@ -635,7 +635,7 @@ def is_equivalent_time_interval(
 
     if len(analysis) == 2 and analysis[0] == pd.NaT and analysis[1] == timeInterval:
         return True
-    return True
+    return False
 
 
 def get_singleColName_from_multiCol(
