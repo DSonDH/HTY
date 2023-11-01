@@ -449,7 +449,7 @@ def draw_timeseries_one_instance_and_save(
     plt.close()
 
 
-def plot_bar_graph_and_save(
+def plot_3bar_graph_and_save(
     x_labels: list,
     data1: list,
     data2: list,
@@ -459,7 +459,7 @@ def plot_bar_graph_and_save(
     data3_label: str = "",
     ylabel: str = "",
     title: str = "",
-    width: float = 0.35,  # the width of the bars
+    bar_width: float = 0.35,  # the width of the bars
     save_path: str = "./default_image_name.jpg",
     dpi: int = 100,
     legend_loc: str = "upper left",
@@ -467,9 +467,9 @@ def plot_bar_graph_and_save(
     x = np.arange(len(x_labels))  # the label locations
 
     fig, ax = plt.subplots()
-    rects1 = ax.bar(x - width * 1.5, data1, width, label=data1_label)
-    rects2 = ax.bar(x + width * 0, data2, width, label=data2_label)
-    rects3 = ax.bar(x + width * 1.5, data3, width, label=data3_label)
+    rects1 = ax.bar(x - bar_width * 1.5, data1, bar_width, label=data1_label)
+    rects2 = ax.bar(x + bar_width * 0, data2, bar_width, label=data2_label)
+    rects3 = ax.bar(x + bar_width * 1.5, data3, bar_width, label=data3_label)
 
     # Add some text for labels, title and custom x-axis tick labels, etc.
     ax.set_ylabel(ylabel)
@@ -500,87 +500,189 @@ def plot_bar_graph_and_save(
     plt.close()
 
 
-def plot_score_per_prediciton_time_barGraph(
-    cfg: OmegaConf,
-    port_name: str,
-    feature_name: str,
-    model_version: str,
-    best_csv: pd.DataFrame,
-    save_suffix: str = "",
+def plot_score_per_prediciton_time_1barGraph(
+    x: list,
+    data1_ai: list,
+    data2_ai: list,
+    data1_label: str = "",
+    color_data1: str = "black",
+    bar_width: float = 0.35,  # the width of the bars
+    annotate_bar_label: bool = False,
+    x_ticks: list = None,
+    xticklabels: list = None,
+    y_range: int = None,
+    ylabel_size: int = 10,
+    suptitle: str = "",
+    suptitle_size: int = 10,
+    save_path: str = "./default_image_name.jpg",
+    dpi: int = 100,
 ):
-    scatter_size = 24
-    suptitle_size = 20
-    label_size = 15
-    r2_list = []
-    rmse_list = []
-
-    Y_RANGE = {
-        "ap": [0, 5],
-        "wh": [0, 1],
-        "ws": [0, 3],
-        "wp": [0, 2],
-        "residual": [-1, 1],
-    }
-
-    # FIXME 일단은 단일 특징 예측임을 알고 있으니깐 ...
-    # for i in range(cfg.num_outputs):
-    df_one_feature = best_csv.filter(like=f"{feature_name}")
-    obs = df_one_feature.filter(like="obs")
-    pred = df_one_feature.filter(like="pred")
-
-    for i in range(len(pred.columns)):
-        obs_one_time = obs.filter(like=f"{i + 1:02d}")
-        pred_one_time = pred.filter(like=f"{i + 1:02d}")
-        score = calculate_metrics_regression(obs=obs_one_time, infer=pred_one_time)
-        r2_list.append(score["r2"])
-        rmse_list.append(score["rmse"])
-
-    x = np.arange(len(pred.columns))
-    x_ticks = x[::4]
-    xticklabels_lag = [f"{i + 1}h" for i in x_ticks]
+    def autolabel(rects, ax):
+        """Attach a text label above each bar in *rects*, displaying its height."""
+        for rect in rects:
+            height = rect.get_height()
+            ax.annotate(
+                f"{height :.2f}",
+                xy=(rect.get_x() + rect.get_width() / 2, height),
+                xytext=(0, 3),  # 3 points vertical offset
+                textcoords="offset points",
+                ha="center",
+                va="bottom",
+            )
 
     fig, axs = plt.subplots(2, 1, figsize=(10, 7))  # figsize(width, height)
     # axs.set_title("rmse, r2 plot")
-    axs[0].bar(x, rmse_list, label="rmse", color="gray", alpha=1.0, zorder=10.0)
-    # axs2 = axs.twinx()
-    axs[0].set_ylabel("rmse", fontsize=label_size)
-    axs[0].set_ylim(Y_RANGE[feature_name])
-    axs[0].legend(loc="center left")
+    rects1 = axs[0].bar(
+        x - bar_width * 0.5,
+        data1_ai,
+        bar_width,
+        label=data1_label,
+        color=color_data1,
+        alpha=1.0,
+        zorder=10.0,
+    )
+    if annotate_bar_label:
+        autolabel(rects1, axs[0])
+
+    axs[0].set_ylabel("rmse", fontsize=ylabel_size)
+    axs[0].set_ylim(y_range)
+    axs[0].legend(loc="center left").set_zorder(20)
     axs[0].grid(which="major", linestyle="-", linewidth="0.5", color="gray")
     axs[0].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
     axs[0].minorticks_on()
     axs[0].set_xticks(x_ticks)
-    axs[0].set_xticklabels(xticklabels_lag)  # fontsize=12
+    axs[0].set_xticklabels(xticklabels)  # fontsize=12
 
-    axs[1].bar(x, r2_list, label="r2", color="b", alpha=1.0)
-    axs[1].set_ylabel("r2", fontsize=label_size)
-    axs[1].set_ylim([0, 1])
-    axs[1].legend(loc="center left")
+    # FIXME for loop 돌면서 axs 하나 완성하는 함수 계속 호출해서 모든 subplot완성하게 가능함.
+    rects1 = axs[1].bar(
+        x - bar_width * 0.5,
+        data2_ai,
+        bar_width,
+        label=data1_label,
+        color=color_data1,
+        alpha=1.0,
+        zorder=10.0,
+    )
+    if annotate_bar_label:
+        autolabel(rects1, axs[1])
+
+    axs[1].set_ylabel("r2", fontsize=ylabel_size)
+    axs[1].set_ylim([-0.05, 1.05])
+    axs[1].legend(loc="center left").set_zorder(20)
     axs[1].grid(which="major", linestyle="-", linewidth="0.5", color="gray")
     axs[1].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
     axs[1].minorticks_on()
     axs[1].set_xticks(x_ticks)
-    axs[1].set_xticklabels(xticklabels_lag)  # fontsize=12
+    axs[1].set_xticklabels(xticklabels)  # fontsize=12
 
-    feature_name_fullname = {
-        "ap": "atmospheric pressure",
-        "wh": "wave height",
-        "ws": "wind speed",
-        "wp": "wave period",
-        "residual": "residual",
-    }
-
-    fn = feature_name_fullname[feature_name]
-
-    plt.suptitle(f"{port_name} {fn}", fontsize=suptitle_size)
+    plt.suptitle(suptitle, fontsize=suptitle_size)
     fig.tight_layout()
-    plt.savefig(
-        (
-            f"{cfg.save_dir}/metrics_timeSeries_{port_name}_{feature_name}_"
-            + f"{model_version}_pred[{cfg.pred_hours}]{save_suffix}.jpg"
-        ),
-        dpi=200,
+    plt.savefig(save_path, dpi=dpi)
+    plt.close()
+
+
+def plot_score_per_prediciton_time_2barGraph(
+    x: list,
+    data1_ai: list,
+    data2_ai: list,
+    data1_nm: list,
+    data2_nm: list,
+    data1_label: str = "",
+    data2_label: str = "",
+    color_data1: str = "black",
+    color_data2: str = "blue",
+    bar_width: float = 0.35,  # the width of the bars
+    annotate_bar_label: bool = False,
+    x_ticks: list = None,
+    xticklabels: list = None,
+    y_range: int = None,
+    ylabel_size: int = 10,
+    suptitle: str = "",
+    suptitle_size: int = 10,
+    save_path: str = "./default_image_name.jpg",
+    dpi: int = 100,
+):
+    def autolabel(rects, ax):
+        """Attach a text label above each bar in *rects*, displaying its height."""
+        for rect in rects:
+            height = rect.get_height()
+            ax.annotate(
+                f"{height :.2f}",
+                xy=(rect.get_x() + rect.get_width() / 2, height),
+                xytext=(0, 3),  # 3 points vertical offset
+                textcoords="offset points",
+                ha="center",
+                va="bottom",
+            )
+
+    fig, axs = plt.subplots(2, 1, figsize=(10, 7))  # figsize(width, height)
+    # axs.set_title("rmse, r2 plot")
+    rects1 = axs[0].bar(
+        x - bar_width * 0.5,
+        data1_ai,
+        bar_width,
+        label=data1_label,
+        color=color_data1,
+        alpha=1.0,
+        zorder=10.0,
     )
+    rects2 = axs[0].bar(
+        x + bar_width * 0.5,
+        data1_nm,
+        bar_width,
+        label=data2_label,
+        color=color_data2,
+        alpha=1.0,
+        zorder=10.0,
+    )
+    if annotate_bar_label:
+        autolabel(rects1, axs[0])
+        autolabel(rects2, axs[0])
+
+    axs[0].set_ylabel("rmse", fontsize=ylabel_size)
+    axs[0].set_ylim(y_range)
+    axs[0].legend(loc="center left").set_zorder(20)
+    axs[0].grid(which="major", linestyle="-", linewidth="0.5", color="gray")
+    axs[0].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
+    axs[0].minorticks_on()
+    axs[0].set_xticks(x_ticks)
+    axs[0].set_xticklabels(xticklabels)  # fontsize=12
+
+    # FIXME for loop 돌면서 axs 하나 완성하는 함수 계속 호출해서 모든 subplot완성하게 가능함.
+    rects1 = axs[1].bar(
+        x - bar_width * 0.5,
+        data2_ai,
+        bar_width,
+        label=data1_label,
+        color=color_data1,
+        alpha=1.0,
+        zorder=10.0,
+    )
+    rects2 = axs[1].bar(
+        x + bar_width * 0.5,
+        data2_nm,
+        bar_width,
+        label=data2_label,
+        color=color_data2,
+        alpha=1.0,
+        zorder=10.0,
+    )
+    if annotate_bar_label:
+        autolabel(rects1, axs[1])
+        autolabel(rects2, axs[1])
+
+    axs[1].set_ylabel("r2", fontsize=ylabel_size)
+    axs[1].set_ylim([-0.05, 1.05])
+    axs[1].legend(loc="center left").set_zorder(20)
+    axs[1].grid(which="major", linestyle="-", linewidth="0.5", color="gray")
+    axs[1].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
+    axs[1].minorticks_on()
+    axs[1].set_xticks(x_ticks)
+    axs[1].set_xticklabels(xticklabels)  # fontsize=12
+
+    plt.suptitle(suptitle, fontsize=suptitle_size)
+    fig.tight_layout()
+    plt.savefig(save_path, dpi=dpi)
     plt.close()
 
 

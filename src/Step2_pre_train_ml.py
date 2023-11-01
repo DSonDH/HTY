@@ -145,29 +145,8 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     #         if X_tmp.site[0] == cfg.site:
     #             break
 
-    if "reproduce" in cfg.exp_name:
-        _y = joblib.load(cfg.processed_obs_path)["y_residual"]
-    else:
-        _y = joblib.load(cfg.processed_obs_path)["y"]
-        _y = _y[_y.columns.drop(list(_y.filter(regex="00")))]
+    y = load_and_filter_y(cfg=cfg)
 
-    idx = cfg.sites.index(cfg.site) + 1
-
-    # feature prediction 단계에서는 어려 KMAbuoy 중에 한 지점 골라야 함.
-    # residual은 station안에 sites마다 동일하므로 다르게 처리
-    if "predict" in cfg.exp_name:
-        if cfg.pred_feature != "residual":
-            if cfg.pred_feature == "riverHeight":
-                y = _y.filter(like=f"{cfg.pred_feature}{idx}")
-            else:
-                y = _y.filter(like=cfg.pred_feature).filter(
-                    like=f"{cfg.y_keyword}{idx}"
-                )
-        else:
-            y = _y.filter(like=cfg.pred_feature)
-    else:
-        # 조위는 site별로 동일하므로
-        y = _y.filter(like=cfg.pred_feature)
 
     if cfg.is_timeseries_forecast:
         """
@@ -367,71 +346,33 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     return X_nonan, y_nonan, cv, meta
 
 
+def load_and_filter_y(cfg:OmegaConf):
+    if "reproduce" in cfg.exp_name:
+        _y = joblib.load(cfg.processed_obs_path)["y_residual"]
+    else:
+        _y = joblib.load(cfg.processed_obs_path)["y"]
+        _y = _y[_y.columns.drop(list(_y.filter(regex="00")))]
+
+    idx = cfg.sites.index(cfg.site) + 1
+
+    # feature prediction 단계에서는 어려 KMAbuoy 중에 한 지점 골라야 함.
+    # residual은 station안에 sites마다 동일하므로 다르게 처리
+    if "predict" in cfg.exp_name:
+        if cfg.pred_feature != "residual":
+            if cfg.pred_feature == "riverHeight":
+                y = _y.filter(like=f"{cfg.pred_feature}{idx}")
+            else:
+                y = _y.filter(like=cfg.pred_feature).filter(
+                    like=f"{cfg.y_keyword}{idx}"
+                )
+        else:
+            y = _y.filter(like=cfg.pred_feature)
+    else:
+        # 조위는 site별로 동일하므로
+        y = _y.filter(like=cfg.pred_feature)
+
+    return y
+
+
 def load_img_data(cfg: OmegaConf) -> tuple:
-    """laod image data list
-    이미지만 쓸 때 kfold cv를 적용할 수 있을까 ... ?
-    multimodal에서는 obs, img 교집합 timepoint를 선택하는 방법을 사용 중.
-    """
-    station = cfg.station
-    port_name = ports_code2en_dict[station]
-    # if cfg.catalogue.processed_img != None:
-    #     # laod processed image data
-    #     assert 0, "write your elegant code here !"
-    #     return 0, 0, 0
-
-    img_path = cfg.data_img_path
-
-    # CCTV 이미지 경로는 나중에 잘 합쳐놔야함 !
-    # 일단 4년치 합쳐지기 전에는 하드코딩 해놓겠음
-
-    full_names = []
-    full_labels = []
-    for label in [0, 1, 2]:
-        path_2021 = f"{img_path}/cctv_test/seafog_{port_name}/{label}"
-        path_2022 = f"{img_path}/cctv_train/seafog_{port_name}/{label}"
-        img_names_2021 = os.listdir(path_2021)
-        img_names_2022 = os.listdir(path_2022)
-
-        # 이미지 이름에 full_path 더함
-        img_names_2021 = list(map(lambda x: f"{path_2021}/{x}", img_names_2021))
-        img_names_2022 = list(map(lambda x: f"{path_2022}/{x}", img_names_2022))
-        full_names.extend(img_names_2021)
-        full_names.extend(img_names_2022)
-        full_labels.extend([label] * len(img_names_2021))
-        full_labels.extend([label] * len(img_names_2022))
-
-    cctv_times = pd.to_datetime(
-        [item.split("_")[-1][:-4] for item in full_names],
-        format="%Y%m%d%H%M%S",
-    )
-    X_img = pd.DataFrame(
-        data={"cctv_path": full_names},
-        index=cctv_times,
-    )
-    y_img = pd.DataFrame(
-        data={"cctv_gt": full_labels},
-        index=cctv_times,
-    )
-
-    # test = y_img.index + pd.Timedelta(hours=cfg.pred_hour)
-    # 현재 cctv를 보고 미래 cctv가 있어서 라벨링 된 라벨값을 예측
-    # 각 timepoint별로, 미래 예측시간이 있으면 그 timepoint select.
-    select_idx = []
-    new_labels = []
-    for i in range(len(y_img)):
-        future = y_img.index[i] + pd.Timedelta(hours=cfg.pred_hour)
-        if future in y_img.index:
-            select_idx.append(i)
-            idx = y_img.index.get_loc(future)
-            new_labels.append(y_img.iloc[idx]["cctv_gt"])
-
-    # 현재 CCTV와 미래 CCTV 모두 있는 timepoint만 선택함
-    # 미래껀 label을 위해 존재해야함.
-    # TODO label 없어도 학습되도록 하려면 코드 수정 필요
-    X_img2 = X_img.iloc[select_idx]
-    y_img2 = y_img.iloc[select_idx].copy()
-    y_img2["cctv_gt"] = new_labels
-
-    cv = Custom_kfold_CV(cfg)
-
-    return X_img2, y_img2, cv
+    ...
