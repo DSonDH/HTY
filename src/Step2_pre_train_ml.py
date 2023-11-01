@@ -12,7 +12,7 @@ from Step1_preprocessing_columnWise import (
     preprocess_pipeline_HTY_columnWise,
 )
 from Step1_preprocessing_rowWise import preprocess_pipeline_HTY_rowWise
-from Step1_preprocessing_utils import get_Xlag_Xfuture
+from Step1_preprocessing_utils import get_Xlag_Xfuture, replace_Xy_with_numerical_model
 from utils import (
     get_singleColName_from_multiCol,
     is_df_column_sorted_in_timeOrder,
@@ -226,107 +226,16 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
 
     if "obsNMresidual" in cfg.exp_name and cfg.pred_feature in ["ap", "ws", "wh"]:
         # load Numerical Model data and make it as residual
-        nm_ap = pd.read_csv(
-            f"data/수치모델/processed/WRF_{cfg.station}_{cfg.site}_ap.csv",
-            index_col="Unnamed: 0",
-        )
-        nm_ap.index = pd.to_datetime(nm_ap.index)
-        nm_ws = pd.read_csv(
-            f"data/수치모델/processed/WRF_{cfg.station}_{cfg.site}_ws.csv",
-            index_col="Unnamed: 0",
-        )
-        nm_ws.index = pd.to_datetime(nm_ws.index)
-        nm_wh = pd.read_csv(
-            f"data/수치모델/processed/CWW3_{cfg.station}_{cfg.site}_wh.csv",
-            index_col="Unnamed: 0",
-        )
-        nm_wh.index = pd.to_datetime(nm_wh.index)
-        new_idx = pd.date_range(nm_wh.index[0], nm_wh.index[-1], freq="60T")
-        nm_wh_interp = pd.DataFrame(index=new_idx, columns=nm_wh.columns)
-        nm_wh_interp.loc[nm_wh.index] = nm_wh.values
-        nm_wh_interp = nm_wh_interp.astype(float)
-        nm_wh_interp.interpolate("linear", axis=0, inplace=True, limit=3)
-
-        # ap, ws, wh, X의 intersection
-        intersection_tmp = nm_wh_interp.index.intersection(nm_ap.index)
-        intersection = X.index.intersection(intersection_tmp)
-
-        nm_ap_selected = nm_ap.loc[intersection]
-        nm_ws_selected = nm_ws.loc[intersection]
-        nm_wh_selected = nm_wh_interp.loc[intersection]
-        X_selected = X.loc[intersection]
-        y_selected = y.loc[intersection]
-
-        # X, y를 residual로 하자. 관심있는 특징만 그렇게 하는게 나을거 같음.
         # 각 residual을 예측하는데 그 자료만 수치모델이면 또 말이 안되는게
-        # 대체할거면 싹 대체해야지 ...
-        # ap, ws, wh모두 수치모델로 대체하되, 예측하려는 특징이랑 같은 특징만 입력도 residual인걸로 하자.
+        # 대체할거면 싹 대체해야지 ... 안그러면 어차피 관측자료 모두 필요해서 결측생기면 모델 못돌리게 됨
+        # ap, ws, wh모두 수치모델로 대체하되, 예측하려는 특징의 입력특징도 residual인걸로 하자.
 
-        df_nm_residual = pd.DataFrame(
-            columns=[f"{cfg.pred_feature}-residual"], index=intersection
-        )
-        site_idx = cfg.sites.index(cfg.site) + 1
-        if cfg.pred_feature == "ap":
-            df_nm_residual.iloc[:, 0] = (
-                X_selected.filter(
-                    like=f"{cfg.pred_feature}-{cfg.y_keyword}{site_idx}_lag00"
-                ).values.squeeze()
-                - nm_ap_selected.values.squeeze()
-            )
-            nm_wh_lagg, _ = get_Xlag_Xfuture(cfg, nm_wh_selected)
-            nm_ws_lagg, _ = get_Xlag_Xfuture(cfg, nm_ws_selected)
+        X_nm, y_nm = replace_Xy_with_numerical_model(cfg, X.copy(), y.copy())
 
-        elif cfg.pred_feature == "ws":
-            df_nm_residual.iloc[:, 0] = (
-                X_selected.filter(
-                    like=f"{cfg.pred_feature}-{cfg.y_keyword}{site_idx}_lag00"
-                ).values.squeeze()
-                - nm_ws_selected.values.squeeze()
-            )
-            nm_wh_lagg, _ = get_Xlag_Xfuture(cfg, nm_wh_selected)
-            nm_ap_lagg, _ = get_Xlag_Xfuture(cfg, nm_ap_selected)
-
-        elif cfg.pred_feature == "wh":
-            df_nm_residual.iloc[:, 0] = (
-                X_selected.filter(
-                    like=f"{cfg.pred_feature}-{cfg.y_keyword}{site_idx}_lag00"
-                ).values.squeeze()
-                - nm_wh_selected.values.squeeze()
-            )
-            nm_ws_lagg, _ = get_Xlag_Xfuture(cfg, nm_ws_selected)
-            nm_ap_lagg, _ = get_Xlag_Xfuture(cfg, nm_ap_selected)
-
-        nm_data_lagg, nm_data_future = get_Xlag_Xfuture(cfg, df_nm_residual)
-
-        # 새로뽑은 residual을 원본 자료에 교체
-        cols_X = X_selected.filter(
-            like=f"{cfg.pred_feature}-{cfg.y_keyword}{site_idx}"
-        ).columns
-        new_X_columns = {col: col.replace("_lag", "-NMresidual_lag") for col in cols_X}
-
-        cols_y = y_selected.filter(
-            like=f"{cfg.pred_feature}-{cfg.y_keyword}{site_idx}"
-        ).columns
-        new_y_columns = {
-            col: col.replace("_future", "-NMresidual_future") for col in cols_y
-        }
-
-        X_selected[cols_X] = nm_data_lagg
-        X_selected.rename(columns=new_X_columns, inplace=True)
-
-        y_selected[cols_y] = nm_data_future
-        y_selected.rename(columns=new_y_columns, inplace=True)
-
-        # target은 아닌데 수치모델인 다른 두개 feature도 lagging해서 대체해야함 !!
-        if cfg.pred_feature == "ap":
-            # FIXME: 추가하려는 사이트여러개 별로 다시 MM csv읽어서 채워넣어야함 ..!!
-            ...
-        elif cfg.pred_feature == "ws":
-            ...
-        elif cfg.pred_feature == "wh":
-            ...
-
-        print("Save the processed X and y !!!  -> 나중에 Step3가시화 부분에서 불러쓰기")
+        for key in meta.keys():
+            meta[key] = meta[key].loc[X_nm.index]
+        X = X_nm.copy()
+        y = y_nm.copy()
 
     if cfg.each_input_feature:
         # target과 동일한 feature만 입력으로 사용

@@ -41,18 +41,24 @@ def get_class_weight(cfg: OmegaConf, y_obs: pd.DataFrame) -> np.ndarray:
         else:
             target_value = y_obs.values
 
-        threshold = cfg.give_weight_by.thresh_dict[cfg.pred_feature]
+        if "obsNMresidual" in cfg.exp_name and cfg.pred_feature in ["ap", "ws", "wh"]:
+            threshold = cfg.give_weight_by.thresh_NMresidual_dict[cfg.pred_feature]
+        else:
+            threshold = cfg.give_weight_by.thresh_dict[cfg.pred_feature]
 
         if cfg.give_weight_by.weight_style == "function":
             # residual 높을수록 가중치 높게 주기
-            if cfg.pred_feature == "ap":
-                value = threshold - target_value
-            else:
-                value = target_value - threshold
+            # if cfg.pred_feature == "ap":
+            #     value = threshold - target_value
+            # else:
+            #     value = target_value - threshold
+            value = np.abs(target_value - threshold)
+
             class_weight = (
                 (value).clip(0) + 1 / cfg.give_weight_by.weight
             ) * cfg.give_weight_by.weight
             class_weight = class_weight.clip(1, cfg.give_weight_by.weight).squeeze()
+
         else:
             if cfg.pred_feature == "ap":
                 mask = target_value < threshold
@@ -144,7 +150,6 @@ def evaluate_kfoldCV_ML(
 
         X_obs = pd.concat([X_obs, df_month_onehot], axis=1)
 
-
     # lagging 순서가 중요한 특히 iter, chain 모드에서는
     # lagging끝이 맨 왼쪽, lagging00이 맨 오른쪽에 있어야함.
     # FIXME load_obs_data에서 cfg.input_features에 맞게 필터링 안한걸 받아야 함
@@ -193,7 +198,9 @@ def evaluate_kfoldCV_ML(
             X_te = X_obs.iloc[test_idx].values
             y_te = y_obs.iloc[test_idx].values
         else:
-            X_tr = X_obs.iloc[train_idx]# FIXME load_obs_data에서 cfg.input_features에 맞게 필터링 안한걸 받아야 함
+            X_tr = X_obs.iloc[
+                train_idx
+            ]  # FIXME load_obs_data에서 cfg.input_features에 맞게 필터링 안한걸 받아야 함
             y_tr = y_obs.iloc[train_idx]
             X_val = X_obs.iloc[valid_idx]
             y_val = y_obs.iloc[valid_idx]
