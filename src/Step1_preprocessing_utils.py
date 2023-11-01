@@ -380,7 +380,7 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
         y.loc[idx] = np.nan
     y.sort_index(inplace=True)
 
-    assert (y.index != df.index).sum() == 0, "index processing has some bug !!!"   
+    assert (y.index != df.index).sum() == 0, "index processing has some bug !!!"
 
     x.index.name = "datetime"
     y.index.name = "datetime"
@@ -391,7 +391,7 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
     #     encoding="euc-kr",
     # )
 
-    assert (y.index != x.index).sum() == 0, "index processing has some bug !!!"   
+    assert (y.index != x.index).sum() == 0, "index processing has some bug !!!"
 
     return x, y
 
@@ -636,3 +636,66 @@ def get_RESlag(
     res_lag.fillna(0, inplace=True)
 
     return res_lag
+
+
+def replace_Xy_with_numerical_model(
+    cfg: OmegaConf,
+    X_nm: pd.DataFrame,
+    y_nm: pd.DataFrame,
+) -> tuple:
+    for site in cfg.sites:
+        site_idx = cfg.sites.index(site) + 1
+
+        for feat in ["ap", "ws", "wh"]:
+            nm_model = "CWW3" if feat == "wh" else "WRF"
+
+            nm_tmp = pd.read_csv(
+                f"data/수치모델/processed/{nm_model}_{cfg.station}_{site}_{feat}.csv",
+                index_col="Unnamed: 0",
+            )
+            nm_tmp.index = pd.to_datetime(nm_tmp.index)
+
+            if feat == "wh":
+                new_idx = pd.date_range(nm_tmp.index[0], nm_tmp.index[-1], freq="60T")
+                nm_tmp_interp = pd.DataFrame(index=new_idx, columns=nm_tmp.columns)
+                nm_tmp_interp.loc[nm_tmp.index] = nm_tmp.values
+                nm_tmp_interp = nm_tmp_interp.astype(float)
+                nm_tmp_interp.interpolate("linear", axis=0, inplace=True, limit=3)
+                nm_tmp = nm_tmp_interp.copy()
+
+            # numerical model, X의 intersection
+            intersection_tmp = nm_tmp.index.intersection(X_nm.index)
+            intersection = X_nm.index.intersection(intersection_tmp)
+
+            nm_tmp = nm_tmp.loc[intersection]
+            X_nm = X_nm.loc[intersection]
+            y_nm = y_nm.loc[intersection]
+
+            # extract laging and future informations
+            nm_data_lagg, nm_data_future = get_Xlag_Xfuture(cfg, nm_tmp)
+
+            # 덮어쓸 칼럼 이름 미리 뽑기
+            cols_X = X_nm.filter(like=f"{feat}-{cfg.y_keyword}{site_idx}").columns
+            if feat == cfg.pred_feature:
+                # TODO rename을 하지.. 말자... 나중에 괜히 혼선 생기기 쉬울거 같음.
+                # 이미 exp_name에 명시되어있으니까 그거에 의존해보자.
+                # new_X_columns = {
+                #     col: col.replace("_lag", "-NMresidual_lag") for col in cols_X
+                # }
+                # new_y_columns = {
+                #     col: col.replace("_future", "-NMresidual_future")
+                #     for col in cols_y
+                # }
+                cols_y = y_nm.filter(like=f"{feat}-{cfg.y_keyword}{site_idx}").columns
+
+                # residual 계산
+                X_nm[cols_X] -= nm_data_lagg.values
+
+                if len(cols_y) != 0:
+                    y_nm[cols_y] -= nm_data_future.values
+
+            else:
+                # residual 없이 값 자체를 lag에만 덮어쓰기
+                X_nm[cols_X] = nm_data_lagg.values
+
+    return X_nm, y_nm

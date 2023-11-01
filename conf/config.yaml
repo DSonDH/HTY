@@ -5,7 +5,7 @@ is_singlerun: false
 exp_name: predict_HeadOnce_noWP_obsNMresidual  # predict / reproduce
 # FIXME: experiment name
 
-gpu_index: 0 #FIXME:
+gpu_index: 1 #FIXME:
 
 on_debug: true  # FIXME:  
 debug_N_trial: 2
@@ -18,6 +18,7 @@ give_weight_by:
   # default_dist: -100
   weight_style: "function"  # constant
   thresh_dict: {ap: 995, ws: 15, wh: 4, wp: 999, residual: 0.5, riverHeight: 3.5}
+  thresh_NMresidual_dict: {ap: 0.9, ws: 2, wh: 0.17}
   weight: 20 # 30  FIXME
   weight_typhoon: 100
 
