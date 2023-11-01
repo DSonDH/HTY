@@ -16,14 +16,18 @@ from Step1_preprocessing_utils import (
     get_meteoTsunami_indices,
     get_riverHeight_indices,
     get_x_from_AImodel_pred_output,
+    replace_Xy_with_numerical_model,
 )
 
 from Step2_kfold_cross_validation import get_class_weight
+from Step2_pre_train_ml import load_and_filter_y
 
 from utils_visualize_HTY import (
     draw_time_series_twoData_and_save,
-    plot_bar_graph_and_save,
+    plot_3bar_graph_and_save,
     plot_hist2d_and_save,
+    plot_score_per_prediciton_time_2barGraph,
+    plot_score_per_prediciton_time_1barGraph,
 )
 from Step3_3_get_train_results import get_train_result
 from Step3_utils import get_best_model_results
@@ -35,6 +39,7 @@ def select_targets_and_draw_various_plots(
     is_typhoon: list,
     weight: pd.Series,
     X_input: pd.DataFrame,
+    y_input: pd.DataFrame,
     tide_pred: pd.DataFrame = None,
     gt_TWH: pd.DataFrame = None,
 ) -> None:
@@ -110,45 +115,196 @@ def select_targets_and_draw_various_plots(
         gt_TWH_riverHeight_to_plot,
     ]
 
-    if cfg.draw_numerical_model_together:
-        df_NM = pd.read_csv("data/수치모델/processed_NM.csv", index_col="Unnamed: 0")
-        df_NM.index = pd.to_datetime(df_NM.index)
+    df_residual = pd.read_csv(
+        "data/수치모델/processed/processed_tide_from_MOHID_allStations.csv",
+        index_col="Unnamed: 0",
+    )
+    df_residual.index = pd.to_datetime(df_residual.index)
+
+    # 예측시간 별 성능지표 시계열
+    if cfg.draw_performance_eachTime_bargraph:
+        Y_RANGE = {
+            "ap": [-0.1, 5.1],
+            "wh": [-0.1, 1.1],
+            "ws": [-0.1, 3.1],
+            "wp": [-0.1, 2.1],
+            "residual": [-0.1, 1.1],
+        }
+
+        feature_name_fullname = {
+            "ap": "atmospheric pressure",
+            "wh": "wave height",
+            "ws": "wind speed",
+            "wp": "wave period",
+            "residual": "residual",
+        }
+        if cfg.pred_feature in ["ws", "ap", "wh"]:
+            X_nm, y_nm = replace_Xy_with_numerical_model(
+                cfg, X_input.copy(), y_input.copy()
+            )
+
+            intersection_nm = X_nm.index.intersection(best_csv.index)
+            df_one_feature = best_csv.loc[intersection_nm].filter(
+                like=f"{cfg.pred_feature}"
+            )
+
+            # 비교할 3가지 정보 추출
+            obs = df_one_feature.filter(like="obs")
+            pred_ai = df_one_feature.filter(like="infer")
+            pred_nm = y_nm.loc[intersection_nm] + obs.values
+
+            # nan제거
+            bool1 = obs.isna().any(axis=1) if obs.ndim > 1 else obs.isna()
+            bool2 = pred_ai.isna().any(axis=1) if pred_ai.ndim > 1 else pred_ai.isna()
+            bool3 = pred_nm.isna().any(axis=1) if pred_nm.ndim > 1 else pred_nm.isna()
+            drop_mask = bool1 | bool2 | bool3
+
+            obs = obs.iloc[np.flatnonzero(~drop_mask)]
+            pred_ai = pred_ai.iloc[np.flatnonzero(~drop_mask)]
+            pred_nm = pred_nm.iloc[np.flatnonzero(~drop_mask)]
+
+            # 24시간별로 성능 기록해서 그리기
+            r2_list_ai = []
+            rmse_list_ai = []
+            r2_list_nm = []
+            rmse_list_nm = []
+            for i in range(len(cfg.pred_hour_decoded)):
+                obs_one_time = obs.filter(like=f"{i + 1:02d}")
+                pred_ai_one_time = pred_ai.filter(like=f"{i + 1:02d}")
+                pred_nm_one_time = pred_nm.filter(like=f"{i + 1:02d}")
+
+                score_ai = calculate_metrics_regression(
+                    obs=obs_one_time, infer=pred_ai_one_time
+                )
+                score_nm = calculate_metrics_regression(
+                    obs=obs_one_time, infer=pred_nm_one_time
+                )
+
+                r2_list_ai.append(score_ai["r2"])
+                rmse_list_ai.append(score_ai["rmse"])
+                r2_list_nm.append(score_nm["r2"])
+                rmse_list_nm.append(score_nm["rmse"])
+
+            x = np.arange(len(pred_ai.columns))
+            x_ticks = x[::4]
+            x_ticks = np.append(x_ticks, 23)
+            xticklabels = [f"{i + 1}h" for i in x_ticks]
+
+            save_path = (
+                f"{cfg.save_dir}/metrics_timeSeries_{cfg.station}-{cfg.site}_"
+                + f"{cfg.pred_feature}_{model_version}_pred[{cfg.pred_hour}].jpg"
+            )
+
+            plot_score_per_prediciton_time_2barGraph(
+                x,
+                rmse_list_ai,
+                r2_list_ai,
+                rmse_list_nm,
+                r2_list_nm,
+                data1_label="metric_AI",
+                data2_label="metric_NM",
+                x_ticks=x_ticks,
+                xticklabels=xticklabels,
+                y_range=Y_RANGE[cfg.pred_feature],
+                color_data1="gray",
+                color_data2="palegreen",
+                ylabel_size=15,
+                suptitle=f"{cfg.station}-{cfg.site} {feature_name_fullname[cfg.pred_feature]}",
+                suptitle_size=20,
+                save_path=save_path,
+            )
+
+        # residual은 수치모델자료가 없으므로 따로 그림
+        elif cfg.pred_feature in ["residual"]:
+            # FIXME? 얘는 위에 수치모델 자료 쓴 기간보다 더 김. 수치모델 자료 기간이 짧으니까
+
+            # 비교할 3가지 정보 추출
+            df_one_feature = best_csv.filter(like=f"{cfg.pred_feature}")
+            obs = df_one_feature.filter(like="obs")
+            pred_ai = df_one_feature.filter(like="infer")
+
+            # nan제거
+            bool1 = obs.isna().any(axis=1) if obs.ndim > 1 else obs.isna()
+            bool2 = pred_ai.isna().any(axis=1) if pred_ai.ndim > 1 else pred_ai.isna()
+            drop_mask = bool1 | bool2
+
+            obs = obs.iloc[np.flatnonzero(~drop_mask)]
+            pred_ai = pred_ai.iloc[np.flatnonzero(~drop_mask)]
+
+            # 24시간별로 성능 기록해서 그리기
+            r2_list_ai = []
+            rmse_list_ai = []
+            for i in range(len(cfg.pred_hour_decoded)):
+                obs_one_time = obs.filter(like=f"{i + 1:02d}")
+                pred_ai_one_time = pred_ai.filter(like=f"{i + 1:02d}")
+
+                score_ai = calculate_metrics_regression(
+                    obs=obs_one_time, infer=pred_ai_one_time
+                )
+
+                r2_list_ai.append(score_ai["r2"])
+                rmse_list_ai.append(score_ai["rmse"])
+
+            x = np.arange(len(pred_ai.columns))
+            x_ticks = x[::4]
+            x_ticks = np.append(x_ticks, 23)
+            xticklabels = [f"{i + 1}h" for i in x_ticks]
+            save_path = (
+                f"{cfg.save_dir}/metrics_timeSeries_{cfg.station}-{cfg.site}_"
+                + f"{cfg.pred_feature}_{model_version}_pred[{cfg.pred_hour}].jpg"
+            )
+
+            plot_score_per_prediciton_time_1barGraph(
+                x,
+                rmse_list_ai,
+                r2_list_ai,
+                data1_label="metric_AI",
+                x_ticks=x_ticks,
+                xticklabels=xticklabels,
+                y_range=Y_RANGE[cfg.pred_feature],
+                color_data1="gray",
+                ylabel_size=15,
+                suptitle=f"{cfg.station}-{cfg.site} {feature_name_fullname[cfg.pred_feature]}",
+                suptitle_size=20,
+                save_path=save_path,
+            )
+    return
 
     if cfg.draw_performance_bargraph:
         # typhoon era
         typhoon_obs = best_csv_typhoon_to_plot.filter(like="obs")
         typhoon_pred = best_csv_typhoon_to_plot.filter(like="infer")
 
-        itsct1 = typhoon_pred.index.intersection(df_NM.index)
+        itsct1 = typhoon_pred.index.intersection(df_residual.index)
         gt_TWH_typhoon = gt_TWH_typhoon_to_plot.loc[itsct1]
         residual_typhoon = tide_pred_typhoon_to_plot.loc[itsct1]
         TWHmodel_typhoon = (
             typhoon_pred.loc[itsct1].values
             + tide_pred_typhoon_to_plot.loc[itsct1].values
         )
-        TWH_MOHID_typhoon = df_NM.loc[itsct1, cfg.station]
+        TWH_MOHID_typhoon = df_residual.loc[itsct1, cfg.station]
 
         # meteo era
         meteo_obs = best_csv_meteo_to_plot.filter(like="obs")
         meteo_pred = best_csv_meteo_to_plot.filter(like="infer")
 
-        itsct2 = meteo_pred.index.intersection(df_NM.index)
+        itsct2 = meteo_pred.index.intersection(df_residual.index)
         gt_TWH_meteo = gt_TWH_meteo_to_plot.loc[itsct2]
         residual_meteo = tide_pred_meteo_to_plot.loc[itsct2]
         TWHmodel_meteo = (
             meteo_pred.loc[itsct2].values + tide_pred_meteo_to_plot.loc[itsct2].values
         )
-        TWH_MOHID_meteo = df_NM.loc[itsct2, cfg.station]
+        TWH_MOHID_meteo = df_residual.loc[itsct2, cfg.station]
 
         # all era
         data_obs = best_csv.filter(like="obs")
         data_pred = best_csv.filter(like="infer")
 
-        itsct3 = best_csv.index.intersection(df_NM.index)
+        itsct3 = best_csv.index.intersection(df_residual.index)
         gt_TWH_all = gt_TWH.loc[itsct3]
         residual_all = tide_pred.loc[itsct3]
         TWHmodel_all = data_pred.loc[itsct3].values + tide_pred.loc[itsct3].values
-        TWH_MOHID_all = df_NM.loc[itsct3, cfg.station]
+        TWH_MOHID_all = df_residual.loc[itsct3, cfg.station]
 
         def get_rmse(obs=any, infer=any):
             return np.sqrt(np.mean((obs - infer) ** 2))
@@ -209,7 +365,7 @@ def select_targets_and_draw_various_plots(
 
         dataset = "trainSet" if cfg_base.analyze_trainSet else "testSet"
         save_path = f"{bar_graph_path}/{cfg.station}_bargraph_{dataset}.jpg"
-        plot_bar_graph_and_save(
+        plot_3bar_graph_and_save(
             x_labels=["typhoon", "meteo", "all"],
             data1=values1,
             data2=values2,
@@ -219,7 +375,7 @@ def select_targets_and_draw_various_plots(
             data3_label="MOHID",
             ylabel="RMSE(cm)",
             title=f"{cfg.station}",
-            width=0.15,
+            bar_width=0.15,
             save_path=save_path,
             dpi=100,
             legend_loc="upper left",
@@ -235,8 +391,8 @@ def select_targets_and_draw_various_plots(
             best_csv.loc[itsct].filter(like="infer") + tide_pred.loc[itsct].values
         )
 
-        itsct2 = data_TWH_obs.index.intersection(df_NM.index)
-        data_TWH_NM = data_NM.loc[itsct2]
+        itsct2 = data_TWH_obs.index.intersection(df_residual.index)
+        # data_TWH_NM = data_NM.loc[itsct2]
         data_TWH_obs = data_TWH_obs.loc[itsct2]
         data_TWH_pred = data_TWH_pred.loc[itsct2]
 
@@ -367,13 +523,13 @@ def select_targets_and_draw_various_plots(
                 data_tidePred = tidePred_tmp.loc[time:to]
 
                 # filtering
-                itsct = data_obs.index.intersection(df_NM.index)
+                itsct = data_obs.index.intersection(df_residual.index)
                 if len(itsct) == 0:
                     continue
                 else:
                     data_obs = data_obs.loc[itsct]
                     data_pred = data_pred.loc[itsct]
-                    data_NM = df_NM.loc[itsct]
+                    data_NM = df_residual.loc[itsct]
                     data_tidePred = data_tidePred.loc[itsct]
 
                 # Numerical model자료는 full time으로 있지만 obs,pred는 결측 존재
@@ -446,16 +602,6 @@ def select_targets_and_draw_various_plots(
     #     save_suffix=f"{suffix}",
     # )
 
-    # # 예측시간 별 성능지표 시계열
-    # plot_score_per_prediciton_time_barGraph(
-    #     cfg,
-    #     cfg.station,
-    #     cfg.pred_feature,
-    #     cfg.model_version,
-    #     best_csv,
-    #     save_suffix=f"{suffix}",
-    # )
-
     # plot_score_per_prediciton_time_scatter(
     #     cfg,
     #     cfg.station,
@@ -515,6 +661,7 @@ def visualize_using_log(
     else:
         # 관측자료를 입력으로 하는경우: 전처리 결과 읽음
         X_input = joblib.load(cfg.processed_obs_path)["x"]
+        y_input = load_and_filter_y(cfg)
 
         names = []
         for c1, c2 in X_input.columns:
@@ -656,8 +803,6 @@ def visualize_using_log(
         + f"{cfg.pred_feature} ----\n{df_record.iloc[len(df_record) - 1]}"
     )
 
-    return df_record
-
     # plot many things
     select_targets_and_draw_various_plots(
         cfg,
@@ -665,9 +810,12 @@ def visualize_using_log(
         meta["is_typhoon"],
         meta[f"weight_by_{cfg.pred_feature}"],
         X_input,
+        y_input,
         tide_pred=tide_pred,
         gt_TWH=gt_TWH,
     )
+
+    return df_record
 
 
 if __name__ == "__main__":
@@ -744,7 +892,7 @@ if __name__ == "__main__":
     # FIXME: hard coding
     for dataSet in [
         "trainSet",
-        # "testSet",
+        "testSet",
     ]:
         if dataSet == "trainSet":
             cfg_base.analyze_trainSet = True
@@ -770,8 +918,9 @@ if __name__ == "__main__":
                         f"{cfg.processed_obs_path}/{station}_{cfg.data_obs_suffix}.pkl"
                     )
 
-                    for pred_hour in pred_hours:
+                    for pred_hour_idx, pred_hour in enumerate(pred_hours):
                         cfg.pred_hour = pred_hour
+                        cfg.pred_hour_decoded = cfg.pred_hours_decoded[pred_hour_idx]
 
                         for feature in cfg.pred_features:
                             # if feature == "wp":
