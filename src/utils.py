@@ -633,7 +633,7 @@ def is_equivalent_time_interval(
 
     analysis = interval.to_series().diff().unique()
 
-    if len(analysis) == 2 and analysis[0] == pd.NaT and analysis[1] == timeInterval:
+    if len(analysis) == 2 and analysis[1] == timeInterval:
         return True
     return False
 

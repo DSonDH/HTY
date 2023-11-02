@@ -138,6 +138,9 @@ def select_targets_and_draw_various_plots(
             "wp": "wave period",
             "residual": "residual",
         }
+
+        dataset = "trainSet" if cfg_base.analyze_trainSet else "testSet"
+
         if cfg.pred_feature in ["ws", "ap", "wh"]:
             X_nm, y_nm = replace_Xy_with_numerical_model(
                 cfg, X_input.copy(), y_input.copy()
@@ -192,7 +195,7 @@ def select_targets_and_draw_various_plots(
 
             save_path = (
                 f"{cfg.save_dir}/metrics_timeSeries_{cfg.station}-{cfg.site}_"
-                + f"{cfg.pred_feature}_{model_version}_pred[{cfg.pred_hour}].jpg"
+                + f"{cfg.pred_feature}_{model_version}_pred[{cfg.pred_hour}]_{dataset}.jpg"
             )
 
             plot_score_per_prediciton_time_2barGraph(
@@ -251,7 +254,7 @@ def select_targets_and_draw_various_plots(
             xticklabels = [f"{i + 1}h" for i in x_ticks]
             save_path = (
                 f"{cfg.save_dir}/metrics_timeSeries_{cfg.station}-{cfg.site}_"
-                + f"{cfg.pred_feature}_{model_version}_pred[{cfg.pred_hour}].jpg"
+                + f"{cfg.pred_feature}_{model_version}_pred[{cfg.pred_hour}]_{dataset}.jpg"
             )
 
             plot_score_per_prediciton_time_1barGraph(
