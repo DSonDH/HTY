@@ -59,12 +59,16 @@ def get_class_weight(cfg: OmegaConf, y_obs: pd.DataFrame) -> np.ndarray:
             ) * cfg.give_weight_by.weight
             class_weight = class_weight.clip(1, cfg.give_weight_by.weight).squeeze()
 
-        else:
+        elif cfg.give_weight_by.weight_style == "constant":
             if cfg.pred_feature == "ap":
                 mask = target_value < threshold
             else:
                 mask = target_value > threshold
             class_weight[mask] = cfg.give_weight_by.weight
+        elif cfg.give_weight_by.weight_style == "noWeight":
+            ...
+        else:
+            raise ValueError("weight option is given wrong !")
 
     # is_weighted = class_weight > 1
 

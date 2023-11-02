@@ -545,7 +545,7 @@ def plot_score_per_prediciton_time_1barGraph(
         autolabel(rects1, axs[0])
 
     axs[0].set_ylabel("rmse", fontsize=ylabel_size)
-    axs[0].set_ylim(y_range)
+    # axs[0].set_ylim(y_range)
     axs[0].legend(loc="center left").set_zorder(20)
     axs[0].grid(which="major", linestyle="-", linewidth="0.5", color="gray")
     axs[0].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
@@ -640,7 +640,7 @@ def plot_score_per_prediciton_time_2barGraph(
         autolabel(rects2, axs[0])
 
     axs[0].set_ylabel("rmse", fontsize=ylabel_size)
-    axs[0].set_ylim(y_range)
+    # axs[0].set_ylim(y_range)
     axs[0].legend(loc="center left").set_zorder(20)
     axs[0].grid(which="major", linestyle="-", linewidth="0.5", color="gray")
     axs[0].grid(which="minor", linestyle=":", linewidth="0.1", color="black")

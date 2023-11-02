@@ -41,7 +41,7 @@ def draw_histogram_base(
     # ax2.set_ylabel("typhoon times", color="gray")
 
     plt.rc("font", size=22)
-    ax.set_title(f"{site_name} {feature_name}", fontsize=25, fontweight="bold")
+    ax.set_title(f"{site_name}", fontsize=25, fontweight="bold")
 
     plt.savefig(f"{save_path}")
 

@@ -8,12 +8,6 @@ import matplotlib.pyplot as plt
 from omegaconf import OmegaConf
 from utils import is_equivalent_time_interval
 
-LAT_LON_DICT = {
-    "Namhae": (34.41, 127.59),
-    "Geoje": (34.46, 128.54),
-    "Tongyeong": (34.23, 128.13),
-}
-
 RENAMER_KMA = {
     "일시": "datetime",
     "풍속(m/s)": "ws",

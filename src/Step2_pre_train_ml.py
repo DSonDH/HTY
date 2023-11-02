@@ -11,6 +11,7 @@ from Step1_preprocessing_columnWise import (
     ports_code2en_dict,
     preprocess_pipeline_HTY_columnWise,
 )
+from Step1_data_analysis.Draw_histogram import draw_histogram_base
 from Step1_preprocessing_rowWise import preprocess_pipeline_HTY_rowWise
 from Step1_preprocessing_utils import get_Xlag_Xfuture, replace_Xy_with_numerical_model
 from utils import (
@@ -147,7 +148,6 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
 
     y = load_and_filter_y(cfg=cfg)
 
-
     if cfg.is_timeseries_forecast:
         """
         exp_name : predict_HeadOnce
@@ -159,21 +159,6 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
         """
         if not is_df_column_sorted_in_timeOrder(cfg, y, is_future=True):
             y = y.iloc[:, ::-1]
-
-    # # draw residual histogram
-    # from Step1_data_analysis.Draw_histogram import draw_histogram_base
-
-    # data = y.values.squeeze()
-    # data2 = data[~np.isnan(data)]
-    # data3 = y.diff()
-    # draw_histogram_base(
-    #     cfg.pred_feature,
-    #     data3,
-    #     cfg.station,
-    #     f"results/residual_histogram/diff_{cfg.station}_QCversion.jpg",
-    #     bins_list=np.arange(data2.min(), data2.max(), 0.1),
-    #     is_log_scale=True,
-    # )
 
     # 원하는 지점의 datetime, weight_by~~, is_typhoon을 뽑는다
     for item in cfg.meta_types:
@@ -253,6 +238,22 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
 
         # X_nonan[X_nonan.site == "덕적도"]["weight_by_wh"].sum()
         # X_nonan[X_nonan.site == "외연도"]["weight_by_wh"].sum()
+
+
+    # draw residual histogram
+    # data = y.values.squeeze()
+    # data2 = data[~np.isnan(data)]
+    # data3 = y.diff()
+    # data = y_nonan.filter(like="future01")
+    # draw_histogram_base(
+    #     cfg.pred_feature,
+    #     data,
+    #     f"{cfg.station}_{cfg.site}_{cfg.pred_feature}",
+    #     f"results/NMresidual/{cfg.station}_{cfg.site}_{cfg.pred_feature}.jpg",
+    #     bins_list=np.arange(data.min().values, data.max().values, 0.1),
+    #     is_log_scale=True,
+    # )
+
 
     # 태풍, 기압점프 시기 잔차 시계열 그림 -> 최대, 최소 파악하기위함이래
     if cfg.check_y_by_drawing:

@@ -2,10 +2,10 @@
 # model 관련 설정, tuning 범위 설정 : 별도의 모델별 config에서 설정하고 나중에 합침.
 
 is_singlerun: false
-exp_name: predict_HeadOnce_noWP  # predict / reproduce
+exp_name: predict_HeadOnce_noWP_obsNMresidual_debug  # predict / reproduce
 # FIXME: experiment name
 
-gpu_index: 1 #FIXME:
+gpu_index: 2 #FIXME:
 
 on_debug: true  # FIXME:  
 debug_N_trial: 2
@@ -16,7 +16,7 @@ n_trials: 5  # FIXME 나중에 성능 좀 나온다 싶으면 올리기.
 timeout: null  # python의 None
 give_weight_by:
   # default_dist: -100
-  weight_style: "function"  # constant
+  weight_style: noWeight # function, constant, noWeight
   thresh_dict: {ap: 995, ws: 15, wh: 4, wp: 999, residual: 0.5, riverHeight: 3.5}
   thresh_NMresidual_dict: {ap: 0.9, ws: 2, wh: 0.17}
   weight: 20 # 30  FIXME
@@ -32,8 +32,8 @@ check_feature_importance: false
 # ============== iteration lists
 # 항별로 pred_features에 예외가 생겨서 station는 따로 for loop 돌림
 for_loop_items: [pred_features, model_versions, models, pred_hours]
-stations: [ Janghang, Tongyeong, Incheon, ]  # FIXME:
-pred_features: [ap, ws, wh , residual, ] # FIXME: ap, ws, wh , residual  # wp, 
+stations: [Incheon, Janghang, Tongyeong, ]  # FIXME:
+pred_features: [ap, ws, wh, residual, ] # FIXME: ap, ws, wh , residual  # wp, 
 input_features: [ap, ws, wh , residual, rain, solarRadiation, riverHeight]
 input_feature_kor: [기압, 풍속, 파고, 조위잔차, 강수량, 일사량, 강수위]
 
