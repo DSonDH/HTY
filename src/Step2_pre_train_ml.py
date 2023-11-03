@@ -194,10 +194,15 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
         # 대체할거면 싹 대체해야지 ... 안그러면 어차피 관측자료 모두 필요해서 결측생기면 모델 못돌리게 됨
         # ap, ws, wh모두 수치모델로 대체하되, 예측하려는 특징의 입력특징도 residual인걸로 하자.
 
-        X_nm, y_nm = replace_Xy_with_numerical_model(cfg, X.copy(), y.copy())
+        X_nm, y_nm, nm_data_lagg, nm_data_future = replace_Xy_with_numerical_model(
+            cfg, X.copy(), y.copy()
+        )
 
         for key in meta.keys():
             meta[key] = meta[key].loc[X_nm.index]
+        meta["nm_data_lagg"] = nm_data_lagg
+        meta["nm_data_future"] = nm_data_future
+
         X = X_nm.copy()
         y = y_nm.copy()
 
@@ -239,7 +244,6 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
         # X_nonan[X_nonan.site == "덕적도"]["weight_by_wh"].sum()
         # X_nonan[X_nonan.site == "외연도"]["weight_by_wh"].sum()
 
-
     # draw residual histogram
     # data = y.values.squeeze()
     # data2 = data[~np.isnan(data)]
@@ -253,7 +257,6 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     #     bins_list=np.arange(data.min().values, data.max().values, 0.1),
     #     is_log_scale=True,
     # )
-
 
     # 태풍, 기압점프 시기 잔차 시계열 그림 -> 최대, 최소 파악하기위함이래
     if cfg.check_y_by_drawing:
@@ -347,30 +350,30 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     return X_nonan, y_nonan, cv, meta
 
 
-def load_and_filter_y(cfg:OmegaConf):
+def load_and_filter_y(cfg: OmegaConf):
     if "reproduce" in cfg.exp_name:
         _y = joblib.load(cfg.processed_obs_path)["y_residual"]
     else:
         _y = joblib.load(cfg.processed_obs_path)["y"]
         _y = _y[_y.columns.drop(list(_y.filter(regex="00")))]
 
-    idx = cfg.sites.index(cfg.site) + 1
+    site_idx = cfg.sites.index(cfg.site) + 1
 
     # feature prediction 단계에서는 어려 KMAbuoy 중에 한 지점 골라야 함.
     # residual은 station안에 sites마다 동일하므로 다르게 처리
     if "predict" in cfg.exp_name:
         if cfg.pred_feature != "residual":
             if cfg.pred_feature == "riverHeight":
-                y = _y.filter(like=f"{cfg.pred_feature}{idx}")
+                y = _y.filter(like=f"{cfg.pred_feature}{site_idx}")
             else:
                 y = _y.filter(like=cfg.pred_feature).filter(
-                    like=f"{cfg.y_keyword}{idx}"
+                    like=f"{cfg.y_keyword}{site_idx}"
                 )
         else:
             y = _y.filter(like=cfg.pred_feature)
+
     else:
-        # 조위는 site별로 동일하므로
-        y = _y.filter(like=cfg.pred_feature)
+        y = _y
 
     return y
 

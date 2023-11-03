@@ -216,7 +216,8 @@ def main():
             cfg.run_mode = run_mode
             # processed_img = f"data/processed/${station}_${cfg.data_img_suffix}.pkl"
 
-            if "reproduce" in cfg.exp_name:
+            if "reproduce" in cfg.exp_name or cfg.pred_feature == "residual":
+                # predict인데 residual인 경우는 따로 항별로 하나씩만 모델링 가능 ~
                 sites = ["allSite"]
             else:
                 csvs = os.listdir(f"{cfg.data_path}/{cfg.station}/해양기상부이")

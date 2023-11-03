@@ -672,7 +672,7 @@ def plot_score_per_prediciton_time_2barGraph(
         autolabel(rects2, axs[1])
 
     axs[1].set_ylabel("r2", fontsize=ylabel_size)
-    axs[1].set_ylim([-0.05, 1.05])
+    axs[1].set_ylim([-0., 1.05])
     axs[1].legend(loc="center left").set_zorder(20)
     axs[1].grid(which="major", linestyle="-", linewidth="0.5", color="gray")
     axs[1].grid(which="minor", linestyle=":", linewidth="0.1", color="black")

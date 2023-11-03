@@ -104,9 +104,6 @@ def evaluate_kfoldCV_ML(
     """
     kfold evaluation 방식이므로, k개 연도를 돌아가면서 평가함
     """
-    if "reproduce" in cfg.exp_name:
-        assert len(X_obs.filter(like="lag00").columns) == 0, "lag00 should be only in y"
-
     if X_obs is not None:
         assert X_obs.dtypes.value_counts().size > 0, "No any feature is remained !"
 
@@ -216,6 +213,7 @@ def evaluate_kfoldCV_ML(
         y_tr_dummy = y_obs.iloc[train_idx]
 
         if "reproduce" in cfg.exp_name and cfg.is_timeseries_forecast:
+            # FIXME 이런경우가 없을거 같은데 ,, 삭제할까 ?
             y_te_dummy = y_te_dummy.drop(columns=[f"{cfg.pred_feature}_00_TWH"])
 
         # distribution conversion
@@ -272,9 +270,21 @@ def evaluate_kfoldCV_ML(
             if os.path.exists(f"{cfg.scaler_save_path}/scaler_X_cv{cv_idx}.h5"):
                 # FIXME apply_transformer함수는 이미 있는 scaler / transformer를 적용하는건 아니라...
                 # 이 경우에 사용이 불편하네
-                # fn_scale = joblib.load(f"./{cfg.scaler_save_path}")
+                fn_scale = joblib.load(
+                    (f"{cfg.scaler_save_path}/scaler_X_cv{cv_idx}.h5")
+                )
                 (fn_scale, X_tr, X_val, X_te, y_tr, y_val, y_te) = apply_transformer(
-                    cfg, "scaling", X_obs, y_obs, X_tr, X_val, X_te, y_tr, y_val, y_te
+                    cfg,
+                    "scaling",
+                    X_obs,
+                    y_obs,
+                    X_tr,
+                    X_val,
+                    X_te,
+                    y_tr,
+                    y_val,
+                    y_te,
+                    given_transformers=fn_scale,
                 )
             else:
                 (fn_scale, X_tr, X_val, X_te, y_tr, y_val, y_te) = apply_transformer(
@@ -417,7 +427,7 @@ def evaluate_kfoldCV_ML(
         # FIXME regressor, time_series, multi-output 분류계통에 따라 모델불러오기
         # FIXME fogTotal과 통합 ... 고난도일듯
         # TODO chain이 multioutput까지 할려면 nested가 되어야할거같은데 모델 호출 순서가 중요할듯함.
-        if cfg.analyze_trainSet:
+        if cfg.analyze_trainSet or cfg.is_step4:
             # use trained model!
             model = trained_model
         else:
@@ -508,11 +518,11 @@ def evaluate_kfoldCV_ML(
 
         if cfg.analyze_trainSet:
             # training이라도 제대로 됬는지 확인하기위해
-            infer_test = model.predict(X_tr)
-            y_te = y_tr
-            y_te_dummy = y_tr_dummy
+            infer_test = model.predict(np.concatenate([X_tr, X_val], axis=0))
+            y_te = np.concatenate([y_tr, y_val], axis=0)
+            y_te_dummy = y_obs.iloc[np.concatenate([train_idx, valid_idx])]
             if cfg.do_diff_input:
-                base_te = base_tr
+                base_te = np.concatenate([base_tr, base_val], axis=0)
         else:
             infer_test = model.predict(X_te)
 
@@ -538,10 +548,9 @@ def evaluate_kfoldCV_ML(
             infer_test_cumsum = np.cumsum(infer_test_dummy, axis=1)
             infer_test = infer_test_cumsum + base_te
 
-        # TODO 이 밑에 코드는 dl과 같아서, 나중에 dl과 합치는 접점 중 하나임.
+        # TODO 이 밑에 코드는 나중에 dl과 합치는 접점 중 하나임.
         if cfg.is_regressor:
             # inverse transform scaler 먼저, dist_transform 나중에 하도록 구현하기
-
             for _ in range(len(transformer_stack)):
                 # y 가 single feature이고, X안에 있는 특징이라는 가정.
                 infer_test = apply_fn_each_feature_inverse(
@@ -555,6 +564,15 @@ def evaluate_kfoldCV_ML(
             else:
                 obs = y_te_dummy.values
 
+        if "predict" in cfg.exp_name and (
+            "obsNMresidual" in cfg.exp_name and cfg.pred_feature in ["ap", "ws", "wh"]
+        ):
+            nm_data_future = meta["nm_data_future"].iloc[test_idx]
+            infer_test = infer_test + nm_data_future.values
+            obs = obs + nm_data_future.values
+
+        # calculate metrics !!
+        if cfg.is_regressor:
             scores = calculate_metrics_regression(obs=obs, infer=infer_test)
 
         else:
@@ -596,4 +614,7 @@ def evaluate_kfoldCV_ML(
     """
     scores_dict = merge_all_cv_score(list(scores.keys()), scores_cv_list, cfg)
 
-    return df_debug, scores_dict, obs_infer_allCV, model
+    if cfg.is_step4:
+        return df_debug, scores_dict, obs_infer_allCV, model, X_obs
+    else:
+        return df_debug, scores_dict, obs_infer_allCV, model

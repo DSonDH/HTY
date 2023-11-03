@@ -85,6 +85,10 @@ step 3. get final performance or visualize results
       ],
       axis=1,  # column이 늘어남
     ).loc[df.index]  # 다시 원래 index만 추출하려면 꼭 해야함
+    - 이건 프로그래밍 전반적인건데, x.drop(columns=list(x.filter(regex="lag00").columns), inplace=True) 를
+    실행한다고 했을 때, x가 함수 입력인자 중 하나였으면, 함수 호출자의 x 원본도 바뀌게 됨.
+    pandas는 기본적으로 값복사로 넘겨주는 거 같지만 저렇게 inplace가 들어가면 원본도 바뀌는 경우가 있음
+
 
   ### 학습 전 데이터 확인 convention
     - 결측률 확인하여 이상한 점이 없는지 확인
@@ -109,8 +113,7 @@ step 3. get final performance or visualize results
   # TODO list
   * 11월 초에 마지막 진도보고 있다고 함
 
-  0. 잔차모델 성능을 residual자체가 아닌, residual로 복원한 보정값과 , obs를 비교한 값으로 해보기 !
-  1. 잔치 예측모델을 항별로 하나만 나오게 수정, 24시간예측 잔차 범위를 좀 더 줄이기 !
+  1. 수치모델잔차모델 성능 역시 bar graph로 변환해보고 기존 예측모델이랑 그래프로 성능 비교
   2. 예측모델 결과로 총수위 변환한거 vs 실제 총수위 성능 비교
 
   way1 -> 수치모델 + 인공지능 모델로 하던지, 
