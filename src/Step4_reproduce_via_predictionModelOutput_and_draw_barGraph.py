@@ -64,7 +64,9 @@ def reproduce_using_prediction_readingLog(
     else:
         cfg.do_diff_input = True
 
-    if not os.path.exists(f"data/processed/step4_meta/X_predict_dict_{cfg.station}"):
+    if not os.path.exists(
+        f"data/processed/step4_meta/X_predict_dict_{cfg.station}.pkl"
+    ):
         X_predict_dict = {}
         for feature in feature_list:
             if feature == "residual":
@@ -141,11 +143,12 @@ def reproduce_using_prediction_readingLog(
                 ), "input or inference time has missing informations!"
 
         joblib.dump(
-            X_predict_dict, f"data/processed/step4_meta/X_predict_dict_{cfg.station}"
+            X_predict_dict,
+            f"data/processed/step4_meta/X_predict_dict_{cfg.station}.pkl",
         )
     else:
         X_predict_dict = joblib.load(
-            f"data/processed/step4_meta/X_predict_dict_{cfg.station}"
+            f"data/processed/step4_meta/X_predict_dict_{cfg.station}.pkl"
         )
 
     # 요소 인덱스가 조금씩 달라서 맞추는 작업
