@@ -9,7 +9,11 @@ import argparse
 from pathlib import Path
 from omegaconf import DictConfig, OmegaConf
 
-from utils import convert_pred_hours, get_singleColName_from_multiCol
+from utils import (
+    convert_pred_hours,
+    get_singleColName_from_multiCol,
+    apply_fn_each_feature_inverse,
+)
 from utils_metrics import calculate_metrics_regression
 
 from Step1_preprocessing_utils import (
@@ -51,8 +55,7 @@ def reproduce_using_prediction_readingLog(
     cfg.is_timeseries_forecast = True
     cfg.model_name = "lgb"
     cfg.processed_obs_path = (
-        f"{processed_obs_path}/{cfg.station}_"
-        + f"{cfg.data_obs_suffix}_predict.pkl"
+        f"{processed_obs_path}/{cfg.station}_" + f"{cfg.data_obs_suffix}_predict.pkl"
     )
     exp_name = cfg.exp_name
     cfg.exp_name = cfg.step4.exp_name_predict
@@ -145,8 +148,20 @@ def reproduce_using_prediction_readingLog(
             f"data/processed/step4_meta/X_predict_dict_{cfg.station}"
         )
 
-    cfg.exp_name = exp_name
+    # 요소 인덱스가 조금씩 달라서 맞추는 작업
+    itsct = None
+    for key in X_predict_dict.keys():
+        if itsct is None:
+            itsct = X_predict_dict[key].index
+        else:
+            itsct = itsct.intersection(X_predict_dict[key].index)
 
+    for key in X_predict_dict.keys():
+        X_predict_dict[key] = X_predict_dict[key].loc[itsct]
+
+    cfg.exp_name = exp_name
+    csvs = os.listdir(f"{cfg_base.data_path}/{cfg_base.station}/해양기상부이")
+    sites = [item.split("_")[-1][:-4] for item in csvs]
     # =====================================
     # best reproduce model 추려서 결과 확인
     target_reproduce = (
@@ -157,7 +172,7 @@ def reproduce_using_prediction_readingLog(
     model_reproduce_path = list((Path(target_reproduce)).glob("**/model_allSite.h5"))[0]
     model_reproduce = joblib.load(model_reproduce_path)
 
-    # TODO: scaler불러오기
+    # scaler
     scaler_reproduce_path = list((Path(target_reproduce)).glob("**/scaler_X_cv1.h5"))[0]
     scaler_reproduce = joblib.load(scaler_reproduce_path)
 
@@ -165,7 +180,7 @@ def reproduce_using_prediction_readingLog(
     Xy_reproduce = joblib.load(
         f"{processed_obs_path}/{cfg.station}_{cfg.data_obs_suffix}_reproduce.pkl"
     )
-    # FIXME: lag0도 residual 제외하고 들어가는데 왜 빠져있지 ?
+
     X_reproduce = Xy_reproduce["x"]
     names = get_singleColName_from_multiCol(X_reproduce.columns)
     X_reproduce = X_reproduce.set_axis(names, axis=1)
@@ -177,31 +192,129 @@ def reproduce_using_prediction_readingLog(
                 column_select.append(col)
                 break
     X_reproduce = X_reproduce[column_select]
-   
+
     y_reproduce = Xy_reproduce["y_residual"]
     gt_TWH = Xy_reproduce["y_TWH"].reset_index().set_index("Time")
 
-    # FIXME: do feedforward
-    # rain, solarRadiation은 0처리
-    # is_typhoon 0으로
-    # 장항 한정, riverHeight는 예측값으로 넣기
-    X_predict_dict["Incheon_덕적도_ap"].columns
-    print("rearange X_predict_dict")
-    for lag_idx in range(cfg.lagging_duration):
-        for col in feature_list:
+    # FIXME: 장항 한정, riverHeight는 예측값으로 넣기
+    intersect = X_reproduce.index.intersection(
+        X_predict_dict[list(X_predict_dict.keys())[0]].index
+    )
+    X_dummy = X_reproduce.copy().loc[intersect]
+    for feat in X_dummy.filter(like="lag06").columns:
+        if "buoyKMA" in feat:
+            site = sites[int(feat.split("_")[0][-1]) - 1]
+            feature = feat.split("_")[0].split("-")[0]
+            data = X_predict_dict[f"{cfg.station}_{site}_{feature}"].loc[intersect]
+            data = data.filter(like=f"future")  # future 정보 선택
 
-            ...
+            site_idx = sites.index(site) + 1
+            toBeAppended = pd.DataFrame(
+                index=data.index,
+                data=data.values.squeeze(),
+                columns=[
+                    f"{feature}-buoyKMA{site_idx}_future{i:02d}" for i in range(1, 25)
+                ],
+            )
+            X_dummy = pd.concat([X_dummy, toBeAppended], axis=1)
 
+        else:
+            feature = feat.split("_")[0]
+            """
+            rain1_lag06
+            rain2_lag06
+            solarRadiation1_lag06
+            solarRadiation2_lag06
+            riverHeight_lag06
+            residual_lag06
+            """
+            if "residual" in feat:
+                data = X_predict_dict[f"{cfg.station}_allSite_residual"].loc[intersect]
 
-    for pred_idx in range(1, 25):
-        print(pred_idx)
-        X_input = ...
+                # lag00에 해당하는 residual값 X_reproduce2에 추가
+                data_lag00 = data.filter(like=f"lag00")  # future 정보 선택
+                toBeAppended = pd.DataFrame(
+                    index=data_lag00.index,
+                    data=data_lag00.values.squeeze(),
+                    columns=[f"{feature}_lag00"],
+                )
+                X_dummy = pd.concat([X_dummy, toBeAppended], axis=1)
 
+                # future inferenced residual값 X_reproduce2에 추가
+                data_future = data.filter(like=f"future")  # future 정보 선택
+                toBeAppended = pd.DataFrame(
+                    index=data_future.index,
+                    data=data_future.values.squeeze(),
+                    columns=[f"{feature}_future{i:02d}" for i in range(1, 25)],
+                )
+                X_dummy = pd.concat([X_dummy, toBeAppended], axis=1)
+            else:
+                toBeAppended = pd.DataFrame(
+                    index=X_dummy.index,
+                    data=np.zeros((len(X_dummy), 24)),
+                    columns=[f"{feature}_future{i:02d}" for i in range(1, 25)],
+                )
+                X_dummy = pd.concat([X_dummy, toBeAppended], axis=1)
 
+    # merging finished!
+    # feedforward !
+    columns_lagging = [f"lag{i:02d}" for i in range(5, -1, -1)]
+    columns = columns_lagging + [f"future{i:02d}" for i in range(1, 25, 1)]
+    columns_reproduce = [f"lag{i:02d}" for i in range(6, -1, -1)]
 
-    # metric calculation
+    y_reproduce = y_reproduce.loc[X_dummy.index]
+    gt_TWH = gt_TWH.loc[X_dummy.index]
 
-    # bar graph drawing
+    for pred_idx in range(0, 24):
+        X_reproduce_tmp = pd.DataFrame(index=X_dummy.index, columns=X_reproduce.columns)
+
+        columns_tmp = columns[pred_idx : pred_idx + 7]
+
+        for col in X_reproduce_tmp:
+            # lag 몇인지 따라서 col_tmp에서 선택
+            idx = columns_reproduce.index(col.split("_")[-1])
+            col_from = f"{col.split('_')[0]}_{columns_tmp[idx]}"
+
+            X_reproduce_tmp[col] = X_dummy[col_from]
+
+        # 실제 feedforward할 때 residual lag00은 자동으로 고려 안하고 들어옴!
+        # 학습당시 돌렸던 column순서랑 정확히 일치해야함
+
+        # scaler for each feature
+        for scaler_key in scaler_reproduce.keys():
+            if "buoy" in scaler_key:
+                key = str(scaler_key).split("_")[0]
+            else:
+                key = str(scaler_key)
+            idxes_x = [
+                i for i, item in enumerate(X_reproduce_tmp.columns) if key in item
+            ]
+
+            for i in idxes_x:
+                X_reproduce_tmp.iloc[:, i] = (
+                    scaler_reproduce[scaler_key]
+                    .transform(np.expand_dims(X_reproduce_tmp.iloc[:, i], axis=1))
+                    .squeeze()
+                )
+
+        # 태풍정보
+        X_reproduce_tmp.loc[:, "isTyphoon"] = 0
+
+        # do inference!
+        infer_tmp = model_reproduce.predict(X_reproduce_tmp.values)
+        infer_tmp = apply_fn_each_feature_inverse(
+            cfg, scaler_reproduce, infer_tmp, y_reproduce.columns
+        )
+
+        # metric calculation
+        mask = np.flatnonzero(~y_reproduce.isna())
+        scores = calculate_metrics_regression(
+            obs=y_reproduce.iloc[mask], infer=infer_tmp[mask]
+        )
+
+    # TODO: 성능이 너무 개판인데 잘못된거 없는지 디버깅
+    # FIXME: bar graph drawing
+    print()
 
 
 if __name__ == "__main__":
