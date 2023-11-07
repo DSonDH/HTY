@@ -425,8 +425,8 @@ def get_TWHfuture_and_RESfuture(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
         y_residual.index, pd.Timedelta("60T")
     ), "There is missing timepoint. shift method will lead to nonsensical value!"
 
-    if "reproduce" in cfg.exp_name:
-        x.drop(columns=list(x.filter(regex="lag00").columns), inplace=True)
+# if "reproduce" in cfg.exp_name:  ?? reproduce던 predict던 lag00은 모두 씀. reproduce의 residual 하나만 안쓰지.
+    #     x_revised = x.drop(columns=list(x.filter(regex="lag00").columns), inplace=False)
 
     idx_original = y_residual.index.copy()
     y_TWH = pd.concat(
@@ -698,4 +698,4 @@ def replace_Xy_with_numerical_model(
                 # residual 없이 값 자체를 lag에만 덮어쓰기
                 X_nm[cols_X] = nm_data_lagg.values
 
-    return X_nm, y_nm
+    return X_nm, y_nm, nm_data_lagg, nm_data_future

@@ -128,7 +128,7 @@ def select_targets_and_draw_various_plots(
             "wh": [-0.1, 1.1],
             "ws": [-0.1, 3.1],
             "wp": [-0.1, 2.1],
-            "residual": [-0.1, 1.1],
+            "residual": [-0.1, 0.5],
         }
 
         feature_name_fullname = {
@@ -142,7 +142,7 @@ def select_targets_and_draw_various_plots(
         dataset = "trainSet" if cfg_base.analyze_trainSet else "testSet"
 
         if cfg.pred_feature in ["ws", "ap", "wh"]:
-            X_nm, y_nm = replace_Xy_with_numerical_model(
+            X_nm, y_nm, nm_data_lagg, nm_data_future = replace_Xy_with_numerical_model(
                 cfg, X_input.copy(), y_input.copy()
             )
 
@@ -271,6 +271,7 @@ def select_targets_and_draw_various_plots(
                 suptitle_size=20,
                 save_path=save_path,
             )
+
     return
 
     if cfg.draw_performance_bargraph:
@@ -768,7 +769,8 @@ def visualize_using_log(
         # check train results of best model (refit if needed)
         best_csv = get_train_result(cfg, study_path_to_date)
         # raise ValueError("Number of features of the model must "
-        # ValueError: Number of features of the model must match the input. Model n_features_ is 98 and input n_features is 79
+        # ValueError: Number of features of the model must match the input. 
+        # Model n_features_ is 98 and input n_features is 79
     else:
         # check test results of best model
         best_csv_str = f"{study_path_to_date}/obs_pred_allCV_best_{cfg.site}.csv"
@@ -901,35 +903,38 @@ if __name__ == "__main__":
             cfg_base.analyze_trainSet = True
         else:
             cfg_base.analyze_trainSet = False
+        
+        for feature in cfg_base.pred_features:
+            cfg_base.pred_feature = feature
 
-        for station in cfg_base.stations:
-            cfg_base.station = station
+            for station in cfg_base.stations:
+                cfg_base.station = station
 
-            if "reproduce" in cfg_base.exp_name:
-                sites = ["allSite"]
-            else:
-                csvs = os.listdir(f"{cfg_base.data_path}/{cfg_base.station}/해양기상부이")
-                sites = [item.split("_")[-1][:-4] for item in csvs]
-            cfg_base.sites = sites
+                if (
+                    "reproduce" in cfg_base.exp_name
+                    or cfg_base.pred_feature == "residual"
+                ):
+                    sites = ["allSite"]
+                else:
+                    csvs = os.listdir(f"{cfg_base.data_path}/{cfg_base.station}/해양기상부이")
+                    sites = [item.split("_")[-1][:-4] for item in csvs]
+                cfg_base.sites = sites
 
-            for site in sites:
-                cfg_base.site = site
+                for site in sites:
+                    cfg_base.site = site
 
-                for model_version in cfg_base.model_versions:
-                    cfg = cfg_base.copy()
-                    cfg.processed_obs_path = (
-                        f"{cfg.processed_obs_path}/{station}_{cfg.data_obs_suffix}.pkl"
-                    )
+                    for model_version in cfg_base.model_versions:
+                        cfg = cfg_base.copy()
+                        cfg.processed_obs_path = (
+                            f"{cfg.processed_obs_path}/"
+                            + f"{station}_{cfg.data_obs_suffix}.pkl"
+                        )
 
-                    for pred_hour_idx, pred_hour in enumerate(pred_hours):
-                        cfg.pred_hour = pred_hour
-                        cfg.pred_hour_decoded = cfg.pred_hours_decoded[pred_hour_idx]
-
-                        for feature in cfg.pred_features:
-                            # if feature == "wp":
-                            #     continue
-
-                            cfg.pred_feature = feature
+                        for pred_hour_idx, pred_hour in enumerate(pred_hours):
+                            cfg.pred_hour = pred_hour
+                            cfg.pred_hour_decoded = cfg.pred_hours_decoded[
+                                pred_hour_idx
+                            ]
                             cfg.model_version = model_version
 
                             df_record = visualize_using_log(cfg, roc, df_record)

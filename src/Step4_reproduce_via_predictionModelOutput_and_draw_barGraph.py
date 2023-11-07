@@ -335,8 +335,8 @@ if __name__ == "__main__":
     cfg_base = OmegaConf.load(f"./conf/{args.config_name}")
     cfg_base.is_step4 = True
     assert (
-        "step4" in cfg_base.exp_name
-        and cfg_base.step4.exp_name_predict is not None
+        # "step4" in cfg_base.exp_name
+        cfg_base.step4.exp_name_predict is not None
         and cfg_base.step4.exp_name_reproduce is not None
     ), "this code is only for step4: reproduce TWH with predicted features"
     cfg_base.pred_hours = ["range(1_24_1)"]

@@ -5,6 +5,11 @@ is_singlerun: false
 exp_name: predict_HeadOnce_noWP_obsNMresidual_debug  # predict / reproduce
 # FIXME: experiment name
 
+is_step4: false
+step4:
+  exp_name_predict: predict_HeadOnce_noWP
+  exp_name_reproduce: reproduce_HeadOnce_noWP
+
 gpu_index: 2 #FIXME:
 
 on_debug: true  # FIXME:  
