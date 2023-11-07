@@ -104,9 +104,6 @@ def evaluate_kfoldCV_ML(
     """
     kfold evaluation 방식이므로, k개 연도를 돌아가면서 평가함
     """
-    if "reproduce" in cfg.exp_name:
-        assert len(X_obs.filter(like="lag00").columns) == 0, "lag00 should be only in y"
-
     if X_obs is not None:
         assert X_obs.dtypes.value_counts().size > 0, "No any feature is remained !"
 
@@ -188,7 +185,7 @@ def evaluate_kfoldCV_ML(
     for train_idx, valid_idx, test_idx in cv.split(X_obs, y_obs):
         cv_idx += 1
 
-        for pred_feat in cfg.pred_feature:
+        for pred_feat in cfg.pred_features:
             y_df_tmp = y_obs.filter(like=pred_feat)
             assert is_df_column_sorted_in_timeOrder(
                 cfg, y_df_tmp, is_future=True
@@ -404,7 +401,7 @@ def evaluate_kfoldCV_ML(
             axis=1,
         )
         X_obs2 = X_obs.copy()  # returning-a-view-versus-a-copy warining없애려고 이짓 함...
-        X_obs2.loc[:, "is_typhoon2"] = meta["is_typhoon"].copy().values
+        X_obs2.loc[:, "is_typhoon"] = meta["is_typhoon"].copy().values
         X_obs = X_obs2
 
         # fit 과정에 사용할 값들 적용

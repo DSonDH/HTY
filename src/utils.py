@@ -257,27 +257,27 @@ def _get_fitted_transformer(data_train, fn_name: str) -> object:
 def apply_fn_each_feature_inverse(
     cfg: OmegaConf,
     transformers: dict,
-    d_te: np.ndarray,
+    data: np.ndarray,
     y_features: list,
 ) -> tuple:
     """Apply inverse transform for each feature only for test y set"""
-    assert d_te is not None, "invalid inverse target"
+    assert data is not None, "invalid inverse target"
 
     y_features_unique = set([item.split("_")[0] for item in y_features])
 
     for feat_name in y_features_unique:
         transformer_tmp = transformers[feat_name]
 
-        if d_te.ndim == 1:
-            d_te = transformer_tmp.inverse_transform(np.expand_dims(d_te, axis=1))
+        if data.ndim == 1:
+            data = transformer_tmp.inverse_transform(np.expand_dims(data, axis=1))
         else:
             idxes_y = [i for i, item in enumerate(y_features) if feat_name in item]
             for tmp_idx in idxes_y:
-                d_te[:, tmp_idx] = transformer_tmp.inverse_transform(
-                    np.expand_dims(d_te[:, tmp_idx], axis=1)
+                data[:, tmp_idx] = transformer_tmp.inverse_transform(
+                    np.expand_dims(data[:, tmp_idx], axis=1)
                 ).squeeze()
 
-    return d_te
+    return data
 
 
 def _transform_one_feature_each_timePoint(

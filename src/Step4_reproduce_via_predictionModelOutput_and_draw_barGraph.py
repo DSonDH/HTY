@@ -54,6 +54,7 @@ def reproduce_using_prediction_readingLog(
         feature_list += "riverHeight"
     cfg.is_timeseries_forecast = True
     cfg.model_name = "lgb"
+    cfg.pred_features = ["ap", "ws", "wh", "residual"]
     cfg.processed_obs_path = (
         f"{processed_obs_path}/{cfg.station}_" + f"{cfg.data_obs_suffix}_predict.pkl"
     )
@@ -151,6 +152,12 @@ def reproduce_using_prediction_readingLog(
             f"data/processed/step4_meta/X_predict_dict_{cfg.station}.pkl"
         )
 
+    # ==========================================================================
+    # TODO reproduction 작업
+    # ==========================================================================
+    cfg.is_timeseries_forecast = False
+    cfg.do_diff_input = False
+
     # 요소 인덱스가 조금씩 달라서 맞추는 작업
     itsct = None
     for key in X_predict_dict.keys():
@@ -188,6 +195,7 @@ def reproduce_using_prediction_readingLog(
     names = get_singleColName_from_multiCol(X_reproduce.columns)
     X_reproduce = X_reproduce.set_axis(names, axis=1)
 
+    # 실제 reproduce 전처리 과정 중 하나 : 불필요한 입력 자료 제거
     column_select = []
     for col in X_reproduce.columns:
         for item in cfg.input_features:
@@ -199,19 +207,21 @@ def reproduce_using_prediction_readingLog(
     y_reproduce = Xy_reproduce["y_residual"]
     gt_TWH = Xy_reproduce["y_TWH"].reset_index().set_index("Time")
 
-    # FIXME: 장항 한정, riverHeight는 예측값으로 넣기
     intersect = X_reproduce.index.intersection(
         X_predict_dict[list(X_predict_dict.keys())[0]].index
     )
-    X_dummy = X_reproduce.copy().loc[intersect]
-    for feat in X_dummy.filter(like="lag06").columns:
+
+    # X_dump에 예측자료 함께 쌓을것임
+    X_dump = X_reproduce.copy().loc[intersect]
+    lagging_features = X_dump.filter(like="lag06").columns
+    for feat in lagging_features:
         if "buoyKMA" in feat:
-            site = sites[int(feat.split("_")[0][-1]) - 1]
+            site_kor = sites[int(feat.split("_")[0][-1]) - 1]
             feature = feat.split("_")[0].split("-")[0]
-            data = X_predict_dict[f"{cfg.station}_{site}_{feature}"].loc[intersect]
+            data = X_predict_dict[f"{cfg.station}_{site_kor}_{feature}"].loc[intersect]
             data = data.filter(like=f"future")  # future 정보 선택
 
-            site_idx = sites.index(site) + 1
+            site_idx = sites.index(site_kor) + 1
             toBeAppended = pd.DataFrame(
                 index=data.index,
                 data=data.values.squeeze(),
@@ -219,7 +229,8 @@ def reproduce_using_prediction_readingLog(
                     f"{feature}-buoyKMA{site_idx}_future{i:02d}" for i in range(1, 25)
                 ],
             )
-            X_dummy = pd.concat([X_dummy, toBeAppended], axis=1)
+
+            X_dump = pd.concat([X_dump, toBeAppended], axis=1)
 
         else:
             feature = feat.split("_")[0]
@@ -241,7 +252,7 @@ def reproduce_using_prediction_readingLog(
                     data=data_lag00.values.squeeze(),
                     columns=[f"{feature}_lag00"],
                 )
-                X_dummy = pd.concat([X_dummy, toBeAppended], axis=1)
+                X_dump = pd.concat([X_dump, toBeAppended], axis=1)
 
                 # future inferenced residual값 X_reproduce2에 추가
                 data_future = data.filter(like=f"future")  # future 정보 선택
@@ -250,14 +261,14 @@ def reproduce_using_prediction_readingLog(
                     data=data_future.values.squeeze(),
                     columns=[f"{feature}_future{i:02d}" for i in range(1, 25)],
                 )
-                X_dummy = pd.concat([X_dummy, toBeAppended], axis=1)
+                X_dump = pd.concat([X_dump, toBeAppended], axis=1)
             else:
                 toBeAppended = pd.DataFrame(
-                    index=X_dummy.index,
-                    data=np.zeros((len(X_dummy), 24)),
+                    index=X_dump.index,
+                    data=np.zeros((len(X_dump), 24)),
                     columns=[f"{feature}_future{i:02d}" for i in range(1, 25)],
                 )
-                X_dummy = pd.concat([X_dummy, toBeAppended], axis=1)
+                X_dump = pd.concat([X_dump, toBeAppended], axis=1)
 
     # merging finished!
     # feedforward !
@@ -265,11 +276,18 @@ def reproduce_using_prediction_readingLog(
     columns = columns_lagging + [f"future{i:02d}" for i in range(1, 25, 1)]
     columns_reproduce = [f"lag{i:02d}" for i in range(6, -1, -1)]
 
-    y_reproduce = y_reproduce.loc[X_dummy.index]
-    gt_TWH = gt_TWH.loc[X_dummy.index]
+    y_reproduce = y_reproduce.loc[X_dump.index]
+    gt_TWH = gt_TWH.loc[X_dump.index]
 
+    # remove nan
+    mask = np.flatnonzero(~y_reproduce.isna())
+    y_reproduce = y_reproduce.iloc[mask]
+    X_dump = X_dump.iloc[mask]
+    gt_TWH = gt_TWH.iloc[mask]
+
+    df_final = pd.DataFrame(index=y_reproduce.index)
     for pred_idx in range(0, 24):
-        X_reproduce_tmp = pd.DataFrame(index=X_dummy.index, columns=X_reproduce.columns)
+        X_reproduce_tmp = pd.DataFrame(index=X_dump.index, columns=X_reproduce.columns)
 
         columns_tmp = columns[pred_idx : pred_idx + 7]
 
@@ -278,20 +296,38 @@ def reproduce_using_prediction_readingLog(
             idx = columns_reproduce.index(col.split("_")[-1])
             col_from = f"{col.split('_')[0]}_{columns_tmp[idx]}"
 
-            X_reproduce_tmp[col] = X_dummy[col_from]
+            X_reproduce_tmp[col] = X_dump[col_from]
 
-        # 실제 feedforward할 때 residual lag00은 자동으로 고려 안하고 들어옴!
         # 학습당시 돌렸던 column순서랑 정확히 일치해야함
+        assert (
+            len(X_reproduce_tmp.filter(like="residual_lag00").columns) == 0
+        ), "residual lag00은 고려 안함!"
+        assert (
+            X_reproduce_tmp.isna().any(axis=1).sum() == 0
+        ), "nan was generated from mysterious source ..."
+
+
+
+
+
+        test = X_dump.filter(like="ws-buoyKMA2")
+        test.iloc[0, :]
+        test.iloc[:31, 0]
+
+
+
+
+
+
 
         # scaler for each feature
         for scaler_key in scaler_reproduce.keys():
-            if "buoy" in scaler_key:
-                key = str(scaler_key).split("_")[0]
-            else:
-                key = str(scaler_key)
+            key = str(scaler_key)
             idxes_x = [
                 i for i, item in enumerate(X_reproduce_tmp.columns) if key in item
             ]
+
+            X_reproduce_tmp.iloc[:, idxes_x]
 
             for i in idxes_x:
                 X_reproduce_tmp.iloc[:, i] = (
@@ -305,19 +341,26 @@ def reproduce_using_prediction_readingLog(
 
         # do inference!
         infer_tmp = model_reproduce.predict(X_reproduce_tmp.values)
-        infer_tmp = apply_fn_each_feature_inverse(
+
+        # inverse transform !
+        # FIXME: 왜 inverse transform 두번 해야지 정상 성능범위로 들어오는거 같지 ?
+        infer_tmp2 = apply_fn_each_feature_inverse(
             cfg, scaler_reproduce, infer_tmp, y_reproduce.columns
         )
 
         # metric calculation
-        mask = np.flatnonzero(~y_reproduce.isna())
-        scores = calculate_metrics_regression(
-            obs=y_reproduce.iloc[mask], infer=infer_tmp[mask]
-        )
+        scores = calculate_metrics_regression(obs=y_reproduce.values, infer=infer_tmp2)
 
-    # TODO: 성능이 너무 개판인데 잘못된거 없는지 디버깅
+        df_final.loc[:, f"residual_gt{pred_idx + 1:02d}"] = y_reproduce.values
+        df_final.loc[:, f"residual_infer{pred_idx + 1:02d}"] = infer_tmp
+        df_final.loc[:, f"TWH_infer{pred_idx + 1:02d}"] = gt_TWH.values
+
+        print(f"pred hour {pred_idx + 1} : {scores}")
+
+    df_final.to_csv("data/processed/step4_meta/df_final.csv")
     # FIXME: bar graph drawing
-    print()
+
+    print(df_final)
 
 
 if __name__ == "__main__":
