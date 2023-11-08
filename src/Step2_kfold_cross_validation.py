@@ -185,12 +185,6 @@ def evaluate_kfoldCV_ML(
     for train_idx, valid_idx, test_idx in cv.split(X_obs, y_obs):
         cv_idx += 1
 
-        for pred_feat in cfg.pred_features:
-            y_df_tmp = y_obs.filter(like=pred_feat)
-            assert is_df_column_sorted_in_timeOrder(
-                cfg, y_df_tmp, is_future=True
-            ), f"time series '{in_feat}' order should be reordered!"
-
         if cfg.is_regressor or ("xgb" in cfg.model_name):
             X_tr = X_obs.iloc[train_idx].values
             y_tr = y_obs.iloc[train_idx].values
@@ -246,6 +240,7 @@ def evaluate_kfoldCV_ML(
                     y_tr,
                     y_val,
                     y_te,
+                    given_transformers=fn_scale,
                 )
             else:
                 (fn_dist, X_tr, X_val, X_te, y_tr, y_val, y_te) = apply_transformer(
@@ -297,20 +292,6 @@ def evaluate_kfoldCV_ML(
                 )
 
             transformer_stack.append(fn_scale)
-
-        # When using sklearn pipeline
-        # fit_params[f"{model.steps[-1][0]}__sample_weight"] = class_weight[
-        #     train_idx
-        # ]  # when class weight is applied
-        # if cfg.model_name in ["lgb", "rf"]:
-        #     fit_params[f"{model.steps[-1][0]}__eval_set"] = [
-        #         (X_tr, y_tr),
-        #         (X_val, y_val),
-        #     ]
-        #     fit_params[f"{model.steps[-1][0]}__callbacks"] = [log_evaluation(-1)]
-        # else:
-        #     fit_params[f"{model.steps[-1][0]}__eval_set"] = [(X_val, y_val)]
-        # model.fit(X_tr, y_tr, **fit_params)
 
         if cfg.do_diff_input:
             assert "reproduce" not in cfg.exp_name, "None sensical experiment setting!"
@@ -517,6 +498,7 @@ def evaluate_kfoldCV_ML(
                 f"results/feature_importance/feature_importance_sum_{cfg.station}_{cfg.exp_name}.csv"
             )
 
+        # get testset result
         if cfg.analyze_trainSet:
             # training이라도 제대로 됬는지 확인하기위해
             infer_test = model.predict(np.concatenate([X_tr, X_val], axis=0))
@@ -527,6 +509,7 @@ def evaluate_kfoldCV_ML(
         else:
             infer_test = model.predict(X_te)
 
+        # test result sanity check
         if cfg.is_timeseries_forecast:
             if cfg.num_outputs > 1:
                 assert infer_test.ndim == 3, "Invalid test result shape!"
@@ -538,7 +521,7 @@ def evaluate_kfoldCV_ML(
             else:
                 assert infer_test.ndim == 1, "Invalid test result shape!"
 
-        # get test score
+        # post-process inference output
         try:
             assert ~np.isnan(y_te).any(), "nan wasn't removed !"
         except:
@@ -555,6 +538,8 @@ def evaluate_kfoldCV_ML(
 
             for _ in range(len(transformer_stack)):
                 # y 가 single feature이고, X안에 있는 특징이라는 가정.
+                # FIXME y_obs라는 dataFrame을 가지고 있어서 쓴거지,
+                # y_te를 inverse_scaling해서 써야함. y_te 스케일링된 상태이므로 실수할 수 있음.
                 infer_test = apply_fn_each_feature_inverse(
                     cfg, transformer_stack.pop(-1), infer_test, y_obs.columns
                 )

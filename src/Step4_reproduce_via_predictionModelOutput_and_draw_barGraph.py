@@ -46,15 +46,15 @@ def reproduce_using_prediction_readingLog(
 
     # =====================================
     # cfg.station에 해당하는 모든 site추려서 for loop으로 불러오기
-    feature_list = ["ap", "wh", "ws", "residual"]
+    pred_feature_list = ["ap", "wh", "ws", "residual"]
 
     processed_obs_path = cfg.processed_obs_path
 
     if cfg.station == "Janghang":
-        feature_list += "riverHeight"
+        pred_feature_list.append("riverHeight")
+
     cfg.is_timeseries_forecast = True
     cfg.model_name = "lgb"
-    cfg.pred_features = ["ap", "ws", "wh", "residual"]
     cfg.processed_obs_path = (
         f"{processed_obs_path}/{cfg.station}_" + f"{cfg.data_obs_suffix}_predict.pkl"
     )
@@ -69,13 +69,15 @@ def reproduce_using_prediction_readingLog(
         f"data/processed/step4_meta/X_predict_dict_{cfg.station}.pkl"
     ):
         X_predict_dict = {}
-        for feature in feature_list:
+        for feature in pred_feature_list:
+            cfg.pred_feature = feature
+            cfg.pred_features = feature
+
             if feature == "residual":
                 sites = ["allSite"]
             else:
                 csvs = os.listdir(f"{cfg_base.data_path}/{cfg_base.station}/해양기상부이")
                 sites = [item.split("_")[-1][:-4] for item in csvs]
-                cfg.pred_feature = feature
                 cfg.y_keyword = "buoyKMA"
 
             cfg.sites = sites
@@ -152,9 +154,12 @@ def reproduce_using_prediction_readingLog(
             f"data/processed/step4_meta/X_predict_dict_{cfg.station}.pkl"
         )
 
+    #
     # ==========================================================================
     # TODO reproduction 작업
     # ==========================================================================
+    #
+
     cfg.is_timeseries_forecast = False
     cfg.do_diff_input = False
 
@@ -291,7 +296,7 @@ def reproduce_using_prediction_readingLog(
 
         columns_tmp = columns[pred_idx : pred_idx + 7]
 
-        for col in X_reproduce_tmp:
+        for col in X_reproduce_tmp.columns:
             # lag 몇인지 따라서 col_tmp에서 선택
             idx = columns_reproduce.index(col.split("_")[-1])
             col_from = f"{col.split('_')[0]}_{columns_tmp[idx]}"
@@ -306,28 +311,17 @@ def reproduce_using_prediction_readingLog(
             X_reproduce_tmp.isna().any(axis=1).sum() == 0
         ), "nan was generated from mysterious source ..."
 
-
-
-
-
-        test = X_dump.filter(like="ws-buoyKMA2")
-        test.iloc[0, :]
-        test.iloc[:31, 0]
-
-
-
-
-
-
-
         # scaler for each feature
         for scaler_key in scaler_reproduce.keys():
             key = str(scaler_key)
+
+            if key == "residual":
+                # FIXME: remove it after retraining...
+                continue
+
             idxes_x = [
                 i for i, item in enumerate(X_reproduce_tmp.columns) if key in item
             ]
-
-            X_reproduce_tmp.iloc[:, idxes_x]
 
             for i in idxes_x:
                 X_reproduce_tmp.iloc[:, i] = (
@@ -343,22 +337,41 @@ def reproduce_using_prediction_readingLog(
         infer_tmp = model_reproduce.predict(X_reproduce_tmp.values)
 
         # inverse transform !
-        # FIXME: 왜 inverse transform 두번 해야지 정상 성능범위로 들어오는거 같지 ?
         infer_tmp2 = apply_fn_each_feature_inverse(
             cfg, scaler_reproduce, infer_tmp, y_reproduce.columns
         )
 
         # metric calculation
-        scores = calculate_metrics_regression(obs=y_reproduce.values, infer=infer_tmp2)
+        y_reproduce_tmp = y_reproduce.shift(periods=-(pred_idx + 1), freq="60T")
 
-        df_final.loc[:, f"residual_gt{pred_idx + 1:02d}"] = y_reproduce.values
-        df_final.loc[:, f"residual_infer{pred_idx + 1:02d}"] = infer_tmp
-        df_final.loc[:, f"TWH_infer{pred_idx + 1:02d}"] = gt_TWH.values
+        intersection_y = y_reproduce.index.intersection(y_reproduce_tmp.index)
+
+        y_reproduce_tmp = y_reproduce_tmp.loc[intersection_y]
+        print(len(intersection_y))
+
+        itsct_yIdx = [y_reproduce.index.get_loc(item) for item in intersection_y]
+
+        assert len(itsct_yIdx) == len(intersection_y)
+        infer_tmp2 = infer_tmp2[itsct_yIdx]
+
+        scores = calculate_metrics_regression(obs=y_reproduce_tmp, infer=infer_tmp2)
+        
+        # record final scores
+        df_final.loc[
+            y_reproduce_tmp.index, f"residual_gt{pred_idx + 1:02d}"
+        ] = y_reproduce_tmp.values
+        df_final.loc[
+            y_reproduce_tmp.index, f"residual_infer{pred_idx + 1:02d}"
+        ] = infer_tmp2
+        df_final.loc[
+            y_reproduce_tmp.index, f"TWH_infer{pred_idx + 1:02d}"
+        ] = gt_TWH.loc[intersection_y].values
 
         print(f"pred hour {pred_idx + 1} : {scores}")
 
     df_final.to_csv("data/processed/step4_meta/df_final.csv")
-    # FIXME: bar graph drawing
+    
+    # TODO: bar graph drawing
 
     print(df_final)
 

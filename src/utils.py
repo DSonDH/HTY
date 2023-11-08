@@ -260,7 +260,11 @@ def apply_fn_each_feature_inverse(
     data: np.ndarray,
     y_features: list,
 ) -> tuple:
-    """Apply inverse transform for each feature only for test y set"""
+    """Apply inverse transform for each feature only for test y set
+    scaling 대상의 어떤 인덱스가 어떤 특징인지 모르니까
+    그걸 알기위해 y_feature를 함께 활용함
+    """
+
     assert data is not None, "invalid inverse target"
 
     y_features_unique = set([item.split("_")[0] for item in y_features])
@@ -337,6 +341,7 @@ def apply_transformer(
 ) -> tuple:
     """Apply scaler or distribution-transformer
     TODO: dl에서 3차원 시계열 자료 transformer 적용
+    TODO: scaler적용 안된 feature 있으면 크래시나기? 혹은 warning? or just print?
 
         scaler, dist-transformer 둘 다 transformer 또는 fn로 지칭함.
     Case:
@@ -345,22 +350,23 @@ def apply_transformer(
             time lagging이 있다면, lag00으로 모든 lag time point를 변형함.
                 y도 lag00으로 일괄 처리함.
     """
-    if "TWH" and not cfg.is_timeseries_forecast:
-        y_features_unique = set(
-            [item.split("_")[0] for item in y_obs.filter(like="00").columns]
-        )
-    else:
-        y_features_unique = set(
-            [item.split("_")[-1] for item in y_obs.filter(like="01").columns]
-        )
-    if "reproduce" in cfg.exp_name and cfg.reproduce.train_with == "step1Te":
-        X_features_unique = set(
-            [item.split("_")[-1] for item in X_obs.filter(like="01").columns]
-        )
-    else:
-        X_features_unique = set(
-            [item.split("_")[0] for item in X_obs.filter(like="00").columns]
-        )
+    # unique feature of y
+    assert (
+        "reproduce" in cfg.exp_name or "predict" in cfg.exp_name
+    ), "Invalid experiment name!"
+    filter_x = "01" if "reproduce" in cfg.exp_name else "00"
+    filter_y = "00" if "reproduce" in cfg.exp_name else "01"
+
+    # unique feature of x
+    # reproduce : 각 특징별 lag00로 scaling, residual은 lag01로 scaling
+    X_features_unique = set(
+        [item.split("_")[0] for item in X_obs.filter(like=filter_x).columns]
+    )
+
+    # unique feature of y
+    y_features_unique = set(
+        [item.split("_")[0] for item in y_obs.filter(like=filter_y).columns]
+    )
 
     if mode == "distribution_convert":
         transformer_name = cfg.dist_transform_fn
@@ -370,9 +376,9 @@ def apply_transformer(
         raise ValueError("Unknown distribution transforming option!")
 
     """ 
-        X의 하나의 feature에 대해, 처음 시간을 기준 분포로 잡음.
-        이 기준 분포를 모든 시간대, 같은 특징의 y에 대해 일괄적용함 
-        * y 특징이 X에 없는 특수한 경우라면 y 학습자료로 자체 scaling
+    X의 하나의 feature에 대해, 처음 시간을 기준 분포로 잡음.
+    이 기준 분포를 모든 시간대, 같은 특징의 y에 대해 일괄적용함 
+    * y 특징이 X에 없는 특수한 경우라면 y 학습자료로 자체 scaling
     """
 
     # 특징별로 따로 떼서 적용함.
@@ -398,7 +404,6 @@ def apply_transformer(
 
         # regressor면 y에도 scaler 적용!
         # multi-output y 면 각각의 output 종류별로 각각의 시간에 transform 적용
-        # X에 없는 feature / output이 y에 있지 않다는 가정!
         if cfg.is_regressor:
             # 모든 lagging 다 가져와서 같이 처리
             idxes_y = [i for i, item in enumerate(y_obs.columns) if feat_x in item]

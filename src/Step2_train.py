@@ -130,8 +130,20 @@ def main():
 
     cfg_base = OmegaConf.load(f"./conf/{args.config_name}")
 
+    """
+    #TODO
+    #TODO:
+    #FIXME:
+    아래처럼, 주로 쓰는 실험 세팅 두세개에 대해서 미리 명세를 세팅해놓는게
+    config.yaml을 일일히 쓰는것 보다 실수가 많이 줄어들고 편하다.
+    => 아래처럼 메인함수에 쓰지 말고, 따로 config를 만들어서 관리하는게 나을지 고민해보기
+    #FIXME:
+    #TODO:
+    #FIXME
+    """
+
     if "obsNMresidual" in cfg_base.exp_name:
-        assert "predict" in cfg_base.exp_name, "obsNMresidual is only for predict task!" 
+        assert "predict" in cfg_base.exp_name, "obsNMresidual is only for predict task!"
 
     if "reproduce" in cfg_base.exp_name:
         assert not cfg_base.each_input_feature, "일단은 모든 4가지 input feature 쓰기로 함"
@@ -140,12 +152,14 @@ def main():
             + "iter / chain 방식으로는 불가능함 ! 즉 each model로 5to1만 상식적인 구현"
         )
         cfg_base.pred_hours = [0]
+        cfg_base.pred_features = ["residual"]
         cfg_base.is_timeseries_forecast = False
         cfg_base.do_diff_input = False
         cfg_base.y_keyword = "residual"
         cfg_base.data_obs_suffix += "_reproduce"
     else:
         cfg_base.pred_hours = ["range(1_24_1)"]
+        cfg_base.pred_features = ["ap", "wh", "ws", "residual"]
         cfg_base.is_timeseries_forecast = True
         if "obsNMresidual" in cfg_base.exp_name:
             cfg_base.do_diff_input = False
@@ -227,6 +241,7 @@ def main():
             for site in sites:
                 print(f"\n\n{'=' * 20} now experimenting {'=' * 20}")
                 print(f"exp_name : {cfg.exp_name}")
+                print(f"station : {cfg.station}")
                 for k, v in i_var.items():
                     print(f"{k} : {v}")
                 print(f"site : {site}")

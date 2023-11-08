@@ -2,19 +2,19 @@
 # model 관련 설정, tuning 범위 설정 : 별도의 모델별 config에서 설정하고 나중에 합침.
 
 is_singlerun: false
-exp_name: reproduce_HeadOnce_noWP_debug  # predict / reproduce
+exp_name: reproduce_HeadOnce_noWP2  # predict / reproduce
 # FIXME: experiment name
+
+gpu_index: 2 #FIXME:
+
+on_debug: false  # FIXME:  
+debug_N_trial: 2
+# debug면 dl train, val 횟수 1회씩, n_trials 2회로 바꿈.
 
 is_step4: false
 step4:
   exp_name_predict: predict_HeadOnce_noWP
   exp_name_reproduce: reproduce_HeadOnce_noWP
-
-gpu_index: 2 #FIXME:
-
-on_debug: true  # FIXME:  
-debug_N_trial: 2
-# debug면 dl train, val 횟수 1회씩, n_trials 2회로 바꿈.
 
 n_trials: 5  # FIXME 나중에 성능 좀 나온다 싶으면 올리기.
 # n_trials: hyper-parameter tuning 몇번 돌릴지 설정.
@@ -38,7 +38,7 @@ check_feature_importance: false
 # 항별로 pred_features에 예외가 생겨서 station는 따로 for loop 돌림
 for_loop_items: [pred_features, model_versions, models, pred_hours]
 stations: [Incheon, Janghang, Tongyeong, ]  # FIXME:
-pred_features: [residual, ] # FIXME: ap, ws, wh , residual  # wp, 
+pred_features: [ap, ws, wh , residual, ] # FIXME: ap, ws, wh , residual  # wp, 
 input_features: [ap, ws, wh , residual, rain, solarRadiation, riverHeight]
 input_feature_kor: [기압, 풍속, 파고, 조위잔차, 강수량, 일사량, 강수위]
 
