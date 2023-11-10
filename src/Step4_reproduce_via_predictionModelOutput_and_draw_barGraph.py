@@ -47,6 +47,11 @@ def reproduce_using_prediction_readingLog(
     else:
         train_or_test = "testSet"
 
+    if not os.path.exists(cfg.meta_save_path):
+        os.makedirs(cfg.meta_save_path)
+        
+    pickle_fileName = f"X_predict_dict_{cfg.station}_{train_or_test}.pkl"
+
     processed_obs_path = cfg.processed_obs_path
 
     pred_feature_list = ["ap", "wh", "ws", "residual"]
@@ -65,9 +70,7 @@ def reproduce_using_prediction_readingLog(
     else:
         cfg.do_diff_input = True
 
-    if not os.path.exists(
-        f"data/processed/step4_meta/X_predict_dict_{cfg.station}_{train_or_test}.pkl"
-    ):
+    if not os.path.exists(f"{cfg.meta_save_path}/{pickle_fileName}"):
         X_predict_dict = {}
         for feature in pred_feature_list:
             cfg.pred_feature = feature
@@ -159,14 +162,9 @@ def reproduce_using_prediction_readingLog(
                     len(oneFeat_oneSite.columns) == 31
                 ), "input or inference time has missing informations!"
 
-        joblib.dump(
-            X_predict_dict,
-            f"data/processed/step4_meta/X_predict_dict_{cfg.station}_{train_or_test}.pkl",
-        )
+        joblib.dump(X_predict_dict, f"{cfg.meta_save_path}/{pickle_fileName}")
     else:
-        X_predict_dict = joblib.load(
-            f"data/processed/step4_meta/X_predict_dict_{cfg.station}_{train_or_test}.pkl"
-        )
+        X_predict_dict = joblib.load(f"{cfg.meta_save_path}/{pickle_fileName}")
 
     #
     # ==========================================================================
@@ -378,8 +376,9 @@ def reproduce_using_prediction_readingLog(
 
         print(f"pred hour {pred_idx + 1} : {scores}")
 
+    
     df_final.to_csv(
-        f"data/processed/step4_meta/df_TWHbyPredAIModel_{cfg.station}_{train_or_test}.csv"
+        f"{cfg.meta_save_path}/df_TWHbyPredAIModel_{cfg.station}_{train_or_test}.csv"
     )
     print(df_final)
 
@@ -398,6 +397,8 @@ if __name__ == "__main__":
 
     cfg_base = OmegaConf.load(f"./conf/{args.config_name}")
     cfg_base.is_step4 = True
+    cfg_base.meta_save_path = f"data/processed/step4_meta/{cfg_base.exp_name}"
+
     assert (
         # "step4" in cfg_base.exp_name
         cfg_base.step4.exp_name_predict is not None
@@ -440,7 +441,7 @@ if __name__ == "__main__":
                 print(f"{'=' * 60}")
 
                 if not os.path.exists(
-                    f"data/processed/step4_meta/df_TWHbyPredAIModel_{cfg.station}_{dataSet}.csv"
+                    f"{cfg.meta_save_path}/df_TWHbyPredAIModel_{cfg.station}_{dataSet}.csv"
                 ):
                     reproduce_using_prediction_readingLog(cfg, roc)
 
@@ -452,7 +453,7 @@ if __name__ == "__main__":
                 cfg.pred_feature = "residual"
 
                 df = pd.read_csv(
-                    f"data/processed/step4_meta/df_TWHbyPredAIModel_{cfg.station}_{dataSet}.csv",
+                    f"{cfg.meta_save_path}/df_TWHbyPredAIModel_{cfg.station}_{dataSet}.csv",
                     index_col="Unnamed: 0",
                 )
                 df.index = pd.to_datetime(df.index)
@@ -462,8 +463,8 @@ if __name__ == "__main__":
                 TWH_gt = df.filter(like="TWH_gt")
 
                 for target in ["residual", "TWH"]:
-                    r2_list = []
                     rmse_list = []
+                    corr_list = []
                     for time_idx in range(24):
                         if target == "residual":
                             gt_tmp = residual_gt.filter(like=f"{time_idx + 1 :02d}")
@@ -491,7 +492,7 @@ if __name__ == "__main__":
                         )
                         print(scores)
                         rmse_list.append(scores["rmse"])
-                        r2_list.append(scores["r2"])
+                        corr_list.append(scores["corr"])
 
                     Y_RANGE = {
                         "ap": [-0.1, 5.1],
@@ -521,12 +522,14 @@ if __name__ == "__main__":
                     plot_score_per_prediciton_time_1barGraph(
                         x,
                         rmse_list,
-                        r2_list,
+                        corr_list,
                         data1_label="AImodel",
                         x_ticks=x_ticks,
                         xticklabels=xticklabels,
                         y_range=Y_RANGE[cfg.pred_feature],
                         color_data1="gray",
+                        y_label1="rmse",
+                        y_label2="corr",
                         ylabel_size=15,
                         suptitle=f"{cfg.station} {target}",
                         suptitle_size=20,

@@ -109,7 +109,9 @@ step 3. get final performance or visualize results
 
 
   # TODO list 
-  1. 수치모델잔차모델 성능 역시 1번처럼 bar graph로 변환해보고 기존 예측모델이랑 그래프로 성능 비교
+  1. final 예측 시계열 그려보기
+  2. 수치모델 final 예측 시계열 그려보기
+  
 
   way1 -> 수치모델 + 인공지능 모델로 하던지, 
   way2 -> 처음 몇 시간은 인공지능 나중 몇시간은 수치모델로 하던지 더 나은걸로 하겠다고 하기

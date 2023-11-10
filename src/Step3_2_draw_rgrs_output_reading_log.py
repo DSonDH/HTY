@@ -142,7 +142,7 @@ def select_targets_and_draw_various_plots(
         dataset = "trainSet" if cfg_base.analyze_trainSet else "testSet"
 
         if cfg.pred_feature in ["ws", "ap", "wh"]:
-            X_nm, y_nm, nm_data_lagg, nm_data_future = replace_Xy_with_numerical_model(
+            X_nm, y_nm, nm_data_lag, nm_data_future = replace_Xy_with_numerical_model(
                 cfg, X_input.copy(), y_input.copy()
             )
 

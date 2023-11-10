@@ -559,7 +559,16 @@ def evaluate_kfoldCV_ML(
         if "predict" in cfg.exp_name and (
             "obsNMresidual" in cfg.exp_name and cfg.pred_feature in ["ap", "ws", "wh"]
         ):
-            nm_data_future = meta["nm_data_future"].iloc[test_idx]
+            if cfg.analyze_trainSet:
+                nm_data_future = meta["nm_data_future"].iloc[
+                    np.concatenate([train_idx, valid_idx])
+                ]
+            else:
+                nm_data_future = meta["nm_data_future"].iloc[test_idx]
+
+            assert (
+                meta["nm_data_future"].iloc[train_idx].isna().any(axis=1).sum() == 0
+            ), "nan ......"
             infer_test = infer_test + nm_data_future.values
             obs = obs + nm_data_future.values
 

@@ -269,6 +269,7 @@ def main():
                     + f"{cfg.model_name}_{cfg.roc}/{cfg.run_mode}/{str_YMD}/{str_HMS}"
                 )
                 cfg.log_path = log_path
+                cfg.scaler_save_path = f"{cfg.log_path}"
 
                 study_name = (
                     f"./outputs/log_{cfg_base.exp_name}/"

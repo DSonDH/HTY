@@ -672,7 +672,7 @@ def replace_Xy_with_numerical_model(
             y_nm = y_nm.loc[intersection]
 
             # extract laging and future informations
-            nm_data_lagg, nm_data_future = get_Xlag_Xfuture(cfg, nm_tmp)
+            nm_data_lag, nm_data_future = get_Xlag_Xfuture(cfg, nm_tmp)
 
             # 덮어쓸 칼럼 이름 미리 뽑기
             cols_X = X_nm.filter(like=f"{feat}-{cfg.y_keyword}{site_idx}").columns
@@ -689,13 +689,13 @@ def replace_Xy_with_numerical_model(
                 cols_y = y_nm.filter(like=f"{feat}-{cfg.y_keyword}{site_idx}").columns
 
                 # residual 계산
-                X_nm[cols_X] -= nm_data_lagg.values
+                X_nm[cols_X] -= nm_data_lag.values
 
                 if len(cols_y) != 0:
                     y_nm[cols_y] -= nm_data_future.values
 
             else:
                 # residual 없이 값 자체를 lag에만 덮어쓰기
-                X_nm[cols_X] = nm_data_lagg.values
+                X_nm[cols_X] = nm_data_lag.values
 
-    return X_nm, y_nm, nm_data_lagg, nm_data_future
+    return X_nm, y_nm, nm_data_lag, nm_data_future

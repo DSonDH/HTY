@@ -194,13 +194,13 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
         # 대체할거면 싹 대체해야지 ... 안그러면 어차피 관측자료 모두 필요해서 결측생기면 모델 못돌리게 됨
         # ap, ws, wh모두 수치모델로 대체하되, 예측하려는 특징의 입력특징도 residual인걸로 하자.
 
-        X_nm, y_nm, nm_data_lagg, nm_data_future = replace_Xy_with_numerical_model(
+        X_nm, y_nm, nm_data_lag, nm_data_future = replace_Xy_with_numerical_model(
             cfg, X.copy(), y.copy()
         )
 
         for key in meta.keys():
             meta[key] = meta[key].loc[X_nm.index]
-        meta["nm_data_lagg"] = nm_data_lagg
+        meta["nm_data_lag"] = nm_data_lag
         meta["nm_data_future"] = nm_data_future
 
         X = X_nm.copy()
@@ -223,11 +223,23 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     # X2 = X[column_select]
 
     # remove nan for X and y
-    bool1 = X.isna().any(axis=1) if X.ndim > 1 else X.isna()
-    bool2 = y.isna().any(axis=1) if y.ndim > 1 else y.isna()
-    drop_mask = bool1 | bool2
+    if "obsNMresidual" in cfg.exp_name and cfg.pred_feature in ["ap", "ws", "wh"]:
+        bool1 = X.isna().any(axis=1) if X.ndim > 1 else X.isna()
+        bool2 = y.isna().any(axis=1) if y.ndim > 1 else y.isna()
+        bool3 = meta["nm_data_lag"].isna().any(axis=1) if y.ndim > 1 else y.isna()
+        bool4 = meta["nm_data_future"].isna().any(axis=1) if y.ndim > 1 else y.isna()
+        drop_mask = bool1 | bool2 | bool3 | bool4
+    else:
+        bool1 = X.isna().any(axis=1) if X.ndim > 1 else X.isna()
+        bool2 = y.isna().any(axis=1) if y.ndim > 1 else y.isna()
+        drop_mask = bool1 | bool2
+
     X_nonan = X.iloc[np.flatnonzero(~drop_mask)]
     y_nonan = y.iloc[np.flatnonzero(~drop_mask)]
+
+    # apply to meta informations
+    for key in meta.keys():
+        meta[key] = meta[key].loc[~drop_mask]
 
     if cfg.check_obs_missing_ratio:
         print(f"missing ratio of X : {sum(drop_mask) / len(X) * 100 :.2f}")
@@ -338,10 +350,6 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
 
     if y_nonan.ndim == 1:
         y_nonan = pd.DataFrame(y_nonan)
-
-    # apply to meta typhoon informations
-    for key in meta.keys():
-        meta[key] = meta[key][~drop_mask]
 
     assert not X_nonan.isna().sum().sum()
 

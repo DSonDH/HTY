@@ -511,6 +511,8 @@ def plot_score_per_prediciton_time_1barGraph(
     x_ticks: list = None,
     xticklabels: list = None,
     y_range: int = None,
+    y_label1: str = "rmse",
+    y_label2: str = "corr",
     ylabel_size: int = 10,
     suptitle: str = "",
     suptitle_size: int = 10,
@@ -544,7 +546,7 @@ def plot_score_per_prediciton_time_1barGraph(
     if annotate_bar_label:
         autolabel(rects1, axs[0])
 
-    axs[0].set_ylabel("rmse", fontsize=ylabel_size)
+    axs[0].set_ylabel(y_label1, fontsize=ylabel_size)
     # axs[0].set_ylim(y_range)
     axs[0].legend(loc="center left").set_zorder(20)
     axs[0].grid(which="major", linestyle="-", linewidth="0.5", color="gray")
@@ -566,7 +568,7 @@ def plot_score_per_prediciton_time_1barGraph(
     if annotate_bar_label:
         autolabel(rects1, axs[1])
 
-    axs[1].set_ylabel("r2", fontsize=ylabel_size)
+    axs[1].set_ylabel(y_label2, fontsize=ylabel_size)
     axs[1].set_ylim([-0.05, 1.05])
     axs[1].legend(loc="center left").set_zorder(20)
     axs[1].grid(which="major", linestyle="-", linewidth="0.5", color="gray")
