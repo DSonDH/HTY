@@ -89,7 +89,7 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     """load preprocessed observation data, remove nan instances and return cv object
     # FIXME cfg.input_features으로 필터링 안한걸 받아야 함. 나중에 cv split 내부에서 필터링 함
     # TODO: 이런 세세한 구현은 일반화 함수에는 적합하지 않은 코드임. 나중에 모두 삭제할 것.
-    # TODO: 나중에 사용자가 알아서 원하는 위치에 구현하도록 하는게 맞다...
+    # TODO: 나중에 사용자가 알아서 원하는 위치에 구현하도록 하는게 맞다
     Args:
 
     """

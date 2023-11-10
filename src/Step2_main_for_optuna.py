@@ -75,10 +75,6 @@ def _main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
         "fix config.yaml or recheck label data !"
     )
 
-    # scaler 저장 위치 설정 (hydra안쓰면서 cfg 없는 항목 추가 가능해짐)
-    if cfg.scaler_save_path is None:
-        cfg.scaler_save_path = f"{cfg.log_path}"
-
     # suffix = "" if cfg.merging_each_site_fashion != "column" else f"_{cfg.site}"
     suffix = f"_{cfg.site}"
     # suffix += "_debug" if cfg.on_debug else ""  # 어차피 debug폴더 분리하니까 불필요할거같은데 ?

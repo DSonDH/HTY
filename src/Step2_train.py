@@ -137,6 +137,9 @@ def main():
     아래처럼, 주로 쓰는 실험 세팅 두세개에 대해서 미리 명세를 세팅해놓는게
     config.yaml을 일일히 쓰는것 보다 실수가 많이 줄어들고 편하다.
     => 아래처럼 메인함수에 쓰지 말고, 따로 config를 만들어서 관리하는게 나을지 고민해보기
+    step2에서 설정한 이런 세팅을 step3, step4에도 불러와서 쓰도록 하려면 따로 파일로 만드는게
+    바람직해 보인다.
+    각각의 모드? 별로 cfg를 만들면 좀 헷갈릴거 같고, 하나의 스크립트에 관리하는게 일단은 편해보임
     #FIXME:
     #TODO:
     #FIXME
@@ -330,6 +333,7 @@ def main():
                     + f"{cfg.model_name}_{cfg.roc}/{cfg.run_mode}/{str_YMD}/{str_HMS}"
                 )
                 cfg.log_path = log_path
+                cfg.scaler_save_path = f"{cfg.log_path}"
 
                 study_name = (
                     f"./outputs/log_{cfg.exp_name}/"

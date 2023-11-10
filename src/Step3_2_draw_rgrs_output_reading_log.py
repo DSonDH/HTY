@@ -769,7 +769,7 @@ def visualize_using_log(
         # check train results of best model (refit if needed)
         best_csv = get_train_result(cfg, study_path_to_date)
         # raise ValueError("Number of features of the model must "
-        # ValueError: Number of features of the model must match the input. 
+        # ValueError: Number of features of the model must match the input.
         # Model n_features_ is 98 and input n_features is 79
     else:
         # check test results of best model
@@ -809,16 +809,16 @@ def visualize_using_log(
     )
 
     # plot many things
-    select_targets_and_draw_various_plots(
-        cfg,
-        best_csv,
-        meta["is_typhoon"],
-        meta[f"weight_by_{cfg.pred_feature}"],
-        X_input,
-        y_input,
-        tide_pred=tide_pred,
-        gt_TWH=gt_TWH,
-    )
+    # select_targets_and_draw_various_plots(
+    #     cfg,
+    #     best_csv,
+    #     meta["is_typhoon"],
+    #     meta[f"weight_by_{cfg.pred_feature}"],
+    #     X_input,
+    #     y_input,
+    #     tide_pred=tide_pred,
+    #     gt_TWH=gt_TWH,
+    # )
 
     return df_record
 
@@ -838,14 +838,16 @@ if __name__ == "__main__":
 
     if "reproduce" in cfg_base.exp_name:
         pred_hours = [0]
+        cfg_base.pred_features = ["residual"]
         cfg_base.is_timeseries_forecast = False
         cfg_base.do_diff_input = False
         cfg_base.y_keyword = "residual"
         cfg_base.data_obs_suffix += "_reproduce"
 
     elif "predict" in cfg_base.exp_name:
-        cfg_base.is_timeseries_forecast = True
         pred_hours = ["range(1_24_1)"]
+        cfg_base.pred_features = ["ap", "wh", "ws", "residual"]
+        cfg_base.is_timeseries_forecast = True
         if "obsNMresidual" in cfg_base.exp_name:
             cfg_base.do_diff_input = False
         else:
@@ -903,7 +905,7 @@ if __name__ == "__main__":
             cfg_base.analyze_trainSet = True
         else:
             cfg_base.analyze_trainSet = False
-        
+
         for feature in cfg_base.pred_features:
             cfg_base.pred_feature = feature
 

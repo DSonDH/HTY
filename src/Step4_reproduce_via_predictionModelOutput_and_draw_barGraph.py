@@ -15,16 +15,12 @@ from utils import (
     apply_fn_each_feature_inverse,
 )
 from utils_metrics import calculate_metrics_regression
-
-from Step1_preprocessing_utils import (
-    get_meteoTsunami_indices,
-    get_riverHeight_indices,
-    get_x_from_AImodel_pred_output,
-    replace_Xy_with_numerical_model,
-)
-
 from Step2_pre_train_ml import load_obs_data
 from Step2_kfold_cross_validation import evaluate_kfoldCV_ML
+from utils_visualize_HTY import (
+    plot_score_per_prediciton_time_2barGraph,
+    plot_score_per_prediciton_time_1barGraph,
+)
 
 
 def reproduce_using_prediction_readingLog(
@@ -45,11 +41,15 @@ def reproduce_using_prediction_readingLog(
     """
 
     # =====================================
-    # cfg.station에 해당하는 모든 site추려서 for loop으로 불러오기
-    pred_feature_list = ["ap", "wh", "ws", "residual"]
+    # prediction 결과 뽑는 단계
+    if cfg.analyze_trainSet:
+        train_or_test = "trainSet"
+    else:
+        train_or_test = "testSet"
 
     processed_obs_path = cfg.processed_obs_path
 
+    pred_feature_list = ["ap", "wh", "ws", "residual"]
     if cfg.station == "Janghang":
         pred_feature_list.append("riverHeight")
 
@@ -66,7 +66,7 @@ def reproduce_using_prediction_readingLog(
         cfg.do_diff_input = True
 
     if not os.path.exists(
-        f"data/processed/step4_meta/X_predict_dict_{cfg.station}.pkl"
+        f"data/processed/step4_meta/X_predict_dict_{cfg.station}_{train_or_test}.pkl"
     ):
         X_predict_dict = {}
         for feature in pred_feature_list:
@@ -80,7 +80,14 @@ def reproduce_using_prediction_readingLog(
                 sites = [item.split("_")[-1][:-4] for item in csvs]
                 cfg.y_keyword = "buoyKMA"
 
-            cfg.sites = sites
+            if cfg.station == "Janghang" and feature == "riverHeight":
+                # 장항 riverHeight 예외처리
+                csvs = os.listdir(f"{cfg.data_path}/{cfg.station}/홍수통제소")
+                sites = [item.split("_")[-1][:-4] for item in csvs]
+                cfg.sites = sites
+            else:
+                cfg.sites = sites
+
             for site_idx, site in enumerate(sites):
                 cfg.site = site
 
@@ -127,6 +134,13 @@ def reproduce_using_prediction_readingLog(
                     X_obs_one_feature_predict_select = X_obs_one_feature_predict.filter(
                         like=feature
                     ).loc[obs_pred_allCV.index]
+
+                elif cfg.station == "Janghang" and feature == "riverHeight":
+                    X_obs_one_feature_predict_select = (
+                        X_obs_one_feature_predict.filter(like=feature)
+                        .filter(like=f"riverHeight{site_idx + 1}")
+                        .loc[obs_pred_allCV.index]
+                    )
                 else:
                     X_obs_one_feature_predict_select = (
                         X_obs_one_feature_predict.filter(like=feature)
@@ -147,11 +161,11 @@ def reproduce_using_prediction_readingLog(
 
         joblib.dump(
             X_predict_dict,
-            f"data/processed/step4_meta/X_predict_dict_{cfg.station}.pkl",
+            f"data/processed/step4_meta/X_predict_dict_{cfg.station}_{train_or_test}.pkl",
         )
     else:
         X_predict_dict = joblib.load(
-            f"data/processed/step4_meta/X_predict_dict_{cfg.station}.pkl"
+            f"data/processed/step4_meta/X_predict_dict_{cfg.station}_{train_or_test}.pkl"
         )
 
     #
@@ -159,7 +173,6 @@ def reproduce_using_prediction_readingLog(
     # TODO reproduction 작업
     # ==========================================================================
     #
-
     cfg.is_timeseries_forecast = False
     cfg.do_diff_input = False
 
@@ -315,10 +328,6 @@ def reproduce_using_prediction_readingLog(
         for scaler_key in scaler_reproduce.keys():
             key = str(scaler_key)
 
-            if key == "residual":
-                # FIXME: remove it after retraining...
-                continue
-
             idxes_x = [
                 i for i, item in enumerate(X_reproduce_tmp.columns) if key in item
             ]
@@ -331,7 +340,8 @@ def reproduce_using_prediction_readingLog(
                 )
 
         # 태풍정보
-        X_reproduce_tmp.loc[:, "isTyphoon"] = 0
+        typhoon_info = pd.Series(index=X_reproduce_tmp.index, data=0)
+        X_reproduce_tmp = pd.concat([X_reproduce_tmp, typhoon_info], axis=1)
 
         # do inference!
         infer_tmp = model_reproduce.predict(X_reproduce_tmp.values)
@@ -347,7 +357,6 @@ def reproduce_using_prediction_readingLog(
         intersection_y = y_reproduce.index.intersection(y_reproduce_tmp.index)
 
         y_reproduce_tmp = y_reproduce_tmp.loc[intersection_y]
-        print(len(intersection_y))
 
         itsct_yIdx = [y_reproduce.index.get_loc(item) for item in intersection_y]
 
@@ -355,7 +364,7 @@ def reproduce_using_prediction_readingLog(
         infer_tmp2 = infer_tmp2[itsct_yIdx]
 
         scores = calculate_metrics_regression(obs=y_reproduce_tmp, infer=infer_tmp2)
-        
+
         # record final scores
         df_final.loc[
             y_reproduce_tmp.index, f"residual_gt{pred_idx + 1:02d}"
@@ -363,16 +372,15 @@ def reproduce_using_prediction_readingLog(
         df_final.loc[
             y_reproduce_tmp.index, f"residual_infer{pred_idx + 1:02d}"
         ] = infer_tmp2
-        df_final.loc[
-            y_reproduce_tmp.index, f"TWH_infer{pred_idx + 1:02d}"
-        ] = gt_TWH.loc[intersection_y].values
+        df_final.loc[y_reproduce_tmp.index, f"TWH_gt{pred_idx + 1:02d}"] = gt_TWH.loc[
+            intersection_y
+        ].values
 
         print(f"pred hour {pred_idx + 1} : {scores}")
 
-    df_final.to_csv("data/processed/step4_meta/df_final.csv")
-    
-    # TODO: bar graph drawing
-
+    df_final.to_csv(
+        f"data/processed/step4_meta/df_TWHbyPredAIModel_{cfg.station}_{train_or_test}.csv"
+    )
     print(df_final)
 
 
@@ -402,10 +410,9 @@ if __name__ == "__main__":
     cfg_base.roc = roc
     cfg_base.best_criteria = cfg_base.best_criteria[roc]
 
-    save_dir = cfg_base.save_dir
-    if not os.path.exists(save_dir):
-        os.makedirs(save_dir)
-
+    cfg_base.save_dir = f"{cfg_base.save_dir}/metrics_finalStep"
+    if not os.path.exists(cfg_base.save_dir):
+        os.makedirs(cfg_base.save_dir)
     # =================
     for dataSet in [
         "trainSet",
@@ -419,12 +426,127 @@ if __name__ == "__main__":
         for station in cfg_base.stations:
             cfg_base.station = station
 
-            # for feature in ["residual"]:
-            #     cfg_base.pred_feature = feature
-
             cfg = cfg_base.copy()
             for pred_hour_idx, pred_hour in enumerate(cfg.pred_hours):
                 cfg.pred_hour = pred_hour
                 cfg.pred_hour_decoded = cfg.pred_hours_decoded[pred_hour_idx]
                 cfg.model_version = "both_version"
-                reproduce_using_prediction_readingLog(cfg, roc)
+
+                # if score is exist :
+                print(f"\n\n{'=' * 60}")
+                print(f"dataset : {dataSet}")
+                print(f"station : {cfg.station}")
+                print(f"site : {pred_hour}")
+                print(f"{'=' * 60}")
+
+                if not os.path.exists(
+                    f"data/processed/step4_meta/df_TWHbyPredAIModel_{cfg.station}_{dataSet}.csv"
+                ):
+                    reproduce_using_prediction_readingLog(cfg, roc)
+
+                # ==============================================================
+                # draw somethings !!
+                # bar graph drawing
+
+                cfg.site = "allSite"
+                cfg.pred_feature = "residual"
+
+                df = pd.read_csv(
+                    f"data/processed/step4_meta/df_TWHbyPredAIModel_{cfg.station}_{dataSet}.csv",
+                    index_col="Unnamed: 0",
+                )
+                df.index = pd.to_datetime(df.index)
+
+                residual_gt = df.filter(like="residual_gt")
+                residual_infer = df.filter(like="residual_infer")
+                TWH_gt = df.filter(like="TWH_gt")
+
+                for target in ["residual", "TWH"]:
+                    r2_list = []
+                    rmse_list = []
+                    for time_idx in range(24):
+                        if target == "residual":
+                            gt_tmp = residual_gt.filter(like=f"{time_idx + 1 :02d}")
+                            infer_tmp = residual_infer.filter(
+                                like=f"{time_idx + 1 :02d}"
+                            )
+                        else:
+                            gt_residual = residual_gt.filter(
+                                like=f"{time_idx + 1 :02d}"
+                            )
+                            gt_tmp = TWH_gt.filter(like=f"{time_idx + 1 :02d}")
+
+                            infer_tmp = residual_infer.filter(
+                                like=f"{time_idx + 1 :02d}"
+                            )
+                            infer_tmp += gt_tmp.values - gt_residual.values
+
+                        # remove nan
+                        mask = gt_tmp.isna().any(axis=1) | infer_tmp.isna().any(axis=1)
+
+                        # get scores
+                        scores = calculate_metrics_regression(
+                            obs=gt_tmp.loc[~mask],
+                            infer=infer_tmp.loc[~mask],
+                        )
+                        print(scores)
+                        rmse_list.append(scores["rmse"])
+                        r2_list.append(scores["r2"])
+
+                    Y_RANGE = {
+                        "ap": [-0.1, 5.1],
+                        "wh": [-0.1, 1.1],
+                        "ws": [-0.1, 3.1],
+                        "wp": [-0.1, 2.1],
+                        "residual": [-0.1, 0.5],
+                    }
+
+                    feature_name_fullname = {
+                        "ap": "atmospheric pressure",
+                        "wh": "wave height",
+                        "ws": "wind speed",
+                        "wp": "wave period",
+                        "residual": "residual",
+                    }
+
+                    x = np.arange(24)
+                    x_ticks = x[::4]
+                    x_ticks = np.append(x_ticks, 23)
+                    xticklabels = [f"{i + 1}h" for i in x_ticks]
+                    save_path = (
+                        f"{cfg.save_dir}/metrics_timeSeries_{cfg.station}-{cfg.site}"
+                        + f"_{target}_pred[{cfg.pred_hour}]_{dataSet}.jpg"
+                    )
+
+                    plot_score_per_prediciton_time_1barGraph(
+                        x,
+                        rmse_list,
+                        r2_list,
+                        data1_label="AImodel",
+                        x_ticks=x_ticks,
+                        xticklabels=xticklabels,
+                        y_range=Y_RANGE[cfg.pred_feature],
+                        color_data1="gray",
+                        ylabel_size=15,
+                        suptitle=f"{cfg.station} {target}",
+                        suptitle_size=20,
+                        save_path=save_path,
+                    )
+                    # plot_score_per_prediciton_time_2barGraph(
+                    #     x,
+                    #     rmse_list,
+                    #     r2_list,
+                    #     rmse_list_nm,
+                    #     r2_list_nm,
+                    #     data1_label="metric_AI",
+                    #     data2_label="metric_NM",
+                    #     x_ticks=x_ticks,
+                    #     xticklabels=xticklabels,
+                    #     y_range=Y_RANGE[cfg.pred_feature],
+                    #     color_data1="gray",
+                    #     color_data2="palegreen",
+                    #     ylabel_size=15,
+                    #     suptitle=f"{cfg.station}-{cfg.site} {feature_name_fullname[cfg.pred_feature]}",
+                    #     suptitle_size=20,
+                    #     save_path=save_path,
+                    # )
