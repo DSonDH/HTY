@@ -265,9 +265,7 @@ def evaluate_kfoldCV_ML(
             if os.path.exists(f"{cfg.scaler_save_path}/scaler_X_cv{cv_idx}.h5"):
                 # FIXME apply_transformer함수는 이미 있는 scaler / transformer를 적용하는건 아니라...
                 # 이 경우에 사용이 불편하네
-                fn_scale = joblib.load(
-                    (f"{cfg.scaler_save_path}/scaler_X_cv{cv_idx}.h5")
-                )
+                fn_scale = joblib.load(f"{cfg.scaler_save_path}/scaler_X_cv{cv_idx}.h5")
 
                 (fn_scale, X_tr, X_val, X_te, y_tr, y_val, y_te) = apply_transformer(
                     cfg,
@@ -455,6 +453,7 @@ def evaluate_kfoldCV_ML(
                 return df_debug, {cfg.best_criteria: 0}, obs_infer_allCV, model
 
         if cfg.check_feature_importance:
+            # TODO utils 함수로 치우기
             # fi_dict = {k: v for k, v in zip(X_obs.columns, model.feature_importances_)}
             df_fi = pd.DataFrame.from_dict(
                 {
@@ -543,8 +542,9 @@ def evaluate_kfoldCV_ML(
 
             for _ in range(len(transformer_stack)):
                 # y 가 single feature이고, X안에 있는 특징이라는 가정.
-                # FIXME y_obs라는 dataFrame을 가지고 있어서 쓴거지,
-                # y_te를 inverse_scaling해서 써야함. y_te 스케일링된 상태이므로 실수할 수 있음.
+                # FIXME y_obs라는 dataFrame을 가지고 있어서 망정이지,
+                # 원래는 y_te를 inverse_scaling해서 써야함. 
+                # 그리고, 현재 y_te는 스케일링된 상태임. 다시 돌려놔야함
                 infer_test = apply_fn_each_feature_inverse(
                     cfg, transformer_stack.pop(-1), infer_test, y_obs.columns
                 )

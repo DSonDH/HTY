@@ -92,14 +92,17 @@ step 3. get final performance or visualize results
     - 결측률 확인하여 이상한 점이 없는지 확인
     - 모든 feature 모든 시간에 대해 data 직접 그려보고 눈으로 이상한 점 없는지 확인하기
     - 여러 관측지점을 활용한다면, 각 관측지점 시계열 그려보고 이상한 패턴을 보이는 지점 없는지 확인
-  
+
+  ### 판별의 경우, confusion matrix가 row가 obs, column이 infer로 내부적을 정하자.
+    - scikit-learn도 기본적으로는 이렇게 작동함.
+    - 그 외에 경우 transpose된 값으로 오해하지 않도록 주의해야함.
+
   ### 시간관련해서, UTC인지 KST인지 파악해서 조정하는것도 필요함.
   
   ### 시계열 예측 관련 성능 뻥튀기 하는법
     - 예측 특징의 과거자료를 입력자료로 넣는다
     - 예측 특징값 자체가 아닌, 잔차를 학습대상으로 삼는다
     - lagging정보를 추가한다
-
 
   ### 그리는 함수 이름을 draw~로 할지 plot~로 할지? visualize~는 이름길어서 별로
   

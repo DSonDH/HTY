@@ -261,6 +261,7 @@ def apply_fn_each_feature_inverse(
     y_features: list,
 ) -> tuple:
     """Apply inverse transform for each feature only for test y set
+    # TODO: 세번째 인자로 들어가는 값이 참조형으로 들어가서 원본까지 변경된다
     scaling 대상의 어떤 인덱스가 어떤 특징인지 모르니까
     그걸 알기위해 y_feature를 함께 활용함
     """
@@ -340,6 +341,7 @@ def apply_transformer(
     given_transformers: dict = None,
 ) -> tuple:
     """Apply scaler or distribution-transformer
+    # Caution: argument로 들어온 값의 원본을 바꿈. 복사본을 넣어야 원본 안바뀜.
     TODO: dl에서 3차원 시계열 자료 transformer 적용
     TODO: scaler적용 안된 feature 있으면 크래시나기? 혹은 warning? or just print?
 

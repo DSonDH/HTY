@@ -2,18 +2,19 @@
 # model 관련 설정, tuning 범위 설정 : 별도의 모델별 config에서 설정하고 나중에 합침.
 
 is_singlerun: false
-exp_name: predict_HeadOnce_noWP_obsNMresidual  # predict / reproduce / obsNMresidual
+# exp_name: predict_HeadOnce_noWP  # predict / reproduce / obsNMresidual
+exp_name: predict_HeadOnce_noWP  # predict / reproduce / obsNMresidual
 # FIXME: experiment name
 
 gpu_index: 1 #FIXME:
 
-on_debug: false  # FIXME:  
+on_debug: true  # FIXME:  
 debug_N_trial: 2
 # debug면 dl train, val 횟수 1회씩, n_trials 2회로 바꿈.
 
 is_step4: false
 step4:
-  exp_name_predict: predict_HeadOnce_noWP_obsNMresidual
+  exp_name_predict: predict_HeadOnce_noWP  #FIXME: _obsNMresidual
   exp_name_reproduce: reproduce_HeadOnce_noWP
 
 n_trials: 5  # FIXME 나중에 성능 좀 나온다 싶으면 올리기.

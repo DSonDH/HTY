@@ -49,7 +49,7 @@ def reproduce_using_prediction_readingLog(
 
     if not os.path.exists(cfg.meta_save_path):
         os.makedirs(cfg.meta_save_path)
-        
+
     pickle_fileName = f"X_predict_dict_{cfg.station}_{train_or_test}.pkl"
 
     processed_obs_path = cfg.processed_obs_path
@@ -79,7 +79,7 @@ def reproduce_using_prediction_readingLog(
             if feature == "residual":
                 sites = ["allSite"]
             else:
-                csvs = os.listdir(f"{cfg_base.data_path}/{cfg_base.station}/해양기상부이")
+                csvs = os.listdir(f"{cfg.data_path}/{cfg.station}/해양기상부이")
                 sites = [item.split("_")[-1][:-4] for item in csvs]
                 cfg.y_keyword = "buoyKMA"
 
@@ -168,7 +168,7 @@ def reproduce_using_prediction_readingLog(
 
     #
     # ==========================================================================
-    # TODO reproduction 작업
+    # TODO merge X_reproduce with y_predicted each feature
     # ==========================================================================
     #
     cfg.is_timeseries_forecast = False
@@ -185,9 +185,9 @@ def reproduce_using_prediction_readingLog(
     for key in X_predict_dict.keys():
         X_predict_dict[key] = X_predict_dict[key].loc[itsct]
 
-    cfg.exp_name = exp_name
-    csvs = os.listdir(f"{cfg_base.data_path}/{cfg_base.station}/해양기상부이")
+    csvs = os.listdir(f"{cfg.data_path}/{cfg.station}/해양기상부이")
     sites = [item.split("_")[-1][:-4] for item in csvs]
+
     # =====================================
     # best reproduce model 추려서 결과 확인
     target_reproduce = (
@@ -207,6 +207,10 @@ def reproduce_using_prediction_readingLog(
         f"{processed_obs_path}/{cfg.station}_{cfg.data_obs_suffix}_reproduce.pkl"
     )
 
+    y_reproduce_gt = Xy_reproduce["y_residual"]
+
+    gt_TWH = Xy_reproduce["y_TWH"].reset_index().set_index("Time")
+
     X_reproduce = Xy_reproduce["x"]
     names = get_singleColName_from_multiCol(X_reproduce.columns)
     X_reproduce = X_reproduce.set_axis(names, axis=1)
@@ -220,14 +224,10 @@ def reproduce_using_prediction_readingLog(
                 break
     X_reproduce = X_reproduce[column_select]
 
-    y_reproduce = Xy_reproduce["y_residual"]
-    gt_TWH = Xy_reproduce["y_TWH"].reset_index().set_index("Time")
-
+    # X_dump에 예측자료 함께 쌓을것임
     intersect = X_reproduce.index.intersection(
         X_predict_dict[list(X_predict_dict.keys())[0]].index
     )
-
-    # X_dump에 예측자료 함께 쌓을것임
     X_dump = X_reproduce.copy().loc[intersect]
     lagging_features = X_dump.filter(like="lag06").columns
     for feat in lagging_features:
@@ -286,22 +286,58 @@ def reproduce_using_prediction_readingLog(
                 )
                 X_dump = pd.concat([X_dump, toBeAppended], axis=1)
 
+    #
+    # ==========================================================================
+    # TODO final reproduction 작업
+    # ==========================================================================
     # merging finished!
-    # feedforward !
+    # reproduction model do inference !
     columns_lagging = [f"lag{i:02d}" for i in range(5, -1, -1)]
     columns = columns_lagging + [f"future{i:02d}" for i in range(1, 25, 1)]
     columns_reproduce = [f"lag{i:02d}" for i in range(6, -1, -1)]
 
-    y_reproduce = y_reproduce.loc[X_dump.index]
+    # idx of X_dump == y_reproduce_gt == gt_TWH
+    y_reproduce_gt = y_reproduce_gt.loc[X_dump.index]
     gt_TWH = gt_TWH.loc[X_dump.index]
 
     # remove nan
-    mask = np.flatnonzero(~y_reproduce.isna())
-    y_reproduce = y_reproduce.iloc[mask]
+    mask = np.flatnonzero(~y_reproduce_gt.isna())
+    y_reproduce_gt = y_reproduce_gt.iloc[mask]
     X_dump = X_dump.iloc[mask]
     gt_TWH = gt_TWH.iloc[mask]
 
-    df_final = pd.DataFrame(index=y_reproduce.index)
+
+    # residual prediction 성능 확인 결과 : 이상 없음
+    # residuals = X_dump.filter(like="residual")
+    # for pred_idx in range(0, 24):
+    #     residual_infer_tmp = residuals.filter(like=f"future{pred_idx + 1:02d}")
+        
+    #     y_reproduce_gt_shifted = y_reproduce_gt.shift(
+    #         periods=-(pred_idx + 1), freq="60T"
+    #     )
+    #     intersection_y = y_reproduce_gt.index.intersection(y_reproduce_gt_shifted.index)
+
+    #     y_reproduce_gt_shifted = y_reproduce_gt_shifted.loc[intersection_y]
+    #     residual_infer_tmp = residual_infer_tmp.loc[intersection_y]
+
+    #     scores = calculate_metrics_regression(
+    #         obs=y_reproduce_gt_shifted, infer=residual_infer_tmp
+    #     )
+    #     print(scores)
+
+
+
+
+
+
+
+
+
+
+
+
+
+    df_final = pd.DataFrame(index=y_reproduce_gt.index)
     for pred_idx in range(0, 24):
         X_reproduce_tmp = pd.DataFrame(index=X_dump.index, columns=X_reproduce.columns)
 
@@ -337,46 +373,72 @@ def reproduce_using_prediction_readingLog(
                     .squeeze()
                 )
 
-        # 태풍정보
+        # 태풍정보 추가
         typhoon_info = pd.Series(index=X_reproduce_tmp.index, data=0)
         X_reproduce_tmp = pd.concat([X_reproduce_tmp, typhoon_info], axis=1)
 
-        # do inference!
+        # do residual inference!
         infer_tmp = model_reproduce.predict(X_reproduce_tmp.values)
 
         # inverse transform !
-        infer_tmp2 = apply_fn_each_feature_inverse(
-            cfg, scaler_reproduce, infer_tmp, y_reproduce.columns
+        
+        infer_tmp_scaled = apply_fn_each_feature_inverse(
+            cfg, scaler_reproduce, infer_tmp.copy(), y_reproduce_gt.columns
         )
 
-        # metric calculation
-        y_reproduce_tmp = y_reproduce.shift(periods=-(pred_idx + 1), freq="60T")
+        infer_tmp_scaled2 = apply_fn_each_feature_inverse(
+            cfg, scaler_reproduce, infer_tmp_scaled.copy(), y_reproduce_gt.columns
+        )
+        
+        infer_tmp_scaled3 = apply_fn_each_feature_inverse(
+            cfg, scaler_reproduce, infer_tmp_scaled2.copy(), y_reproduce_gt.columns
+        )
+        # metric calculation  
+        # FIXME: obsNM이던 obs기반이던 다시 r2성능 괴랄하게 나옴 ㅠㅠ 
+        # 예전에는 residual에 따로 스케일러 적용 안되서 예외처리하니까 해결됬었음. 
+        # 그런데 지금은 다시 적용시켜서 모든 특징에 스케일러 적용해야함. 
+        # 그렇게 되는지 확인 필요(kfold_cross_validation코드도 필요하면 봐야함.
 
-        intersection_y = y_reproduce.index.intersection(y_reproduce_tmp.index)
+        # 미래의 재현성능이니까, 현재의 재현정답을 shift시킨다.
+        y_reproduce_gt_shifted = y_reproduce_gt.shift(
+            periods=-(pred_idx + 1), freq="60T"
+        )
+        intersection_y = y_reproduce_gt.index.intersection(y_reproduce_gt_shifted.index)
 
-        y_reproduce_tmp = y_reproduce_tmp.loc[intersection_y]
+        y_reproduce_gt_shifted = y_reproduce_gt_shifted.loc[intersection_y]
 
-        itsct_yIdx = [y_reproduce.index.get_loc(item) for item in intersection_y]
+        itsct_yIdx = [y_reproduce_gt.index.get_loc(item) for item in intersection_y]
 
         assert len(itsct_yIdx) == len(intersection_y)
-        infer_tmp2 = infer_tmp2[itsct_yIdx]
+        infer_tmp_scaled = infer_tmp_scaled[itsct_yIdx]
+        infer_tmp_scaled2 = infer_tmp_scaled2[itsct_yIdx]
+        infer_tmp_scaled3 = infer_tmp_scaled3[itsct_yIdx]
 
-        scores = calculate_metrics_regression(obs=y_reproduce_tmp, infer=infer_tmp2)
+        scores = calculate_metrics_regression(
+            obs=y_reproduce_gt_shifted, infer=infer_tmp_scaled
+        )
 
+        scores2 = calculate_metrics_regression(
+            obs=y_reproduce_gt_shifted, infer=infer_tmp_scaled2
+        )
+
+        scores3 = calculate_metrics_regression(
+            obs=y_reproduce_gt_shifted, infer=infer_tmp_scaled3
+        )
+        
         # record final scores
         df_final.loc[
-            y_reproduce_tmp.index, f"residual_gt{pred_idx + 1:02d}"
-        ] = y_reproduce_tmp.values
+            y_reproduce_gt_shifted.index, f"residual_gt{pred_idx + 1:02d}"
+        ] = y_reproduce_gt_shifted.values
         df_final.loc[
-            y_reproduce_tmp.index, f"residual_infer{pred_idx + 1:02d}"
-        ] = infer_tmp2
-        df_final.loc[y_reproduce_tmp.index, f"TWH_gt{pred_idx + 1:02d}"] = gt_TWH.loc[
-            intersection_y
-        ].values
+            y_reproduce_gt_shifted.index, f"residual_infer{pred_idx + 1:02d}"
+        ] = infer_tmp_scaled
+        df_final.loc[
+            y_reproduce_gt_shifted.index, f"TWH_gt{pred_idx + 1:02d}"
+        ] = gt_TWH.loc[intersection_y].values
 
         print(f"pred hour {pred_idx + 1} : {scores}")
 
-    
     df_final.to_csv(
         f"{cfg.meta_save_path}/df_TWHbyPredAIModel_{cfg.station}_{train_or_test}.csv"
     )
@@ -466,6 +528,8 @@ if __name__ == "__main__":
                     rmse_list = []
                     corr_list = []
                     for time_idx in range(24):
+                        # FIXME: 수치모델 결과가 너무 안나와서 확인해봐야함.
+                        # 이것도 scaler관련 문제려나 ... ??
                         if target == "residual":
                             gt_tmp = residual_gt.filter(like=f"{time_idx + 1 :02d}")
                             infer_tmp = residual_infer.filter(
@@ -514,42 +578,27 @@ if __name__ == "__main__":
                     x_ticks = x[::4]
                     x_ticks = np.append(x_ticks, 23)
                     xticklabels = [f"{i + 1}h" for i in x_ticks]
+
+                    # 흠 .. kma obs만으로 변환한거랑, 수치모델로 변환한거랑 크게 달라보이진 않음.
+                    # 직접 확인해볼것.
                     save_path = (
                         f"{cfg.save_dir}/metrics_timeSeries_{cfg.station}-{cfg.site}"
                         + f"_{target}_pred[{cfg.pred_hour}]_{dataSet}.jpg"
                     )
 
-                    plot_score_per_prediciton_time_1barGraph(
-                        x,
-                        rmse_list,
-                        corr_list,
-                        data1_label="AImodel",
-                        x_ticks=x_ticks,
-                        xticklabels=xticklabels,
-                        y_range=Y_RANGE[cfg.pred_feature],
-                        color_data1="gray",
-                        y_label1="rmse",
-                        y_label2="corr",
-                        ylabel_size=15,
-                        suptitle=f"{cfg.station} {target}",
-                        suptitle_size=20,
-                        save_path=save_path,
-                    )
-                    # plot_score_per_prediciton_time_2barGraph(
+                    # plot_score_per_prediciton_time_1barGraph(
                     #     x,
                     #     rmse_list,
-                    #     r2_list,
-                    #     rmse_list_nm,
-                    #     r2_list_nm,
-                    #     data1_label="metric_AI",
-                    #     data2_label="metric_NM",
+                    #     corr_list,
+                    #     data1_label="AImodel",
                     #     x_ticks=x_ticks,
                     #     xticklabels=xticklabels,
                     #     y_range=Y_RANGE[cfg.pred_feature],
                     #     color_data1="gray",
-                    #     color_data2="palegreen",
+                    #     y_label1="rmse",
+                    #     y_label2="corr",
                     #     ylabel_size=15,
-                    #     suptitle=f"{cfg.station}-{cfg.site} {feature_name_fullname[cfg.pred_feature]}",
+                    #     suptitle=f"{cfg.station} {target}",
                     #     suptitle_size=20,
                     #     save_path=save_path,
                     # )
