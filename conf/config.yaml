@@ -1,9 +1,11 @@
 # https://omegaconf.readthedocs.io/en/latest/usage.html#variable-interpolation
 # model 관련 설정, tuning 범위 설정 : 별도의 모델별 config에서 설정하고 나중에 합침.
+# TODO: pred를 모두 infer로 바꾸기
+
 
 is_singlerun: false
 # exp_name: predict_HeadOnce_noWP  # predict / reproduce / obsNMresidual
-exp_name: predict_HeadOnce_noWP  # predict / reproduce / obsNMresidual
+exp_name: reproduce_HeadOnce_noWP_debug  # predict / reproduce / obsNMresidual
 # FIXME: experiment name
 
 gpu_index: 1 #FIXME:

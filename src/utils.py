@@ -316,9 +316,12 @@ def _transform_one_feature_each_timePoint(
         one_tp_val[:, i] = fn.transform(
             np.expand_dims(one_tp_val[:, i], axis=1)
         ).squeeze()
-        one_tp_te[:, i] = fn.transform(
-            np.expand_dims(one_tp_te[:, i], axis=1)
-        ).squeeze()
+
+
+        if len(d_te) != 0:  #FIXME: removeit!!!
+            one_tp_te[:, i] = fn.transform(
+                np.expand_dims(one_tp_te[:, i], axis=1)
+            ).squeeze()
 
     d_tr[:, indices] = one_tp_tr
     d_val[:, indices] = one_tp_val
@@ -344,13 +347,18 @@ def apply_transformer(
     # Caution: argument로 들어온 값의 원본을 바꿈. 복사본을 넣어야 원본 안바뀜.
     TODO: dl에서 3차원 시계열 자료 transformer 적용
     TODO: scaler적용 안된 feature 있으면 크래시나기? 혹은 warning? or just print?
+    # 가장 과거의 특징(lag6)으로 현재, 미래를 스케일링 함.
 
         scaler, dist-transformer 둘 다 transformer 또는 fn로 지칭함.
     Case:
         classifier : X 만 변형, y는 라벨이니까 안건드림
         regressor : X, y 둘 다 바꾸는데, y를 X의 transformer로 바꿈.
-            time lagging이 있다면, lag00으로 모든 lag time point를 변형함.
-                y도 lag00으로 일괄 처리함.
+            time lagging이 있다면, lag가장 과거자료로 모든 lag time point를 변형함.
+            # 가장 과거의 특징(lag6)으로 현재, 미래를 스케일링 함.
+            # 현재 시간 (lag0)을 기준으로 해도 되지만, 
+            # 이 hty과제의 reproduce의 residual입력은 lag00를 안쓰므로 ..
+            만약 X에 없는 y에만 있는 특징이 있다면, 
+            그 자료의 가장 과거 자료로 전체 시간대 스케일링
     """
     # unique feature of y
     assert (
@@ -394,6 +402,9 @@ def apply_transformer(
         if given_transformers is not None and feat_x in given_transformers.keys():
             transformer_tmp = given_transformers[feat_x]
         else:
+            # 가장 과거의 특징(lag6)으로 현재, 미래를 스케일링 함.
+            # 현재 시간 (lag0)을 기준으로 해도 되지만, 
+            # 이 hty과제의 reproduce의 residual입력은 lag00를 안쓰므로 ..
             transformer_tmp = _get_fitted_transformer(
                 np.expand_dims(X_tr[:, idxes_x[0]], axis=1), transformer_name
             )
@@ -416,7 +427,6 @@ def apply_transformer(
                 processed_y_feat_names.append(feat_x)
 
     # transform 안된 y feature들 나중에 모아서 처리.
-    # y feature is not in X features
     if cfg.is_regressor:
         unprocessed_y_feat_names = y_features_unique - set(processed_y_feat_names)
 

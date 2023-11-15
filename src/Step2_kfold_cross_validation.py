@@ -206,32 +206,33 @@ def evaluate_kfoldCV_ML(
         y_te_dummy = y_obs.iloc[test_idx]
         y_tr_dummy = y_obs.iloc[train_idx]
 
-        if "reproduce" in cfg.exp_name and cfg.is_timeseries_forecast:
-            # FIXME 이런경우가 없을거 같은데 ,, 삭제할까 ?
-            y_te_dummy = y_te_dummy.drop(columns=[f"{cfg.pred_feature}_00_TWH"])
+        # if "reproduce" in cfg.exp_name and cfg.is_timeseries_forecast:
+        #     # FIXME 이런경우가 없을거 같은데 ,, 삭제할까 ?
+        #     y_te_dummy = y_te_dummy.drop(columns=[f"{cfg.pred_feature}_00_TWH"])
+        #     assert False, "is this case is needed?"
 
         # distribution conversion
         # transform도 cv evaluation loop 안에서 진행해야 독립적으로 생성됨.
         assert X_tr.ndim == 2, "only 2d obs data is considered for ml"
 
-        # TODO deep learning 에서는 필요할지 모르겠지만, tree based model에서는 없어도 됨.
-        # 있으면 .. 직관적이긴 하겠지만, tree분기 규칙상 큰 의미는 없어보임.
-        # 그러나 모름. xgb, lgb학습 알고리즘 상 분포가 중요하게 작용할지 안할지는 ...
-        # if cfg.is_regressor and not cfg.do_distribution_convert and not cfg.do_scaling:
-        #     assert False, "At least one transform for regressor is needed!"
-
         # aaply_transformer : scaler or distribution-transformer
         transformer_stack = []
-        if cfg.do_distribution_convert:
-            if os.path.exists(
-                f"{cfg.dist_transformer_save_path}/dist_transformer_X_cv{cv_idx}.h5"
-            ):
+        if cfg.do_scaling or cfg.do_distribution_convert:
+            if cfg.do_scaling:
+                transformer_path = f"{cfg.scaler_save_path}/scaler_X_cv{cv_idx}.h5"
+            elif cfg.do_distribution_convert:
+                transformer_path = (
+                    f"{cfg.scaler_save_path}/distTransformer_X_cv{cv_idx}.h5"
+                )
+
+            if os.path.exists(transformer_path):
                 # FIXME apply_transformer함수는 이미 있는 scaler / transformer를 적용하는건 아니라...
                 # 이 경우에 사용이 불편하네
-                # fn_scale = joblib.load(f"./{cfg.scaler_save_path}")
-                (fn_dist, X_tr, X_val, X_te, y_tr, y_val, y_te) = apply_transformer(
+                fn_scale = joblib.load(transformer_path)
+
+                (fn_scale, X_tr, X_val, X_te, y_tr, y_val, y_te) = apply_transformer(
                     cfg,
-                    "distribution_convert",
+                    "scaling" if cfg.do_scaling else "transformer",
                     X_obs,
                     y_obs,
                     X_tr,
@@ -243,9 +244,17 @@ def evaluate_kfoldCV_ML(
                     given_transformers=fn_scale,
                 )
             else:
-                (fn_dist, X_tr, X_val, X_te, y_tr, y_val, y_te) = apply_transformer(
+                (
+                    fn_scale,
+                    X_tr,
+                    X_val,
+                    X_te,
+                    y_tr,
+                    y_val,
+                    y_te,
+                ) = apply_transformer(
                     cfg,
-                    "distribution_convert",
+                    "scaling" if cfg.do_scaling else "transformer",
                     X_obs,
                     y_obs,
                     X_tr,
@@ -255,45 +264,16 @@ def evaluate_kfoldCV_ML(
                     y_val,
                     y_te,
                 )
-                joblib.dump(
-                    fn_dist,
-                    f"{cfg.dist_transformer_save_path}/dist_transformer_X_cv{cv_idx}.h5",
-                )
-            transformer_stack.append(fn_dist)
 
-        if cfg.do_scaling:
-            if os.path.exists(f"{cfg.scaler_save_path}/scaler_X_cv{cv_idx}.h5"):
-                # FIXME apply_transformer함수는 이미 있는 scaler / transformer를 적용하는건 아니라...
-                # 이 경우에 사용이 불편하네
-                fn_scale = joblib.load(f"{cfg.scaler_save_path}/scaler_X_cv{cv_idx}.h5")
-
-                (fn_scale, X_tr, X_val, X_te, y_tr, y_val, y_te) = apply_transformer(
-                    cfg,
-                    "scaling",
-                    X_obs,
-                    y_obs,
-                    X_tr,
-                    X_val,
-                    X_te,
-                    y_tr,
-                    y_val,
-                    y_te,
-                    given_transformers=fn_scale,
-                )
-            else:
-                (fn_scale, X_tr, X_val, X_te, y_tr, y_val, y_te) = apply_transformer(
-                    cfg, "scaling", X_obs, y_obs, X_tr, X_val, X_te, y_tr, y_val, y_te
-                )
                 joblib.dump(
                     fn_scale,
-                    f"{cfg.scaler_save_path}/scaler_X_cv{cv_idx}.h5",
+                    transformer_path,
                 )
-
             transformer_stack.append(fn_scale)
 
+        # 전 step과의 차이를 입력/출력값으로 설정
         if cfg.do_diff_input:
             assert "reproduce" not in cfg.exp_name, "None sensical experiment setting!"
-
             idx = [
                 i
                 for i, item in enumerate(X_obs.filter(like="lag00").columns)
@@ -311,11 +291,7 @@ def evaluate_kfoldCV_ML(
             y_val_pad = np.concatenate([base_val, y_val], axis=1)
             y_val = np.diff(y_val_pad, axis=1)
 
-            # 이건 궂이 만들 필요 없음
-            # y_te_pad = np.concatenate([base_te, y_te], axis=1)
-            # y_te_scaled = y_te
-            # y_te = np.diff(y_te_pad, axis=1)
-            """
+            """TODO 나중에 프로젝트 구현할 때 필요한 정보
             time series forecasting : 
                 X_tr, y_tr, X_val, y_val, X_te, y_te 모두 diff 계산.
             multi-output regression :
@@ -324,43 +300,6 @@ def evaluate_kfoldCV_ML(
         else:
             y_tr = y_tr.squeeze()
             y_val = y_val.squeeze()
-
-        """ legacy : residual을 나중에 합치는 방식
-        if cfg.add_residual_to_input:
-            # -1부터 -6까지 residual 정보 추가하기. 0은 정답이니까 넣으면 안됨
-            # FIXME scaling 적용해야하지만, 일단은 once방식이니깐 무시
-            dummy = pd.concat(
-                [
-                    y_obs.shift(lag, freq="60T").add_prefix(f"lag_{lag:02d}_")
-                    for lag in range(cfg.lagging_duration, 0, -1)  # 현재는 제외
-                ],
-                axis=1,  # column이 늘어남
-                # join="inner",
-            )
-            residual_for_input = pd.DataFrame(index=y_obs.index, columns=dummy.columns)
-            residual_for_input[dummy.columns] = dummy
-            residual_for_input.fillna(0, inplace=True)
-            # X_tr = residual_for_input.values[train_idx]
-            # X_val = residual_for_input.values[valid_idx]
-            # X_te = residual_for_input.values[test_idx]
-            # X_obs = residual_for_input
-            X_tr = np.append(
-                X_tr,
-                residual_for_input.values[train_idx],
-                axis=1,
-            )
-            X_val = np.append(
-                X_val,
-                residual_for_input.values[valid_idx],
-                axis=1,
-            )
-            X_te = np.append(
-                X_te,
-                residual_for_input.values[test_idx],
-                axis=1,
-            )
-            X_obs = pd.concat([X_obs, residual_for_input], axis=1)        
-        """
 
         # typhoon 정보 나중에 합침. 시계열 처리 편할려고 빼놨으니
         # 이 정보는 scaler적용이 안되야 하므로 scaler 작업 이후에 여기서 추가함.
@@ -380,10 +319,7 @@ def evaluate_kfoldCV_ML(
             axis=1,
         )
 
-        # X_obs2 = X_obs.copy()  # returning-a-view-versus-a-copy warining없애려고 이짓 함...
-        # X_obs2.loc[:, "is_typhoon"] = meta["is_typhoon"].copy().values
-        # X_obs = X_obs2
-        typhoon_info = pd.Series(
+        typhoon_info = pd.Series(  # returning-a-view-versus-a-copy warining없애려고 이짓 함...
             index=X_obs.index, data=meta["is_typhoon"].copy().values
         )
         X_obs = pd.concat([X_obs, typhoon_info], axis=1)
@@ -432,8 +368,8 @@ def evaluate_kfoldCV_ML(
                 model = get_estimator(cfg.model_name, edited_params)
                 # model = load_pipe(cfg.model_name, edited_params)
 
-            # pipeline 안쓰고 하는 방법
-            # 헐 .. multi-output이 단순히 output별로 모델 만들고 그걸 한번에 가지고 있다가 병렬처리하는 개념이었음...
+            # 헐 .. multi-output이 단순히 output별로 모델 만들고
+            # 그걸 한번에 가지고 있다가 병렬처리하는 개념이었음...
             try:
                 model.fit(X_tr, y_tr, **fit_params)
             except:
@@ -452,8 +388,8 @@ def evaluate_kfoldCV_ML(
                     )
                 return df_debug, {cfg.best_criteria: 0}, obs_infer_allCV, model
 
+        # TODO utils 함수로 치우기
         if cfg.check_feature_importance:
-            # TODO utils 함수로 치우기
             # fi_dict = {k: v for k, v in zip(X_obs.columns, model.feature_importances_)}
             df_fi = pd.DataFrame.from_dict(
                 {
@@ -524,8 +460,6 @@ def evaluate_kfoldCV_ML(
                 assert infer_test.ndim == 2, "Invalid test result shape!"
             else:
                 assert infer_test.ndim == 1, "Invalid test result shape!"
-
-        # post-process inference output
         try:
             assert ~np.isnan(y_te).any(), "nan wasn't removed !"
         except:
@@ -543,18 +477,18 @@ def evaluate_kfoldCV_ML(
             for _ in range(len(transformer_stack)):
                 # y 가 single feature이고, X안에 있는 특징이라는 가정.
                 # FIXME y_obs라는 dataFrame을 가지고 있어서 망정이지,
-                # 원래는 y_te를 inverse_scaling해서 써야함. 
+                # 원래는 y_te를 inverse_scaling해서 써야함.
                 # 그리고, 현재 y_te는 스케일링된 상태임. 다시 돌려놔야함
                 infer_test = apply_fn_each_feature_inverse(
                     cfg, transformer_stack.pop(-1), infer_test, y_obs.columns
                 )
 
-            if "reproduce" in cfg.exp_name and cfg.is_timeseries_forecast:
-                obs = y_te_dummy[
-                    y_te_dummy.columns.drop(list(y_te_dummy.filter(regex="00")))
-                ]
-            else:
-                obs = y_te_dummy.values
+            # if "reproduce" in cfg.exp_name and cfg.is_timeseries_forecast:
+            #     obs = y_te_dummy[
+            #         y_te_dummy.columns.drop(list(y_te_dummy.filter(regex="00")))
+            #     ]
+            #     assert False, "is this case is needed?"
+            obs = y_te_dummy.values
 
         if "predict" in cfg.exp_name and (
             "obsNMresidual" in cfg.exp_name and cfg.pred_feature in ["ap", "ws", "wh"]
