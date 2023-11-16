@@ -96,7 +96,6 @@ for obsName in ["busn", "dajn", "gwju", "jeju"]:
                 data_CWW3_avg = np.nanmean(filtered_data, axis=1)
                 df_CWW3 = pd.DataFrame(index=cww3_times, data=data_CWW3_avg)
 
-
                 df_CWW3.to_csv(f"data/수치모델/CWW3_{station}_{site}_{feature}.csv")
                 continue
 
@@ -201,8 +200,8 @@ for obsName in ["busn", "dajn", "gwju", "jeju"]:
                         x=kma_tmp.index,
                         title=f"{station}_{site}_{feature}_{idx_start}\n RMSE: {rmse :.2f},  corr: {corr :.2f}",
                         y_label_name=y_label_name,
-                        label_name1="KMA",
-                        label_name2="CWW3",
+                        label_infer_name="KMA",
+                        label_obs_name="CWW3",
                         save_path=save_path,
                         # x_ticks=x_ticks,
                         # xticklabels=xticklabels,

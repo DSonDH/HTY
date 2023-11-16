@@ -147,6 +147,7 @@ def main():
 
     if "obsNMresidual" in cfg_base.exp_name:
         assert "predict" in cfg_base.exp_name, "obsNMresidual is only for predict task!"
+        cfg_base.weight_style = "noWeight"
 
     if "reproduce" in cfg_base.exp_name:
         assert not cfg_base.each_input_feature, "일단은 모든 4가지 input feature 쓰기로 함"

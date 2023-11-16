@@ -405,7 +405,7 @@ def draw_timeseries_one_instance_and_save(
         )
         axs[idx_sub + num_main_subplot].minorticks_on()
 
-    elif not cfg.off_drawing_input:
+    elif cfg.draw_input:
         for idx_sub, feat_str in enumerate(cfg.input_features):
             x_input_feat = x_input.filter(like=feat_str)
 
@@ -673,8 +673,8 @@ def plot_score_per_prediciton_time_2barGraph(
         autolabel(rects1, axs[1])
         autolabel(rects2, axs[1])
 
-    axs[1].set_ylabel("r2", fontsize=ylabel_size)
-    axs[1].set_ylim([-0., 1.05])
+    axs[1].set_ylabel("corr", fontsize=ylabel_size)
+    axs[1].set_ylim([-0.0, 1.05])
     axs[1].legend(loc="center left").set_zorder(20)
     axs[1].grid(which="major", linestyle="-", linewidth="0.5", color="gray")
     axs[1].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
@@ -699,7 +699,7 @@ def plot_score_per_prediciton_time_scatter(
     scatter_size = 24
     suptitle_size = 20
     label_size = 15
-    r2_list = []
+    corr_list = []
     rmse_list = []
 
     # FIXME 일단은 단일 특징 예측임을 알고 있으니깐 ...
@@ -712,7 +712,7 @@ def plot_score_per_prediciton_time_scatter(
         obs_one_time = obs.filter(like=f"{i + 1:02d}")
         pred_one_time = pred.filter(like=f"{i + 1:02d}")
         score = calculate_metrics_regression(obs=obs_one_time, infer=pred_one_time)
-        r2_list.append(score["r2"])
+        corr_list.append(score["corr"])
         rmse_list.append(score["rmse"])
 
     x = np.arange(len(pred.columns))
@@ -739,8 +739,8 @@ def plot_score_per_prediciton_time_scatter(
     axs[0].set_xticks(x_ticks)
     axs[0].set_xticklabels(xticklabels_lag)  # fontsize=12
 
-    axs[1].scatter(x, r2_list, label="r2", c="b", alpha=1.0, zorder=1.0, s=scatter_size)
-    axs[1].set_ylabel("r2", fontsize=label_size)
+    axs[1].scatter(x, corr_list, label="corr", c="b", alpha=1.0, zorder=1.0, s=scatter_size)
+    axs[1].set_ylabel("corr", fontsize=label_size)
     axs[1].legend(loc="center left")
     axs[1].grid(which="major", linestyle="-", linewidth="0.5", color="gray")
     axs[1].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
@@ -809,8 +809,8 @@ def draw_time_series_twoData_and_save(
     x: np.ndarray = None,
     title: str = "",
     y_label_name: str = None,
-    label_name1: str = None,
-    label_name2: str = None,
+    label_infer_name: str = None,
+    label_obs_name: str = None,
     label_other_name: str = None,
     save_path: str = "./default_image_name.jpg",
     x_ticks: list = None,
@@ -831,29 +831,20 @@ def draw_time_series_twoData_and_save(
     axs.set_title(title)
     axs.set_ylabel(y_label_name)
 
-    # axs.scatter(
-    #     x,
-    #     data_obs,
-    #     label=f"{label_name1}",
-    #     c="k",
-    #     s=dot_size,
-    #     marker=scatter_marker,
-    # )
-
     axs.plot(
         x,
         data_obs,
         "--o",
         color=line_color,
         alpha=line_alpha,
-        label=f"{label_name1}",
+        label=f"{label_infer_name}",
         linewidth=line_width,
         zorder=zorder_plot,
     )
     axs.scatter(
         x,
         data_pred,
-        label=f"{label_name2}",
+        label=f"{label_obs_name}",
         c="r",
         s=dot_size,
         marker=scatter_marker,

@@ -64,32 +64,39 @@ class Custom_kfold_CV:
             test_idx = np.flatnonzero(test_mask)
             trVal_idx = np.flatnonzero(~test_mask)
 
-            # FIXME 그룹설정은 하고싶고, 클래스 비율은 따질 게 없으니까 .. dummy y만들어서 줌.
-            y_dummy = np.random.randint(0, 4, len(y_train))
-            groups = y_train.index.year * 366 + y_train.index.dayofyear
+            # FIXME: 이거 때문에 일부만 분석되고 그런 문제는 없는지 확인 !!
+            if self.cfg.is_step4 and cfg.exp_name:  # FIXME: hack임 hack
+                train_idx = np.array([0, 1])
+                valid_idx = np.array([0, 1])
+            else:
+                # FIXME 그룹설정은 하고싶고, 클래스 비율은 따질 게 없으니까 .. dummy y만들어서 줌.
+                y_dummy = np.random.randint(0, 4, len(y_train))
+                groups = y_train.index.year * 366 + y_train.index.dayofyear
 
-            train_idx, valid_idx = list(
-                self.SGKFold.split(X_train, y_dummy, groups=groups)
-            )[0]
+                train_idx, valid_idx = list(
+                    self.SGKFold.split(X_train, y_dummy, groups=groups)
+                )[0]
 
-            train_idx = trVal_idx[train_idx]
-            valid_idx = trVal_idx[valid_idx]
+                train_idx = trVal_idx[train_idx]
+                valid_idx = trVal_idx[valid_idx]
 
-            assert len(set(train_idx) & set(valid_idx)) == 0
-            assert len(set(train_idx) & set(test_idx)) == 0
-            assert len(set(valid_idx) & set(test_idx)) == 0
-            assert len(test_mask) == len(set(valid_idx)) + len(set(train_idx)) + len(
-                set(test_idx)
-            )
+                assert len(set(train_idx) & set(valid_idx)) == 0
+                assert len(set(train_idx) & set(test_idx)) == 0
+                assert len(set(valid_idx) & set(test_idx)) == 0
+                assert len(test_mask) == len(set(valid_idx)) + len(set(train_idx)) + len(
+                    set(test_idx)
+                )
 
             yield train_idx, valid_idx, test_idx
 
 
-def load_obs_data(cfg: OmegaConf) -> tuple:
+def load_obs_data(
+    cfg: OmegaConf, X_replace: pd.DataFrame = None, y_replace: pd.DataFrame = None
+) -> tuple:
     """load preprocessed observation data, remove nan instances and return cv object
     # FIXME cfg.input_features으로 필터링 안한걸 받아야 함. 나중에 cv split 내부에서 필터링 함
-    # TODO: 이런 세세한 구현은 일반화 함수에는 적합하지 않은 코드임. 나중에 모두 삭제할 것.
-    # TODO: 나중에 사용자가 알아서 원하는 위치에 구현하도록 하는게 맞다
+    # TODO 이런 세세한 구현은 일반화 함수에는 적합하지 않은 코드임. 나중에 모두 삭제할 것.
+    # TODO 나중에 사용자가 알아서 원하는 위치에 구현하도록 하는게 맞다
     Args:
 
     """
@@ -122,18 +129,15 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
         else:
             raise ValueError("site merging fashion unrecognizable!")
 
-    X = joblib.load(cfg.processed_obs_path)["x"]
+    if X_replace is not None:
+        X = X_replace
+    else:
+        X = joblib.load(cfg.processed_obs_path)["x"]
 
-    if (not "reproduce" in cfg.exp_name) or cfg.reproduce.train_with == "step1Tr":
-        # 이중 column 처리
-
+    # 이중 column 처리
+    if not (cfg.is_step4 and "reproduce" in cfg.exp_name):
         names = get_singleColName_from_multiCol(X.columns)
         X = X.set_axis(names, axis=1)
-
-    # # 원하는 지점 X의 meta를 추출한다
-    # if not "reproduce" in cfg.exp_name:
-    #     site_boundary = get_column_siteBoundary(cfg, X.columns)
-
     #     # multi-index를 쓰는 경우 어떻게 활용하는지 테스트 잠깐 ...
     #     # test1 = X.loc["2013-01-01 02:00:00" : "2013-01-01 04:00:00"]
     #     # test1 = X.xs("2013-01-01 02:00:00", level=1)
@@ -146,53 +150,37 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     #         if X_tmp.site[0] == cfg.site:
     #             break
 
-    y = load_and_filter_y(cfg=cfg)
+    if y_replace is not None:
+        y = y_replace
+    else:
+        y = load_and_filter_y(cfg=cfg)
 
-    if cfg.is_timeseries_forecast:
-        """
-        exp_name : predict_HeadOnce
-        pred_feature : riverHeight
-        model_version : both_version
-        model : lgb
-        pred_hour : range(1_24_1)
-        site : 신안
-        """
-        if not is_df_column_sorted_in_timeOrder(cfg, y, is_future=True):
-            y = y.iloc[:, ::-1]
+    if cfg.is_timeseries_forecast and not is_df_column_sorted_in_timeOrder(
+        cfg, y, is_future=True
+    ):
+        y = y.iloc[:, ::-1]
 
-    # 원하는 지점의 datetime, weight_by~~, is_typhoon을 뽑는다
-    for item in cfg.meta_types:
-        # if not "reproduce" in cfg.exp_name:
-        #     meta[item] = X_tmp[item]
-        # else:
-        meta[item] = X[item]
-
-        if "reproduce" in cfg.exp_name and "weight_by" in item:
-            # weight기준이 계속 바뀌고 있으니
-            # weight를 X에 저장해놓지 말고 나중에 계산하는게 맞을듯.
-            # add weight indicator
-            if cfg.give_weight_by is not None:
-                dummy = cfg.give_weight_by.criteria
-                criteria = dummy.split("_")[0]
-                threshold = float(dummy.split("_")[-1])
-
-                boolean = y.filter(like=cfg.pred_feature).values >= threshold
-                weight_values = [1 if boolean[i] else 0 for i in range(len(X))]
-                meta[f"weight_by_{criteria}"] = pd.Series(
-                    data=weight_values, index=X.index
-                )
+    # 원하는 지점의 datetime, is_typhoon을 뽑는다
+    if cfg.is_step4:
+        meta["is_typhoon"] = pd.Series(0, index=X.index)
+    else:
+        for item in cfg.meta_types:
+            # if not "reproduce" in cfg.exp_name:
+            #     meta[item] = X_tmp[item]
+            # else:
+            meta[item] = X[item]
 
     # remove meta from X
     # 다른지점의 lagging 변수는 살린다
-    X = X.drop(columns=list(meta.keys()))
-    if len(X.filter(like="weight").columns) > 0:
-        X = X[X.columns.drop(list(X.filter(regex="weight_by")))]
+    if not cfg.is_step4:
+        X = X.drop(columns=list(meta.keys()))
 
     if "obsNMresidual" in cfg.exp_name and cfg.pred_feature in ["ap", "ws", "wh"]:
         # load Numerical Model data and make it as residual
         # 각 residual을 예측하는데 그 자료만 수치모델이면 또 말이 안되는게
         # 대체할거면 싹 대체해야지 ... 안그러면 어차피 관측자료 모두 필요해서 결측생기면 모델 못돌리게 됨
         # ap, ws, wh모두 수치모델로 대체하되, 예측하려는 특징의 입력특징도 residual인걸로 하자.
+
 
         X_nm, y_nm, nm_data_lag, nm_data_future = replace_Xy_with_numerical_model(
             cfg, X.copy(), y.copy()
@@ -271,6 +259,7 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
     # )
 
     # 태풍, 기압점프 시기 잔차 시계열 그림 -> 최대, 최소 파악하기위함이래
+    # TODO 다른 함수로 빼내기
     if cfg.check_y_by_drawing:
         if not os.path.exists(f"results/input_residual_visualization_{cfg.station}"):
             os.makedirs(f"results/input_residual_visualization_{cfg.station}")
@@ -299,6 +288,7 @@ def load_obs_data(cfg: OmegaConf) -> tuple:
                     dot_size=10,
                 )
 
+    # TODO 다른 함수로 빼내기
     if cfg.check_obs_by_drawing:
         if not os.path.exists(f"results/input_visualization_{cfg.station}"):
             os.makedirs(f"results/input_visualization_{cfg.station}")

@@ -106,12 +106,19 @@ step 3. get final performance or visualize results
 
   ### 그리는 함수 이름을 draw~로 할지 plot~로 할지? visualize~는 이름길어서 별로
   
+  ### 신기한거
+    - custom class의 모델 개체를 joblib.dump(~~pkl)로 저장해서 다른사람이 joblib.load(~~pkl)할려고 하면, cumtom class 스크립트를 다른 사람이 가지고 있어야 함.
+    어디에? cwd나 그 하위 폴더 어딘가에 !!  안그러면 cumtom class가 적힌 모듈 못찾는다고 에러 뱉더라... 대신에 그 파일을 어딘가에 가지고만 있어도 알아서 잘 불러오더라 ...
+
+
   ### 그림그릴 때 관례 by bgk: 
+  관측자료는 점, 예측자료는 선으로
   막대그래프로 여러 성능을 그리면, 본인 성능은 가장 오른쪽에 둔다  
   correlation graph에서 기준이 x축 비교대상이 y축
 
-
   # TODO list 
+  0. step4 final과정에서 trVal / test split하면서 안쓰는 기간이 생겨버림. 이를 메꿔서 다시 그리기
+  1. obsNM 잘돌아가는지, 성능 이상 없는지 확인
   1. final 예측 시계열 그려보기
   2. 수치모델 final 예측 시계열 그려보기
   

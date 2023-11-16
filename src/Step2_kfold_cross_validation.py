@@ -47,12 +47,11 @@ def get_class_weight(cfg: OmegaConf, y_obs: pd.DataFrame) -> np.ndarray:
             threshold = cfg.give_weight_by.thresh_dict[cfg.pred_feature]
 
         if cfg.give_weight_by.weight_style == "function":
-            # residual 높을수록 가중치 높게 주기
-            # if cfg.pred_feature == "ap":
-            #     value = threshold - target_value
-            # else:
-            #     value = target_value - threshold
-            value = np.abs(target_value - threshold)
+            if cfg.pred_feature == "ap":
+                dummy = target_value - threshold
+                value = np.abs(dummy.clip(-1, 0))
+            else:
+                value = target_value - threshold
 
             class_weight = (
                 (value).clip(0) + 1 / cfg.give_weight_by.weight
@@ -122,13 +121,6 @@ def evaluate_kfoldCV_ML(
         edited_params["is_regressor"] = cfg.is_regressor
 
     class_weight = get_class_weight(cfg, y_obs)
-
-    # mask2 = meta["is_typhoon"] != 0
-    # class_weight[mask2] = cfg.give_weight_by.weight_typhoon
-
-    # class_weight[mask] = (
-    #     1 / X_obs[mask]["typhoon_dist"] * cfg.give_weight_by.weight_numerator
-    # )
 
     if cfg.model_version == "typhoon_version":
         mask = meta["is_typhoon"] == 1
@@ -346,7 +338,7 @@ def evaluate_kfoldCV_ML(
 
         # loop안에서 모델 빌드해야 model cv독립적으로 생성됨
         # FIXME regressor, time_series, multi-output 분류계통에 따라 모델불러오기
-        # FIXME fogTotal과 통합 ... 고난도일듯
+        # FIXME fogTotal과 통합 ... 쉽진 않을듯
         # TODO chain이 multioutput까지 할려면 nested가 되어야할거같은데 모델 호출 순서가 중요할듯함.
         if cfg.analyze_trainSet or cfg.is_step4:
             # use trained model!
@@ -370,7 +362,37 @@ def evaluate_kfoldCV_ML(
 
             # 헐 .. multi-output이 단순히 output별로 모델 만들고
             # 그걸 한번에 가지고 있다가 병렬처리하는 개념이었음...
+
             try:
+                ''' removeit
+                X_trVal = np.concatenate([X_tr, X_val], axis=0)
+                y_trVal = y_obs.iloc[np.concatenate([train_idx, valid_idx])]
+
+                cols = X_obs.columns[:-1].append(pd.Index(["is_typhoon"]))
+
+                df_XtrVal = pd.DataFrame(index=y_trVal.index, columns=cols)
+                df_XtrVal[:] = X_trVal
+                mode = "predict" if "predict" in cfg.exp_name else "reproduce"
+                joblib.dump(
+                    {
+                        "x": df_XtrVal,
+                        "y": y_trVal,
+                    },
+                    f"data/processed/step2_meta/{mode}_{cfg.station}_{cfg.site}_XYTrainVal.pkl",
+                )
+
+                df_Xte = pd.DataFrame(index=y_te_dummy.index, columns=cols)
+                df_Xte[:] = X_te
+                
+                joblib.dump(
+                    {
+                        "x": df_Xte,
+                        "y": y_te_dummy,
+                    },
+                    f"data/processed/step2_meta/{mode}_{cfg.station}_{cfg.site}_XYTest.pkl",
+                )
+                return df_debug, {cfg.best_criteria: 0}, obs_infer_allCV, model
+                '''
                 model.fit(X_tr, y_tr, **fit_params)
             except:
                 """

@@ -167,9 +167,9 @@ def select_targets_and_draw_various_plots(
             pred_nm = pred_nm.iloc[np.flatnonzero(~drop_mask)]
 
             # 24시간별로 성능 기록해서 그리기
-            r2_list_ai = []
+            corr_list_ai = []
             rmse_list_ai = []
-            r2_list_nm = []
+            corr_list_nm = []
             rmse_list_nm = []
             for i in range(len(cfg.pred_hour_decoded)):
                 obs_one_time = obs.filter(like=f"{i + 1:02d}")
@@ -183,9 +183,9 @@ def select_targets_and_draw_various_plots(
                     obs=obs_one_time, infer=pred_nm_one_time
                 )
 
-                r2_list_ai.append(score_ai["r2"])
+                corr_list_ai.append(score_ai["corr"])
                 rmse_list_ai.append(score_ai["rmse"])
-                r2_list_nm.append(score_nm["r2"])
+                corr_list_nm.append(score_nm["corr"])
                 rmse_list_nm.append(score_nm["rmse"])
 
             x = np.arange(len(pred_ai.columns))
@@ -201,9 +201,9 @@ def select_targets_and_draw_various_plots(
             plot_score_per_prediciton_time_2barGraph(
                 x,
                 rmse_list_ai,
-                r2_list_ai,
+                corr_list_ai,
                 rmse_list_nm,
-                r2_list_nm,
+                corr_list_nm,
                 data1_label="metric_AI",
                 data2_label="metric_NM",
                 x_ticks=x_ticks,
@@ -235,17 +235,17 @@ def select_targets_and_draw_various_plots(
             pred_ai = pred_ai.iloc[np.flatnonzero(~drop_mask)]
 
             # 24시간별로 성능 기록해서 그리기
-            r2_list_ai = []
+            corr_list_ai = []
             rmse_list_ai = []
             for i in range(len(cfg.pred_hour_decoded)):
-                obs_one_time = obs.filter(like=f"{i + 1:02d}")
-                pred_ai_one_time = pred_ai.filter(like=f"{i + 1:02d}")
+                obs_one_time = obs.filter(like=f"{i:02d}")
+                pred_ai_one_time = pred_ai.filter(like=f"{i:02d}")
 
                 score_ai = calculate_metrics_regression(
                     obs=obs_one_time, infer=pred_ai_one_time
                 )
 
-                r2_list_ai.append(score_ai["r2"])
+                corr_list_ai.append(score_ai["r2"])
                 rmse_list_ai.append(score_ai["rmse"])
 
             x = np.arange(len(pred_ai.columns))
@@ -260,7 +260,7 @@ def select_targets_and_draw_various_plots(
             plot_score_per_prediciton_time_1barGraph(
                 x,
                 rmse_list_ai,
-                r2_list_ai,
+                corr_list_ai,
                 data1_label="metric_AI",
                 x_ticks=x_ticks,
                 xticklabels=xticklabels,
@@ -271,8 +271,6 @@ def select_targets_and_draw_various_plots(
                 suptitle_size=20,
                 save_path=save_path,
             )
-
-    return
 
     if cfg.draw_performance_bargraph:
         # typhoon era
@@ -451,7 +449,7 @@ def select_targets_and_draw_various_plots(
             n_items = len(set([item.split("_")[0] for item in X_input.columns]))
             num_main_subplot = 2 if "reproduce" in cfg.exp_name else 1
             nrows = n_items + num_main_subplot
-            if cfg.off_drawing_input:
+            if not cfg.draw_input:
                 nrows = nrows - n_items
 
             FIG_SIZE = (10, nrows * 3)
@@ -492,108 +490,108 @@ def select_targets_and_draw_various_plots(
                     continue
                 save_path = f"{dir_path}/{keyword}_{time_idx}.jpg"
                 draw_time_series_twoData_and_save(
-                    cfg,
                     data_obs.loc[time_idx],
                     data_infer.loc[time_idx],
                     x=x,
                     title=f"{cfg.station}_{cfg.site}_{cfg.pred_feature}_{time_idx}",
-                    label_name=cfg.pred_feature,
+                    label_infer_name=f"{cfg.pred_feature}_AI",
+                    label_obs_name=f"{cfg.pred_feature}_obs",
                     save_path=save_path,
                     x_ticks=x_ticks,
                     xticklabels=xticklabels,
                     dpi=100,
                     dot_size=10,
-                    y_range=Y_RANGE[cfg.pred_feature],
+                    # y_range=Y_RANGE[cfg.pred_feature],
                     # legend_loc = "upper center"
                     # fontsize = 12
                 )
-    else:
-        # draw timeSeries from point forecasting
-        for best_csv_tmp, tidePred_tmp, gt_TWH_tmp, keyword in zip(
-            best_csvs, tide_preds, gt_TWHs, cfg.draw_target_keywords
-        ):
-            # typhoon, meteo, weightTarget, riverheight시기 별로 각각 그림
-            # 예측 결과 시간 instance 따라서 잘라서 그리면 됨.
+    # else: # FIXME from : to 까지 모든자료가 있지 않은 상황에서 에러남. 기존에 어떻게 했는지 모르것넹
+    #     # draw timeSeries from point forecasting
+    #     for best_csv_tmp, tidePred_tmp, gt_TWH_tmp, keyword in zip(
+    #         best_csvs, tide_preds, gt_TWHs, cfg.draw_target_keywords
+    #     ):
+    #         # typhoon, meteo, weightTarget, riverheight시기 별로 각각 그림
+    #         # 예측 결과 시간 instance 따라서 잘라서 그리면 됨.
 
-            to = None
-            for time in best_csv_tmp.index:
-                if to is not None and time <= to:
-                    continue
-                to = time + pd.Timedelta("49H")
+    #         to = None
+    #         for time in best_csv_tmp.index:
+    #             if to is not None and time <= to:
+    #                 continue
+    #             to = time + pd.Timedelta("49H")
 
-                save_path = f"{dir_path}/{keyword}_{time}.jpg"
-                data_obs = best_csv_tmp.filter(like="obs").loc[time:to]
-                data_pred = best_csv_tmp.filter(like="infer").loc[time:to]
-                data_tidePred = tidePred_tmp.loc[time:to]
+    #             save_path = f"{dir_path}/{keyword}_{time}.jpg"
+    #             data_obs = best_csv_tmp.filter(like="obs").loc[time:to]
+    #             data_pred = best_csv_tmp.filter(like="infer").loc[time:to]
+    #             data_tidePred = tidePred_tmp.loc[time:to]
 
-                # filtering
-                itsct = data_obs.index.intersection(df_residual.index)
-                if len(itsct) == 0:
-                    continue
-                else:
-                    data_obs = data_obs.loc[itsct]
-                    data_pred = data_pred.loc[itsct]
-                    data_NM = df_residual.loc[itsct]
-                    data_tidePred = data_tidePred.loc[itsct]
+    #             # filtering
+    #             itsct = data_obs.index.intersection(df_residual.index)
+    #             if len(itsct) == 0:
+    #                 continue
+    #             else:
+    #                 data_obs = data_obs.loc[itsct]
+    #                 data_pred = data_pred.loc[itsct]
+    #                 data_NM = df_residual.loc[itsct]
+    #                 data_tidePred = data_tidePred.loc[itsct]
 
-                # Numerical model자료는 full time으로 있지만 obs,pred는 결측 존재
-                data_NM = data_NM.filter(like=cfg.station).loc[data_pred.index]
-                data_NM[:] = data_NM.values - (data_tidePred.values + data_obs.values)
+    #             # Numerical model자료는 full time으로 있지만 obs,pred는 결측 존재
+    #             data_NM = data_NM.filter(like=cfg.station).loc[data_pred.index]
+    #             data_NM[:] = data_NM.values - (data_tidePred.values + data_obs.values)
 
-                # if draw TWH not residual
-                # data_obs[:] = data_obs.values + data_tidePred.values
-                # data_pred[:] = data_pred.values + data_tidePred.values
+    #             # if draw TWH not residual
+    #             # data_obs[:] = data_obs.values + data_tidePred.values
+    #             # data_pred[:] = data_pred.values + data_tidePred.values
 
-                if len(data_NM) != len(data_obs):
-                    raise ValueError("numerical data has less data than obs!")
+    #             if len(data_NM) != len(data_obs):
+    #                 raise ValueError("numerical data has less data than obs!")
 
-                x_index = np.arange(len(data_obs))
+    #             x_index = np.arange(len(data_obs))
 
-                if len(data_obs) > 40:
-                    x_ticks = x_index[::10]
-                else:
-                    x_ticks = x_index[::6]
+    #             if len(data_obs) > 40:
+    #                 x_ticks = x_index[::10]
+    #             else:
+    #                 x_ticks = x_index[::6]
 
-                xticklabels = data_obs.iloc[x_ticks].index
+    #             xticklabels = data_obs.iloc[x_ticks].index
 
-                # 여러 시간대가 합쳐져서 timedelta로 불러오면 덜 잡히는 instance가 있음
-                # 이들에 대해서 따로 처리해줘야 함.
+    #             # 여러 시간대가 합쳐져서 timedelta로 불러오면 덜 잡히는 instance가 있음
+    #             # 이들에 대해서 따로 처리해줘야 함.
 
-                best_csv_tmp.index = pd.to_datetime(best_csv_tmp.index)
+    #             best_csv_tmp.index = pd.to_datetime(best_csv_tmp.index)
 
-                rmse_obs_pred = np.sqrt(
-                    np.mean(
-                        (data_pred.values.squeeze() - data_obs.values.squeeze()) ** 2
-                    )
-                )
-                rmse_obs_NM = np.sqrt(
-                    np.mean((data_NM.values.squeeze() - data_obs.values.squeeze()) ** 2)
-                )
+    #             rmse_obs_pred = np.sqrt(
+    #                 np.mean(
+    #                     (data_pred.values.squeeze() - data_obs.values.squeeze()) ** 2
+    #                 )
+    #             )
+    #             rmse_obs_NM = np.sqrt(
+    #                 np.mean((data_NM.values.squeeze() - data_obs.values.squeeze()) ** 2)
+    #             )
 
-                draw_time_series_twoData_and_save(
-                    data_obs,
-                    data_pred,
-                    data_other=data_NM,
-                    title=f"RMSE(ours): {rmse_obs_pred: .2f}m,  RMSE(MOHID): {rmse_obs_NM: .2f}m",
-                    x=x_index,
-                    y_label_name="tide (m)",
-                    # y_range=[-1.6, 1.6],
-                    label_name1=f"tide_obs",
-                    label_name2=f"tide_reproduced",
-                    label_other_name="MOHID",
-                    x_ticks=x_ticks,
-                    xticklabels=xticklabels,
-                    dpi=100,
-                    dot_size=40,
-                    line_color="k",
-                    line_alpha=1.0,
-                    line_width=4,
-                    zorder_plot=0,
-                    zorder_scatter=1,
-                    scatter_marker="o",
-                    legend_loc="upper right",
-                    save_path=save_path,
-                )
+    #             draw_time_series_twoData_and_save(
+    #                 data_obs,
+    #                 data_pred,
+    #                 data_other=data_NM,
+    #                 title=f"RMSE(ours): {rmse_obs_pred: .2f}m,  RMSE(MOHID): {rmse_obs_NM: .2f}m",
+    #                 x=x_index,
+    #                 y_label_name="tide (m)",
+    #                 # y_range=[-1.6, 1.6],
+    #                 label_infer_name=f"tide_obs",
+    #                 label_obs_name=f"tide_reproduced",
+    #                 label_other_name="MOHID",
+    #                 x_ticks=x_ticks,
+    #                 xticklabels=xticklabels,
+    #                 dpi=100,
+    #                 dot_size=40,
+    #                 line_color="k",
+    #                 line_alpha=1.0,
+    #                 line_width=4,
+    #                 zorder_plot=0,
+    #                 zorder_scatter=1,
+    #                 scatter_marker="o",
+    #                 legend_loc="upper right",
+    #                 save_path=save_path,
+    #             )
 
     # # obs, pred scatter plot
     # plot_and_save_scatterPlot(
@@ -809,16 +807,16 @@ def visualize_using_log(
     )
 
     # plot many things
-    # select_targets_and_draw_various_plots(
-    #     cfg,
-    #     best_csv,
-    #     meta["is_typhoon"],
-    #     meta[f"weight_by_{cfg.pred_feature}"],
-    #     X_input,
-    #     y_input,
-    #     tide_pred=tide_pred,
-    #     gt_TWH=gt_TWH,
-    # )
+    select_targets_and_draw_various_plots(
+        cfg,
+        best_csv,
+        meta["is_typhoon"],
+        meta[f"weight_by_{cfg.pred_feature}"],
+        X_input,
+        y_input,
+        tide_pred=tide_pred,
+        gt_TWH=gt_TWH,
+    )
 
     return df_record
 
