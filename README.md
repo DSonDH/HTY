@@ -117,8 +117,9 @@ step 3. get final performance or visualize results
   correlation graph에서 기준이 x축 비교대상이 y축
 
   # TODO list 
+  0. 백중사리(Time of High Tide, TOHT) 시기 분석에 추가
   0. TWH, tide_astronimical 뒤바뀐거 같은데 확인 ...
-  1. cm단위로 바꾸기
+  1. 그림cm단위로 바꾸기
   2. obsNM 잘돌아가는지, 성능 이상 없는지 확인
   3. 수치모델 final 예측 시계열 그려보기
   

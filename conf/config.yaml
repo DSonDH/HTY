@@ -3,7 +3,7 @@
 # TODO: pred를 모두 infer로 바꾸기
 
 is_singlerun: false
-# exp_name: predict_HeadOnce_noWP  # predict / reproduce / obsNMresidual
+# exp_name: reproduce_HeadOnce_noWP_debug  # predict / reproduce / obsNMresidual
 exp_name: step4  # predict / reproduce / obsNMresidual
 # FIXME: experiment name
 

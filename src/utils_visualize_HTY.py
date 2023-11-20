@@ -508,6 +508,7 @@ def draw_time_indices(
     target,
     dataSet,
     time_idx,
+    x,
     x_ticks,
     xticklabels,
     tide_astronomical: pd.DataFrame = None,

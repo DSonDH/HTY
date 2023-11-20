@@ -398,9 +398,12 @@ def reproduce_using_prediction_readingLog(
 
         # residual_gt, residual_infer, TWH_gt 저장
         # inference 시간대마다 instance수가 달라질 수 있음 : nan으로 남음
+        # FIXME: obs 순서가 시간순서대로 안되고 있음. 디버깅 필요 !!
         df_final.loc[
             step4_gt_shifted.index, f"residual_gt{pred_idx + 1:02d}"
         ] = obs_infer_step4.filter(like="obs").values
+
+        df_debug = df_final.filter(like="residual_gt")
 
         df_final.loc[
             step4_gt_shifted.index, f"residual_infer{pred_idx + 1:02d}"
@@ -494,6 +497,9 @@ if __name__ == "__main__":
                     index_col="Unnamed: 0",
                 )
                 df.index = pd.to_datetime(df.index)
+
+                debug_gt = df.filter(like="residual_gt")
+
 
                 residual_gt = df.filter(like="residual_gt")
                 residual_infer = df.filter(like="residual_infer")
@@ -614,6 +620,7 @@ if __name__ == "__main__":
                         target,
                         dataSet,
                         time_idx,
+                        x,
                         x_ticks,
                         xticklabels,
                         tide_astronomical=timeSeries_tideAstro,
@@ -627,6 +634,7 @@ if __name__ == "__main__":
                         target,
                         dataSet,
                         time_idx,
+                        x,
                         x_ticks,
                         xticklabels,
                         tide_astronomical=timeSeries_tideAstro,
@@ -641,6 +649,7 @@ if __name__ == "__main__":
                             target,
                             dataSet,
                             time_idx,
+                            x,
                             x_ticks,
                             xticklabels,
                             tide_astronomical=timeSeries_tideAstro,

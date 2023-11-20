@@ -345,7 +345,7 @@ def record_one_cv_score(
     name: str,
     scores: dict,
     df_debug: pd.DataFrame,
-    scores_3cv_list: list,
+    scores_cv_list: list,
     y_te: Union[pd.Series, pd.DataFrame],
     test_infer_outputs: np.ndarray,
     obs_infer_allCV: pd.DataFrame,
@@ -361,7 +361,7 @@ def record_one_cv_score(
     )
 
     # cv 별 성능 모아서 나중에 합침
-    scores_3cv_list.append(scores)
+    scores_cv_list.append(scores)
 
     # 실제 정답, 예측 라벨 기록
     if y_te.ndim > 1:
@@ -401,7 +401,7 @@ def record_one_cv_score(
         y_te.columns
     ), "obs, infer information was not recorded !"
 
-    return df_debug, scores_3cv_list, obs_infer_allCV
+    return df_debug, scores_cv_list, obs_infer_allCV
 
 
 def merge_all_cv_score(
