@@ -10,7 +10,7 @@ from omegaconf import OmegaConf
 from pathlib import Path
 
 sys.path.append("/home/sdh/HTY")
-from data.recorded_dates import METEO, RIVER_HIGH
+from data.recorded_dates import METEO, RIVER_HIGH, TYPHOON
 from utils import (
     is_df_column_sorted_in_timeOrder,
     get_intersect_df_of_timeIndexSiteBoundary,
@@ -77,6 +77,15 @@ def get_interpolated_csv(
 
     return df_typhoon_pred_interped
 
+
+def get_typhoon_indices_reading_file():
+    typhoon_indices = None
+    for t1, t2 in TYPHOON:
+        indices = pd.date_range(t1, t2, freq="60T")
+        if typhoon_indices is None:
+            typhoon_indices = indices
+        typhoon_indices = typhoon_indices.append(indices)
+    return typhoon_indices
 
 def get_typhoon_indices(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
     csvs = os.listdir(cfg.typhoon_csv_path)
@@ -425,7 +434,7 @@ def get_TWHfuture_and_RESfuture(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
         y_residual.index, pd.Timedelta("60T")
     ), "There is missing timepoint. shift method will lead to nonsensical value!"
 
-# if "reproduce" in cfg.exp_name:  ?? reproduce던 predict던 lag00은 모두 씀. reproduce의 residual 하나만 안쓰지.
+    # if "reproduce" in cfg.exp_name:  ?? reproduce던 predict던 lag00은 모두 씀. reproduce의 residual 하나만 안쓰지.
     #     x_revised = x.drop(columns=list(x.filter(regex="lag00").columns), inplace=False)
 
     idx_original = y_residual.index.copy()

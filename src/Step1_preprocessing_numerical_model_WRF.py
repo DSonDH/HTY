@@ -131,7 +131,7 @@ for feature in ["ws", "ap"]:
                     title=f"{station}_{site}_{feature}_{idx_start}\n RMSE: {rmse :.2f}(m/s),  corr: {corr :.2f}",
                     y_label_name=y_label_name,
                     label_infer_name="KMA",
-                    label_obs_name="WRF",
+                    label_gt_name="WRF",
                     save_path=save_path,
                     # x_ticks=x_ticks,
                     # xticklabels=xticklabels,

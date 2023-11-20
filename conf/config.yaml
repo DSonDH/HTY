@@ -15,8 +15,8 @@ debug_N_trial: 1
 
 is_step4: false
 step4:
-  exp_name_predict: predict_HeadOnce_noWP_obsNMresidual  #FIXME: _obsNMresidual
-  exp_name_reproduce: reproduce_HeadOnce_noWP_obsNMresidual
+  exp_name_predict: predict_HeadOnce_noWP  #FIXME: _obsNMresidual
+  exp_name_reproduce: reproduce_HeadOnce_noWP
 
 n_trials: 5  # FIXME 나중에 성능 좀 나온다 싶으면 올리기.
 # n_trials: hyper-parameter tuning 몇번 돌릴지 설정.

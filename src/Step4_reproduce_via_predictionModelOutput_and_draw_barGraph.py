@@ -1,6 +1,7 @@
 from typing import Union
 
 import os
+import sys
 import joblib
 import pandas as pd
 import numpy as np
@@ -15,11 +16,21 @@ from utils import (
     apply_fn_each_feature_inverse,
 )
 from utils_metrics import calculate_metrics_regression
+
+sys.path.append("/home/sdh/HTY")
+from data.recorded_dates import METEO, RIVER_HIGH, TYPHOON
+from Step1_preprocessing_utils import (
+    get_typhoon_indices_reading_file,
+    get_meteoTsunami_indices,
+    get_riverHeight_indices,
+)
 from Step2_pre_train_ml import load_obs_data, Custom_kfold_CV
 from Step2_kfold_cross_validation import evaluate_kfoldCV_ML
 from utils_visualize_HTY import (
+    draw_time_indices,
     plot_score_per_prediciton_time_2barGraph,
     plot_score_per_prediciton_time_1barGraph,
+    draw_time_series_twoData_and_save,
 )
 
 
@@ -50,6 +61,7 @@ def reproduce_using_prediction_readingLog(
     else:
         train_or_test = "testSet"
 
+    cfg.is_step4_predictStep = True  # 중요한 변수임. 이걸로 데이터 쓸데없이 날라가지 않게 제어해야함.
     processed_obs_path = cfg.processed_obs_path
 
     pred_feature_list = ["ap", "wh", "ws", "residual"]
@@ -169,6 +181,7 @@ def reproduce_using_prediction_readingLog(
     # TODO merge X_reproduce with y_predicted each feature
     # ==========================================================================
     #
+    cfg.is_step4_predictStep = False  # 중요한 변수임. 이걸로 데이터 쓸데없이 날라가지 않게 제어해야함.
     cfg.is_timeseries_forecast = False
     cfg.do_diff_input = False
     cfg.exp_name = cfg.step4.exp_name_reproduce
@@ -218,6 +231,16 @@ def reproduce_using_prediction_readingLog(
     y_reproduce_gt = Xy_reproduce["y_residual"]
 
     gt_TWH = Xy_reproduce["y_TWH"].reset_index().set_index("Time")
+    idx_original = gt_TWH.index.copy()
+    gt_TWH_lag = pd.concat(
+        [
+            gt_TWH.shift(periods=-pred, freq="60T").add_suffix(f"_future{pred:02d}")
+            for pred in range(1, 25)
+        ],
+        axis=1,  # column이 늘어남
+    )
+    gt_TWH_lag.loc[idx_original[-1]] = np.nan
+    gt_TWH_lag = gt_TWH_lag.loc[idx_original]
 
     X_reproduce = Xy_reproduce["x"]
     names = get_singleColName_from_multiCol(X_reproduce.columns)
@@ -305,13 +328,13 @@ def reproduce_using_prediction_readingLog(
 
     # idx of X_dump == y_reproduce_gt == gt_TWH
     y_reproduce_gt = y_reproduce_gt.loc[X_dump.index]
-    gt_TWH = gt_TWH.loc[X_dump.index]
+    gt_TWH_lag = gt_TWH_lag.loc[X_dump.index]
 
     # remove nan
     mask = np.flatnonzero(~y_reproduce_gt.isna())
     y_reproduce_gt = y_reproduce_gt.iloc[mask]
     X_dump = X_dump.iloc[mask]
-    gt_TWH = gt_TWH.iloc[mask]
+    gt_TWH_lag = gt_TWH_lag.iloc[mask]
 
     # best reproduce model불러와서 결과 확인
     target_reproduce = (
@@ -346,6 +369,7 @@ def reproduce_using_prediction_readingLog(
         step4_gt_shifted = y_reproduce_gt.shift(periods=-(pred_idx + 1), freq="60T")
         intersection_y = y_reproduce_gt.index.intersection(step4_gt_shifted.index)
         step4_gt_shifted = step4_gt_shifted.loc[intersection_y]
+        gt_TWH_lag_tmp = gt_TWH_lag.loc[intersection_y]
 
         X_edit, y_edit, cv, meta = load_obs_data(
             cfg,
@@ -382,9 +406,9 @@ def reproduce_using_prediction_readingLog(
             step4_gt_shifted.index, f"residual_infer{pred_idx + 1:02d}"
         ] = obs_infer_step4.filter(like="infer").values
 
-        df_final.loc[step4_gt_shifted.index, f"TWH_gt{pred_idx + 1:02d}"] = gt_TWH.loc[
-            intersection_y
-        ].values
+        df_final.loc[
+            step4_gt_shifted.index, f"TWH_gt{pred_idx + 1:02d}"
+        ] = gt_TWH_lag_tmp.filter(like=f"_future{pred_idx + 1:02d}").values
 
         # print(f"pred hour {pred_idx + 1} : {scores}")
 
@@ -422,8 +446,8 @@ if __name__ == "__main__":
     cfg_base.roc = roc
     cfg_base.best_criteria = cfg_base.best_criteria[roc]
     cfg_base.model_name = "lgb"
+    base_exp_name = cfg_base.exp_name
 
-    cfg_base.save_dir = f"{cfg_base.save_dir}/metrics_finalStep"
     if not os.path.exists(cfg_base.save_dir):
         os.makedirs(cfg_base.save_dir)
     # =================
@@ -461,7 +485,7 @@ if __name__ == "__main__":
                 # ==============================================================
                 # draw somethings !!
                 # bar graph drawing
-
+                cfg.exp_name = base_exp_name
                 cfg.site = "allSite"
                 cfg.pred_feature = "residual"
 
@@ -475,12 +499,14 @@ if __name__ == "__main__":
                 residual_infer = df.filter(like="residual_infer")
                 TWH_gt = df.filter(like="TWH_gt")
 
-                for target in ["residual", "TWH"]:
+                for target in [
+                    "TWH",
+                    "residual",
+                ]:
+                    # draw1 : 24시간 별 예측 성능 막대그래프
                     rmse_list = []
                     corr_list = []
                     for time_idx in range(24):
-                        # FIXME: 수치모델 결과가 너무 안나와서 확인해봐야함.
-                        # 이것도 scaler관련 문제려나 ... ??
                         if target == "residual":
                             gt_tmp = residual_gt.filter(like=f"{time_idx + 1 :02d}")
                             infer_tmp = residual_infer.filter(
@@ -554,4 +580,70 @@ if __name__ == "__main__":
                         save_path=save_path,
                     )
 
-                    FIXME: final 예측 시계열 그리기
+                    for flag in ["typhoon", "meteo", "river", "ordinary"]:
+                        if not os.path.exists(f"{cfg.save_dir}/timeSeriesPlot/{flag}"):
+                            os.makedirs(f"{cfg.save_dir}/timeSeriesPlot/{flag}")
+
+                    if target == "residual":
+                        timeSeries_gt = residual_gt.copy()
+                        timeSeries_infer = residual_infer.copy()
+                        timeSeries_tideAstro = None
+                    else:
+                        timeSeries_gt = TWH_gt.copy()
+                        timeSeries_tideAstro = TWH_gt.copy()
+                        timeSeries_tideAstro[:] = TWH_gt.values - residual_gt.values
+
+                        timeSeries_infer = residual_infer.copy()
+                        timeSeries_infer[:] = (
+                            timeSeries_infer.values + timeSeries_tideAstro.values
+                        )
+
+                    indices_typhoon = get_typhoon_indices_reading_file()
+                    indices_meteo = get_meteoTsunami_indices()
+                    indices_river = get_riverHeight_indices()
+
+                    itsct_typhoon = timeSeries_gt.index.intersection(indices_typhoon)
+                    itsct_meteo = timeSeries_gt.index.intersection(indices_meteo)
+                    itsct_river = timeSeries_gt.index.intersection(indices_river)
+
+                    draw_time_indices(
+                        cfg,
+                        "typhoon",
+                        timeSeries_gt.loc[itsct_typhoon],
+                        timeSeries_infer.loc[itsct_typhoon],
+                        target,
+                        dataSet,
+                        time_idx,
+                        x_ticks,
+                        xticklabels,
+                        tide_astronomical=timeSeries_tideAstro,
+                    )
+
+                    draw_time_indices(
+                        cfg,
+                        "meteo",
+                        timeSeries_gt.loc[itsct_meteo],
+                        timeSeries_infer.loc[itsct_meteo],
+                        target,
+                        dataSet,
+                        time_idx,
+                        x_ticks,
+                        xticklabels,
+                        tide_astronomical=timeSeries_tideAstro,
+                    )
+
+                    if cfg.station == "Janghang":
+                        draw_time_indices(
+                            cfg,
+                            "river",
+                            timeSeries_gt.loc[itsct_river],
+                            timeSeries_infer.loc[itsct_river],
+                            target,
+                            dataSet,
+                            time_idx,
+                            x_ticks,
+                            xticklabels,
+                            tide_astronomical=timeSeries_tideAstro,
+                        )
+
+                    # TODO: 3개 toi를 제외한 ordinary기간 그리기 ?

@@ -364,7 +364,7 @@ def evaluate_kfoldCV_ML(
             # 그걸 한번에 가지고 있다가 병렬처리하는 개념이었음...
 
             try:
-                ''' removeit
+                """removeit
                 X_trVal = np.concatenate([X_tr, X_val], axis=0)
                 y_trVal = y_obs.iloc[np.concatenate([train_idx, valid_idx])]
 
@@ -383,7 +383,7 @@ def evaluate_kfoldCV_ML(
 
                 df_Xte = pd.DataFrame(index=y_te_dummy.index, columns=cols)
                 df_Xte[:] = X_te
-                
+
                 joblib.dump(
                     {
                         "x": df_Xte,
@@ -392,7 +392,7 @@ def evaluate_kfoldCV_ML(
                     f"data/processed/step2_meta/{mode}_{cfg.station}_{cfg.site}_XYTest.pkl",
                 )
                 return df_debug, {cfg.best_criteria: 0}, obs_infer_allCV, model
-                '''
+                """
                 model.fit(X_tr, y_tr, **fit_params)
             except:
                 """

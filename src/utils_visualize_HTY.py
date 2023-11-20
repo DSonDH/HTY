@@ -500,6 +500,57 @@ def plot_3bar_graph_and_save(
     plt.close()
 
 
+def draw_time_indices(
+    cfg,
+    flag,
+    timeSeries_gt,
+    timeSeries_infer,
+    target,
+    dataSet,
+    time_idx,
+    x_ticks,
+    xticklabels,
+    tide_astronomical: pd.DataFrame = None,
+):
+    before_time = None
+    for i, time_idx in enumerate(timeSeries_gt.index):
+        # 인접한 시간 너무 많이 뽑아봤자 안보니깐 추출 간격 줄임.
+        # i인덱스가 아니라 실제 시간 기준으로 걸러야 뜨문뜨문 시간대에 자료를 안날리게 됨.
+        if before_time is not None and time_idx - before_time < pd.Timedelta("4H"):
+            continue
+
+        save_path = (
+            f"{cfg.save_dir}/timeSeriesPlot/{flag}/timeSeries_{flag}"
+            + f"_{cfg.station}-{cfg.site}_{target}"
+            + f"_pred[{cfg.pred_hour}]_{dataSet}_{time_idx}.jpg"
+        )
+
+        draw_time_series_twoData_and_save(
+            timeSeries_gt.loc[time_idx],
+            timeSeries_infer.loc[time_idx],
+            data_other=tide_astronomical.loc[time_idx]
+            if tide_astronomical is not None
+            else None,
+            data_other_name="Tide_Astronomical"
+            if tide_astronomical is not None
+            else None,
+            x=x,
+            title=f"{flag}_{cfg.station}_{cfg.site}_{target}_{time_idx}",
+            label_infer_name=f"{target}_AI",
+            label_gt_name=f"{target}_obs",
+            save_path=save_path,
+            x_ticks=x_ticks,
+            xticklabels=xticklabels,
+            dpi=100,
+            dot_size=10,
+            # y_range=Y_RANGE[target],
+            # legend_loc = "upper center"
+            # fontsize = 12
+        )
+
+        before_time = time_idx
+
+
 def plot_score_per_prediciton_time_1barGraph(
     x: list,
     data1_ai: list,
@@ -803,14 +854,15 @@ def draw_time_series_input_and_save(
 
 
 def draw_time_series_twoData_and_save(
-    data_obs: pd.DataFrame,
-    data_pred: pd.DataFrame,
+    data_gt: pd.DataFrame,
+    data_infer: pd.DataFrame,
     data_other: pd.DataFrame = None,
+    data_other_name: str = None,
     x: np.ndarray = None,
     title: str = "",
     y_label_name: str = None,
+    label_gt_name: str = None,
     label_infer_name: str = None,
-    label_obs_name: str = None,
     label_other_name: str = None,
     save_path: str = "./default_image_name.jpg",
     x_ticks: list = None,
@@ -833,18 +885,18 @@ def draw_time_series_twoData_and_save(
 
     axs.plot(
         x,
-        data_obs,
+        data_infer,
         "--o",
+        label=f"{label_infer_name}",
         color=line_color,
         alpha=line_alpha,
-        label=f"{label_infer_name}",
         linewidth=line_width,
         zorder=zorder_plot,
     )
     axs.scatter(
         x,
-        data_pred,
-        label=f"{label_obs_name}",
+        data_gt,
+        label=f"{label_gt_name}",
         c="r",
         s=dot_size,
         marker=scatter_marker,
@@ -855,7 +907,7 @@ def draw_time_series_twoData_and_save(
         axs.scatter(
             x,
             data_other,
-            label=label_other_name,
+            label=f"{data_other_name}",
             c="b",
             s=dot_size,
             marker=scatter_marker,

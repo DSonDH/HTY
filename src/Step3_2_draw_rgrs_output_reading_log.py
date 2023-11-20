@@ -446,13 +446,12 @@ def select_targets_and_draw_various_plots(
         ):
             assert len(X_input.columns) > 0, "strange X_input"
 
-            n_items = len(set([item.split("_")[0] for item in X_input.columns]))
-            num_main_subplot = 2 if "reproduce" in cfg.exp_name else 1
-            nrows = n_items + num_main_subplot
-            if not cfg.draw_input:
-                nrows = nrows - n_items
-
-            FIG_SIZE = (10, nrows * 3)
+            # n_items = len(set([item.split("_")[0] for item in X_input.columns]))
+            # num_main_subplot = 2 if "reproduce" in cfg.exp_name else 1
+            # nrows = n_items + num_main_subplot
+            # if not cfg.draw_input:
+            #     nrows = nrows - n_items
+            # FIG_SIZE = (10, nrows * 3)
             Y_RANGE = {
                 "ap": [970, 1025],
                 "wh": [0, 6],
@@ -495,7 +494,7 @@ def select_targets_and_draw_various_plots(
                     x=x,
                     title=f"{cfg.station}_{cfg.site}_{cfg.pred_feature}_{time_idx}",
                     label_infer_name=f"{cfg.pred_feature}_AI",
-                    label_obs_name=f"{cfg.pred_feature}_obs",
+                    label_gt_name=f"{cfg.pred_feature}_obs",
                     save_path=save_path,
                     x_ticks=x_ticks,
                     xticklabels=xticklabels,

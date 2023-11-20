@@ -201,7 +201,7 @@ for obsName in ["busn", "dajn", "gwju", "jeju"]:
                         title=f"{station}_{site}_{feature}_{idx_start}\n RMSE: {rmse :.2f},  corr: {corr :.2f}",
                         y_label_name=y_label_name,
                         label_infer_name="KMA",
-                        label_obs_name="CWW3",
+                        label_gt_name="CWW3",
                         save_path=save_path,
                         # x_ticks=x_ticks,
                         # xticklabels=xticklabels,

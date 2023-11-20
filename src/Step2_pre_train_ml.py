@@ -64,8 +64,11 @@ class Custom_kfold_CV:
             test_idx = np.flatnonzero(test_mask)
             trVal_idx = np.flatnonzero(~test_mask)
 
-            # FIXME: 이거 때문에 일부만 분석되고 그런 문제는 없는지 확인 !!
-            if self.cfg.is_step4 and cfg.exp_name:  # FIXME: hack임 hack
+            if (
+                self.cfg.is_step4
+                and not self.cfg.is_step4_predictStep
+                and not self.cfg.analyze_trainSet
+            ):
                 train_idx = np.array([0, 1])
                 valid_idx = np.array([0, 1])
             else:
@@ -83,9 +86,9 @@ class Custom_kfold_CV:
                 assert len(set(train_idx) & set(valid_idx)) == 0
                 assert len(set(train_idx) & set(test_idx)) == 0
                 assert len(set(valid_idx) & set(test_idx)) == 0
-                assert len(test_mask) == len(set(valid_idx)) + len(set(train_idx)) + len(
-                    set(test_idx)
-                )
+                assert len(test_mask) == len(set(valid_idx)) + len(
+                    set(train_idx)
+                ) + len(set(test_idx))
 
             yield train_idx, valid_idx, test_idx
 
@@ -180,7 +183,6 @@ def load_obs_data(
         # 각 residual을 예측하는데 그 자료만 수치모델이면 또 말이 안되는게
         # 대체할거면 싹 대체해야지 ... 안그러면 어차피 관측자료 모두 필요해서 결측생기면 모델 못돌리게 됨
         # ap, ws, wh모두 수치모델로 대체하되, 예측하려는 특징의 입력특징도 residual인걸로 하자.
-
 
         X_nm, y_nm, nm_data_lag, nm_data_future = replace_Xy_with_numerical_model(
             cfg, X.copy(), y.copy()
