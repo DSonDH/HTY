@@ -23,6 +23,7 @@ from Step1_preprocessing_utils import (
     get_typhoon_indices_reading_file,
     get_meteoTsunami_indices,
     get_riverHeight_indices,
+    get_TOHT_indices,
 )
 from Step2_pre_train_ml import load_obs_data, Custom_kfold_CV
 from Step2_kfold_cross_validation import evaluate_kfoldCV_ML
@@ -398,21 +399,26 @@ def reproduce_using_prediction_readingLog(
 
         # residual_gt, residual_infer, TWH_gt 저장
         # inference 시간대마다 instance수가 달라질 수 있음 : nan으로 남음
-        # FIXME: obs 순서가 시간순서대로 안되고 있음. 디버깅 필요 !!
-        df_final.loc[
-            step4_gt_shifted.index, f"residual_gt{pred_idx + 1:02d}"
-        ] = obs_infer_step4.filter(like="obs").values
 
-        df_debug = df_final.filter(like="residual_gt")
+        obs_infer_step4_sorted = obs_infer_step4.sort_index()
 
-        df_final.loc[
-            step4_gt_shifted.index, f"residual_infer{pred_idx + 1:02d}"
-        ] = obs_infer_step4.filter(like="infer").values
+        # df에 column만 지정하고 대입을 pd.Series로 하면
+        # 인덱스 알아서 찾고, 빈데는 nan으로 채워서 새로운 칼럼 생성됨!
+        df_final[f"residual_gt{pred_idx + 1:02d}"] = obs_infer_step4[
+            obs_infer_step4.filter(like="obs").columns[0]
+        ]
 
-        df_final.loc[
-            step4_gt_shifted.index, f"TWH_gt{pred_idx + 1:02d}"
-        ] = gt_TWH_lag_tmp.filter(like=f"_future{pred_idx + 1:02d}").values
+        df_final[f"residual_infer{pred_idx + 1:02d}"] = obs_infer_step4[
+            obs_infer_step4.filter(like="infer").columns[0]
+        ]
 
+        df_final[f"TWH_gt{pred_idx + 1:02d}"] = gt_TWH_lag_tmp[
+            gt_TWH_lag_tmp.filter(like=f"_future{pred_idx + 1:02d}").columns[0]
+        ]
+
+        assert (
+            sum(df_final.sort_index().index != df_final.index) == 0
+        ), "time index become distorted somewhere !!"
         # print(f"pred hour {pred_idx + 1} : {scores}")
 
     df_final.to_csv(
@@ -500,7 +506,6 @@ if __name__ == "__main__":
 
                 debug_gt = df.filter(like="residual_gt")
 
-
                 residual_gt = df.filter(like="residual_gt")
                 residual_infer = df.filter(like="residual_infer")
                 TWH_gt = df.filter(like="TWH_gt")
@@ -562,11 +567,9 @@ if __name__ == "__main__":
                     x_ticks = np.append(x_ticks, 23)
                     xticklabels = [f"{i + 1}h" for i in x_ticks]
 
-                    # 흠 .. kma obs만으로 변환한거랑, 수치모델로 변환한거랑 크게 달라보이진 않음.
-                    # 직접 확인해볼것.
                     save_path = (
-                        f"{cfg.save_dir}/metrics_timeSeries_{cfg.station}-{cfg.site}"
-                        + f"_{target}_pred[{cfg.pred_hour}]_{dataSet}.jpg"
+                        f"{cfg.save_dir}/metrics_timeSeries_{cfg.station}-allSite"
+                        + f"_{target}_pred[range(1_24_1)]_{dataSet}.jpg"
                     )
 
                     plot_score_per_prediciton_time_1barGraph(
@@ -586,7 +589,7 @@ if __name__ == "__main__":
                         save_path=save_path,
                     )
 
-                    for flag in ["typhoon", "meteo", "river", "ordinary"]:
+                    for flag in ["typhoon", "meteo", "river", "TOHT", "ordinary"]:
                         if not os.path.exists(f"{cfg.save_dir}/timeSeriesPlot/{flag}"):
                             os.makedirs(f"{cfg.save_dir}/timeSeriesPlot/{flag}")
 
@@ -607,10 +610,12 @@ if __name__ == "__main__":
                     indices_typhoon = get_typhoon_indices_reading_file()
                     indices_meteo = get_meteoTsunami_indices()
                     indices_river = get_riverHeight_indices()
+                    indices_TOHT = get_TOHT_indices()
 
                     itsct_typhoon = timeSeries_gt.index.intersection(indices_typhoon)
                     itsct_meteo = timeSeries_gt.index.intersection(indices_meteo)
                     itsct_river = timeSeries_gt.index.intersection(indices_river)
+                    itsct_TOHT = timeSeries_gt.index.intersection(indices_TOHT)
 
                     draw_time_indices(
                         cfg,
@@ -640,10 +645,24 @@ if __name__ == "__main__":
                         tide_astronomical=timeSeries_tideAstro,
                     )
 
+                    draw_time_indices(
+                        cfg,
+                        "TOHT",
+                        timeSeries_gt.loc[itsct_TOHT],
+                        timeSeries_infer.loc[itsct_TOHT],
+                        target,
+                        dataSet,
+                        time_idx,
+                        x,
+                        x_ticks,
+                        xticklabels,
+                        tide_astronomical=timeSeries_tideAstro,
+                    )
+
                     if cfg.station == "Janghang":
                         draw_time_indices(
                             cfg,
-                            "river",
+                            "riverHeight",
                             timeSeries_gt.loc[itsct_river],
                             timeSeries_infer.loc[itsct_river],
                             target,
@@ -655,4 +674,6 @@ if __name__ == "__main__":
                             tide_astronomical=timeSeries_tideAstro,
                         )
 
-                    # TODO: 3개 toi를 제외한 ordinary기간 그리기 ?
+                    # TODO 3개 toi를 제외한 ordinary기간 그리기 ?
+                    # timeSeries_gt에서 itsct_typhoon, itsct_meteo, itsct_river, itsct_TOHT
+                    # 제외하고 그리기

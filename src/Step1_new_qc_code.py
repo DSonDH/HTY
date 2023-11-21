@@ -51,8 +51,7 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
             for item in RENAMER_KMA.values()
         ]
         new_name_buoyKMA_dict = {
-            item: value
-            for item, value in zip(RENAMER_KMA.values(), new_name_buoyKMA)
+            item: value for item, value in zip(RENAMER_KMA.values(), new_name_buoyKMA)
         }
         csv_buoyKMA_tmp = csv_buoyKMA_tmp.rename(columns=RENAMER_KMA)[
             RENAMER_KMA.values()
@@ -139,9 +138,9 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
         csv_buoyKHOA_normal = csv_buoyKHOA_normal.rename(columns=RENAMER_KHOA)[
             RENAMER_KHOA.values()
         ]
-        csv_buoyKHOA_error = csv_buoyKHOA_error.rename(
-            columns=RENAMER_KHOA_error
-        )[RENAMER_KHOA_error.values()]
+        csv_buoyKHOA_error = csv_buoyKHOA_error.rename(columns=RENAMER_KHOA_error)[
+            RENAMER_KHOA_error.values()
+        ]
 
         csv_buoyKHOA_refined = pd.concat(
             [csv_buoyKHOA_normal, csv_buoyKHOA_error], axis=0
@@ -157,9 +156,7 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
             .mean()
         )
 
-        intersection = csv.index.intersection(
-            csv_buoyKHOA_refined_resampleAvg.index
-        )
+        intersection = csv.index.intersection(csv_buoyKHOA_refined_resampleAvg.index)
 
         for feature in ["ap", "wh", "ws", "wp"]:
             csv[f"{feature}-buoyKHOA"] = np.nan
@@ -198,7 +195,6 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
         csv.index, pd.Timedelta("60T")
     ), "There is missing timepoint. diff method will lead to nonsensical value!"
 
-
     for feat in csv.filter(like="ap").columns:
         csv.loc[csv[feat].diff().abs() >= 20, feat] = np.nan
 
@@ -229,7 +225,7 @@ def preprocess(cfg: OmegaConf) -> None:
         다만, TWH예측의 경우 동일한 residual_TWH를 다른 site가 공유하므로
         label 하나에 대해 여러 X가 있게되긴 하지만 구현은 가능함.
 
-    일단은 방법 2를 선택함 !
+    일단은 방법1으로 과업 진행함 .. 방법2는 index중복처리가 헬이더라
     """
     csv_list = os.listdir(cfg.raw_csv_path)
     csv_list = [item for item in csv_list if cfg.station in item]

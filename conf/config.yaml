@@ -3,8 +3,8 @@
 # TODO: pred를 모두 infer로 바꾸기
 
 is_singlerun: false
-# exp_name: reproduce_HeadOnce_noWP_debug  # predict / reproduce / obsNMresidual
-exp_name: step4  # predict / reproduce / obsNMresidual
+exp_name: predict_HeadOnce_noWP  # predict / reproduce / obsNMresidual
+# exp_name: step4  # predict / reproduce / obsNMresidual
 # FIXME: experiment name
 
 gpu_index: 2 #FIXME:
@@ -72,11 +72,11 @@ data_obs_suffix: lag${lagging_duration}
 # step3 drawing related options!
 draw_input: true
 draw_performance_eachTime_bargraph: true
+
 draw_performance_bargraph: false
 draw_hist2d: false
 
-
-draw_target_keywords: [typhoon, meteo] #[typhoon, meteo, highWH, riverHeight]
+draw_target_keywords: [typhoon, meteo, riverHeight, TOHT]
 analyze_trainSet: false
 refit: false
 

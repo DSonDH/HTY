@@ -15,6 +15,7 @@ from utils_metrics import calculate_metrics_regression
 from Step1_preprocessing_utils import (
     get_meteoTsunami_indices,
     get_riverHeight_indices,
+    get_TOHT_indices,
     get_x_from_AImodel_pred_output,
     replace_Xy_with_numerical_model,
 )
@@ -43,84 +44,6 @@ def select_targets_and_draw_various_plots(
     tide_pred: pd.DataFrame = None,
     gt_TWH: pd.DataFrame = None,
 ) -> None:
-    # FIXME 여기서도, 2개 지점 중 한 지점만 대상인데, time index로 잡아버려서 나중에
-    # 유의미하지 않은 지점의 같은 시점도 잡혀버리지는 않나 ?
-    # is_typhoon는 딱히 지점별로 중복이랄 것 없이 태풍 정보 가져옴.
-    typhoon_indices = is_typhoon[is_typhoon > 0].index
-    meteo_indices = get_meteoTsunami_indices()
-    riverHeight_indices = get_riverHeight_indices()
-    idx_weighted_time = X_input[weight > 1].index
-
-    intersection_typhoon = best_csv.index.intersection(typhoon_indices)
-    intersection_noTyphoon = best_csv.drop(intersection_typhoon).index
-    intersection_meteo = best_csv.index.intersection(meteo_indices)
-    intersection_riverHeight = best_csv.index.intersection(riverHeight_indices)
-
-    # 현재시간이 파고 3? 5?이상인 것들 혹은 residual이 높은 것들
-    intersection_typhoon_weightTarget = intersection_typhoon.intersection(
-        idx_weighted_time
-    )
-    intersection_noTyphoon_weightTarget = best_csv.drop(
-        intersection_typhoon_weightTarget
-    ).index
-    intersection_meteo_weightTarget = intersection_meteo.intersection(idx_weighted_time)
-    intersection_weightTarget = best_csv.index.intersection(idx_weighted_time)
-
-    # FIXME 그리고자 하는 것 최종 선택 !
-    # best_csv_typhoon_to_plot = best_csv.loc[intersection_typhoon_weightTarget, :]
-    best_csv_typhoon_to_plot = best_csv.loc[intersection_typhoon, :]
-    best_csv_meteo_to_plot = best_csv.loc[intersection_meteo, :]
-    best_csv_weightTarget_to_plot = best_csv.loc[intersection_weightTarget, :]
-    best_csv_riverHeight_to_plot = best_csv.loc[intersection_riverHeight, :]
-
-    best_csvs = [
-        best_csv_typhoon_to_plot,
-        best_csv_meteo_to_plot,
-        best_csv_weightTarget_to_plot,
-        best_csv_riverHeight_to_plot,
-    ]
-
-    if tide_pred is not None:
-        tide_pred_typhoon_to_plot = tide_pred.loc[intersection_typhoon, :]
-        tide_pred_meteo_to_plot = tide_pred.loc[intersection_meteo, :]
-        tide_pred_weightTarget_to_plot = tide_pred.loc[intersection_weightTarget, :]
-        tide_pred_riverHeight_to_plot = tide_pred.loc[intersection_riverHeight, :]
-    else:
-        tide_pred_typhoon_to_plot = None
-        tide_pred_meteo_to_plot = None
-        tide_pred_weightTarget_to_plot = None
-        tide_pred_riverHeight_to_plot = None
-
-    tide_preds = [
-        tide_pred_typhoon_to_plot,
-        tide_pred_meteo_to_plot,
-        tide_pred_weightTarget_to_plot,
-        tide_pred_riverHeight_to_plot,
-    ]
-
-    if gt_TWH is not None:
-        gt_TWH_typhoon_to_plot = gt_TWH.loc[intersection_typhoon, :]
-        gt_TWH_meteo_to_plot = gt_TWH.loc[intersection_meteo, :]
-        gt_TWH_weightTarget_to_plot = gt_TWH.loc[intersection_weightTarget, :]
-        gt_TWH_riverHeight_to_plot = gt_TWH.loc[intersection_riverHeight, :]
-    else:
-        gt_TWH_typhoon_to_plot = None
-        gt_TWH_meteo_to_plot = None
-        gt_TWH_weightTarget_to_plot = None
-        gt_TWH_riverHeight_to_plot = None
-    gt_TWHs = [
-        gt_TWH_typhoon_to_plot,
-        gt_TWH_meteo_to_plot,
-        gt_TWH_weightTarget_to_plot,
-        gt_TWH_riverHeight_to_plot,
-    ]
-
-    df_residual = pd.read_csv(
-        "data/수치모델/processed/processed_tide_from_MOHID_allStations.csv",
-        index_col="Unnamed: 0",
-    )
-    df_residual.index = pd.to_datetime(df_residual.index)
-
     # 예측시간 별 성능지표 시계열
     if cfg.draw_performance_eachTime_bargraph:
         Y_RANGE = {
@@ -130,7 +53,6 @@ def select_targets_and_draw_various_plots(
             "wp": [-0.1, 2.1],
             "residual": [-0.1, 0.5],
         }
-
         feature_name_fullname = {
             "ap": "atmospheric pressure",
             "wh": "wave height",
@@ -171,6 +93,11 @@ def select_targets_and_draw_various_plots(
             rmse_list_ai = []
             corr_list_nm = []
             rmse_list_nm = []
+
+            if "reproduce" in cfg.exp_name:
+                print(
+                    "for i in range(len(cfg.pred_hour_decoded)): [0]으로 도는거 맞음? {i + 1:02d}인덱스가 이상함. 그냥 i만 있어야할듯?"
+                )
             for i in range(len(cfg.pred_hour_decoded)):
                 obs_one_time = obs.filter(like=f"{i + 1:02d}")
                 pred_ai_one_time = pred_ai.filter(like=f"{i + 1:02d}")
@@ -237,9 +164,19 @@ def select_targets_and_draw_various_plots(
             # 24시간별로 성능 기록해서 그리기
             corr_list_ai = []
             rmse_list_ai = []
+
+
+            if "reproduce" in cfg.exp_name:
+                print(
+                    "for i in range(len(cfg.pred_hour_decoded)): [0]으로 도는거 맞음? {i + 1:02d}인덱스가 이상함. 그냥 i만 있어야할듯?"
+                )
             for i in range(len(cfg.pred_hour_decoded)):
-                obs_one_time = obs.filter(like=f"{i:02d}")
-                pred_ai_one_time = pred_ai.filter(like=f"{i:02d}")
+                if "predict" in cfg.exp_name:
+                    obs_one_time = obs.filter(like=f"{i + 1:02d}")
+                    pred_ai_one_time = pred_ai.filter(like=f"{i + 1:02d}")
+                else:
+                    obs_one_time = obs.filter(like=f"{i:02d}")
+                    pred_ai_one_time = pred_ai.filter(like=f"{i:02d}")
 
                 score_ai = calculate_metrics_regression(
                     obs=obs_one_time, infer=pred_ai_one_time
@@ -271,6 +208,192 @@ def select_targets_and_draw_various_plots(
                 suptitle_size=20,
                 save_path=save_path,
             )
+
+    # is_typhoon는 딱히 지점별로 중복이랄 것 없이 태풍 정보 가져옴.
+    typhoon_indices = is_typhoon[is_typhoon > 0].index
+    meteo_indices = get_meteoTsunami_indices()
+    riverHeight_indices = get_riverHeight_indices()
+    idx_weighted_time = X_input[weight > 1].index
+    TOHT_indices = get_TOHT_indices()
+
+    intersection_typhoon = best_csv.index.intersection(typhoon_indices)
+    intersection_noTyphoon = best_csv.drop(intersection_typhoon).index
+    intersection_meteo = best_csv.index.intersection(meteo_indices)
+    intersection_riverHeight = best_csv.index.intersection(riverHeight_indices)
+    intersection_TOHT = best_csv.index.intersection(TOHT_indices)
+
+    # 현재시간이 파고 3? 5?이상인 것들 혹은 residual이 높은 것들
+    intersection_typhoon_weightTarget = intersection_typhoon.intersection(
+        idx_weighted_time
+    )
+    intersection_noTyphoon_weightTarget = best_csv.drop(
+        intersection_typhoon_weightTarget
+    ).index
+    intersection_meteo_weightTarget = intersection_meteo.intersection(idx_weighted_time)
+    intersection_weightTarget = best_csv.index.intersection(idx_weighted_time)
+
+    # FIXME 그리고자 하는 것 최종 선택 !
+    # best_csv_typhoon_to_plot = best_csv.loc[intersection_typhoon_weightTarget, :]
+    best_csv_typhoon_to_plot = best_csv.loc[intersection_typhoon, :]
+    best_csv_meteo_to_plot = best_csv.loc[intersection_meteo, :]
+    best_csv_weightTarget_to_plot = best_csv.loc[intersection_weightTarget, :]
+    best_csv_riverHeight_to_plot = best_csv.loc[intersection_riverHeight, :]
+    best_csv_TOHT_to_plot = best_csv.loc[intersection_TOHT, :]
+
+    best_csvs = [
+        best_csv_typhoon_to_plot,
+        best_csv_meteo_to_plot,
+        best_csv_weightTarget_to_plot,
+        best_csv_riverHeight_to_plot,
+        best_csv_TOHT_to_plot,
+    ]
+
+    if tide_pred is not None:
+        tide_pred_typhoon_to_plot = tide_pred.loc[intersection_typhoon, :]
+        tide_pred_meteo_to_plot = tide_pred.loc[intersection_meteo, :]
+        tide_pred_weightTarget_to_plot = tide_pred.loc[intersection_weightTarget, :]
+        tide_pred_riverHeight_to_plot = tide_pred.loc[intersection_riverHeight, :]
+        tide_pred_TOHT_to_plot = tide_pred.loc[intersection_TOHT, :]
+    else:
+        tide_pred_typhoon_to_plot = None
+        tide_pred_meteo_to_plot = None
+        tide_pred_weightTarget_to_plot = None
+        tide_pred_riverHeight_to_plot = None
+        tide_pred_TOHT_to_plot = None
+
+    tide_preds = [
+        tide_pred_typhoon_to_plot,
+        tide_pred_meteo_to_plot,
+        tide_pred_weightTarget_to_plot,
+        tide_pred_riverHeight_to_plot,
+        tide_pred_TOHT_to_plot,
+    ]
+
+    if gt_TWH is not None:
+        gt_TWH_typhoon_to_plot = gt_TWH.loc[intersection_typhoon, :]
+        gt_TWH_meteo_to_plot = gt_TWH.loc[intersection_meteo, :]
+        gt_TWH_weightTarget_to_plot = gt_TWH.loc[intersection_weightTarget, :]
+        gt_TWH_riverHeight_to_plot = gt_TWH.loc[intersection_riverHeight, :]
+        gt_TWH_TOHT_to_plot = gt_TWH.loc[intersection_TOHT, :]
+    else:
+        gt_TWH_typhoon_to_plot = None
+        gt_TWH_meteo_to_plot = None
+        gt_TWH_weightTarget_to_plot = None
+        gt_TWH_riverHeight_to_plot = None
+        gt_TWH_TOHT_to_plot = None
+
+    gt_TWHs = [
+        gt_TWH_typhoon_to_plot,
+        gt_TWH_meteo_to_plot,
+        gt_TWH_weightTarget_to_plot,
+        gt_TWH_riverHeight_to_plot,
+        gt_TWH_TOHT_to_plot,
+    ]
+
+    df_residual = pd.read_csv(
+        "data/수치모델/processed/processed_tide_from_MOHID_allStations.csv",
+        index_col="Unnamed: 0",
+    )
+    df_residual.index = pd.to_datetime(df_residual.index)
+
+    if cfg.analyze_trainSet:
+        dir_path = (
+            # f"results/{cfg.exp_name}/Timeseries_TWH_"
+            f"results/{cfg.exp_name}/Timeseries_{cfg.pred_feature}_"
+            + f"{cfg.station}_{cfg.site}_trainset"
+        )
+    else:
+        dir_path = (
+            # f"results/{cfg.exp_name}/Timeseries_TWH_"
+            f"results/{cfg.exp_name}/Timeseries_{cfg.pred_feature}_"
+            + f"{cfg.station}_{cfg.site}_testset"
+        )
+
+    if not os.path.exists(dir_path):
+        os.makedirs(dir_path)
+
+    if cfg.is_timeseries_forecast:
+        # cfg.draw_target_keywords 가 2개 세팅되어있으면 list들에서 앞에 2개만 꺼내쓰네
+        for best_csv_tmp, tidePred_tmp, gt_TWH_tmp, keyword in zip(
+            best_csvs, tide_preds, gt_TWHs, cfg.draw_target_keywords
+        ):
+            if keyword == "riverHeight" and cfg.station != "Janghang":
+                continue
+
+            assert len(X_input.columns) > 0, "strange X_input"
+
+            # n_items = len(set([item.split("_")[0] for item in X_input.columns]))
+            # num_main_subplot = 2 if "reproduce" in cfg.exp_name else 1
+            # nrows = n_items + num_main_subplot
+            # if not cfg.draw_input:
+            #     nrows = nrows - n_items
+            # FIG_SIZE = (10, nrows * 3)
+            Y_RANGE = {
+                "ap": [970, 1025],
+                "wh": [0, 6],
+                "ws": [0, 15],
+                "wp": [0, 10],
+                "riverHeight": [0, 5],
+                "residual": [-1.0, 1.0],
+            }
+
+            time_indices = best_csv_tmp.index
+            feature_name = best_csv_tmp.columns[0].split("_")[-1]
+
+            if cfg.pred_feature != "residual":
+                site_idx = cfg.sites.index(cfg.site) + 1
+                input_ts = X_input.filter(like=cfg.pred_feature).filter(
+                    like=f"{cfg.y_keyword}{site_idx}"
+                )
+            else:
+                input_ts = X_input.filter(like=cfg.pred_feature)
+            obs_ts = best_csv_tmp.filter(like="obs")
+            infer_ts = best_csv_tmp.filter(like="infer")
+            dummy_ts = input_ts.copy()
+            dummy_ts[:] = np.nan
+
+            data_obs = pd.concat([input_ts, obs_ts], axis=1)
+            data_infer = pd.concat([dummy_ts, infer_ts], axis=1)
+
+            x = np.arange(len(data_infer.columns))
+            x_ticks = x[::3]
+            xticklabels = [f"+{i-6}h" if i >= 6 else f"-{6-i}h" for i in x][::3]
+
+            before_time = None
+            for i, time_idx in enumerate(time_indices):
+                if before_time is not None and time_idx - before_time < pd.Timedelta(
+                    "4H"
+                ):
+                    continue
+
+                flag_kor_dict = {
+                    "TOHT": "백중사리",
+                    "typhoon": "태풍기간",
+                    "meteo": "기압점프",
+                    "riverHeight": "강수량",
+                }
+
+                flag_kor = flag_kor_dict[keyword]
+
+                save_path = f"{dir_path}/{keyword}_{time_idx}.jpg"
+
+                draw_time_series_twoData_and_save(
+                    data_obs.loc[time_idx],
+                    data_infer.loc[time_idx],
+                    x=x,
+                    title=f"{cfg.station}_{cfg.site}_{cfg.pred_feature}_{time_idx}_{flag_kor}",
+                    label_infer_name=f"{cfg.pred_feature}_AI",
+                    label_gt_name=f"{cfg.pred_feature}_obs",
+                    save_path=save_path,
+                    x_ticks=x_ticks,
+                    xticklabels=xticklabels,
+                    dpi=100,
+                    dot_size=10,
+                    # y_range=Y_RANGE[cfg.pred_feature],
+                    # legend_loc = "upper center"
+                    # fontsize = 12
+                )
+                before_time = time_idx
 
     if cfg.draw_performance_bargraph:
         # typhoon era
@@ -422,195 +545,6 @@ def select_targets_and_draw_various_plots(
             cbar_fraction=0.047,
             save_path=save_path,
         )
-
-    if cfg.analyze_trainSet:
-        dir_path = (
-            # f"results/{cfg.exp_name}/Timeseries_TWH_"
-            f"results/{cfg.exp_name}/Timeseries_{cfg.pred_feature}_"
-            + f"{cfg.station}_{cfg.site}_trainset"
-        )
-    else:
-        dir_path = (
-            # f"results/{cfg.exp_name}/Timeseries_TWH_"
-            f"results/{cfg.exp_name}/Timeseries_{cfg.pred_feature}_"
-            + f"{cfg.station}_{cfg.site}_testset"
-        )
-
-    if not os.path.exists(dir_path):
-        os.makedirs(dir_path)
-
-    if cfg.is_timeseries_forecast:
-        # cfg.draw_target_keywords 가 2개 세팅되어있으면 list들에서 앞에 2개만 꺼내쓰네
-        for best_csv_tmp, tidePred_tmp, gt_TWH_tmp, keyword in zip(
-            best_csvs, tide_preds, gt_TWHs, cfg.draw_target_keywords
-        ):
-            assert len(X_input.columns) > 0, "strange X_input"
-
-            # n_items = len(set([item.split("_")[0] for item in X_input.columns]))
-            # num_main_subplot = 2 if "reproduce" in cfg.exp_name else 1
-            # nrows = n_items + num_main_subplot
-            # if not cfg.draw_input:
-            #     nrows = nrows - n_items
-            # FIG_SIZE = (10, nrows * 3)
-            Y_RANGE = {
-                "ap": [970, 1025],
-                "wh": [0, 6],
-                "ws": [0, 15],
-                "wp": [0, 10],
-                "riverHeight": [0, 5],
-                "residual": [-1.5, 1.5],
-            }
-
-            time_indices = best_csv_tmp.index
-            feature_name = best_csv_tmp.columns[0].split("_")[-1]
-
-            if cfg.pred_feature != "residual":
-                site_idx = cfg.sites.index(cfg.site) + 1
-                input_ts = X_input.filter(like=cfg.pred_feature).filter(
-                    like=f"{cfg.y_keyword}{site_idx}"
-                )
-            else:
-                input_ts = X_input.filter(like=cfg.pred_feature)
-            obs_ts = best_csv_tmp.filter(like="obs")
-            infer_ts = best_csv_tmp.filter(like="infer")
-            dummy_ts = input_ts.copy()
-            dummy_ts[:] = np.nan
-
-            data_obs = pd.concat([input_ts, obs_ts], axis=1)
-            data_infer = pd.concat([dummy_ts, infer_ts], axis=1)
-
-            x = np.arange(len(data_infer.columns))
-            x_ticks = x[::3]
-            xticklabels = [f"+{i-6}h" if i >= 6 else f"-{6-i}h" for i in x][::3]
-
-            for i, time_idx in enumerate(time_indices):
-                # 인접한 시간 너무 많이 뽑아봤자 안보니깐 추출 간격 줄임.
-                if not i % (len(cfg.pred_hours_decoded[0]) // 4) == 0:
-                    continue
-                save_path = f"{dir_path}/{keyword}_{time_idx}.jpg"
-                draw_time_series_twoData_and_save(
-                    data_obs.loc[time_idx],
-                    data_infer.loc[time_idx],
-                    x=x,
-                    title=f"{cfg.station}_{cfg.site}_{cfg.pred_feature}_{time_idx}",
-                    label_infer_name=f"{cfg.pred_feature}_AI",
-                    label_gt_name=f"{cfg.pred_feature}_obs",
-                    save_path=save_path,
-                    x_ticks=x_ticks,
-                    xticklabels=xticklabels,
-                    dpi=100,
-                    dot_size=10,
-                    # y_range=Y_RANGE[cfg.pred_feature],
-                    # legend_loc = "upper center"
-                    # fontsize = 12
-                )
-    # else: # FIXME from : to 까지 모든자료가 있지 않은 상황에서 에러남. 기존에 어떻게 했는지 모르것넹
-    #     # draw timeSeries from point forecasting
-    #     for best_csv_tmp, tidePred_tmp, gt_TWH_tmp, keyword in zip(
-    #         best_csvs, tide_preds, gt_TWHs, cfg.draw_target_keywords
-    #     ):
-    #         # typhoon, meteo, weightTarget, riverheight시기 별로 각각 그림
-    #         # 예측 결과 시간 instance 따라서 잘라서 그리면 됨.
-
-    #         to = None
-    #         for time in best_csv_tmp.index:
-    #             if to is not None and time <= to:
-    #                 continue
-    #             to = time + pd.Timedelta("49H")
-
-    #             save_path = f"{dir_path}/{keyword}_{time}.jpg"
-    #             data_obs = best_csv_tmp.filter(like="obs").loc[time:to]
-    #             data_pred = best_csv_tmp.filter(like="infer").loc[time:to]
-    #             data_tidePred = tidePred_tmp.loc[time:to]
-
-    #             # filtering
-    #             itsct = data_obs.index.intersection(df_residual.index)
-    #             if len(itsct) == 0:
-    #                 continue
-    #             else:
-    #                 data_obs = data_obs.loc[itsct]
-    #                 data_pred = data_pred.loc[itsct]
-    #                 data_NM = df_residual.loc[itsct]
-    #                 data_tidePred = data_tidePred.loc[itsct]
-
-    #             # Numerical model자료는 full time으로 있지만 obs,pred는 결측 존재
-    #             data_NM = data_NM.filter(like=cfg.station).loc[data_pred.index]
-    #             data_NM[:] = data_NM.values - (data_tidePred.values + data_obs.values)
-
-    #             # if draw TWH not residual
-    #             # data_obs[:] = data_obs.values + data_tidePred.values
-    #             # data_pred[:] = data_pred.values + data_tidePred.values
-
-    #             if len(data_NM) != len(data_obs):
-    #                 raise ValueError("numerical data has less data than obs!")
-
-    #             x_index = np.arange(len(data_obs))
-
-    #             if len(data_obs) > 40:
-    #                 x_ticks = x_index[::10]
-    #             else:
-    #                 x_ticks = x_index[::6]
-
-    #             xticklabels = data_obs.iloc[x_ticks].index
-
-    #             # 여러 시간대가 합쳐져서 timedelta로 불러오면 덜 잡히는 instance가 있음
-    #             # 이들에 대해서 따로 처리해줘야 함.
-
-    #             best_csv_tmp.index = pd.to_datetime(best_csv_tmp.index)
-
-    #             rmse_obs_pred = np.sqrt(
-    #                 np.mean(
-    #                     (data_pred.values.squeeze() - data_obs.values.squeeze()) ** 2
-    #                 )
-    #             )
-    #             rmse_obs_NM = np.sqrt(
-    #                 np.mean((data_NM.values.squeeze() - data_obs.values.squeeze()) ** 2)
-    #             )
-
-    #             draw_time_series_twoData_and_save(
-    #                 data_obs,
-    #                 data_pred,
-    #                 data_other=data_NM,
-    #                 title=f"RMSE(ours): {rmse_obs_pred: .2f}m,  RMSE(MOHID): {rmse_obs_NM: .2f}m",
-    #                 x=x_index,
-    #                 y_label_name="tide (m)",
-    #                 # y_range=[-1.6, 1.6],
-    #                 label_infer_name=f"tide_obs",
-    #                 label_obs_name=f"tide_reproduced",
-    #                 label_other_name="MOHID",
-    #                 x_ticks=x_ticks,
-    #                 xticklabels=xticklabels,
-    #                 dpi=100,
-    #                 dot_size=40,
-    #                 line_color="k",
-    #                 line_alpha=1.0,
-    #                 line_width=4,
-    #                 zorder_plot=0,
-    #                 zorder_scatter=1,
-    #                 scatter_marker="o",
-    #                 legend_loc="upper right",
-    #                 save_path=save_path,
-    #             )
-
-    # # obs, pred scatter plot
-    # plot_and_save_scatterPlot(
-    #     cfg.station,
-    #     cfg.pred_feature,
-    #     cfg.model_version,
-    #     best_csv.loc[intersection_typhoon, :],
-    #     best_csv.loc[intersection_noTyphoon, :],
-    #     cfg,
-    #     save_suffix=f"{suffix}",
-    # )
-
-    # plot_score_per_prediciton_time_scatter(
-    #     cfg,
-    #     cfg.station,
-    #     cfg.pred_feature,
-    #     cfg.model_version,
-    #     best_csv,
-    #     save_suffix=f"{suffix}",
-    # )
 
 
 def visualize_using_log(
@@ -806,6 +740,13 @@ def visualize_using_log(
     )
 
     # plot many things
+    bargraph_path = (
+        f"{cfg.save_dir}/metrics_timeSeries_{cfg.station}-{cfg.site}_"
+        + f"{cfg.pred_feature}_{model_version}_pred[{cfg.pred_hour}]_{dataset}.jpg"
+    )
+    if os.path.exists(bargraph_path):
+        return df_record
+
     select_targets_and_draw_various_plots(
         cfg,
         best_csv,
@@ -893,7 +834,6 @@ if __name__ == "__main__":
         ]
     )
 
-    # FIXME: hard coding
     for dataSet in [
         "trainSet",
         "testSet",
@@ -935,7 +875,9 @@ if __name__ == "__main__":
                                 pred_hour_idx
                             ]
                             cfg.model_version = model_version
-
+                            # if cfg.pred_feature == "residual":
+                            #     cfg.pred_hour = 0
+                            #     cfg.pred_hour_decoded = [0]
                             df_record = visualize_using_log(cfg, roc, df_record)
 
             if "predict" in cfg.exp_name and station == "Janghang":

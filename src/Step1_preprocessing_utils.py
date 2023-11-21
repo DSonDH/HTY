@@ -10,7 +10,7 @@ from omegaconf import OmegaConf
 from pathlib import Path
 
 sys.path.append("/home/sdh/HTY")
-from data.recorded_dates import METEO, RIVER_HIGH, TYPHOON
+from data.recorded_dates import METEO, RIVER_HIGH, TYPHOON, TOHT
 from utils import (
     is_df_column_sorted_in_timeOrder,
     get_intersect_df_of_timeIndexSiteBoundary,
@@ -194,8 +194,18 @@ def get_typhoon_indices(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
     # print(records)
     return indices
 
+# TOHT: Time of High Tide
+def get_TOHT_indices() -> list:  # code 일반화 가능
+    indices = []
+    for i in range(len(TOHT)):
+        start, end = TOHT[i]
+        time_indices_ver2 = pd.date_range(start, end, freq="60T")
+        indices.extend(time_indices_ver2)
 
-def get_riverHeight_indices() -> list:
+    return indices
+
+
+def get_riverHeight_indices() -> list:  # code 일반화 가능
     indices = []
     for i in range(len(RIVER_HIGH)):
         start, end = RIVER_HIGH[i]
@@ -205,7 +215,7 @@ def get_riverHeight_indices() -> list:
     return indices
 
 
-def get_meteoTsunami_indices() -> list:
+def get_meteoTsunami_indices() -> list:  # code 일반화 가능
     indices = []
     for i in range(len(METEO)):
         start, end = METEO[i]
@@ -467,9 +477,6 @@ def get_TWHfuture_and_RESfuture(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
 
     # outlier qc
     outlier_value_based = y_residual[y_residual.residual > 2].index
-    # for item in maybe_outlier.index:
-    #     idx = df_tide_pred_TWH.index.get_loc(item)
-    #     print(df_tide_pred_TWH.iloc[idx - 10 : idx + 10])
     x.loc[outlier_value_based] = np.nan
     y_TWH.loc[outlier_value_based] = np.nan
     y_res.loc[outlier_value_based] = np.nan
@@ -477,8 +484,6 @@ def get_TWHfuture_and_RESfuture(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
     # diff 연산도 빈거 있으면 이상한 값 나옴 !!
     print(y_res[np.abs(y_res.diff().values) > 1].index)
     mask = list(y_res[np.abs(y_res.diff().values) > 1].index)
-
-    len(mask)
 
     if cfg.station == "Tongyeong":
         mask2 = [

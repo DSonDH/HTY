@@ -525,6 +525,15 @@ def draw_time_indices(
             + f"_{cfg.station}-{cfg.site}_{target}"
             + f"_pred[{cfg.pred_hour}]_{dataSet}_{time_idx}.jpg"
         )
+        
+        flag_kor_dict = {
+            "TOHT" : "백중사리",
+            "typhoon" : "태풍기간",
+            "meteo" : "기압점프",
+            "river" : "강수량",
+        }
+
+        flag_kor = flag_kor_dict[flag]
 
         draw_time_series_twoData_and_save(
             timeSeries_gt.loc[time_idx],
@@ -536,11 +545,12 @@ def draw_time_indices(
             if tide_astronomical is not None
             else None,
             x=x,
-            title=f"{flag}_{cfg.station}_{cfg.site}_{target}_{time_idx}",
+            title=f"{cfg.station}_{time_idx}\n{target}{flag_kor}",
             label_infer_name=f"{target}_AI",
             label_gt_name=f"{target}_obs",
             save_path=save_path,
             x_ticks=x_ticks,
+            y_label_name=f"{target}(cm)",
             xticklabels=xticklabels,
             dpi=100,
             dot_size=10,

@@ -88,38 +88,6 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
     # additional meta information processing block
     x_lag["datetime"] = x_lag.index
 
-    # !!! weight주는거는 Step2_kfold_cross_validation코드에서 수행하는걸로 바꿈.
-    # weight_item = list(filter(lambda x: x.startswith("weight_by"), cfg.meta_types))
-    # if len(weight_item) > 0:
-    #     if "reproduce" in cfg.exp_name:
-    #         dummy = cfg.give_weight_by.criteria
-    #         criteria = dummy.split("_")[0]
-    #         threshold = float(dummy.split("_")[-1])
-    #         if criteria == "residual":
-    #             boolean = y_residual["residual_lag00"] >= threshold
-
-    #         x_lag[f"weight_by_{criteria}"] = 0
-    #         x_lag.loc[x_lag.index[boolean], f"weight_by_{criteria}"] = 1
-
-    #     else:
-    #         for criteria in cfg.pred_features:
-    #             threshold = cfg.give_weight_by.thresh_dict[criteria]
-
-    #             #FIXME 00이 아니라, 하나의 값이라도 기준치 이상이면
-    #             threshold_target = x_lag.filter(like=criteria).filter(like="lag00")
-
-    #             if len(threshold_target.columns) > 1:
-    #                 threshold_target = threshold_target.iloc[:, 0]
-
-    #             if criteria == "ap":
-    #                 boolean = (threshold_target.values <= threshold).squeeze()
-    #             else:
-    #                 boolean = (threshold_target.values >= threshold).squeeze()
-
-    #             x_lag[f"weight_by_{criteria}"] = 0
-    #             x_lag.loc[x_lag.index[boolean], f"weight_by_{criteria}"] = 1  # 4458
-    #         # x_lag.iloc[np.where(boolean)][f"weight_by_{criteria}"] = 1
-
     if "is_typhoon" in cfg.meta_types:
         x_lag["is_typhoon"] = 0
         # x_lag["typhoon_dist"] = cfg.give_weight_by.default_dist
@@ -129,20 +97,6 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
         time_indices_v2 = get_typhoon_indices(cfg, x_lag)
         x_lag.loc[time_indices_v2, "is_typhoon"] = 1
         print(f"{len(time_indices_v2)} hours of typhoon informations updated !")
-
-        # record = []
-        # for time1, time2 in METEO:
-        #     print(time1, time2)
-        #     idx = pd.date_range(time1, time2, freq="60T")
-        #     foi = x_lag.filter(like="ap-buoyKMA1").filter(like="lag00")
-        #     toi_idx = foi.loc[idx].values.argmin()
-
-        #     record.append(
-        #         (
-        #             str(idx[toi_idx] - pd.Timedelta("12H")),
-        #             str(idx[toi_idx] + pd.Timedelta("12H")),
-        #         )
-        #     )
 
     if "reproduce" in cfg.exp_name:
         if not is_df_column_sorted_in_timeOrder(cfg, y_TWH, is_future=True):

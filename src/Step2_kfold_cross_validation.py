@@ -426,7 +426,7 @@ def evaluate_kfoldCV_ML(
             )
 
             dict_sum = {}
-            sum = 0
+            _sum = 0
             items = []
             cols = list(X_obs.filter(like="01").columns)
             cols = cols + ["is_typhoon"]
@@ -443,7 +443,7 @@ def evaluate_kfoldCV_ML(
                 ]
                 dict_sum.update({col: df_fi.iloc[indices].importance.sum()})
                 items.extend(df_fi.iloc[indices].feature_name.values)
-                sum += df_fi.iloc[indices].importance.sum()
+                _sum += df_fi.iloc[indices].importance.sum()
 
             df_fi_sum = pd.DataFrame.from_dict(
                 {
@@ -465,7 +465,12 @@ def evaluate_kfoldCV_ML(
             # training이라도 제대로 됬는지 확인하기위해
             infer_test = model.predict(np.concatenate([X_tr, X_val], axis=0))
             y_te = np.concatenate([y_tr, y_val], axis=0)
-            y_te_dummy = y_obs.iloc[np.concatenate([train_idx, valid_idx])]
+            y_te_dummy = y_obs.iloc[
+                np.concatenate([train_idx, valid_idx])
+            ]
+            # FIXME 이거 train, valid 합치면서 instance의 시간순서는 꼬이게 됨.
+            # 그래서 나중에 시간 순서 조심해야함
+
             if cfg.do_diff_input:
                 base_te = np.concatenate([base_tr, base_val], axis=0)
         else:
@@ -549,7 +554,7 @@ def evaluate_kfoldCV_ML(
             infer_test,
             obs_infer_allCV,
         )
-
+        
         if cfg.is_regressor and (scores["mae"] >= 0.99):
             ...
             # FIXME regression early stop 기준 ??

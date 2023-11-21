@@ -88,6 +88,14 @@ step 3. get final performance or visualize results
     - 이건 프로그래밍 전반적인건데, x.drop(columns=list(x.filter(regex="lag00").columns), inplace=True) 를
     실행한다고 했을 때, x가 함수 입력인자 중 하나였으면, 함수 호출자의 x 원본도 바뀌게 됨.
     pandas는 기본적으로 값복사로 넘겨주는 거 같지만 저렇게 inplace가 들어가면 원본도 바뀌는 경우가 있음
+
+    - pandas tips
+      df에 column만 지정하고 대입을 pd.Series로 하면 
+      인덱스 알아서 찾고, 빈데는 nan으로 채워서 새로운 칼럼 생성됨!
+      df_final[f"residual_gt{pred_idx + 1:02d}"] = obs_infer_step4[
+          obs_infer_step4.filter(like="obs").columns[0]
+      ]
+
   ### 학습 전 데이터 확인 convention
     - 결측률 확인하여 이상한 점이 없는지 확인
     - 모든 feature 모든 시간에 대해 data 직접 그려보고 눈으로 이상한 점 없는지 확인하기
@@ -108,7 +116,7 @@ step 3. get final performance or visualize results
   
   ### 신기한거
     - custom class의 모델 개체를 joblib.dump(~~pkl)로 저장해서 다른사람이 joblib.load(~~pkl)할려고 하면, cumtom class 스크립트를 다른 사람이 가지고 있어야 함.
-    어디에? cwd나 그 하위 폴더 어딘가에 !!  안그러면 cumtom class가 적힌 모듈 못찾는다고 에러 뱉더라... 대신에 그 파일을 어딘가에 가지고만 있어도 알아서 잘 불러오더라 ...
+    어디에? cwd나 그 하위 폴더 어딘가에 !!  안그러면 custom class가 적힌 모듈 못찾는다고 에러 뱉더라... 대신에 그 파일을 어딘가에 가지고만 있어도 알아서 잘 불러오더라 ...
 
 
   ### 그림그릴 때 관례 by bgk: 
@@ -117,11 +125,8 @@ step 3. get final performance or visualize results
   correlation graph에서 기준이 x축 비교대상이 y축
 
   # TODO list 
-  0. 백중사리(Time of High Tide, TOHT) 시기 분석에 추가
-  0. TWH, tide_astronimical 뒤바뀐거 같은데 확인 ...
   1. 그림cm단위로 바꾸기
-  2. obsNM 잘돌아가는지, 성능 이상 없는지 확인
-  3. 수치모델 final 예측 시계열 그려보기
+  2. 수치모델 final 예측 시계열 그려보기
   
 
   way1 -> 수치모델 + 인공지능 모델로 하던지, 
@@ -144,4 +149,4 @@ step 3. get final performance or visualize results
   꽤 복잡하게 구현이 될듯 함.  
   * 딥러닝이면 시계열 representation 학습하게도, augmentation기법 적용하기도 할텐데...
   -------------------------------------
-  0. fogTotal과 합칠여지 있는 부분 합치기.
+  0. fogTotal과 합칠 여지 있는 부분 합치기.
