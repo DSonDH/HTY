@@ -125,7 +125,11 @@ step 3. get final performance or visualize results
   correlation graph에서 기준이 x축 비교대상이 y축
 
   # TODO list 
-  1. 그림cm단위로 바꾸기
+
+  1. 총정리 그림 추가 !
+  2. 그림 title 수정하기
+  3. feature importance 숫자 표기하기
+
   2. 수치모델 final 예측 시계열 그려보기
   
 

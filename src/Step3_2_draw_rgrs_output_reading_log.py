@@ -52,13 +52,16 @@ def select_targets_and_draw_various_plots(
             "ws": [-0.1, 3.1],
             "wp": [-0.1, 2.1],
             "residual": [-0.1, 0.5],
+            "riverHeight": [-0.1, 0.5],
         }
+        
         feature_name_fullname = {
             "ap": "atmospheric pressure",
             "wh": "wave height",
             "ws": "wind speed",
             "wp": "wave period",
             "residual": "residual",
+            "riverHeight": "river height",
         }
 
         dataset = "trainSet" if cfg_base.analyze_trainSet else "testSet"
@@ -145,7 +148,7 @@ def select_targets_and_draw_various_plots(
             )
 
         # residual은 수치모델자료가 없으므로 따로 그림
-        elif cfg.pred_feature in ["residual"]:
+        elif cfg.pred_feature in ["residual", "riverHeight"]:
             # FIXME? 얘는 위에 수치모델 자료 쓴 기간보다 더 김. 수치모델 자료 기간이 짧으니까
 
             # 비교할 3가지 정보 추출
@@ -164,7 +167,6 @@ def select_targets_and_draw_various_plots(
             # 24시간별로 성능 기록해서 그리기
             corr_list_ai = []
             rmse_list_ai = []
-
 
             if "reproduce" in cfg.exp_name:
                 print(
@@ -236,14 +238,14 @@ def select_targets_and_draw_various_plots(
     # best_csv_typhoon_to_plot = best_csv.loc[intersection_typhoon_weightTarget, :]
     best_csv_typhoon_to_plot = best_csv.loc[intersection_typhoon, :]
     best_csv_meteo_to_plot = best_csv.loc[intersection_meteo, :]
-    best_csv_weightTarget_to_plot = best_csv.loc[intersection_weightTarget, :]
+    # best_csv_weightTarget_to_plot = best_csv.loc[intersection_weightTarget, :]
     best_csv_riverHeight_to_plot = best_csv.loc[intersection_riverHeight, :]
     best_csv_TOHT_to_plot = best_csv.loc[intersection_TOHT, :]
 
     best_csvs = [
         best_csv_typhoon_to_plot,
         best_csv_meteo_to_plot,
-        best_csv_weightTarget_to_plot,
+        # best_csv_weightTarget_to_plot,
         best_csv_riverHeight_to_plot,
         best_csv_TOHT_to_plot,
     ]
@@ -251,20 +253,20 @@ def select_targets_and_draw_various_plots(
     if tide_pred is not None:
         tide_pred_typhoon_to_plot = tide_pred.loc[intersection_typhoon, :]
         tide_pred_meteo_to_plot = tide_pred.loc[intersection_meteo, :]
-        tide_pred_weightTarget_to_plot = tide_pred.loc[intersection_weightTarget, :]
+        # tide_pred_weightTarget_to_plot = tide_pred.loc[intersection_weightTarget, :]
         tide_pred_riverHeight_to_plot = tide_pred.loc[intersection_riverHeight, :]
         tide_pred_TOHT_to_plot = tide_pred.loc[intersection_TOHT, :]
     else:
         tide_pred_typhoon_to_plot = None
         tide_pred_meteo_to_plot = None
-        tide_pred_weightTarget_to_plot = None
+        # tide_pred_weightTarget_to_plot = None
         tide_pred_riverHeight_to_plot = None
         tide_pred_TOHT_to_plot = None
 
     tide_preds = [
         tide_pred_typhoon_to_plot,
         tide_pred_meteo_to_plot,
-        tide_pred_weightTarget_to_plot,
+        # tide_pred_weightTarget_to_plot,
         tide_pred_riverHeight_to_plot,
         tide_pred_TOHT_to_plot,
     ]
@@ -272,20 +274,20 @@ def select_targets_and_draw_various_plots(
     if gt_TWH is not None:
         gt_TWH_typhoon_to_plot = gt_TWH.loc[intersection_typhoon, :]
         gt_TWH_meteo_to_plot = gt_TWH.loc[intersection_meteo, :]
-        gt_TWH_weightTarget_to_plot = gt_TWH.loc[intersection_weightTarget, :]
+        # gt_TWH_weightTarget_to_plot = gt_TWH.loc[intersection_weightTarget, :]
         gt_TWH_riverHeight_to_plot = gt_TWH.loc[intersection_riverHeight, :]
         gt_TWH_TOHT_to_plot = gt_TWH.loc[intersection_TOHT, :]
     else:
         gt_TWH_typhoon_to_plot = None
         gt_TWH_meteo_to_plot = None
-        gt_TWH_weightTarget_to_plot = None
+        # gt_TWH_weightTarget_to_plot = None
         gt_TWH_riverHeight_to_plot = None
         gt_TWH_TOHT_to_plot = None
 
     gt_TWHs = [
         gt_TWH_typhoon_to_plot,
         gt_TWH_meteo_to_plot,
-        gt_TWH_weightTarget_to_plot,
+        # gt_TWH_weightTarget_to_plot,
         gt_TWH_riverHeight_to_plot,
         gt_TWH_TOHT_to_plot,
     ]
@@ -359,7 +361,7 @@ def select_targets_and_draw_various_plots(
             x_ticks = x[::3]
             xticklabels = [f"+{i-6}h" if i >= 6 else f"-{6-i}h" for i in x][::3]
 
-            before_time = None
+            before_time = None  # TODO multi-threading을 통한 그리기 가속화 !!!!
             for i, time_idx in enumerate(time_indices):
                 if before_time is not None and time_idx - before_time < pd.Timedelta(
                     "4H"
@@ -369,7 +371,7 @@ def select_targets_and_draw_various_plots(
                 flag_kor_dict = {
                     "TOHT": "백중사리",
                     "typhoon": "태풍기간",
-                    "meteo": "기압점프",
+                    "meteo": "기상해일",
                     "riverHeight": "강수량",
                 }
 
@@ -880,16 +882,30 @@ if __name__ == "__main__":
                             #     cfg.pred_hour_decoded = [0]
                             df_record = visualize_using_log(cfg, roc, df_record)
 
-            if "predict" in cfg.exp_name and station == "Janghang":
-                cfg.pred_feature = "riverHeight"
+        # Janghang riverHeight 예외처리
+        if "predict" in cfg_base.exp_name and "Janghang" in cfg_base.stations:
+            cfg = cfg_base.copy()
+            cfg.pred_feature = "riverHeight"
+            cfg.station = "Janghang"
+            cfg.processed_obs_path = (
+                f"{cfg.processed_obs_path}/"
+                + f"{cfg.station}_{cfg.data_obs_suffix}.pkl"
+            )
 
-                csvs = os.listdir(f"{cfg.data_path}/{cfg.station}/홍수통제소")
-                sites = [item.split("_")[-1][:-4] for item in csvs]
-                cfg.sites = sites
+            csvs = os.listdir(f"{cfg.data_path}/{cfg.station}/홍수통제소")
+            sites = [item.split("_")[-1][:-4] for item in csvs]
+            cfg.sites = sites
 
-                for site in sites:
-                    cfg.site = site
+            for site in sites:
+                cfg.site = site
 
+                for pred_hour_idx, pred_hour in enumerate(pred_hours):
+                    cfg.pred_hour = pred_hour
+                    cfg.pred_hour_decoded = cfg.pred_hours_decoded[
+                        pred_hour_idx
+                    ]
+                    cfg.model_version = model_version
+                    
                     df_record = visualize_using_log(cfg, roc, df_record)
 
     print(df_record)

@@ -18,7 +18,7 @@ from utils import (
 from utils_metrics import calculate_metrics_regression
 
 sys.path.append("/home/sdh/HTY")
-from data.recorded_dates import METEO, RIVER_HIGH, TYPHOON
+from data.recorded_dates import METEO, RIVER_HIGH, TYPHOON, TOHT, TYPHOON_NAMES
 from Step1_preprocessing_utils import (
     get_typhoon_indices_reading_file,
     get_meteoTsunami_indices,
@@ -32,6 +32,7 @@ from utils_visualize_HTY import (
     plot_score_per_prediciton_time_2barGraph,
     plot_score_per_prediciton_time_1barGraph,
     draw_time_series_twoData_and_save,
+    plot_score_per_prediciton_2barGraph,
 )
 
 
@@ -503,9 +504,6 @@ if __name__ == "__main__":
                     index_col="Unnamed: 0",
                 )
                 df.index = pd.to_datetime(df.index)
-
-                debug_gt = df.filter(like="residual_gt")
-
                 residual_gt = df.filter(like="residual_gt")
                 residual_infer = df.filter(like="residual_infer")
                 TWH_gt = df.filter(like="TWH_gt")
@@ -562,6 +560,13 @@ if __name__ == "__main__":
                         "residual": "residual",
                     }
 
+                    print(
+                        f"{cfg.station} {dataSet} {target} step4 final rmse is {np.mean(rmse_list)}"
+                    )
+                    print(
+                        f"{cfg.station} {dataSet} {target} step4 final corr is {np.mean(corr_list)}"
+                    )
+
                     x = np.arange(24)
                     x_ticks = x[::4]
                     x_ticks = np.append(x_ticks, 23)
@@ -593,6 +598,158 @@ if __name__ == "__main__":
                         if not os.path.exists(f"{cfg.save_dir}/timeSeriesPlot/{flag}"):
                             os.makedirs(f"{cfg.save_dir}/timeSeriesPlot/{flag}")
 
+                    indices_typhoon = get_typhoon_indices_reading_file()
+                    indices_meteo = get_meteoTsunami_indices()
+                    indices_river = get_riverHeight_indices()
+                    indices_TOHT = get_TOHT_indices()
+
+                    # ===========================================================
+                    # for each typhoon time, calc scores
+                    # !!!! train, test set merged !!!!
+                    METEO, RIVER_HIGH, TYPHOON, TOHT
+
+                    theOtherSet = "trainSet" if dataSet == "testSet" else "testSet"
+                    df_otherSet = pd.read_csv(
+                        f"{cfg.meta_save_path}/df_TWHbyPredAIModel_{cfg.station}_{theOtherSet}.csv",
+                        index_col="Unnamed: 0",
+                    )
+                    df_otherSet.index = pd.to_datetime(df_otherSet.index)
+
+                    # merge into whole dataset
+                    df_whole = pd.concat([df, df_otherSet], axis=0)
+                    df_whole.sort_index(inplace=True)
+
+                    itsct_typhoon_whole = df_whole.index.intersection(indices_typhoon)
+                    itsct_meteo_whole = df_whole.index.intersection(indices_meteo)
+                    itsct_river_whole = df_whole.index.intersection(indices_river)
+                    itsct_TOHT_whole = df_whole.index.intersection(indices_TOHT)
+
+                    residual_gt_whole = df_whole.filter(like="residual_gt")
+                    residual_infer_whole = df_whole.filter(like="residual_infer")
+                    TWH_gt_whole = df_whole.filter(like="TWH_gt")
+
+                    if target == "residual":
+                        timeSeries_gt_whole = residual_gt_whole.copy()
+                        timeSeries_infer_whole = residual_infer_whole.copy()
+                        timeSeries_tideAstro_whole = None
+                    else:
+                        timeSeries_gt_whole = TWH_gt_whole.copy()
+                        timeSeries_tideAstro_whole = TWH_gt_whole.copy()
+                        timeSeries_tideAstro_whole[:] = (
+                            TWH_gt_whole.values - residual_gt_whole.values
+                        )
+
+                        timeSeries_infer_whole = residual_infer_whole.copy()
+                        timeSeries_infer_whole[:] = (
+                            timeSeries_infer_whole.values
+                            + timeSeries_tideAstro_whole.values
+                        )
+
+                    # read MOHID data
+                    timeSeries_mohid = pd.read_csv(
+                        "data/수치모델/processed/processed_tide_from_MOHID_allStations.csv",
+                        index_col="Unnamed: 0",
+                    ).filter(like=cfg.station)
+                    timeSeries_mohid.index = pd.to_datetime(timeSeries_mohid.index)
+                    timeSeries_mohid.rename(
+                        columns={cfg.station: "mohid"}, inplace=True
+                    )
+
+                    y_mohid_future = pd.concat(
+                        [
+                            timeSeries_mohid.shift(
+                                periods=-pred, freq="60T"
+                            ).add_suffix(
+                                f"_future{pred:02d}"
+                            )  # 미래의 정보를 현재로
+                            for pred in range(1, 25)
+                        ],
+                        axis=1,  # column이 늘어남
+                    )
+                    itsct_mohid_future = y_mohid_future.index.intersection(
+                        timeSeries_mohid.index
+                    )
+                    y_mohid_future = y_mohid_future.loc[itsct_mohid_future]
+
+                    # 태풍시기 final 그림
+                    infos = {}
+                    years = []
+                    for i, (t1, t2) in enumerate(TYPHOON):
+                        name = TYPHOON_NAMES[i]
+
+                        indices = pd.date_range(t1, t2, freq="60T")
+
+                        itsct_mohid = y_mohid_future.index.intersection(indices)
+                        itsct_mohid_ai = itsct_mohid.intersection(timeSeries_gt_whole.index)
+                        
+                        if len(itsct_mohid_ai) == 0:
+                            continue
+
+                        gt = timeSeries_gt_whole.loc[itsct_mohid_ai]
+                        infer = timeSeries_infer_whole.loc[itsct_mohid_ai]
+                        mohid = y_mohid_future.loc[itsct_mohid_ai]
+
+                        if mohid.isna().any().iloc[0]:
+                            print("it needs nan removal haha")
+
+                        score_gt_ai = calculate_metrics_regression(obs=gt, infer=infer)
+                        score_gt_mohid = calculate_metrics_regression(
+                            obs=gt, infer=mohid
+                        )
+
+                        infos.update(
+                            {name: [score_gt_ai["rmse"], score_gt_mohid["rmse"]]}
+                        )
+                        year = gt.index[0].year
+                        years.append(year)
+                    
+                    x = np.arange(len(infos))
+                    x_ticks = x
+                    xticklabels = [f"{item}({years[i]})" for i, item in enumerate(list(infos.keys()))]
+                    # FIXME: 연도 순서에 따라 sorting 
+                    sorting by 알고리즘이 있나 ?
+
+                    save_path = (
+                        f"/home/sdh/HTY/results/step4/final_scores_typhoon_cases_{cfg.station}.jpg"
+                    )
+
+                    plot_score_per_prediciton_2barGraph(
+                        x,
+                        [val1 for val1, val2 in infos.values()][::-1],
+                        [val2 for val1, val2 in infos.values()][::-1],
+                        data1_label="AI",
+                        data2_label="MOHID",
+                        x_ticks=x_ticks,
+                        xticklabels=xticklabels[::-1],
+                        y_range=[0, 1.],
+                        color1="gray",
+                        color2="palegreen",
+                        ylabel="rmse",
+                        ylabel_size=15,
+                        suptitle=f"{cfg.site}",
+                        suptitle_size=20,
+                        save_path=save_path,
+                    )
+                    print(infos)
+
+
+                    # 기상해일시기 final 그림
+                    for t1, t2 in METEO:
+                        indices = pd.date_range(t1, t2, freq="60T")
+
+                    # 백중사리시기 final 그림
+                    for t1, t2 in TOHT:
+                        indices = pd.date_range(t1, t2, freq="60T")
+
+                    # 강수위시기 final 그림
+                    if cfg.station == "Janghang":
+                        for t1, t2 in RIVER_HIGH:
+                            indices = pd.date_range(t1, t2, freq="60T")
+
+                    # TODO: 제외시기 final 그림
+
+                    continue
+                    # ===========================================================
                     if target == "residual":
                         timeSeries_gt = residual_gt.copy()
                         timeSeries_infer = residual_infer.copy()
@@ -607,29 +764,10 @@ if __name__ == "__main__":
                             timeSeries_infer.values + timeSeries_tideAstro.values
                         )
 
-                    indices_typhoon = get_typhoon_indices_reading_file()
-                    indices_meteo = get_meteoTsunami_indices()
-                    indices_river = get_riverHeight_indices()
-                    indices_TOHT = get_TOHT_indices()
-
                     itsct_typhoon = timeSeries_gt.index.intersection(indices_typhoon)
                     itsct_meteo = timeSeries_gt.index.intersection(indices_meteo)
                     itsct_river = timeSeries_gt.index.intersection(indices_river)
                     itsct_TOHT = timeSeries_gt.index.intersection(indices_TOHT)
-
-                    draw_time_indices(
-                        cfg,
-                        "typhoon",
-                        timeSeries_gt.loc[itsct_typhoon],
-                        timeSeries_infer.loc[itsct_typhoon],
-                        target,
-                        dataSet,
-                        time_idx,
-                        x,
-                        x_ticks,
-                        xticklabels,
-                        tide_astronomical=timeSeries_tideAstro,
-                    )
 
                     draw_time_indices(
                         cfg,
@@ -674,6 +812,6 @@ if __name__ == "__main__":
                             tide_astronomical=timeSeries_tideAstro,
                         )
 
-                    # TODO 3개 toi를 제외한 ordinary기간 그리기 ?
+                    # TODO: 3개 toi를 제외한 ordinary기간 그리기 ?
                     # timeSeries_gt에서 itsct_typhoon, itsct_meteo, itsct_river, itsct_TOHT
                     # 제외하고 그리기

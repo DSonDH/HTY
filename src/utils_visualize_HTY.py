@@ -525,12 +525,12 @@ def draw_time_indices(
             + f"_{cfg.station}-{cfg.site}_{target}"
             + f"_pred[{cfg.pred_hour}]_{dataSet}_{time_idx}.jpg"
         )
-        
+
         flag_kor_dict = {
-            "TOHT" : "백중사리",
-            "typhoon" : "태풍기간",
-            "meteo" : "기압점프",
-            "river" : "강수량",
+            "TOHT": "백중사리",
+            "typhoon": "태풍기간",
+            "meteo": "기상해일",
+            "river": "강수량",
         }
 
         flag_kor = flag_kor_dict[flag]
@@ -568,6 +568,7 @@ def plot_score_per_prediciton_time_1barGraph(
     data2_ai: list,
     data1_label: str = "",
     color_data1: str = "black",
+    color_data2: str = "gray",
     bar_width: float = 0.35,  # the width of the bars
     annotate_bar_label: bool = False,
     x_ticks: list = None,
@@ -623,7 +624,7 @@ def plot_score_per_prediciton_time_1barGraph(
         data2_ai,
         bar_width,
         label=data1_label,
-        color=color_data1,
+        color=color_data2,
         alpha=1.0,
         zorder=10.0,
     )
@@ -638,6 +639,80 @@ def plot_score_per_prediciton_time_1barGraph(
     axs[1].minorticks_on()
     axs[1].set_xticks(x_ticks)
     axs[1].set_xticklabels(xticklabels)  # fontsize=12
+
+    plt.suptitle(suptitle, fontsize=suptitle_size)
+    fig.tight_layout()
+    plt.savefig(save_path, dpi=dpi)
+    plt.close()
+
+
+def plot_score_per_prediciton_2barGraph(
+    x: list,
+    data1: list,
+    data2: list,
+    data1_label: str = "",
+    data2_label: str = "",
+    figsize: tuple = (10, 7),
+    color1: str = "black",
+    color2: str = "blue",
+    bar_width: float = 0.35,  # the width of the bars
+    annotate_bar_label: bool = True,
+    x_ticks: list = None,
+    xticklabels: list = None,
+    y_range: int = None,
+    ylabel: str = "rmse",
+    ylabel_size: int = 10,
+    legend_loc: str = "best",
+    suptitle: str = "",
+    suptitle_size: int = 10,
+    save_path: str = "./default_image_name.jpg",
+    dpi: int = 100,
+):
+    def autolabel(rects, ax):
+        """Attach a text label above each bar in *rects*, displaying its height."""
+        for rect in rects:
+            height = rect.get_height()
+            ax.annotate(
+                f"{height :.2f}",
+                xy=(rect.get_x() + rect.get_width() / 2, height),
+                xytext=(0, 3),  # 3 points vertical offset
+                textcoords="offset points",
+                ha="center",
+                va="bottom",
+            )
+
+    fig, axs = plt.subplots(1, 1, figsize=figsize)  # figsize(width, height)
+    # axs.set_title("rmse, r2 plot")
+    rects1 = axs.bar(
+        x - bar_width * 0.5,
+        data1,
+        bar_width,
+        label=data1_label,
+        color=color1,
+        alpha=1.0,
+        zorder=10.0,
+    )
+    rects2 = axs.bar(
+        x + bar_width * 0.5,
+        data2,
+        bar_width,
+        label=data2_label,
+        color=color2,
+        alpha=1.0,
+        zorder=10.0,
+    )
+    if annotate_bar_label:
+        autolabel(rects1, axs)
+        autolabel(rects2, axs)
+
+    axs.set_ylabel(ylabel, fontsize=ylabel_size)
+    # axs[0].set_ylim(y_range)
+    axs.legend(loc=legend_loc).set_zorder(20)
+    axs.grid(which="major", linestyle="-", linewidth="0.5", color="gray")
+    axs.grid(which="minor", linestyle=":", linewidth="0.1", color="black")
+    axs.minorticks_on()
+    axs.set_xticks(x_ticks)
+    axs.set_xticklabels(xticklabels)  # fontsize=12
 
     plt.suptitle(suptitle, fontsize=suptitle_size)
     fig.tight_layout()
@@ -801,7 +876,9 @@ def plot_score_per_prediciton_time_scatter(
     axs[0].set_xticks(x_ticks)
     axs[0].set_xticklabels(xticklabels_lag)  # fontsize=12
 
-    axs[1].scatter(x, corr_list, label="corr", c="b", alpha=1.0, zorder=1.0, s=scatter_size)
+    axs[1].scatter(
+        x, corr_list, label="corr", c="b", alpha=1.0, zorder=1.0, s=scatter_size
+    )
     axs[1].set_ylabel("corr", fontsize=label_size)
     axs[1].legend(loc="center left")
     axs[1].grid(which="major", linestyle="-", linewidth="0.5", color="gray")

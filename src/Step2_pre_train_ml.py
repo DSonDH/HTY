@@ -260,7 +260,7 @@ def load_obs_data(
     #     is_log_scale=True,
     # )
 
-    # 태풍, 기압점프 시기 잔차 시계열 그림 -> 최대, 최소 파악하기위함이래
+    # 태풍, 기상해일 시기 잔차 시계열 그림 -> 최대, 최소 파악하기위함이래
     # TODO 다른 함수로 빼내기
     if cfg.check_y_by_drawing:
         if not os.path.exists(f"results/input_residual_visualization_{cfg.station}"):

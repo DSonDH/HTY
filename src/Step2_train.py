@@ -283,14 +283,14 @@ def main():
 
                 core_run_and_save_result(cfg, study_name)
 
-        if "predict" in cfg_base.exp_name and station == "Janghang":
+        if "predict" in cfg_base.exp_name and "Janghang" in cfg_base.stations:
             # FIXME run riverheight trainnig.
             # site의 정의가 KMA가 아니라 river관측소 2군데로 바뀜
 
             model_idx = cfg_base.models.index("lgb")
             cfg_model = model_cfgs_to_run[model_idx]
             cfg = OmegaConf.merge(cfg_base, cfg_model)
-            cfg.station = station
+            cfg.station = "Janghang"
             cfg.pred_feature = "riverHeight"
 
             # FIXME 아래는 아직은 고정값으므로 하드코딩
