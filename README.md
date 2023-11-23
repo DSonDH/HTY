@@ -125,20 +125,17 @@ step 3. get final performance or visualize results
   correlation graph에서 기준이 x축 비교대상이 y축
 
   # TODO list 
-
-  1. 총정리 그림 추가 !
-  2. 그림 title 수정하기
-  3. feature importance 숫자 표기하기
-
-  2. 수치모델 final 예측 시계열 그려보기
+  0. 태풍 기압, 풍속 (지점별로 거리 계산, is_typhoon제거 거리 반비례하게)
+    - 0시간, 12시간뒤, 24시간 뒤 각각
+  1. 기상해일 기준 잡아서 다시 기간 뽑기
+  2. 모든 그림 legend 위치 밖으로 빼기
+  2-2. 그림 캡션에 색깔 의미하는 정보 적어두기
+  3. 수치모델로 대체 활용하는 방안 5장에 작성
+  4. 수치모델 final 예측 시계열 그려보기
   
-
   way1 -> 수치모델 + 인공지능 모델로 하던지, 
   way2 -> 처음 몇 시간은 인공지능 나중 몇시간은 수치모델로 하던지 더 나은걸로 하겠다고 하기
 
-  
-
-  0. lagging 여부에 따른 성능 비교 : lagging duration 24 vs 0
   -----
   <!-- 6. row wise하게 : y_site 별로 모델 2개 따로 생성되도록 학습.
   7. row wise하게 붙인거 + 가중치 잘못준거 가시화 -->

@@ -11,6 +11,7 @@ from pathlib import Path
 
 sys.path.append("/home/sdh/HTY")
 from data.recorded_dates import METEO, RIVER_HIGH, TYPHOON, TOHT
+from data.recorded_latlon import LAT_LON_DICT, LAT_LON_DICT_tideObservatory
 from utils import (
     is_df_column_sorted_in_timeOrder,
     get_intersect_df_of_timeIndexSiteBoundary,
@@ -31,14 +32,6 @@ ports_code2en_dict = {
     "SF_0009": "Haeundae",
     "SF_0010": "Ulsan",
     "SF_0011": "Pohang",
-}
-
-LAT_LON_DICT = {
-    "Namhae": (34.41, 127.59),
-    "Geoje": (34.46, 128.54),
-    "Tongyeong": (34.23, 128.13),
-    "Incheon": (37.46, 126.71),
-    "Janghang": (36.00, 126.69),
 }
 
 
@@ -87,6 +80,7 @@ def get_typhoon_indices_reading_file():
         typhoon_indices = typhoon_indices.append(indices)
     return typhoon_indices
 
+
 def get_typhoon_indices(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
     csvs = os.listdir(cfg.typhoon_csv_path)
 
@@ -130,8 +124,11 @@ def get_typhoon_indices(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
             csv = pd.read_csv(f"{cfg.typhoon_csv_path}/{csv_name}", encoding="euc-kr")
 
             typhoon_dist = calc_typhoon_dist(
-                LAT_LON_DICT[cfg.station], csv["위도"], csv["경도"]
+                LAT_LON_DICT_tideObservatory[cfg.station], csv["위도"], csv["경도"]
             )
+
+            # TODO: 태풍정보 6칼럼으로 받아오기
+
             csv["typhoon_dist"] = typhoon_dist
             csv = csv[csv["분석예측"] == 0].reset_index()
 
@@ -150,12 +147,7 @@ def get_typhoon_indices(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
             # feature of interest
             # 태풍시기 가장 높은 파고 기준
             if len(intersect) > 0:
-                if ("reproduce" in cfg.exp_name) and (
-                    cfg.reproduce.train_with == "step1Te"
-                ):
-                    foi = x.loc[intersect][f"pred_01_wh"]
-                else:
-                    foi = x.loc[intersect]["wh"]["lag00"]
+                foi = x.loc[intersect]["wh"]["lag00"]
             else:
                 foi = []
 
@@ -194,6 +186,7 @@ def get_typhoon_indices(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
     # print(records)
     return indices
 
+
 # TOHT: Time of High Tide
 def get_TOHT_indices() -> list:  # code 일반화 가능
     indices = []
@@ -230,8 +223,7 @@ def get_x_from_AImodel_pred_output(cfg: OmegaConf) -> pd.DataFrame:
     for feature in cfg.input_features:
         target = (
             f"./outputs/log_{cfg.reproduce.csv_as_input_exp_name}/{cfg.station}/"
-            + f"{cfg.pred_hour}/{feature}/{cfg.model_version}/"
-            + f"{cfg.model_name}_{cfg.roc}"
+            + f"{cfg.pred_hour}/{feature}/{cfg.model_name}_{cfg.roc}"
         )
         csv_path = list((Path(target)).glob("**/obs_pred_allCV_best.csv"))[0]
         csv = pd.read_csv(str(csv_path))

@@ -45,159 +45,109 @@ def preprocess_pipeline_HTY_rowWise(cfg: OmegaConf) -> None:
     csvs = [item for item in csvs if cfg.station in item]
     sites = [item.split("_")[-1][:-4] for item in csvs]
 
-    if "reproduce" in cfg.exp_name and cfg.reproduce.train_with == "step1Te":
-        # 이미 지점별로 합쳐짐
-        x_merged, y_TWH_merged, y_residual_merged = get_Xlag_TWHlag_RESlag(cfg)
-        x_merged["datetime"] = x_merged.index
+    x_merging_all_sites = []
+    y_merging_all_sites = []
+    y_TWH_merging_all_sites = []
+    y_residual_merging_all_sites = []
+    # 각 지점별로 구해서 합치는 방식
+    for site in sites:
+        cfg.site = site
+        x_lag_from_raw, y_lag = get_Xlag_Xfuture_after_reading_obs(cfg)
+        x_lag, TWH_lag, res_lag = get_TWHfuture_and_RESfuture(cfg, x_lag_from_raw)
+        # elif cfg.reproduce.train_with == "step1Te":
+        #     x_from_model = get_x_from_AImodel_pred_output(cfg)
+        #     x_lag, TWH_lag, res_lag = get_TWHfuture_and_RESfuture(cfg, x_from_model)
 
-        indices_each_site, boundaries = slice_index_into_timeIndexSiteBoundary(
-            x_merged.index
-        )
+        if "reproduce" in cfg.exp_name:
+            y_TWH = TWH_lag
+            y_residual = res_lag
+        elif "predict" in cfg.exp_name:
+            if "residual" in cfg.input_features:
+                x_lag = pd.merge([x_lag, res_lag])
+        else:
+            raise ValueError
 
-        # 새로운 칼럼 추가할 때 time index로 하면 안되고,
-        # 직접 숫자 index나 value를 건드려야함.
-        init_bound = 0
-        boundaries.append(len(x_merged))
-        site_values = []
-        for i, site in enumerate(sites):
-            # index에서 갯수를 세는 방식이므로 아래 수식이 맞음
-            value = [site] * (boundaries[i] - init_bound)
-            site_values.extend(value)
-            init_bound = boundaries[i]
-        assert len(site_values) == len(x_merged), "bug in site information processing!"
-        x_merged.loc[:, "site"] = site_values
+        # additional meta information processing block
+        x_lag["site"] = site
+        x_lag["datetime"] = x_lag.index
+
+        if cfg.give_weight_by is not None:
+            if "reproduce" in cfg.exp_name:
+                dummy = cfg.give_weight_by.criteria
+                criteria = dummy.split("_")[0]
+                threshold = float(dummy.split("_")[-1])
+                # FIXME: test3 = test.shift(periods=2, freq="60T")
+                boolean = y_TWH["gt_01_TWH"].shift(-1) >= threshold
+
+                x_lag[f"weight_by_{criteria}"] = 0
+                x_lag.loc[x_lag.index[boolean], f"weight_by_{criteria}"] = 1
+
+            else:
+                dummy = cfg.give_weight_by.criteria
+                criteria = dummy.split("_")[0]
+                threshold = float(dummy.split("_")[-1])
+                boolean = x_lag[criteria]["lag00"] >= threshold
+
+                x_lag[f"weight_by_{criteria}"] = 0
+
+                x_lag.loc[x_lag.index[boolean], f"weight_by_{criteria}"] = 1  # 4458
+                # x.iloc[np.where(boolean)][f"weight_by_{criteria}"] = 1
 
         if cfg.add_typhoon_info:
-            x_merged["is_typhoon"] = 0
+            x_lag["is_typhoon"] = 0
+            # x["typhoon_dist"] = cfg.give_weight_by.default_dist
+            # x["center_pressure"] = -100
+            # x["maxWS"] = -100
 
-            typhoon_bool_allSites = []
-            for site in sites:
-                x_one_site = x_merged[x_merged.site == site]
+            time_indices_v2 = get_typhoon_indices(cfg, x_lag)
+            x_lag.loc[time_indices_v2, "is_typhoon"] = 1
+            print(f"{len(time_indices_v2)} hours of typhoon informations updated !")
 
-                time_indices_v2 = get_typhoon_indices(cfg, x_one_site)
-                typhoon_values_oneSite = [
-                    1 if item in time_indices_v2 else 0 for item in x_one_site.index
-                ]
+        x_merging_all_sites.append(x_lag)
+        if "reproduce" in cfg.exp_name:
+            y_TWH_merging_all_sites.append(y_TWH)
+            y_residual_merging_all_sites.append(y_residual)
+        else:
+            y_merging_all_sites.append(y_lag)
 
-                typhoon_bool_allSites.extend(typhoon_values_oneSite)
-
-            x_merged.loc[:, "is_typhoon"] = typhoon_bool_allSites
-
-            print(
-                f"{sum(typhoon_bool_allSites)} hours of typhoon informations updated !"
-            )
-
-    else:
-        x_merging_all_sites = []
-        y_merging_all_sites = []
-        y_TWH_merging_all_sites = []
-        y_residual_merging_all_sites = []
-        # 각 지점별로 구해서 합치는 방식
-        for site in sites:
-            cfg.site = site
-
-            # 이 로직 아닐수도 있는데, 수정필요하면 하기
-            if cfg.reproduce.train_with == "step1Tr":
-                x_lag_from_raw, y_lag = get_Xlag_Xfuture_after_reading_obs(cfg)
-                x_lag, TWH_lag, res_lag = get_TWHfuture_and_RESfuture(
-                    cfg, x_lag_from_raw
-                )
-            elif cfg.reproduce.train_with == "step1Te":
-                x_from_model = get_x_from_AImodel_pred_output(cfg)
-                x_lag, TWH_lag, res_lag = get_TWHfuture_and_RESfuture(cfg, x_from_model)
-
-            if "reproduce" in cfg.exp_name:
-                y_TWH = TWH_lag
-                y_residual = res_lag
-            elif "predict" in cfg.exp_name:
-                if "residual" in cfg.input_features:
-                    x_lag = pd.merge([x_lag, res_lag])
-            else:
-                raise ValueError
-
-            # additional meta information processing block
-            x_lag["site"] = site
-            x_lag["datetime"] = x_lag.index
-
-            if cfg.give_weight_by is not None:
-                if "reproduce" in cfg.exp_name:
-                    dummy = cfg.give_weight_by.criteria
-                    criteria = dummy.split("_")[0]
-                    threshold = float(dummy.split("_")[-1])
-                    # FIXME: test3 = test.shift(periods=2, freq="60T")
-                    boolean = y_TWH["gt_01_TWH"].shift(-1) >= threshold
-
-                    x_lag[f"weight_by_{criteria}"] = 0
-                    x_lag.loc[x_lag.index[boolean], f"weight_by_{criteria}"] = 1
-
-                else:
-                    dummy = cfg.give_weight_by.criteria
-                    criteria = dummy.split("_")[0]
-                    threshold = float(dummy.split("_")[-1])
-                    boolean = x_lag[criteria]["lag00"] >= threshold
-
-                    x_lag[f"weight_by_{criteria}"] = 0
-
-                    x_lag.loc[x_lag.index[boolean], f"weight_by_{criteria}"] = 1  # 4458
-                    # x.iloc[np.where(boolean)][f"weight_by_{criteria}"] = 1
-
-            if cfg.add_typhoon_info:
-                x_lag["is_typhoon"] = 0
-                # x["typhoon_dist"] = cfg.give_weight_by.default_dist
-                # x["center_pressure"] = -100
-                # x["maxWS"] = -100
-
-                time_indices_v2 = get_typhoon_indices(cfg, x_lag)
-                x_lag.loc[time_indices_v2, "is_typhoon"] = 1
-                print(f"{len(time_indices_v2)} hours of typhoon informations updated !")
-
-            x_merging_all_sites.append(x_lag)
-            if "reproduce" in cfg.exp_name:
-                y_TWH_merging_all_sites.append(y_TWH)
-                y_residual_merging_all_sites.append(y_residual)
-            else:
-                y_merging_all_sites.append(y_lag)
-
-        # all site merging and save it
+    # all site merging and save it
+    assert (
+        len(set([item.shape[1] for item in x_merging_all_sites])) == 1
+    ), "x column size mismatch !"
+    if "reproduce" in cfg.exp_name:
         assert (
-            len(set([item.shape[1] for item in x_merging_all_sites])) == 1
-        ), "x column size mismatch !"
-        if "reproduce" in cfg.exp_name:
-            assert (
-                len(set([item.shape[1] for item in y_TWH_merging_all_sites])) == 1
-            ), "y column size mismatch !"
-            assert (
-                len(set([item.shape[1] for item in y_residual_merging_all_sites])) == 1
-            ), "y column size mismatch !"
-            y_TWH_merged = pd.concat(y_TWH_merging_all_sites, axis=0)
-            y_residual_merged = pd.concat(y_residual_merging_all_sites, axis=0)
-        else:
-            assert (
-                len(set([item.shape[1] for item in y_merging_all_sites])) == 1
-            ), "y column size mismatch !"
-            y_merged = pd.concat(y_merging_all_sites, axis=0)
+            len(set([item.shape[1] for item in y_TWH_merging_all_sites])) == 1
+        ), "y column size mismatch !"
+        assert (
+            len(set([item.shape[1] for item in y_residual_merging_all_sites])) == 1
+        ), "y column size mismatch !"
+        y_TWH_merged = pd.concat(y_TWH_merging_all_sites, axis=0)
+        y_residual_merged = pd.concat(y_residual_merging_all_sites, axis=0)
+    else:
+        assert (
+            len(set([item.shape[1] for item in y_merging_all_sites])) == 1
+        ), "y column size mismatch !"
+        y_merged = pd.concat(y_merging_all_sites, axis=0)
 
-        x_merged = pd.concat(x_merging_all_sites, axis=0)
-        # merge along row direction with multi-index (site_name, TimeStamp)
-        # x_merged = pd.concat(x_to_be_merged, axis=0, keys=sites)
-        # y_merged = pd.concat(y_to_be_merged, axis=0, keys=sites)
+    x_merged = pd.concat(x_merging_all_sites, axis=0)
+    # merge along row direction with multi-index (site_name, TimeStamp)
+    # x_merged = pd.concat(x_to_be_merged, axis=0, keys=sites)
+    # y_merged = pd.concat(y_to_be_merged, axis=0, keys=sites)
 
-        # lagging 순서가 중요한 특히 iter, chain 모드에서는
-        # lagging끝이 맨 왼쪽, lagging00이 맨 오른쪽에 있어야함.
+    # lagging 순서가 중요한 특히 iter, chain 모드에서는
+    # lagging끝이 맨 왼쪽, lagging00이 맨 오른쪽에 있어야함.
 
-        if not is_df_column_sorted_in_timeOrder(cfg, x_merged):
-            x_merged = x_merged.iloc[:, ::-1]
+    if not is_df_column_sorted_in_timeOrder(cfg, x_merged):
+        x_merged = x_merged.iloc[:, ::-1]
 
-        if "reproduce" in cfg.exp_name:
-            if not is_df_column_sorted_in_timeOrder(cfg, y_TWH_merged, is_future=True):
-                y_TWH_merged = y_TWH_merged.iloc[:, ::-1]
-            if not is_df_column_sorted_in_timeOrder(
-                cfg, y_residual_merged, is_future=True
-            ):
-                y_residual_merged = y_residual_merged.iloc[:, ::-1]
-        else:
-            if not is_df_column_sorted_in_timeOrder(cfg, y_merged, is_future=True):
-                y_merged = y_merged.iloc[:, ::-1]
+    if "reproduce" in cfg.exp_name:
+        if not is_df_column_sorted_in_timeOrder(cfg, y_TWH_merged, is_future=True):
+            y_TWH_merged = y_TWH_merged.iloc[:, ::-1]
+        if not is_df_column_sorted_in_timeOrder(cfg, y_residual_merged, is_future=True):
+            y_residual_merged = y_residual_merged.iloc[:, ::-1]
+    else:
+        if not is_df_column_sorted_in_timeOrder(cfg, y_merged, is_future=True):
+            y_merged = y_merged.iloc[:, ::-1]
 
     if not cfg.processed_obs_path.endswith(".pkl"):
         save_fullPath = (

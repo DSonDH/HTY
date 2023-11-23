@@ -41,6 +41,9 @@ def get_class_weight(cfg: OmegaConf, y_obs: pd.DataFrame) -> np.ndarray:
         else:
             target_value = y_obs.values
 
+        if cfg.pred_feature == "residual":
+            target_value = np.abs(target_value)
+
         if "obsNMresidual" in cfg.exp_name and cfg.pred_feature in ["ap", "ws", "wh"]:
             threshold = cfg.give_weight_by.thresh_NMresidual_dict[cfg.pred_feature]
         else:
@@ -122,26 +125,26 @@ def evaluate_kfoldCV_ML(
 
     class_weight = get_class_weight(cfg, y_obs)
 
-    if cfg.model_version == "typhoon_version":
-        mask = meta["is_typhoon"] == 1
-        X_obs = X_obs[mask]
-        y_obs = y_obs[mask]
+    # if cfg.model_version == "typhoon_version":
+    #     mask = meta["is_typhoon"] == 1
+    #     X_obs = X_obs[mask]
+    #     y_obs = y_obs[mask]
 
-    elif cfg.model_version == "non_typhoon_version":
-        mask = meta["is_typhoon"] == 0
-        X_obs = X_obs[mask]
-        y_obs = y_obs[mask]
+    # elif cfg.model_version == "non_typhoon_version":
+    #     mask = meta["is_typhoon"] == 0
+    #     X_obs = X_obs[mask]
+    #     y_obs = y_obs[mask]
 
-        # add month onehot
-        df_month_onehot = pd.DataFrame(
-            data=pd.get_dummies(X_obs.index.month),
-            index=X_obs.index,
-        )
-        df_month_onehot = df_month_onehot.rename(
-            columns={item: f"month{item}" for item in df_month_onehot.columns}
-        )
+    # add month onehot
+    df_month_onehot = pd.DataFrame(
+        data=pd.get_dummies(X_obs.index.month),
+        index=X_obs.index,
+    )
+    df_month_onehot = df_month_onehot.rename(
+        columns={item: f"month{item}" for item in df_month_onehot.columns}
+    )
 
-        X_obs = pd.concat([X_obs, df_month_onehot], axis=1)
+    X_obs = pd.concat([X_obs, df_month_onehot], axis=1)
 
     # lagging 순서가 중요한 특히 iter, chain 모드에서는
     # lagging끝이 맨 왼쪽, lagging00이 맨 오른쪽에 있어야함.
@@ -150,11 +153,7 @@ def evaluate_kfoldCV_ML(
         # 특징별로 시간순서 정렬이 다르다면, 그 특징만 재정렬해서 합치면 되는데
         # 귀찮아서 일단 전처리 코드 탓으로 돌림. 일단 내 코드에서는 문제 안생김
         X_obs_tmp = X_obs.filter(like=in_feat)
-        if "reproduce" in cfg.exp_name and cfg.reproduce.train_with == "step1Te":
-            assert is_df_column_sorted_in_timeOrder(
-                cfg, X_obs_tmp, is_future=True
-            ), f"time series '{in_feat}' order should be reordered!"
-        elif cfg.merging_each_site_fashion == "column":
+        if cfg.merging_each_site_fashion == "column":
             assert cfg.head_mechanism not in [
                 "iterative",
                 "chain",

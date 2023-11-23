@@ -21,6 +21,20 @@ from sklearn.preprocessing import (
 # miscellaneous util files
 
 
+def get_ordinary_time_indices(
+    time_from: str, time_to: str, exclude_events: list
+) -> pd.DatetimeIndex:
+    
+    ordinary = pd.date_range(time_from, time_to, freq="60T")
+    
+    for event in exclude_events:
+        for i, (t1, t2) in enumerate(event):
+            indices_to_remove = pd.date_range(t1, t2, freq="60T")
+            ordinary = ordinary.difference(indices_to_remove)
+
+    return ordinary
+
+
 def convert_pred_hours(pred_hour_cfg: List[Union[str, int]]) -> Union[int, np.ndarray]:
     """range나 category로 여러 시간대 표기한 것 시간 정보 뽑아내기.
     그냥 숫자 표기했으면 그 숫자 반환
@@ -317,8 +331,7 @@ def _transform_one_feature_each_timePoint(
             np.expand_dims(one_tp_val[:, i], axis=1)
         ).squeeze()
 
-
-        if len(d_te) != 0:  #FIXME: removeit!!!
+        if len(d_te) != 0:  # FIXME: removeit!!!
             one_tp_te[:, i] = fn.transform(
                 np.expand_dims(one_tp_te[:, i], axis=1)
             ).squeeze()
@@ -355,9 +368,9 @@ def apply_transformer(
         regressor : X, y 둘 다 바꾸는데, y를 X의 transformer로 바꿈.
             time lagging이 있다면, lag가장 과거자료로 모든 lag time point를 변형함.
             # 가장 과거의 특징(lag6)으로 현재, 미래를 스케일링 함.
-            # 현재 시간 (lag0)을 기준으로 해도 되지만, 
+            # 현재 시간 (lag0)을 기준으로 해도 되지만,
             # 이 hty과제의 reproduce의 residual입력은 lag00를 안쓰므로 ..
-            만약 X에 없는 y에만 있는 특징이 있다면, 
+            만약 X에 없는 y에만 있는 특징이 있다면,
             그 자료의 가장 과거 자료로 전체 시간대 스케일링
     """
     # unique feature of y
@@ -403,7 +416,7 @@ def apply_transformer(
             transformer_tmp = given_transformers[feat_x]
         else:
             # 가장 과거의 특징(lag6)으로 현재, 미래를 스케일링 함.
-            # 현재 시간 (lag0)을 기준으로 해도 되지만, 
+            # 현재 시간 (lag0)을 기준으로 해도 되지만,
             # 이 hty과제의 reproduce의 residual입력은 lag00를 안쓰므로 ..
             transformer_tmp = _get_fitted_transformer(
                 np.expand_dims(X_tr[:, idxes_x[0]], axis=1), transformer_name

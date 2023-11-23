@@ -46,19 +46,10 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
     각각의 특징용 y는 여기서 pred_feature 필터하지 않고, step2 과정에서 뽑으니
     여기서는 전체를 저장하고 반환하기만 하면 됨
     """
-    if "reproduce" in cfg.exp_name and cfg.reproduce.train_with == "step1Te":
-        ...
-        assert False, "write your elegant code here!"
-
     # 재료 준비
-    if cfg.reproduce.train_with == "step1Tr":
-        x_lag_from_raw, x_future = get_Xlag_Xfuture_after_reading_obs(cfg)
-        x_lag, TWH_future, res_future = get_TWHfuture_and_RESfuture(cfg, x_lag_from_raw)
-        x_future = x_future.loc[x_lag.index]
-
-    elif cfg.reproduce.train_with == "step1Te":
-        x_from_model = get_x_from_AImodel_pred_output(cfg)
-        x_lag, TWH_future, res_future = get_TWHfuture_and_RESfuture(cfg, x_from_model)
+    x_lag_from_raw, x_future = get_Xlag_Xfuture_after_reading_obs(cfg)
+    x_lag, TWH_future, res_future = get_TWHfuture_and_RESfuture(cfg, x_lag_from_raw)
+    x_future = x_future.loc[x_lag.index]
 
     # 재료들로 후처리
     if "reproduce" in cfg.exp_name:
@@ -88,7 +79,7 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
     # additional meta information processing block
     x_lag["datetime"] = x_lag.index
 
-    if "is_typhoon" in cfg.meta_types:
+    if "typhoon" in cfg.meta_types:
         x_lag["is_typhoon"] = 0
         # x_lag["typhoon_dist"] = cfg.give_weight_by.default_dist
         # x_lag["center_pressure"] = -100

@@ -13,12 +13,19 @@ from omegaconf import DictConfig, OmegaConf
 from utils import (
     convert_pred_hours,
     get_singleColName_from_multiCol,
-    apply_fn_each_feature_inverse,
+    get_ordinary_time_indices,
 )
 from utils_metrics import calculate_metrics_regression
 
 sys.path.append("/home/sdh/HTY")
-from data.recorded_dates import METEO, RIVER_HIGH, TYPHOON, TOHT, TYPHOON_NAMES
+from data.recorded_dates import (
+    METEO,
+    RIVER_HIGH,
+    TYPHOON,
+    TOHT,
+    TYPHOON_NAMES,
+    ORDINARY,
+)
 from Step1_preprocessing_utils import (
     get_typhoon_indices_reading_file,
     get_meteoTsunami_indices,
@@ -32,7 +39,7 @@ from utils_visualize_HTY import (
     plot_score_per_prediciton_time_2barGraph,
     plot_score_per_prediciton_time_1barGraph,
     draw_time_series_twoData_and_save,
-    plot_score_per_prediciton_2barGraph,
+    plot_score_per_prediciton_3barGraph,
 )
 
 
@@ -108,7 +115,7 @@ def reproduce_using_prediction_readingLog(
 
                 target_predict = (
                     f"./outputs/log_{cfg.step4.exp_name_predict}/{cfg.station}/{site}/"
-                    + f"{cfg.pred_hour}/{feature}/{cfg.model_version}/"
+                    + f"{cfg.pred_hour}/{feature}/"
                 )
                 target_predict += f"{cfg.models[0]}_{roc}"
 
@@ -198,7 +205,7 @@ def reproduce_using_prediction_readingLog(
 
     target_predict = (
         f"./outputs/log_{cfg.step4.exp_name_reproduce}/{cfg.station}/{cfg.site}/"
-        + f"{cfg.pred_hour}/{cfg.pred_feature}/{cfg.model_version}/"
+        + f"{cfg.pred_hour}/{cfg.pred_feature}/"
     )
     target_predict += f"{cfg.models[0]}_{roc}"
 
@@ -341,7 +348,7 @@ def reproduce_using_prediction_readingLog(
     # best reproduce model불러와서 결과 확인
     target_reproduce = (
         f"./outputs/log_{cfg.step4.exp_name_reproduce}/{cfg.station}/allSite/0/"
-        + f"residual/{cfg.model_version}/{cfg.models[0]}_{roc}"
+        + f"residual/{cfg.models[0]}_{roc}"
     )
     model_reproduce_path = list((Path(target_reproduce)).glob("**/model_allSite.h5"))[0]
     model_reproduce = joblib.load(model_reproduce_path)
@@ -477,7 +484,6 @@ if __name__ == "__main__":
             for pred_hour_idx, pred_hour in enumerate(cfg.pred_hours):
                 cfg.pred_hour = pred_hour
                 cfg.pred_hour_decoded = cfg.pred_hours_decoded[pred_hour_idx]
-                cfg.model_version = "both_version"
 
                 # if score is exist :
                 print(f"\n\n{'=' * 60}")
@@ -509,7 +515,7 @@ if __name__ == "__main__":
                 TWH_gt = df.filter(like="TWH_gt")
 
                 for target in [
-                    "TWH",
+                    # "TWH",
                     "residual",
                 ]:
                     # draw1 : 24시간 별 예측 성능 막대그래프
@@ -541,7 +547,7 @@ if __name__ == "__main__":
                             infer=infer_tmp.loc[~mask].squeeze(),
                         )
                         print(scores)
-                        rmse_list.append(scores["rmse"])
+                        rmse_list.append(scores["rmse"] * 100)  # meter to cm
                         corr_list.append(scores["corr"])
 
                     Y_RANGE = {
@@ -571,7 +577,6 @@ if __name__ == "__main__":
                     x_ticks = x[::4]
                     x_ticks = np.append(x_ticks, 23)
                     xticklabels = [f"{i + 1}h" for i in x_ticks]
-
                     save_path = (
                         f"{cfg.save_dir}/metrics_timeSeries_{cfg.station}-allSite"
                         + f"_{target}_pred[range(1_24_1)]_{dataSet}.jpg"
@@ -594,7 +599,7 @@ if __name__ == "__main__":
                         save_path=save_path,
                     )
 
-                    for flag in ["typhoon", "meteo", "river", "TOHT", "ordinary"]:
+                    for flag in ["typhoon", "meteo", "riverHeight", "TOHT", "ordinary"]:
                         if not os.path.exists(f"{cfg.save_dir}/timeSeriesPlot/{flag}"):
                             os.makedirs(f"{cfg.save_dir}/timeSeriesPlot/{flag}")
 
@@ -602,11 +607,15 @@ if __name__ == "__main__":
                     indices_meteo = get_meteoTsunami_indices()
                     indices_river = get_riverHeight_indices()
                     indices_TOHT = get_TOHT_indices()
+                    indices_ordinary = get_ordinary_time_indices(
+                        "2013-01-01",
+                        "2023-01-01",
+                        exclude_events=[TYPHOON, METEO, TOHT, RIVER_HIGH],
+                    )
 
                     # ===========================================================
                     # for each typhoon time, calc scores
                     # !!!! train, test set merged !!!!
-                    METEO, RIVER_HIGH, TYPHOON, TOHT
 
                     theOtherSet = "trainSet" if dataSet == "testSet" else "testSet"
                     df_otherSet = pd.read_csv(
@@ -623,27 +632,11 @@ if __name__ == "__main__":
                     itsct_meteo_whole = df_whole.index.intersection(indices_meteo)
                     itsct_river_whole = df_whole.index.intersection(indices_river)
                     itsct_TOHT_whole = df_whole.index.intersection(indices_TOHT)
+                    itsct_ordinary_whole = df_whole.index.intersection(indices_ordinary)
 
                     residual_gt_whole = df_whole.filter(like="residual_gt")
                     residual_infer_whole = df_whole.filter(like="residual_infer")
                     TWH_gt_whole = df_whole.filter(like="TWH_gt")
-
-                    if target == "residual":
-                        timeSeries_gt_whole = residual_gt_whole.copy()
-                        timeSeries_infer_whole = residual_infer_whole.copy()
-                        timeSeries_tideAstro_whole = None
-                    else:
-                        timeSeries_gt_whole = TWH_gt_whole.copy()
-                        timeSeries_tideAstro_whole = TWH_gt_whole.copy()
-                        timeSeries_tideAstro_whole[:] = (
-                            TWH_gt_whole.values - residual_gt_whole.values
-                        )
-
-                        timeSeries_infer_whole = residual_infer_whole.copy()
-                        timeSeries_infer_whole[:] = (
-                            timeSeries_infer_whole.values
-                            + timeSeries_tideAstro_whole.values
-                        )
 
                     # read MOHID data
                     timeSeries_mohid = pd.read_csv(
@@ -671,84 +664,157 @@ if __name__ == "__main__":
                     )
                     y_mohid_future = y_mohid_future.loc[itsct_mohid_future]
 
-                    # 태풍시기 final 그림
-                    infos = {}
-                    years = []
-                    for i, (t1, t2) in enumerate(TYPHOON):
-                        name = TYPHOON_NAMES[i]
+                    # # 천문조를 더할거냐 말거냐를 처리해줘야함 !
+                    # # MOHID는 이미 천문조 더할걸 가정한 값이므로,
+                    # # residual 분석단계라면 천문조 빼줘야함.
+                    # itsct_mohid_ai = y_mohid_future.index.intersection(
+                    #     residual_gt_whole.index
+                    # )
+                    # TWH_gt_whole = TWH_gt_whole.loc[itsct_mohid_ai]
+                    # residual_gt_whole = residual_gt_whole.loc[itsct_mohid_ai]
+                    # residual_infer_whole = residual_infer_whole.loc[itsct_mohid_ai]
+                    # y_mohid_future = y_mohid_future.loc[itsct_mohid_ai]
 
-                        indices = pd.date_range(t1, t2, freq="60T")
+                    # timeSeries_tideAstro_whole = TWH_gt_whole.copy()
+                    # timeSeries_tideAstro_whole[:] = (
+                    #     TWH_gt_whole.values - residual_gt_whole.values
+                    # )
 
-                        itsct_mohid = y_mohid_future.index.intersection(indices)
-                        itsct_mohid_ai = itsct_mohid.intersection(timeSeries_gt_whole.index)
-                        
-                        if len(itsct_mohid_ai) == 0:
-                            continue
+                    # if target == "residual":
+                    #     timeSeries_gt_whole = residual_gt_whole.copy()
+                    #     timeSeries_infer_whole = residual_infer_whole.copy()
+                    #     y_mohid_future[:] = (
+                    #         y_mohid_future.values - timeSeries_tideAstro_whole.values
+                    #     )
+                    # else:
+                    #     timeSeries_gt_whole = TWH_gt_whole.copy()
 
-                        gt = timeSeries_gt_whole.loc[itsct_mohid_ai]
-                        infer = timeSeries_infer_whole.loc[itsct_mohid_ai]
-                        mohid = y_mohid_future.loc[itsct_mohid_ai]
+                    #     timeSeries_infer_whole = residual_infer_whole.copy()
+                    #     timeSeries_infer_whole[:] = (
+                    #         timeSeries_infer_whole.values
+                    #         + timeSeries_tideAstro_whole.values
+                    #     )
 
-                        if mohid.isna().any().iloc[0]:
-                            print("it needs nan removal haha")
+                    # # final 그림
+                    # for event_name, event_name_kor, event in zip(
+                    #     ["TYPHOON", "METEO", "TOHT", "RIVER_HIGH", "ORDINARY"],
+                    #     ["태풍", "기상해일", "백중사리", "강수위", "평상시"],
+                    #     [TYPHOON, METEO, TOHT, RIVER_HIGH, ORDINARY],
+                    # ):
+                    #     if event_name == "RIVER_HIGH" and cfg.station != "Janghang":
+                    #         continue
 
-                        score_gt_ai = calculate_metrics_regression(obs=gt, infer=infer)
-                        score_gt_mohid = calculate_metrics_regression(
-                            obs=gt, infer=mohid
-                        )
+                    #     infos = {}
+                    #     # event 모두 통째로 보는게 아니라, 개개 사건별로 보는것이므로,
+                    #     # 다시 시기를 일일이 불러와서 계산하는것임.
+                    #     for i, (t1, t2) in enumerate(event):
+                    #         year = t1.split("-")[0]
 
-                        infos.update(
-                            {name: [score_gt_ai["rmse"], score_gt_mohid["rmse"]]}
-                        )
-                        year = gt.index[0].year
-                        years.append(year)
-                    
-                    x = np.arange(len(infos))
-                    x_ticks = x
-                    xticklabels = [f"{item}({years[i]})" for i, item in enumerate(list(infos.keys()))]
-                    # FIXME: 연도 순서에 따라 sorting 
-                    sorting by 알고리즘이 있나 ?
+                    #         if event == TYPHOON:
+                    #             name = f"{TYPHOON_NAMES[i]}({year})"
+                    #         elif event == METEO:
+                    #             name = f"기상해일({year})"
+                    #         elif event == TOHT:
+                    #             name = f"백중사리({year})"
+                    #         elif event == RIVER_HIGH:
+                    #             name = f"강수위({year})"
+                    #         elif event == ORDINARY:
+                    #             name = f"평상시({year})"
 
-                    save_path = (
-                        f"/home/sdh/HTY/results/step4/final_scores_typhoon_cases_{cfg.station}.jpg"
-                    )
+                    #         indices = pd.date_range(t1, t2, freq="60T")
 
-                    plot_score_per_prediciton_2barGraph(
-                        x,
-                        [val1 for val1, val2 in infos.values()][::-1],
-                        [val2 for val1, val2 in infos.values()][::-1],
-                        data1_label="AI",
-                        data2_label="MOHID",
-                        x_ticks=x_ticks,
-                        xticklabels=xticklabels[::-1],
-                        y_range=[0, 1.],
-                        color1="gray",
-                        color2="palegreen",
-                        ylabel="rmse",
-                        ylabel_size=15,
-                        suptitle=f"{cfg.site}",
-                        suptitle_size=20,
-                        save_path=save_path,
-                    )
-                    print(infos)
+                    #         itsct = y_mohid_future.index.intersection(indices)
 
+                    #         if len(itsct) == 0:
+                    #             continue
 
-                    # 기상해일시기 final 그림
-                    for t1, t2 in METEO:
-                        indices = pd.date_range(t1, t2, freq="60T")
+                    #         gt = timeSeries_gt_whole.loc[itsct]
+                    #         infer = timeSeries_infer_whole.loc[itsct]
+                    #         mohid = y_mohid_future.loc[itsct]
+                    #         astro = timeSeries_tideAstro_whole.loc[itsct]
 
-                    # 백중사리시기 final 그림
-                    for t1, t2 in TOHT:
-                        indices = pd.date_range(t1, t2, freq="60T")
+                    #         mask = (
+                    #             gt.isna().any(axis=1)
+                    #             | infer.isna().any(axis=1)
+                    #             | mohid.isna().any(axis=1)
+                    #             | astro.isna().any(axis=1)
+                    #         )
 
-                    # 강수위시기 final 그림
-                    if cfg.station == "Janghang":
-                        for t1, t2 in RIVER_HIGH:
-                            indices = pd.date_range(t1, t2, freq="60T")
+                    #         if len(gt) == sum(mask):  # all data includes nan
+                    #             continue
 
-                    # TODO: 제외시기 final 그림
+                    #         score_gt_ai = calculate_metrics_regression(
+                    #             obs=gt[~mask], infer=infer[~mask]
+                    #         )
+                    #         score_gt_mohid = calculate_metrics_regression(
+                    #             obs=gt[~mask], infer=mohid[~mask]
+                    #         )
+                    #         score_gt_astro = calculate_metrics_regression(
+                    #             obs=TWH_gt_whole.loc[itsct][~mask], infer=astro[~mask]
+                    #         )
 
-                    continue
+                    #         infos.update(
+                    #             {
+                    #                 name: [
+                    #                     score_gt_ai["rmse"],
+                    #                     score_gt_mohid["rmse"],
+                    #                     score_gt_astro["rmse"],
+                    #                 ]
+                    #             }
+                    #         )
+
+                    #     x = np.arange(len(infos))
+                    #     x_ticks = x
+                    #     xticklabels = list(infos.keys())
+                    #     rmses_ai = [val1 for val1, _, _ in infos.values()]
+                    #     rmses_mohid = [val2 for _, val2, _ in infos.values()]
+                    #     rmses_astro = [val3 for _, _, val3 in infos.values()]
+
+                    #     # sort ascending years
+                    #     sort_idx = np.argsort(
+                    #         [int(item[-5:-1]) for item in list(infos.keys())]
+                    #     )
+                    #     xticklabels = [xticklabels[idx] for idx in sort_idx]
+                    #     rmses_ai = [rmses_ai[idx] for idx in sort_idx]
+                    #     rmses_mohid = [rmses_mohid[idx] for idx in sort_idx]
+                    #     rmses_astro = [rmses_astro[idx] for idx in sort_idx]
+
+                    #     save_path = (
+                    #         f"/home/sdh/HTY/results/step4/"
+                    #         + f"final_scores_{event_name}_{cfg.station}_{target}.jpg"
+                    #     )
+
+                    #     plot_score_per_prediciton_3barGraph(
+                    #         x,
+                    #         np.array(rmses_ai) * 100,
+                    #         np.array(rmses_mohid) * 100,
+                    #         np.array(rmses_astro) * 100,
+                    #         figsize=(12, 7),
+                    #         data1_label="AI",
+                    #         data2_label="MOHID",
+                    #         data3_label="ASTRO",
+                    #         x_ticks=x_ticks,
+                    #         xticklabels=xticklabels,
+                    #         xtick_fontsize=15,
+                    #         xtick_rotation=90,
+                    #         ytick_fontsize=15,
+                    #         y_range=[0, 1.0],
+                    #         color1="navajowhite",
+                    #         color2="silver",
+                    #         color3="lavender",
+                    #         bar_width=0.2,
+                    #         annotate_fontsize=12,
+                    #         ylabel="RMSE (cm)",
+                    #         ylabel_size=20,
+                    #         legend_fontsize=15,
+                    #         legend_loc="center left",
+                    #         suptitle=f"{cfg.station} {event_name_kor}",
+                    #         suptitle_size=20,
+                    #         save_path=save_path,
+                    #     )
+                    #     # print(infos)
+
+                    # draw 24h prediction instances
                     # ===========================================================
                     if target == "residual":
                         timeSeries_gt = residual_gt.copy()
@@ -768,50 +834,37 @@ if __name__ == "__main__":
                     itsct_meteo = timeSeries_gt.index.intersection(indices_meteo)
                     itsct_river = timeSeries_gt.index.intersection(indices_river)
                     itsct_TOHT = timeSeries_gt.index.intersection(indices_TOHT)
+                    itsct_ordinary = timeSeries_gt.index.intersection(indices_ordinary)
 
-                    draw_time_indices(
-                        cfg,
-                        "meteo",
-                        timeSeries_gt.loc[itsct_meteo],
-                        timeSeries_infer.loc[itsct_meteo],
-                        target,
-                        dataSet,
-                        time_idx,
-                        x,
-                        x_ticks,
-                        xticklabels,
-                        tide_astronomical=timeSeries_tideAstro,
-                    )
+                    x = np.arange(24)
+                    x_ticks = x[::4]
+                    x_ticks = np.append(x_ticks, 23)
+                    xticklabels = [f"{i + 1}h" for i in x_ticks]
+                    for event_name, itsct_event in zip(
+                        ["typhoon", "meteo", "riverHeight", "TOHT", "ordinary"],
+                        [
+                            itsct_typhoon,
+                            itsct_meteo,
+                            itsct_river,
+                            itsct_TOHT,
+                            itsct_ordinary,
+                        ],
+                    ):
+                        if event_name == "RIVER_HIGH" and cfg.station != "Janghang":
+                            continue
 
-                    draw_time_indices(
-                        cfg,
-                        "TOHT",
-                        timeSeries_gt.loc[itsct_TOHT],
-                        timeSeries_infer.loc[itsct_TOHT],
-                        target,
-                        dataSet,
-                        time_idx,
-                        x,
-                        x_ticks,
-                        xticklabels,
-                        tide_astronomical=timeSeries_tideAstro,
-                    )
-
-                    if cfg.station == "Janghang":
                         draw_time_indices(
                             cfg,
-                            "riverHeight",
-                            timeSeries_gt.loc[itsct_river],
-                            timeSeries_infer.loc[itsct_river],
+                            event_name,
+                            timeSeries_gt.loc[itsct_event],
+                            timeSeries_infer.loc[itsct_event],
                             target,
                             dataSet,
                             time_idx,
                             x,
                             x_ticks,
                             xticklabels,
-                            tide_astronomical=timeSeries_tideAstro,
+                            tide_astronomical=timeSeries_tideAstro
+                            if target == "TWH"
+                            else None,
                         )
-
-                    # TODO: 3개 toi를 제외한 ordinary기간 그리기 ?
-                    # timeSeries_gt에서 itsct_typhoon, itsct_meteo, itsct_river, itsct_TOHT
-                    # 제외하고 그리기

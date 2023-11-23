@@ -125,7 +125,7 @@ def select_targets_and_draw_various_plots(
 
             save_path = (
                 f"{cfg.save_dir}/metrics_timeSeries_{cfg.station}-{cfg.site}_"
-                + f"{cfg.pred_feature}_{model_version}_pred[{cfg.pred_hour}]_{dataset}.jpg"
+                + f"{cfg.pred_feature}_pred[{cfg.pred_hour}]_{dataset}.jpg"
             )
 
             plot_score_per_prediciton_time_2barGraph(
@@ -139,8 +139,8 @@ def select_targets_and_draw_various_plots(
                 x_ticks=x_ticks,
                 xticklabels=xticklabels,
                 y_range=Y_RANGE[cfg.pred_feature],
-                color_data1="gray",
-                color_data2="palegreen",
+                color_data1="navajowhite",
+                color_data2="silver",
                 ylabel_size=15,
                 suptitle=f"{cfg.station}-{cfg.site} {feature_name_fullname[cfg.pred_feature]}",
                 suptitle_size=20,
@@ -193,7 +193,7 @@ def select_targets_and_draw_various_plots(
             xticklabels = [f"{i + 1}h" for i in x_ticks]
             save_path = (
                 f"{cfg.save_dir}/metrics_timeSeries_{cfg.station}-{cfg.site}_"
-                + f"{cfg.pred_feature}_{model_version}_pred[{cfg.pred_hour}]_{dataset}.jpg"
+                + f"{cfg.pred_feature}_pred[{cfg.pred_hour}]_{dataset}.jpg"
             )
 
             plot_score_per_prediciton_time_1barGraph(
@@ -565,7 +565,7 @@ def visualize_using_log(
     # best model 추려서 결과 확인
     target_prefix = (
         f"./outputs/log_{cfg.exp_name}/{cfg.station}/{cfg.site}/{cfg.pred_hour}/"
-        + f"{cfg.pred_feature}/{cfg.model_version}/"
+        + f"{cfg.pred_feature}/"
     )
     target_suffix = f"_{roc}"
     (
@@ -589,24 +589,16 @@ def visualize_using_log(
         return
 
     # X 불러오기
-    if "reproduce" in cfg.exp_name and cfg.reproduce.train_with == "step1Te":
-        # FIXME 일단 lgb만 돌리고 있어서 lgb로 하드코딩함.
-        # TWH 모델 입력자료 가시화를 위한 데이터 부르기
-        # 특징별 예측 모델의 결과로 학습하는 경우면, 모델 output record를 다시 읽는것
-        X_input = get_x_from_AImodel_pred_output(cfg)
+    X_input = joblib.load(cfg.processed_obs_path)["x"]
+    y_input = load_and_filter_y(cfg)
 
-    else:
-        # 관측자료를 입력으로 하는경우: 전처리 결과 읽음
-        X_input = joblib.load(cfg.processed_obs_path)["x"]
-        y_input = load_and_filter_y(cfg)
-
-        names = []
-        for c1, c2 in X_input.columns:
-            if c2 == "":
-                names.append(f"{c1}")
-            else:
-                names.append(f"{c1}_{c2}")
-        X_input = X_input.set_axis(names, axis=1)
+    names = []
+    for c1, c2 in X_input.columns:
+        if c2 == "":
+            names.append(f"{c1}")
+        else:
+            names.append(f"{c1}_{c2}")
+    X_input = X_input.set_axis(names, axis=1)
 
     # total wave height 정답값 (ground truth TWH) 같이 그려야하니 저장한 자료 불러오기
     # train 분석모드이건, test 분석모드이건, best_csv의 index에 해당하는 아이를 불러오면 됨.
@@ -737,14 +729,14 @@ def visualize_using_log(
 
     # show result
     print(
-        f"\n----{dataset} {model_version} {cfg.station}-{cfg.site}-"
+        f"\n----{dataset} {cfg.station}-{cfg.site}-"
         + f"{cfg.pred_feature} ----\n{df_record.iloc[len(df_record) - 1]}"
     )
 
     # plot many things
     bargraph_path = (
         f"{cfg.save_dir}/metrics_timeSeries_{cfg.station}-{cfg.site}_"
-        + f"{cfg.pred_feature}_{model_version}_pred[{cfg.pred_hour}]_{dataset}.jpg"
+        + f"{cfg.pred_feature}_pred[{cfg.pred_hour}]_{dataset}.jpg"
     )
     if os.path.exists(bargraph_path):
         return df_record
@@ -807,10 +799,6 @@ if __name__ == "__main__":
         roc = "clsf"
     cfg_base.roc = roc
 
-    if "reproduce" in cfg_base.exp_name and cfg_base.reproduce.train_with == "step1Te":
-        cfg_base.data_obs_suffix = cfg_base.reproduce.data_obs_suffix
-        cfg_base.cv_periods = cfg_base.reproduce.cv_periods_TWH
-
     df_record = pd.DataFrame(
         columns=cfg_base.metrics[roc] + ["model"],
     )
@@ -864,23 +852,21 @@ if __name__ == "__main__":
                 for site in sites:
                     cfg_base.site = site
 
-                    for model_version in cfg_base.model_versions:
-                        cfg = cfg_base.copy()
-                        cfg.processed_obs_path = (
-                            f"{cfg.processed_obs_path}/"
-                            + f"{station}_{cfg.data_obs_suffix}.pkl"
-                        )
+                    cfg = cfg_base.copy()
+                    cfg.processed_obs_path = (
+                        f"{cfg.processed_obs_path}/"
+                        + f"{station}_{cfg.data_obs_suffix}.pkl"
+                    )
 
-                        for pred_hour_idx, pred_hour in enumerate(pred_hours):
-                            cfg.pred_hour = pred_hour
-                            cfg.pred_hour_decoded = cfg.pred_hours_decoded[
-                                pred_hour_idx
-                            ]
-                            cfg.model_version = model_version
-                            # if cfg.pred_feature == "residual":
-                            #     cfg.pred_hour = 0
-                            #     cfg.pred_hour_decoded = [0]
-                            df_record = visualize_using_log(cfg, roc, df_record)
+                    for pred_hour_idx, pred_hour in enumerate(pred_hours):
+                        cfg.pred_hour = pred_hour
+                        cfg.pred_hour_decoded = cfg.pred_hours_decoded[
+                            pred_hour_idx
+                        ]
+                        # if cfg.pred_feature == "residual":
+                        #     cfg.pred_hour = 0
+                        #     cfg.pred_hour_decoded = [0]
+                        df_record = visualize_using_log(cfg, roc, df_record)
 
         # Janghang riverHeight 예외처리
         if "predict" in cfg_base.exp_name and "Janghang" in cfg_base.stations:
@@ -903,9 +889,7 @@ if __name__ == "__main__":
                     cfg.pred_hour = pred_hour
                     cfg.pred_hour_decoded = cfg.pred_hours_decoded[
                         pred_hour_idx
-                    ]
-                    cfg.model_version = model_version
-                    
+                    ]                   
                     df_record = visualize_using_log(cfg, roc, df_record)
 
     print(df_record)

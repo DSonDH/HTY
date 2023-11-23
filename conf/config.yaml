@@ -3,11 +3,11 @@
 # TODO: pred를 모두 infer로 바꾸기
 
 is_singlerun: false
-# exp_name: predict_HeadOnce_noWP  # predict / reproduce / obsNMresidual
-exp_name: step4  # predict / reproduce / obsNMresidual
+exp_name: reproduce_HeadOnce_noWP_weightThresh30_typhoonV2  # predict / reproduce / obsNMresidual
+# exp_name: step4  # predict / reproduce / obsNMresidual
 # FIXME: experiment name
 
-gpu_index: 2 #FIXME:
+gpu_index: 3 #FIXME:
 
 on_debug: true  # FIXME:  
 debug_N_trial: 1
@@ -24,12 +24,10 @@ timeout: null  # python의 None
 give_weight_by:
   # default_dist: -100
   weight_style: function # function, constant, noWeight
-  thresh_dict: {ap: 995, ws: 15, wh: 4, wp: 999, residual: 0.5, riverHeight: 3.5}
+  thresh_dict: {ap: 995, ws: 15, wh: 4, wp: 999, residual: 0.3, riverHeight: 3.5}
   thresh_NMresidual_dict: {ap: 0.9, ws: 2, wh: 0.17}
   weight: 20 # 30  FIXME
   weight_typhoon: 100
-
-  # is_typhoon: 1
 
 check_obs_missing_ratio: false
 check_obs_by_drawing: false
@@ -38,18 +36,17 @@ check_feature_importance: false
 
 # ============== iteration lists
 # 항별로 pred_features에 예외가 생겨서 station는 따로 for loop 돌림
-for_loop_items: [pred_features, model_versions, models, pred_hours]
+for_loop_items: [pred_features, models, pred_hours]
 stations: [Incheon, Janghang, Tongyeong, ]  # FIXME:
 pred_features: [ap, ws, wh , residual, ] # FIXME: ap, ws, wh , residual  # wp, 
 input_features: [ap, ws, wh , residual, rain, solarRadiation, riverHeight]
 input_feature_kor: [기압, 풍속, 파고, 조위잔차, 강수량, 일사량, 강수위]
 
-meta_types: [is_typhoon, datetime]  # site는 TWH - column 방향 stack에선 의미없음
+meta_types: [typhoon, datetime]  # site는 TWH - column 방향 stack에선 의미없음
 # weight_by_... 는 전처리에서 수행하지 않고 step2_kfoldCV에서 수행하기로 함
 
 models: [lgb] #[lgb, xgb]
 # model_versions: [both_version, typhoon_version, non_typhoon_version]
-model_versions: [both_version]
 # pred_hours: [0] # range(1_24_1)  # main에서 고치도록 함
 # !!! range와 1, 3, 6처럼 각각 있는건 같이 못쓰도록 제한
 # 전처리 할때 1,3,6모은거랑 range로 모은거랑 분간이 안감...
@@ -80,14 +77,6 @@ draw_target_keywords: [typhoon, meteo, riverHeight, TOHT]
 analyze_trainSet: false
 refit: false
 
-reproduce:
-  csv_as_input_exp_name: 
-  train_with: step1Tr # step1Te
-  data_obs_suffix: ${exp_name}_trainBy_${reproduce.train_with}
-  cv_periods_reproduce: [
-    [2020-06-01, 2020-09-30],
-    ]
-
 # ============== pre-procesisng setting
 data_types: [조위관측소, 종관기상관측, 해양기상부이, 홍수통제소]
 data_path: data/model_input
@@ -116,7 +105,7 @@ scaler_save_path:
 val_split_ratio: 5 # 1/N 의 N을 뜻함. default: 5 (20%)
 
 cv_periods: [
-  [2020-01-01, 2021-12-31],
+  [2022-01-01, 2022-12-31],
   ]
 
 preprocess_ws_window_in_hour: 6
