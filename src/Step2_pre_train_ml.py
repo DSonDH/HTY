@@ -171,7 +171,11 @@ def load_obs_data(
             # if not "reproduce" in cfg.exp_name:
             #     meta[item] = X_tmp[item]
             # else:
-            meta[item] = X[item]
+            if "typhoon" in item:
+                for item_tmp in X.filter(like=item).columns:
+                    meta[item_tmp] = X[item_tmp]
+            else:
+                meta[item] = X[item]
 
     # remove meta from X
     # 다른지점의 lagging 변수는 살린다

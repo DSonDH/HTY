@@ -294,26 +294,39 @@ def evaluate_kfoldCV_ML(
 
         # typhoon 정보 나중에 합침. 시계열 처리 편할려고 빼놨으니
         # 이 정보는 scaler적용이 안되야 하므로 scaler 작업 이후에 여기서 추가함.
-        X_tr = np.append(
-            X_tr,
-            np.expand_dims(meta["is_typhoon"].iloc[train_idx].values, axis=1),
-            axis=1,
-        )
-        X_val = np.append(
-            X_val,
-            np.expand_dims(meta["is_typhoon"].iloc[valid_idx].values, axis=1),
-            axis=1,
-        )
-        X_te = np.append(
-            X_te,
-            np.expand_dims(meta["is_typhoon"].iloc[test_idx].values, axis=1),
-            axis=1,
-        )
+        typhoon_cols = [item for item in meta.keys() if "typhoon" in item]
+        for typhoon_col in typhoon_cols:
+            X_tr = np.append(
+                X_tr,
+                np.expand_dims(meta[typhoon_col].iloc[train_idx].values, axis=1),
+                axis=1,
+            )
+            X_val = np.append(
+                X_val,
+                np.expand_dims(meta[typhoon_col].iloc[valid_idx].values, axis=1),
+                axis=1,
+            )
+            X_te = np.append(
+                X_te,
+                np.expand_dims(meta[typhoon_col].iloc[test_idx].values, axis=1),
+                axis=1,
+            )
 
-        typhoon_info = pd.Series(  # returning-a-view-versus-a-copy warining없애려고 이짓 함...
-            index=X_obs.index, data=meta["is_typhoon"].copy().values
-        )
-        X_obs = pd.concat([X_obs, typhoon_info], axis=1)
+            typhoon_info = pd.Series(
+                index=X_obs.index,
+                data=meta[typhoon_col].copy().values,
+                name=typhoon_col,
+            )  # returning-a-view-versus-a-copy warining없애려고 이짓 함...
+            X_obs = pd.concat([X_obs, typhoon_info], axis=1)
+        # TODO: removeit
+        if "reproduce" in cfg.exp_name:
+            X_obs.to_csv(
+                f"/home/sdh/HTY/data/processed/step2_meta/reproduce_{cfg.station}.csv"
+            )
+        else:
+            X_obs.to_csv(
+                f"/home/sdh/HTY/data/processed/step2_meta/predict_{cfg.station}.csv"
+            )
 
         # fit 과정에 사용할 값들 적용
         fit_params["sample_weight"] = class_weight[train_idx]
@@ -428,7 +441,7 @@ def evaluate_kfoldCV_ML(
             _sum = 0
             items = []
             cols = list(X_obs.filter(like="01").columns)
-            cols = cols + ["is_typhoon"]
+            cols.extend(typhoon_cols)
             for col_name in cols:
                 if "lag" in col_name.split("_")[-1]:
                     col = col_name.split("_")[0]
@@ -464,9 +477,7 @@ def evaluate_kfoldCV_ML(
             # training이라도 제대로 됬는지 확인하기위해
             infer_test = model.predict(np.concatenate([X_tr, X_val], axis=0))
             y_te = np.concatenate([y_tr, y_val], axis=0)
-            y_te_dummy = y_obs.iloc[
-                np.concatenate([train_idx, valid_idx])
-            ]
+            y_te_dummy = y_obs.iloc[np.concatenate([train_idx, valid_idx])]
             # FIXME 이거 train, valid 합치면서 instance의 시간순서는 꼬이게 됨.
             # 그래서 나중에 시간 순서 조심해야함
 
@@ -553,7 +564,7 @@ def evaluate_kfoldCV_ML(
             infer_test,
             obs_infer_allCV,
         )
-        
+
         if cfg.is_regressor and (scores["mae"] >= 0.99):
             ...
             # FIXME regression early stop 기준 ??

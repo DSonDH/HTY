@@ -3,7 +3,7 @@
 # TODO: pred를 모두 infer로 바꾸기
 
 is_singlerun: false
-exp_name: reproduce_HeadOnce_noWP_weightThresh30_typhoonV2  # predict / reproduce / obsNMresidual
+exp_name: predict_HeadOnce_noWP_weightThresh30_typhoonV1  # predict / reproduce / obsNMresidual
 # exp_name: step4  # predict / reproduce / obsNMresidual
 # FIXME: experiment name
 
@@ -91,7 +91,7 @@ lagging_duration: 6 #FIXME 48 hour lagging
 
 add_typhoon_info: true
 typhoon_by: KMA  # KMA or RSMC
-typhoon_period_by: distance  # waveheight
+typhoon_period_by: waveheight  # distance
 typhoon_csv_path: ./data/typhoon_10year_forecast
 
 # input distribution changing / normalizing

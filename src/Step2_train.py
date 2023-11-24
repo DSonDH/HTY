@@ -147,7 +147,14 @@ def main():
         cfg_base.is_timeseries_forecast = False
         cfg_base.do_diff_input = False
         cfg_base.y_keyword = "residual"
-        cfg_base.data_obs_suffix += "_reproduce_TyphoonV2"
+
+        if "typhoonV1" in cfg_base.exp_name:
+            cfg_base.data_obs_suffix += "_reproduce_TyphoonV1"
+        elif "typhoonV2" in cfg_base.exp_name:
+            cfg_base.data_obs_suffix += "_reproduce_TyphoonV2"
+        elif "typhoonV3" in cfg_base.exp_name:
+            cfg_base.data_obs_suffix += "_reproduce_TyphoonV3"
+
     else:
         cfg_base.pred_hours = ["range(1_24_1)"]
         cfg_base.pred_features = ["ap", "wh", "ws", "residual"]
@@ -157,7 +164,13 @@ def main():
         else:
             cfg_base.do_diff_input = True
         cfg_base.y_keyword = "buoyKMA"
-        cfg_base.data_obs_suffix += "_predict_TyphoonV2"
+
+        if "typhoonV1" in cfg_base.exp_name:
+            cfg_base.data_obs_suffix += "_predict_TyphoonV1"
+        elif "typhoonV2" in cfg_base.exp_name:
+            cfg_base.data_obs_suffix += "_predict_TyphoonV2"
+        elif "typhoonV3" in cfg_base.exp_name:
+            cfg_base.data_obs_suffix += "_predict_TyphoonV3"
 
     # os.system(f'export CUDA_VISIBLE_DEVICES="{cfg_base.gpu_index}"')
     os.environ["CUDA_VISIBLE_DEVICES"] = f"{cfg_base.gpu_index}"
@@ -261,7 +274,7 @@ def main():
                 flag = core_manage_folders(cfg, log_prefix, study_name)
                 if flag == "skip_loop":
                     continue
-                
+
                 # run core function
                 core_run_and_save_result(cfg, study_name)
 
@@ -278,9 +291,7 @@ def main():
         cfg_model = model_cfgs_to_run[model_idx]
 
         cfg = OmegaConf.merge(cfg_base, cfg_model)
-        cfg.processed_obs_path = (
-            f"data/processed/{station}_{cfg.data_obs_suffix}.pkl"
-        )
+        cfg.processed_obs_path = f"data/processed/{station}_{cfg.data_obs_suffix}.pkl"
         run_mode = "singlerun" if cfg.is_singlerun else "multirun"
         if cfg_base.on_debug:
             run_mode += "_debug"

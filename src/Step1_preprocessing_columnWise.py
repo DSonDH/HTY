@@ -80,14 +80,22 @@ def preprocess_pipeline_HTY_columnWise(cfg: OmegaConf) -> None:
     x_lag["datetime"] = x_lag.index
 
     if "typhoon" in cfg.meta_types:
-        x_lag["is_typhoon"] = 0
         # x_lag["typhoon_dist"] = cfg.give_weight_by.default_dist
         # x_lag["center_pressure"] = -100
         # x_lag["maxWS"] = -100
+        df_typhoon = get_typhoon_indices(cfg, x_lag)
 
-        time_indices_v2 = get_typhoon_indices(cfg, x_lag)
-        x_lag.loc[time_indices_v2, "is_typhoon"] = 1
-        print(f"{len(time_indices_v2)} hours of typhoon informations updated !")
+        assert (
+            len(df_typhoon.index.difference(x_lag.index)) == 0
+        ), "x_lag에는 없는 태풍정보 기간이 있으므로 빼야겠네"
+
+        for col in df_typhoon.columns:
+            x_lag[col] = df_typhoon[col]
+            mask = x_lag.index[x_lag[col].isna()]
+            x_lag.loc[mask, col] = 0
+            assert x_lag[col].isna().sum() == 0
+
+        print(f"{len(df_typhoon)} hours of typhoon informations updated !")
 
     if "reproduce" in cfg.exp_name:
         if not is_df_column_sorted_in_timeOrder(cfg, y_TWH, is_future=True):

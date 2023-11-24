@@ -112,6 +112,10 @@ step 3. get final performance or visualize results
     - 예측 특징값 자체가 아닌, 잔차를 학습대상으로 삼는다
     - lagging정보를 추가한다
 
+  ### pd.Dataframe관련
+    - index 중복인거 제거하려면 boolean으로 접근해야한다. 
+      unique index뽑아 봤자 index사용하려고하면 중복된거 다 뽑아버리므로.
+
   ### 그리는 함수 이름을 draw~로 할지 plot~로 할지? visualize~는 이름길어서 별로
   
   ### 신기한거
@@ -126,11 +130,17 @@ step 3. get final performance or visualize results
 
   # TODO list 
   0. 태풍 기압, 풍속 (지점별로 거리 계산, is_typhoon제거 거리 반비례하게)
-    - 0시간, 12시간뒤, 24시간 뒤 각각
-  1. 기상해일 기준 잡아서 다시 기간 뽑기
+    - v1: 0시간, 12시간뒤, 24시간 뒤 각각
+    - v2: 0시간, 12시간뒤, 24시간 뒤 각각
+    - v3: 0시간, 12시간뒤, 24시간 뒤 각각
+
+  1. 기상청모델이랑 비교하는 그림그리기
+
   2. 모든 그림 legend 위치 밖으로 빼기
   2-2. 그림 캡션에 색깔 의미하는 정보 적어두기
+
   3. 수치모델로 대체 활용하는 방안 5장에 작성
+
   4. 수치모델 final 예측 시계열 그려보기
   
   way1 -> 수치모델 + 인공지능 모델로 하던지, 
