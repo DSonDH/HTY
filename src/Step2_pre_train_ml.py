@@ -141,6 +141,19 @@ def load_obs_data(
     if not (cfg.is_step4 and "reproduce" in cfg.exp_name):
         names = get_singleColName_from_multiCol(X.columns)
         X = X.set_axis(names, axis=1)
+
+    # predict결과 합쳐서 reproduce할 때 meta없어서 못돌리면 안되니 추가 처리함
+    if cfg.is_step4 and len(X.filter(like="typhoon").columns) == 0:
+        X_for_typhoon = joblib.load(cfg.processed_obs_path)["x"]
+        names = get_singleColName_from_multiCol(X_for_typhoon.columns)
+        X_for_typhoon = X_for_typhoon.set_axis(names, axis=1)
+        X_for_typhoon = X_for_typhoon.filter(like="typhoon")
+        
+        itsct = X.index.intersection(X_for_typhoon.index)
+        X_for_typhoon = X_for_typhoon.loc[itsct]
+        assert sum(X_for_typhoon.index != X.index) == 0
+        X = pd.concat([X, X_for_typhoon], axis=1)
+
     #     # multi-index를 쓰는 경우 어떻게 활용하는지 테스트 잠깐 ...
     #     # test1 = X.loc["2013-01-01 02:00:00" : "2013-01-01 04:00:00"]
     #     # test1 = X.xs("2013-01-01 02:00:00", level=1)
@@ -163,19 +176,16 @@ def load_obs_data(
     ):
         y = y.iloc[:, ::-1]
 
-    # 원하는 지점의 datetime, is_typhoon을 뽑는다
-    if cfg.is_step4:
-        meta["is_typhoon"] = pd.Series(0, index=X.index)
-    else:
-        for item in cfg.meta_types:
-            # if not "reproduce" in cfg.exp_name:
-            #     meta[item] = X_tmp[item]
-            # else:
-            if "typhoon" in item:
-                for item_tmp in X.filter(like=item).columns:
-                    meta[item_tmp] = X[item_tmp]
-            else:
-                meta[item] = X[item]
+    # datetime, is_typhoon
+    for item in cfg.meta_types:
+        # if not "reproduce" in cfg.exp_name:
+        #     meta[item] = X_tmp[item]
+        # else:
+        if "typhoon" in item:
+            for item_tmp in X.filter(like=item).columns:
+                meta[item_tmp] = X[item_tmp]
+        elif not cfg.is_step4:
+            meta[item] = X[item]
 
     # remove meta from X
     # 다른지점의 lagging 변수는 살린다

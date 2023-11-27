@@ -48,7 +48,7 @@ def get_class_weight(cfg: OmegaConf, y_obs: pd.DataFrame) -> np.ndarray:
             threshold = cfg.give_weight_by.thresh_NMresidual_dict[cfg.pred_feature]
         else:
             threshold = cfg.give_weight_by.thresh_dict[cfg.pred_feature]
-
+        
         if cfg.give_weight_by.weight_style == "function":
             if cfg.pred_feature == "ap":
                 dummy = target_value - threshold
@@ -318,7 +318,8 @@ def evaluate_kfoldCV_ML(
                 name=typhoon_col,
             )  # returning-a-view-versus-a-copy warining없애려고 이짓 함...
             X_obs = pd.concat([X_obs, typhoon_info], axis=1)
-        # TODO: removeit
+
+        # TODO: 민기씨한테 자료 전달할때 쓰는 코드
         if "reproduce" in cfg.exp_name:
             X_obs.to_csv(
                 f"/home/sdh/HTY/data/processed/step2_meta/reproduce_{cfg.station}.csv"

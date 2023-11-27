@@ -6,7 +6,8 @@ import pandas as pd
 import numpy as np
 import argparse
 
-from pathlib import Path
+from functools import partial
+from tqdm.contrib.concurrent import process_map
 from omegaconf import DictConfig, OmegaConf
 
 from utils import convert_pred_hours, is_df_column_sorted_in_timeOrder
@@ -37,8 +38,7 @@ from Step3_utils import get_best_model_results
 def select_targets_and_draw_various_plots(
     cfg: OmegaConf,
     best_csv: pd.DataFrame,
-    is_typhoon: list,
-    weight: pd.Series,
+    meta: dict,
     X_input: pd.DataFrame,
     y_input: pd.DataFrame,
     tide_pred: pd.DataFrame = None,
@@ -54,7 +54,7 @@ def select_targets_and_draw_various_plots(
             "residual": [-0.1, 0.5],
             "riverHeight": [-0.1, 0.5],
         }
-        
+
         feature_name_fullname = {
             "ap": "atmospheric pressure",
             "wh": "wave height",
@@ -127,18 +127,27 @@ def select_targets_and_draw_various_plots(
                 f"{cfg.save_dir}/metrics_timeSeries_{cfg.station}-{cfg.site}_"
                 + f"{cfg.pred_feature}_pred[{cfg.pred_hour}]_{dataset}.jpg"
             )
-
             plot_score_per_prediciton_time_2barGraph(
                 x,
                 rmse_list_ai,
                 corr_list_ai,
                 rmse_list_nm,
                 corr_list_nm,
-                data1_label="metric_AI",
-                data2_label="metric_NM",
+                data1_label="metric_AIModel",
+                data2_label="metric_NumericalModel",
+                y_label1="RMSE",
+                y_label2="Corr.",
+                figsize=(10, 7),
+                subplot_share_X=True,
+                legend_bbox_to_anchor=(0.5, 1.07),
+                legend_ncols=2,
+                legend_loc="center",
+                legend_mode=None,
+                legend_fontsize=12,
                 x_ticks=x_ticks,
                 xticklabels=xticklabels,
-                y_range=Y_RANGE[cfg.pred_feature],
+                y_range1=Y_RANGE[cfg.pred_feature],
+                y_range2=[0.0, 1.05],
                 color_data1="navajowhite",
                 color_data2="silver",
                 ylabel_size=15,
@@ -193,7 +202,7 @@ def select_targets_and_draw_various_plots(
             xticklabels = [f"{i + 1}h" for i in x_ticks]
             save_path = (
                 f"{cfg.save_dir}/metrics_timeSeries_{cfg.station}-{cfg.site}_"
-                + f"{cfg.pred_feature}_pred[{cfg.pred_hour}]_{dataset}.jpg"
+                + f"{cfg.pred_feature}_pred[{cfg.pred_hour}]_{dataset}2.jpg"
             )
 
             plot_score_per_prediciton_time_1barGraph(
@@ -201,9 +210,16 @@ def select_targets_and_draw_various_plots(
                 rmse_list_ai,
                 corr_list_ai,
                 data1_label="metric_AI",
+                figsize=(10, 7),
+                subplot_share_X=True,
+                legend_bbox_to_anchor=(0.5, 1.07),
+                legend_ncols=2,
+                legend_loc="center",
+                legend_mode=None,
+                legend_fontsize=12,
                 x_ticks=x_ticks,
                 xticklabels=xticklabels,
-                y_range=Y_RANGE[cfg.pred_feature],
+                y_range=[0.0, 1.05],
                 color_data1="gray",
                 ylabel_size=15,
                 suptitle=f"{cfg.station}-{cfg.site} {feature_name_fullname[cfg.pred_feature]}",
@@ -212,6 +228,11 @@ def select_targets_and_draw_various_plots(
             )
 
     # is_typhoon는 딱히 지점별로 중복이랄 것 없이 태풍 정보 가져옴.
+    is_typhoon = meta["typhoonAP-00"] > 0
+    weight = get_class_weight(cfg, y_input)
+    # meta["is_typhoon"],
+    # meta[f"weight_by_{cfg.pred_feature}"],
+
     typhoon_indices = is_typhoon[is_typhoon > 0].index
     meteo_indices = get_meteoTsunami_indices()
     riverHeight_indices = get_riverHeight_indices()
@@ -219,33 +240,19 @@ def select_targets_and_draw_various_plots(
     TOHT_indices = get_TOHT_indices()
 
     intersection_typhoon = best_csv.index.intersection(typhoon_indices)
-    intersection_noTyphoon = best_csv.drop(intersection_typhoon).index
     intersection_meteo = best_csv.index.intersection(meteo_indices)
     intersection_riverHeight = best_csv.index.intersection(riverHeight_indices)
     intersection_TOHT = best_csv.index.intersection(TOHT_indices)
 
-    # 현재시간이 파고 3? 5?이상인 것들 혹은 residual이 높은 것들
-    intersection_typhoon_weightTarget = intersection_typhoon.intersection(
-        idx_weighted_time
-    )
-    intersection_noTyphoon_weightTarget = best_csv.drop(
-        intersection_typhoon_weightTarget
-    ).index
-    intersection_meteo_weightTarget = intersection_meteo.intersection(idx_weighted_time)
-    intersection_weightTarget = best_csv.index.intersection(idx_weighted_time)
-
     # FIXME 그리고자 하는 것 최종 선택 !
-    # best_csv_typhoon_to_plot = best_csv.loc[intersection_typhoon_weightTarget, :]
     best_csv_typhoon_to_plot = best_csv.loc[intersection_typhoon, :]
     best_csv_meteo_to_plot = best_csv.loc[intersection_meteo, :]
-    # best_csv_weightTarget_to_plot = best_csv.loc[intersection_weightTarget, :]
     best_csv_riverHeight_to_plot = best_csv.loc[intersection_riverHeight, :]
     best_csv_TOHT_to_plot = best_csv.loc[intersection_TOHT, :]
 
     best_csvs = [
         best_csv_typhoon_to_plot,
         best_csv_meteo_to_plot,
-        # best_csv_weightTarget_to_plot,
         best_csv_riverHeight_to_plot,
         best_csv_TOHT_to_plot,
     ]
@@ -253,20 +260,17 @@ def select_targets_and_draw_various_plots(
     if tide_pred is not None:
         tide_pred_typhoon_to_plot = tide_pred.loc[intersection_typhoon, :]
         tide_pred_meteo_to_plot = tide_pred.loc[intersection_meteo, :]
-        # tide_pred_weightTarget_to_plot = tide_pred.loc[intersection_weightTarget, :]
         tide_pred_riverHeight_to_plot = tide_pred.loc[intersection_riverHeight, :]
         tide_pred_TOHT_to_plot = tide_pred.loc[intersection_TOHT, :]
     else:
         tide_pred_typhoon_to_plot = None
         tide_pred_meteo_to_plot = None
-        # tide_pred_weightTarget_to_plot = None
         tide_pred_riverHeight_to_plot = None
         tide_pred_TOHT_to_plot = None
 
     tide_preds = [
         tide_pred_typhoon_to_plot,
         tide_pred_meteo_to_plot,
-        # tide_pred_weightTarget_to_plot,
         tide_pred_riverHeight_to_plot,
         tide_pred_TOHT_to_plot,
     ]
@@ -274,20 +278,17 @@ def select_targets_and_draw_various_plots(
     if gt_TWH is not None:
         gt_TWH_typhoon_to_plot = gt_TWH.loc[intersection_typhoon, :]
         gt_TWH_meteo_to_plot = gt_TWH.loc[intersection_meteo, :]
-        # gt_TWH_weightTarget_to_plot = gt_TWH.loc[intersection_weightTarget, :]
         gt_TWH_riverHeight_to_plot = gt_TWH.loc[intersection_riverHeight, :]
         gt_TWH_TOHT_to_plot = gt_TWH.loc[intersection_TOHT, :]
     else:
         gt_TWH_typhoon_to_plot = None
         gt_TWH_meteo_to_plot = None
-        # gt_TWH_weightTarget_to_plot = None
         gt_TWH_riverHeight_to_plot = None
         gt_TWH_TOHT_to_plot = None
 
     gt_TWHs = [
         gt_TWH_typhoon_to_plot,
         gt_TWH_meteo_to_plot,
-        # gt_TWH_weightTarget_to_plot,
         gt_TWH_riverHeight_to_plot,
         gt_TWH_TOHT_to_plot,
     ]
@@ -316,6 +317,40 @@ def select_targets_and_draw_various_plots(
 
     if cfg.is_timeseries_forecast:
         # cfg.draw_target_keywords 가 2개 세팅되어있으면 list들에서 앞에 2개만 꺼내쓰네
+
+        flag_kor_dict = {
+            "TOHT": "백중사리",
+            "typhoon": "태풍기간",
+            "meteo": "기상해일",
+            "riverHeight": "강수량",
+        }
+        y_label_kor_dict = {
+            "ap": "기압",
+            "ws": "풍속",
+            "wh": "파고",
+            "residual": "조위잔차",
+            "riverHeight": "강수위",
+        }
+        y_label_dict = {
+            "ap": "AP(hPa)",
+            "ws": "WS(m/s)",
+            "wh": "WH(cm)",
+            "residual": "Residual(cm)",
+            "riverHeight": "riverHeight(cm)",
+        }
+
+        # code sample for multi-processing
+        # partial_wrapper = partial(SARIMAX_multiprocess,
+        #                         X_test=X_test,
+        #                         y_test=y_test,
+        #                         pred_len=pred_len
+        #                         )
+        # process_map(partial_wrapper,
+        #             range(len(X_test)),
+        #             max_workers=n_worker,
+        #             chunksize=1
+        #             )
+
         for best_csv_tmp, tidePred_tmp, gt_TWH_tmp, keyword in zip(
             best_csvs, tide_preds, gt_TWHs, cfg.draw_target_keywords
         ):
@@ -324,23 +359,7 @@ def select_targets_and_draw_various_plots(
 
             assert len(X_input.columns) > 0, "strange X_input"
 
-            # n_items = len(set([item.split("_")[0] for item in X_input.columns]))
-            # num_main_subplot = 2 if "reproduce" in cfg.exp_name else 1
-            # nrows = n_items + num_main_subplot
-            # if not cfg.draw_input:
-            #     nrows = nrows - n_items
-            # FIG_SIZE = (10, nrows * 3)
-            Y_RANGE = {
-                "ap": [970, 1025],
-                "wh": [0, 6],
-                "ws": [0, 15],
-                "wp": [0, 10],
-                "riverHeight": [0, 5],
-                "residual": [-1.0, 1.0],
-            }
-
             time_indices = best_csv_tmp.index
-            feature_name = best_csv_tmp.columns[0].split("_")[-1]
 
             if cfg.pred_feature != "residual":
                 site_idx = cfg.sites.index(cfg.site) + 1
@@ -349,6 +368,7 @@ def select_targets_and_draw_various_plots(
                 )
             else:
                 input_ts = X_input.filter(like=cfg.pred_feature)
+
             obs_ts = best_csv_tmp.filter(like="obs")
             infer_ts = best_csv_tmp.filter(like="infer")
             dummy_ts = input_ts.copy()
@@ -357,38 +377,47 @@ def select_targets_and_draw_various_plots(
             data_obs = pd.concat([input_ts, obs_ts], axis=1)
             data_infer = pd.concat([dummy_ts, infer_ts], axis=1)
 
+            if cfg.pred_feature in ["residual", "wh", "riverHeight"]:
+                data_obs *= 100
+                data_infer *= 100
+
             x = np.arange(len(data_infer.columns))
             x_ticks = x[::3]
             xticklabels = [f"+{i-6}h" if i >= 6 else f"-{6-i}h" for i in x][::3]
 
-            before_time = None  # TODO multi-threading을 통한 그리기 가속화 !!!!
+            flag_kor = flag_kor_dict[keyword]
+
+            before_time = None
             for i, time_idx in enumerate(time_indices):
                 if before_time is not None and time_idx - before_time < pd.Timedelta(
                     "4H"
                 ):
                     continue
 
-                flag_kor_dict = {
-                    "TOHT": "백중사리",
-                    "typhoon": "태풍기간",
-                    "meteo": "기상해일",
-                    "riverHeight": "강수량",
-                }
-
-                flag_kor = flag_kor_dict[keyword]
-
                 save_path = f"{dir_path}/{keyword}_{time_idx}.jpg"
+                suptitle = (
+                    f"{cfg.station}({cfg.site}) "
+                    + f"{y_label_kor_dict[cfg.pred_feature]}\n{time_idx}_{flag_kor}"
+                )
 
                 draw_time_series_twoData_and_save(
                     data_obs.loc[time_idx],
                     data_infer.loc[time_idx],
                     x=x,
-                    title=f"{cfg.station}_{cfg.site}_{cfg.pred_feature}_{time_idx}_{flag_kor}",
-                    label_infer_name=f"{cfg.pred_feature}_AI",
-                    label_gt_name=f"{cfg.pred_feature}_obs",
+                    y_label_name=y_label_dict[cfg.pred_feature],
+                    label_infer_name=f"AImodel result",
+                    label_gt_name=f"observation",
+                    figsize=(10, 4),
+                    legend_bbox_to_anchor=(0.5, 1.1),
+                    legend_ncols=2,
+                    legend_loc="center",
+                    legend_mode=None,
+                    legend_fontsize=13,
                     save_path=save_path,
                     x_ticks=x_ticks,
                     xticklabels=xticklabels,
+                    suptitle=suptitle,
+                    suptitle_size=15,
                     dpi=100,
                     dot_size=10,
                     # y_range=Y_RANGE[cfg.pred_feature],
@@ -666,10 +695,17 @@ def visualize_using_log(
             if not is_df_column_sorted_in_timeOrder(cfg, y, is_future=True):
                 y = y.iloc[:, ::-1]
 
-    meta["is_typhoon"] = X_input.is_typhoon
-    meta["datetime"] = X_input["datetime"]
-    if cfg.merging_each_site_fashion == "row":
-        meta["site"] = X_input["site"]
+    for item in cfg.meta_types:
+        # if not "reproduce" in cfg.exp_name:
+        #     meta[item] = X_tmp[item]
+        # else:
+        if "typhoon" in item:
+            for item_tmp in X_input.filter(like=item).columns:
+                meta[item_tmp] = X_input[item_tmp]
+        else:
+            meta[item] = X_input[item]
+    # if cfg.merging_each_site_fashion == "row":
+    #     meta["site"] = X_input["site"]
 
     # remove meta from X
     X_input = X_input.drop(columns=list(meta.keys()))
@@ -741,16 +777,16 @@ def visualize_using_log(
     if os.path.exists(bargraph_path):
         return df_record
 
-    select_targets_and_draw_various_plots(
-        cfg,
-        best_csv,
-        meta["is_typhoon"],
-        meta[f"weight_by_{cfg.pred_feature}"],
-        X_input,
-        y_input,
-        tide_pred=tide_pred,
-        gt_TWH=gt_TWH,
-    )
+    if cfg.do_select_targets_and_draw_various_plots:
+        select_targets_and_draw_various_plots(
+            cfg,
+            best_csv,
+            meta,
+            X_input,
+            y_input,
+            tide_pred=tide_pred,
+            gt_TWH=gt_TWH,
+        )
 
     return df_record
 
@@ -768,13 +804,21 @@ if __name__ == "__main__":
 
     cfg_base = OmegaConf.load(f"./conf/{args.config_name}")
 
+    cfg_base.do_select_targets_and_draw_various_plots = True
+
     if "reproduce" in cfg_base.exp_name:
         pred_hours = [0]
         cfg_base.pred_features = ["residual"]
         cfg_base.is_timeseries_forecast = False
         cfg_base.do_diff_input = False
         cfg_base.y_keyword = "residual"
-        cfg_base.data_obs_suffix += "_reproduce"
+
+        if "typhoonV1" in cfg_base.exp_name:
+            cfg_base.data_obs_suffix += "_reproduce_TyphoonV1"
+        elif "typhoonV2" in cfg_base.exp_name:
+            cfg_base.data_obs_suffix += "_reproduce_TyphoonV2"
+        elif "typhoonV3" in cfg_base.exp_name:
+            cfg_base.data_obs_suffix += "_reproduce_TyphoonV3"
 
     elif "predict" in cfg_base.exp_name:
         pred_hours = ["range(1_24_1)"]
@@ -785,7 +829,13 @@ if __name__ == "__main__":
         else:
             cfg_base.do_diff_input = True
         cfg_base.y_keyword = "buoyKMA"
-        cfg_base.data_obs_suffix += "_predict"
+
+        if "typhoonV1" in cfg_base.exp_name:
+            cfg_base.data_obs_suffix += "_predict_TyphoonV1"
+        elif "typhoonV2" in cfg_base.exp_name:
+            cfg_base.data_obs_suffix += "_predict_TyphoonV2"
+        elif "typhoonV3" in cfg_base.exp_name:
+            cfg_base.data_obs_suffix += "_predict_TyphoonV3"
 
     else:
         raise ValueError()
@@ -860,9 +910,7 @@ if __name__ == "__main__":
 
                     for pred_hour_idx, pred_hour in enumerate(pred_hours):
                         cfg.pred_hour = pred_hour
-                        cfg.pred_hour_decoded = cfg.pred_hours_decoded[
-                            pred_hour_idx
-                        ]
+                        cfg.pred_hour_decoded = cfg.pred_hours_decoded[pred_hour_idx]
                         # if cfg.pred_feature == "residual":
                         #     cfg.pred_hour = 0
                         #     cfg.pred_hour_decoded = [0]
@@ -887,9 +935,7 @@ if __name__ == "__main__":
 
                 for pred_hour_idx, pred_hour in enumerate(pred_hours):
                     cfg.pred_hour = pred_hour
-                    cfg.pred_hour_decoded = cfg.pred_hours_decoded[
-                        pred_hour_idx
-                    ]                   
+                    cfg.pred_hour_decoded = cfg.pred_hours_decoded[pred_hour_idx]
                     df_record = visualize_using_log(cfg, roc, df_record)
 
     print(df_record)

@@ -224,7 +224,7 @@ def get_obs_pred(
     # tide pred는 조석 예측 인공지능모델 결과가 아니라, 조화상수로 예측조위 만든 값임.
     """
     if "reproduce" in cfg.exp_name:
-        gt_TWH = gt_TWH[gt_TWH.columns[::-1]]  # FIXME: hardcoding
+        gt_TWH = gt_TWH[gt_TWH.columns[::-1]]  # FIXME hardcoding
 
         if idx_main == 0:
             # 밑에서 여러 시간 뽑힌거 하나씩 인덱싱해서 추리니까 일단 다뽑기
@@ -500,7 +500,7 @@ def plot_3bar_graph_and_save(
     plt.close()
 
 
-def draw_time_indices(
+def draw_time_indices_obs_pred_and_others(
     cfg,
     flag,
     timeSeries_gt,
@@ -512,12 +512,24 @@ def draw_time_indices(
     x_ticks,
     xticklabels,
     tide_astronomical: pd.DataFrame = None,
+    timeSeries_kma: pd.DataFrame = None,
 ):
     before_time = None
-    
+
     if flag == "ordinary":
         timeSeries_gt = timeSeries_gt[::100]
         timeSeries_infer = timeSeries_infer[::100]
+
+    legend_ncols = 2
+    if target == "TWH":
+        itsct1 = timeSeries_kma.index.intersection(timeSeries_gt.index)
+        itsct2 = itsct1.intersection(tide_astronomical.index)
+
+        timeSeries_gt = timeSeries_gt.loc[itsct2]
+        timeSeries_infer = timeSeries_infer.loc[itsct2]
+        tide_astronomical = tide_astronomical.loc[itsct2] * 100
+        timeSeries_kma = timeSeries_kma.loc[itsct2] * 100
+        legend_ncols += 2
 
     for i, time_idx in enumerate(timeSeries_gt.index):
         # 인접한 시간 너무 많이 뽑아봤자 안보니깐 추출 간격 줄임.
@@ -546,13 +558,16 @@ def draw_time_indices(
         infer = timeSeries_infer.loc[time_idx] * 100
 
         value = np.max([infer.abs().max(), gt.abs().max()])
-        
-        if value <= 50:
-            y_range = [-51.0, 51.0]
-        elif value <= 100:
-            y_range = [-101.0, 101.0]
-        elif value <= 150:
-            y_range = [-151.0, 151.0]
+
+        if target == "residual":
+            if value <= 50:
+                y_range = [-51.0, 51.0]
+            elif value <= 100:
+                y_range = [-101.0, 101.0]
+            elif value <= 150:
+                y_range = [-151.0, 151.0]
+            else:
+                y_range = None
         else:
             y_range = None
 
@@ -561,27 +576,41 @@ def draw_time_indices(
         elif target == "TWH":
             target_kor = "총수위"
 
+        data_other1 = (
+            tide_astronomical.loc[time_idx] if tide_astronomical is not None else None
+        )
+        label_other_name1 = (
+            "Tide_Astronomical" if tide_astronomical is not None else None
+        )
+        data_other2 = (
+            timeSeries_kma.loc[time_idx] if timeSeries_kma is not None else None
+        )
+        label_other_name2 = "KMA" if timeSeries_kma is not None else None
+
         draw_time_series_twoData_and_save(
             gt,
             infer,
-            data_other=tide_astronomical.loc[time_idx]
-            if tide_astronomical is not None
-            else None,
-            data_other_name="Tide_Astronomical"
-            if tide_astronomical is not None
-            else None,
+            data_other1=data_other1,
+            label_other_name1=label_other_name1,
+            data_other2=data_other2,
+            label_other_name2=label_other_name2,
             x=x,
             y_range=y_range,
-            title=f"{cfg.station}_{time_idx}\n{flag_kor} {target_kor}",
+            suptitle=f"{cfg.station}_{time_idx}\n{flag_kor} {target_kor}",
+            suptitle_size=15,
             label_infer_name=f"{target}_AI",
             label_gt_name=f"{target}_obs",
-            save_path=save_path,
+            legend_bbox_to_anchor=(0.5, 1.15),
+            legend_ncols=legend_ncols,
+            legend_loc="center",
+            legend_fontsize=12,
             x_ticks=x_ticks,
             x_label_name="예측시간",
             y_label_name=f"{target_kor}(cm)",
             xticklabels=xticklabels,
             dpi=100,
             dot_size=10,
+            save_path=save_path,
             # y_range=Y_RANGE[target],
             # legend_loc = "upper center"
             # fontsize = 12
@@ -595,15 +624,22 @@ def plot_score_per_prediciton_time_1barGraph(
     data1_ai: list,
     data2_ai: list,
     data1_label: str = "",
+    y_label1: str = "RMSE",
+    y_label2: str = "Corr.",
+    figsize: tuple = (10, 7),
+    subplot_share_X: bool = True,
     color_data1: str = "black",
     color_data2: str = "gray",
     bar_width: float = 0.35,  # the width of the bars
     annotate_bar_label: bool = False,
+    legend_bbox_to_anchor: tuple = (0.0, 1.04),
+    legend_ncols: int = 1,
+    legend_mode: str = "expand",
+    legend_loc: str = "center left",
+    legend_fontsize: int = 15,
     x_ticks: list = None,
     xticklabels: list = None,
-    y_range: int = None,
-    y_label1: str = "rmse",
-    y_label2: str = "corr",
+    y_range: tuple = None,
     ylabel_size: int = 10,
     suptitle: str = "",
     suptitle_size: int = 10,
@@ -623,10 +659,10 @@ def plot_score_per_prediciton_time_1barGraph(
                 va="bottom",
             )
 
-    fig, axs = plt.subplots(2, 1, figsize=(10, 7))  # figsize(width, height)
+    fig, axs = plt.subplots(2, 1, figsize=figsize, sharex=subplot_share_X)
     # axs.set_title("rmse, r2 plot")
     rects1 = axs[0].bar(
-        x - bar_width * 1.0,
+        x,
         data1_ai,
         bar_width,
         label=data1_label,
@@ -634,12 +670,20 @@ def plot_score_per_prediciton_time_1barGraph(
         alpha=1.0,
         zorder=10.0,
     )
+
     if annotate_bar_label:
         autolabel(rects1, axs[0])
 
     axs[0].set_ylabel(y_label1, fontsize=ylabel_size)
     # axs[0].set_ylim(y_range)
-    axs[0].legend(loc="center left").set_zorder(20)
+    axs[0].legend(
+        bbox_to_anchor=legend_bbox_to_anchor,
+        loc=legend_loc,
+        ncol=legend_ncols,
+        mode=legend_mode,
+        fontsize=legend_fontsize,
+    ).set_zorder(20)
+
     axs[0].grid(which="major", linestyle="-", linewidth="1.", color="gray")
     axs[0].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
     axs[0].minorticks_on()
@@ -660,13 +704,132 @@ def plot_score_per_prediciton_time_1barGraph(
         autolabel(rects1, axs[1])
 
     axs[1].set_ylabel(y_label2, fontsize=ylabel_size)
-    axs[1].set_ylim([-0.05, 1.05])
-    axs[1].legend(loc="center left").set_zorder(20)
+    axs[1].set_ylim(y_range)
+    # axs[1].legend(loc="center left").set_zorder(20)
     axs[1].grid(which="major", linestyle="-", linewidth="1.", color="gray")
     axs[1].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
     axs[1].minorticks_on()
     axs[1].set_xticks(x_ticks)
     axs[1].set_xticklabels(xticklabels)  # fontsize=12
+
+    plt.suptitle(suptitle, fontsize=suptitle_size)
+    fig.tight_layout()
+    plt.savefig(save_path, dpi=dpi)
+    plt.close()
+
+
+def plot_score_per_prediciton_4barGraph(
+    x: list,
+    data1: list,
+    data2: list,
+    data3: list,
+    data4: list,
+    data1_label: str = "",
+    data2_label: str = "",
+    data3_label: str = "",
+    data4_label: str = "",
+    figsize: tuple = (10, 7),
+    color1: str = "black",
+    color2: str = "blue",
+    color3: str = "blue",
+    color4: str = "blue",
+    bar_width: float = 0.35,  # the width of the bars
+    annotate_bar_label: bool = True,
+    annotate_fontsize: int = 10,
+    ylabel: str = "RMSE (cm)",
+    ylabel_size: int = 20,
+    legend_bbox_to_anchor: tuple = (0.0, 1.04),
+    legend_ncols: int = 4,
+    legend_mode: str = "expand",
+    legend_loc: str = "center left",
+    legend_fontsize: int = 15,
+    x_ticks: list = None,
+    xticklabels: list = None,
+    xtick_fontsize: int = 10,
+    ytick_fontsize: int = 10,
+    xtick_rotation: float = 0.0,
+    suptitle: str = "",
+    suptitle_size: int = 10,
+    save_path: str = "./default_image_name.jpg",
+    dpi: int = 100,
+):
+    def autolabel(rects, ax, annotate_fontsize):
+        """Attach a text label above each bar in *rects*, displaying its height."""
+        for rect in rects:
+            height = rect.get_height()
+            ax.annotate(
+                f"{height :.2f}",
+                xy=(rect.get_x() + rect.get_width() / 2, height),
+                xytext=(0, 3),  # 3 points vertical offset
+                textcoords="offset points",
+                ha="center",
+                va="bottom",
+                fontsize=annotate_fontsize,
+            )
+
+    fig, axs = plt.subplots(1, 1, figsize=figsize)  # figsize(width, height)
+    # axs.set_title("rmse, r2 plot")
+    rects1 = axs.bar(
+        x - bar_width * 1.5,
+        data1,
+        bar_width,
+        label=data1_label,
+        color=color1,
+        alpha=1.0,
+        zorder=10.0,
+    )
+    rects2 = axs.bar(
+        x - bar_width * 0.5,
+        data2,
+        bar_width,
+        label=data2_label,
+        color=color2,
+        alpha=1.0,
+        zorder=10.0,
+    )
+    rects3 = axs.bar(
+        x + bar_width * 0.5,
+        data3,
+        bar_width,
+        label=data3_label,
+        color=color3,
+        alpha=1.0,
+        zorder=10.0,
+    )
+    rects4 = axs.bar(
+        x + bar_width * 1.5,
+        data4,
+        bar_width,
+        label=data4_label,
+        color=color4,
+        alpha=1.0,
+        zorder=10.0,
+    )
+
+    if annotate_bar_label:
+        autolabel(rects1, axs, annotate_fontsize)
+        autolabel(rects2, axs, annotate_fontsize)
+        autolabel(rects3, axs, annotate_fontsize)
+        autolabel(rects4, axs, annotate_fontsize)
+
+    axs.set_ylabel(ylabel, fontsize=ylabel_size)
+    # axs[0].set_ylim(y_range)
+    axs.legend(
+        bbox_to_anchor=legend_bbox_to_anchor,
+        ncol=legend_ncols,
+        mode=legend_mode,
+        loc=legend_loc,
+        fontsize=legend_fontsize,
+    ).set_zorder(20)
+    axs.grid(which="major", linestyle="-", linewidth="1.", color="gray")
+    axs.grid(which="minor", linestyle=":", linewidth="0.1", color="black")
+    axs.minorticks_on()
+    axs.yaxis.set_tick_params(labelsize=ytick_fontsize)
+    axs.set_xticks(x_ticks)
+    # axs.set_yticklabels(fontsize=ytick_fontsize)
+    axs.set_xticklabels(
+        xticklabels, fontsize=xtick_fontsize, rotation=xtick_rotation
+    )  #
 
     plt.suptitle(suptitle, fontsize=suptitle_size)
     fig.tight_layout()
@@ -689,35 +852,23 @@ def plot_score_per_prediciton_3barGraph(
     bar_width: float = 0.35,  # the width of the bars
     annotate_bar_label: bool = True,
     annotate_fontsize: int = 10,
+    ylabel: str = "RMSE (cm)",
+    ylabel_size: int = 20,
+    legend_bbox_to_anchor: tuple = (0.0, 1.04),
+    legend_ncols: int = 3,
+    legend_mode: str = "expand",
+    legend_loc: str = "center left",
+    legend_fontsize: int = 15,
     x_ticks: list = None,
     xticklabels: list = None,
     xtick_fontsize: int = 10,
     ytick_fontsize: int = 10,
     xtick_rotation: float = 0.0,
-    y_range: int = None,
-    ylabel: str = "rmse",
-    ylabel_size: int = 10,
-    legend_loc: str = "best",
-    legend_fontsize: int = 10,
     suptitle: str = "",
     suptitle_size: int = 10,
     save_path: str = "./default_image_name.jpg",
     dpi: int = 100,
 ):
-    """legend loc
-    best
-    upper right
-    upper left
-    lower left
-    lower right
-    right
-    center left
-    center right
-    lower center
-    upper center
-    center
-    """
-
     def autolabel(rects, ax, annotate_fontsize):
         """Attach a text label above each bar in *rects*, displaying its height."""
         for rect in rects:
@@ -769,7 +920,13 @@ def plot_score_per_prediciton_3barGraph(
 
     axs.set_ylabel(ylabel, fontsize=ylabel_size)
     # axs[0].set_ylim(y_range)
-    axs.legend(loc=legend_loc, fontsize=legend_fontsize).set_zorder(20)
+    axs.legend(
+        bbox_to_anchor=legend_bbox_to_anchor,
+        ncol=legend_ncols,
+        mode=legend_mode,
+        loc=legend_loc,
+        fontsize=legend_fontsize,
+    ).set_zorder(20)
     axs.grid(which="major", linestyle="-", linewidth="1.", color="gray")
     axs.grid(which="minor", linestyle=":", linewidth="0.1", color="black")
     axs.minorticks_on()
@@ -794,13 +951,23 @@ def plot_score_per_prediciton_time_2barGraph(
     data2_nm: list,
     data1_label: str = "",
     data2_label: str = "",
+    y_label1: str = "RMSE",
+    y_label2: str = "Corr.",
+    figsize: tuple = (10, 7),
+    subplot_share_X: bool = True,
     color_data1: str = "black",
     color_data2: str = "blue",
     bar_width: float = 0.35,  # the width of the bars
     annotate_bar_label: bool = False,
+    legend_bbox_to_anchor: tuple = (0.0, 1.04),
+    legend_ncols: int = 1,
+    legend_mode: str = "expand",
+    legend_loc: str = "center left",
+    legend_fontsize: int = 15,
     x_ticks: list = None,
     xticklabels: list = None,
-    y_range: int = None,
+    y_range1: int = None,
+    y_range2: int = None,
     ylabel_size: int = 10,
     suptitle: str = "",
     suptitle_size: int = 10,
@@ -820,10 +987,10 @@ def plot_score_per_prediciton_time_2barGraph(
                 va="bottom",
             )
 
-    fig, axs = plt.subplots(2, 1, figsize=(10, 7))  # figsize(width, height)
+    fig, axs = plt.subplots(2, 1, figsize=figsize, sharex=subplot_share_X)
     # axs.set_title("rmse, r2 plot")
     rects1 = axs[0].bar(
-        x - bar_width * 1.0,
+        x - bar_width * 0.5,
         data1_ai,
         bar_width,
         label=data1_label,
@@ -832,7 +999,7 @@ def plot_score_per_prediciton_time_2barGraph(
         zorder=10.0,
     )
     rects2 = axs[0].bar(
-        x + bar_width * 1.0,
+        x + bar_width * 0.5,
         data1_nm,
         bar_width,
         label=data2_label,
@@ -844,9 +1011,17 @@ def plot_score_per_prediciton_time_2barGraph(
         autolabel(rects1, axs[0])
         autolabel(rects2, axs[0])
 
-    axs[0].set_ylabel("rmse", fontsize=ylabel_size)
+    axs[0].set_ylabel(y_label1, fontsize=ylabel_size)
     # axs[0].set_ylim(y_range)
-    axs[0].legend(loc="center left").set_zorder(20)
+    # axs[0].legend(loc="center left").set_zorder(20)
+    axs[0].legend(
+        bbox_to_anchor=legend_bbox_to_anchor,
+        loc=legend_loc,
+        ncol=legend_ncols,
+        mode=legend_mode,
+        fontsize=legend_fontsize,
+    ).set_zorder(20)
+
     axs[0].grid(which="major", linestyle="-", linewidth="1.", color="gray")
     axs[0].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
     axs[0].minorticks_on()
@@ -855,7 +1030,7 @@ def plot_score_per_prediciton_time_2barGraph(
 
     # FIXME for loop 돌면서 axs 하나 완성하는 함수 계속 호출해서 모든 subplot완성하게 가능함.
     rects1 = axs[1].bar(
-        x - bar_width * 1.0,
+        x - bar_width * 0.5,
         data2_ai,
         bar_width,
         label=data1_label,
@@ -864,7 +1039,7 @@ def plot_score_per_prediciton_time_2barGraph(
         zorder=10.0,
     )
     rects2 = axs[1].bar(
-        x + bar_width * 1.0,
+        x + bar_width * 0.5,
         data2_nm,
         bar_width,
         label=data2_label,
@@ -876,9 +1051,9 @@ def plot_score_per_prediciton_time_2barGraph(
         autolabel(rects1, axs[1])
         autolabel(rects2, axs[1])
 
-    axs[1].set_ylabel("corr", fontsize=ylabel_size)
-    axs[1].set_ylim([-0.0, 1.05])
-    axs[1].legend(loc="center left").set_zorder(20)
+    axs[1].set_ylabel(y_label2, fontsize=ylabel_size)
+    axs[1].set_ylim(y_range2)
+    # axs[1].legend(loc="center left").set_zorder(20)
     axs[1].grid(which="major", linestyle="-", linewidth="1.", color="gray")
     axs[1].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
     axs[1].minorticks_on()
@@ -1009,16 +1184,22 @@ def draw_time_series_input_and_save(
 def draw_time_series_twoData_and_save(
     data_gt: pd.DataFrame,
     data_infer: pd.DataFrame,
-    data_other: pd.DataFrame = None,
-    data_other_name: str = None,
+    data_other1: pd.DataFrame = None,
+    data_other2: pd.DataFrame = None,
     x: np.ndarray = None,
     title: str = "",
     x_label_name: str = None,
     y_label_name: str = None,
     label_gt_name: str = None,
     label_infer_name: str = None,
-    label_other_name: str = None,
-    save_path: str = "./default_image_name.jpg",
+    label_other_name1: str = None,
+    label_other_name2: str = None,
+    figsize: tuple = (10, 3),
+    legend_bbox_to_anchor: tuple = (0.5, 1.04),
+    legend_ncols: int = 1,
+    legend_mode: str = None,
+    legend_loc: str = "center left",
+    legend_fontsize: int = 15,
     x_ticks: list = None,
     xticklabels: list = None,
     dpi: int = 100,
@@ -1029,12 +1210,14 @@ def draw_time_series_twoData_and_save(
     zorder_plot: int = 0,
     zorder_scatter: int = 0,
     y_range: list = None,
+    suptitle: str = "",
+    suptitle_size: int = 10,
     scatter_marker: str = "o",
-    legend_loc: str = "upper left",
+    save_path: str = "./default_image_name.jpg",
 ) -> None:
-    fig, axs = plt.subplots(nrows=1, figsize=(10, 3))  # , sharex=True
+    fig, axs = plt.subplots(nrows=1, figsize=figsize)  # , sharex=True
 
-    axs.set_title(title)
+    # axs.set_title(title)
     axs.set_xlabel(x_label_name)
     axs.set_ylabel(y_label_name)
 
@@ -1058,12 +1241,22 @@ def draw_time_series_twoData_and_save(
         zorder=zorder_scatter,
     )
 
-    if data_other is not None:
+    if data_other1 is not None:
         axs.scatter(
             x,
-            data_other,
-            label=f"{data_other_name}",
+            data_other1,
+            label=f"{label_other_name1}",
             c="b",
+            s=dot_size,
+            marker=scatter_marker,
+        )
+
+    if data_other2 is not None:
+        axs.scatter(
+            x,
+            data_other2,
+            label=f"{label_other_name2}",
+            c="green",
             s=dot_size,
             marker=scatter_marker,
         )
@@ -1075,11 +1268,18 @@ def draw_time_series_twoData_and_save(
     if xticklabels is not None:
         axs.set_xticklabels(xticklabels)  # fontsize=12
 
-    axs.legend(loc=legend_loc)
+    axs.legend(
+        bbox_to_anchor=legend_bbox_to_anchor,
+        loc=legend_loc,
+        ncol=legend_ncols,
+        mode=legend_mode,
+        fontsize=legend_fontsize,
+    ).set_zorder(20)
     axs.grid(which="major", linestyle="-", linewidth="1.", color="gray")
     axs.grid(which="minor", linestyle=":", linewidth="0.1", color="black")
     axs.minorticks_on()
 
+    plt.suptitle(suptitle, fontsize=suptitle_size)
     plt.tight_layout()
 
     # TODO: save도 따로 함수로 만들까 .. 저장할 개체, 저장 경로, dpi등 조절할게 나름 있는데

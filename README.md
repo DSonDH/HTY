@@ -100,6 +100,7 @@ step 3. get final performance or visualize results
     - 결측률 확인하여 이상한 점이 없는지 확인
     - 모든 feature 모든 시간에 대해 data 직접 그려보고 눈으로 이상한 점 없는지 확인하기
     - 여러 관측지점을 활용한다면, 각 관측지점 시계열 그려보고 이상한 패턴을 보이는 지점 없는지 확인
+    - 입력자료 간격이 원하는 대로 일정하게 처리됬는지 확인. 필요하면 interpolation적용해서 빈시간대 정보 채우기.
 
   ### 판별의 경우, confusion matrix가 row가 obs, column이 infer로 내부적을 정하자.
     - scikit-learn도 기본적으로는 이렇게 작동함.
@@ -129,16 +130,12 @@ step 3. get final performance or visualize results
   correlation graph에서 기준이 x축 비교대상이 y축
 
   # TODO list 
-  0. 태풍 기압, 풍속 (지점별로 거리 계산, is_typhoon제거 거리 반비례하게)
-    - v1: 0시간, 12시간뒤, 24시간 뒤 각각
-    - v2: 0시간, 12시간뒤, 24시간 뒤 각각
-    - v3: 0시간, 12시간뒤, 24시간 뒤 각각
 
-  1. 기상청모델이랑 비교하는 그림그리기
+  1. rmse비교하는 4bar plot은 제대로 그림. 이제 residual, TWH를 기상청거랑 같이 그린 시계열 그리면 됨.
 
-  2. 모든 그림 legend 위치 밖으로 빼기
-  2-2. 그림 캡션에 색깔 의미하는 정보 적어두기
+  2. 그림 캡션에 색깔 의미하는 정보 적어두기
 
+  0. 학습, 검증기간 결측치 기록하기
   3. 수치모델로 대체 활용하는 방안 5장에 작성
 
   4. 수치모델 final 예측 시계열 그려보기

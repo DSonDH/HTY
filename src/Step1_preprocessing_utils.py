@@ -203,7 +203,7 @@ def get_typhoon_indices(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
                 raise ValueError("cfg.exp_name이 부적절합니다아아아")
 
             if "typhoonV3" in cfg.exp_name:
-                csv_processed.loc[:, "typhoon_dist"] = typhoon_dist
+                csv_processed.loc[:, "typhoonDist"] = typhoon_dist
             else:
                 for idx in csv_processed.index:
                     # 1050 기준으로 얼마나 떨어지는지 보기
@@ -220,11 +220,11 @@ def get_typhoon_indices(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
 
                     elif "typhoonV2" in cfg.exp_name:
                         csv_processed.loc[idx, APs] = ap_delta * (
-                            1 + np.exp(-typhoon_dist[idx])
-                        )
+                            1 + np.exp(-typhoon_dist[idx] / 20)
+                        )  # 값 변화를 좀 주기위해 20으로 나눔
                         csv_processed.loc[idx, WSs] = csv_processed.loc[idx, WSs] * (
-                            1 + np.exp(-typhoon_dist[idx])
-                        )
+                            1 + np.exp(-typhoon_dist[idx] / 20)
+                        )  # 값 변화를 좀 주기위해 20으로 나눔
 
             # linear interpolation for one typhoon
             df_one_typhoon_interpolated[csv_processed.columns] = csv_processed

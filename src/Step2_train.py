@@ -282,16 +282,16 @@ def main():
         # run riverheight trainnig.
         # site의 정의가 KMA가 아니라 river관측소 2군데로 바뀜
         # FIXME 아래는 아직은 고정값으므로 하드코딩
+        model_idx = cfg_base.models.index("lgb")
+        cfg_model = model_cfgs_to_run[model_idx]
+
+        cfg = OmegaConf.merge(cfg_base, cfg_model)
         cfg.model_name = "lgb"
         cfg.pred_hour = "range(1_24_1)"
 
         cfg.station = "Janghang"
         cfg.pred_feature = "riverHeight"
-        model_idx = cfg_base.models.index("lgb")
-        cfg_model = model_cfgs_to_run[model_idx]
-
-        cfg = OmegaConf.merge(cfg_base, cfg_model)
-        cfg.processed_obs_path = f"data/processed/{station}_{cfg.data_obs_suffix}.pkl"
+        cfg.processed_obs_path = f"data/processed/{cfg.station}_{cfg.data_obs_suffix}.pkl"
         run_mode = "singlerun" if cfg.is_singlerun else "multirun"
         if cfg_base.on_debug:
             run_mode += "_debug"
@@ -313,7 +313,7 @@ def main():
 
             # log path도 추가로 파고 그 아래에 저장하도록 설계해야함 !!
             log_prefix = (
-                f"./outputs/log_{cfg_base.exp_name}/{station}/{site}/"
+                f"./outputs/log_{cfg_base.exp_name}/{cfg.station}/{site}/"
                 + f"{cfg.pred_hour}"
             )
 
