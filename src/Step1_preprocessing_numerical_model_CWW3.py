@@ -6,7 +6,7 @@ import pandas as pd
 import numpy as np
 import netCDF4 as nc
 
-from utils_visualize_HTY import draw_time_series_twoData_and_save
+from utils_visualize_HTY import draw_time_series_data_and_save
 from utils_metrics import calculate_correlation
 from utils_visualize_HTY import (
     plot_hist2d_and_save,
@@ -194,7 +194,7 @@ for obsName in ["busn", "dajn", "gwju", "jeju"]:
                     cww3_tmp = df_CWW3.loc[idx_start:idx_end]
                     x = np.arange(len(kma_tmp))
 
-                    draw_time_series_twoData_and_save(
+                    draw_time_series_data_and_save(
                         kma_tmp,
                         cww3_tmp,
                         x=kma_tmp.index,

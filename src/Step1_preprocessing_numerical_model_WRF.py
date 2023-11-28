@@ -6,7 +6,7 @@ import pandas as pd
 import numpy as np
 import netCDF4 as nc
 
-from utils_visualize_HTY import draw_time_series_twoData_and_save
+from utils_visualize_HTY import draw_time_series_data_and_save
 from utils_metrics import calculate_correlation
 
 sys.path.append("/home/sdh/HTY")
@@ -124,7 +124,7 @@ for feature in ["ws", "ap"]:
                 wrf_tmp = df_WRF.loc[idx_start:idx_end]
                 x = np.arange(len(kma_tmp))
 
-                draw_time_series_twoData_and_save(
+                draw_time_series_data_and_save(
                     kma_tmp,
                     wrf_tmp,
                     x=kma_tmp.index,

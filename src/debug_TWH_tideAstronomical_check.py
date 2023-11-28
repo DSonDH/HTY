@@ -5,7 +5,7 @@ import pandas as pd
 from omegaconf import OmegaConf
 from Step1_preprocessing_utils import get_tide_pred_TWH
 from utils_visualize_HTY import (
-    draw_time_series_twoData_and_save,
+    draw_time_series_data_and_save,
 )
 
 parser = argparse.ArgumentParser(
@@ -36,7 +36,7 @@ for station in cfg.stations:
             break
         idx2 = idx + pd.Timedelta("24H")
         save_path = f"results/debug_TWH_tideAstronomical/{cfg.station}_{idx}.jpg"
-        draw_time_series_twoData_and_save(
+        draw_time_series_data_and_save(
             twh.loc[idx:idx2],
             tideA.loc[idx:idx2],
             x=x,

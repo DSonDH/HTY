@@ -25,7 +25,7 @@ from Step2_kfold_cross_validation import get_class_weight
 from Step2_pre_train_ml import load_and_filter_y
 
 from utils_visualize_HTY import (
-    draw_time_series_twoData_and_save,
+    draw_time_series_data_and_save,
     plot_3bar_graph_and_save,
     plot_hist2d_and_save,
     plot_score_per_prediciton_time_2barGraph,
@@ -400,7 +400,7 @@ def select_targets_and_draw_various_plots(
                     + f"{y_label_kor_dict[cfg.pred_feature]}\n{time_idx}_{flag_kor}"
                 )
 
-                draw_time_series_twoData_and_save(
+                draw_time_series_data_and_save(
                     data_obs.loc[time_idx],
                     data_infer.loc[time_idx],
                     x=x,

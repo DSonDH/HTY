@@ -116,6 +116,8 @@ step 3. get final performance or visualize results
   ### pd.Dataframe관련
     - index 중복인거 제거하려면 boolean으로 접근해야한다. 
       unique index뽑아 봤자 index사용하려고하면 중복된거 다 뽑아버리므로.
+    - 함수 인자로 넘긴 dataframe은 값복사 되서 함수 내에서 변경되도 호출자의 원본은 바뀌지 않는 것 같다. [관련설명](https://stackoverflow.com/questions/38895768/python-pandas-dataframe-is-it-pass-by-value-or-pass-by-reference)
+    
 
   ### 그리는 함수 이름을 draw~로 할지 plot~로 할지? visualize~는 이름길어서 별로
   
@@ -130,15 +132,12 @@ step 3. get final performance or visualize results
   correlation graph에서 기준이 x축 비교대상이 y축
 
   # TODO list 
-
-  1. rmse비교하는 4bar plot은 제대로 그림. 이제 residual, TWH를 기상청거랑 같이 그린 시계열 그리면 됨.
-
   2. 그림 캡션에 색깔 의미하는 정보 적어두기
 
   0. 학습, 검증기간 결측치 기록하기
   3. 수치모델로 대체 활용하는 방안 5장에 작성
 
-  4. 수치모델 final 예측 시계열 그려보기
+  4. 수치모델 final 예측 시계열 그려보기?
   
   way1 -> 수치모델 + 인공지능 모델로 하던지, 
   way2 -> 처음 몇 시간은 인공지능 나중 몇시간은 수치모델로 하던지 더 나은걸로 하겠다고 하기

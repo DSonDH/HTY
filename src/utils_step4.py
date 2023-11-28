@@ -191,7 +191,7 @@ def read_KMA_TWH_outputs() -> pd.DataFrame:
     return df_KMA_TWH
 
 
-def step4_plot_score_per_prediciton_4barGraph(
+def step4_plot_score_per_prediciton_3or4barGraph(
     cfg: OmegaConf,
     target: str,
     y_mohid_future,
@@ -206,38 +206,6 @@ def step4_plot_score_per_prediciton_4barGraph(
     ORDINARY,
     TYPHOON_NAMES,
 ):
-
-    itsct_mohid_ai = y_mohid_future.index.intersection(residual_gt_whole.index)
-    itsct_mohid_ai_kma = itsct_mohid_ai.intersection(timeSeries_kma_whole.index)
-
-    if len(itsct_mohid_ai_kma) == 0:
-        print("No data for step4_plot_score_per_prediciton_4barGraph !!!")
-        return
-
-    TWH_gt_whole = TWH_gt_whole.loc[itsct_mohid_ai_kma]
-    residual_gt_whole = residual_gt_whole.loc[itsct_mohid_ai_kma]
-    residual_infer_whole = residual_infer_whole.loc[itsct_mohid_ai_kma]
-    y_mohid_future = y_mohid_future.loc[itsct_mohid_ai_kma]
-    timeSeries_kma_whole = timeSeries_kma_whole.loc[itsct_mohid_ai_kma]
-
-    timeSeries_tideAstro_whole = TWH_gt_whole.copy()
-    timeSeries_tideAstro_whole[:] = TWH_gt_whole.values - residual_gt_whole.values
-
-    if target == "residual":
-        timeSeries_gt_whole = residual_gt_whole.copy()
-        timeSeries_infer_whole = residual_infer_whole.copy()
-        y_mohid_future[:] = y_mohid_future.values - timeSeries_tideAstro_whole.values
-        timeSeries_kma_whole[:] = (
-            timeSeries_kma_whole.values - timeSeries_tideAstro_whole.values
-        )
-    else:
-        timeSeries_gt_whole = TWH_gt_whole.copy()
-
-        timeSeries_infer_whole = residual_infer_whole.copy()
-        timeSeries_infer_whole[:] = (
-            timeSeries_infer_whole.values + timeSeries_tideAstro_whole.values
-        )
-
     # final 그림
     for event_name, event_name_kor, event in zip(
         ["TYPHOON", "METEO", "TOHT", "RIVER_HIGH", "ORDINARY"],
@@ -246,6 +214,44 @@ def step4_plot_score_per_prediciton_4barGraph(
     ):
         if event_name == "RIVER_HIGH" and cfg.station != "Janghang":
             continue
+
+        itsct_mohid_ai = y_mohid_future.index.intersection(residual_gt_whole.index)
+        itsct_mohid_ai_kma = itsct_mohid_ai.intersection(timeSeries_kma_whole.index)
+
+        itsct_final = itsct_mohid_ai if event != TYPHOON else itsct_mohid_ai_kma
+
+        if len(itsct_mohid_ai_kma) == 0:
+            print("No data for step4_plot_score_per_prediciton_4barGraph !!!")
+            return
+
+        # 여기서 변수 자체를 바꾸지만, 외부 호출자의 TWH_gt_whole은 바뀌지 않음.
+        TWH_gt_whole = TWH_gt_whole.loc[itsct_final]
+        residual_gt_whole = residual_gt_whole.loc[itsct_final]
+        residual_infer_whole = residual_infer_whole.loc[itsct_final]
+        y_mohid_future = y_mohid_future.loc[itsct_final]
+        if event == TYPHOON:
+            timeSeries_kma_whole = timeSeries_kma_whole.loc[itsct_final]
+
+        timeSeries_tideAstro_whole = TWH_gt_whole.copy()
+        timeSeries_tideAstro_whole[:] = TWH_gt_whole.values - residual_gt_whole.values
+
+        if target == "residual":
+            timeSeries_gt_whole = residual_gt_whole.copy()
+            timeSeries_infer_whole = residual_infer_whole.copy()
+            y_mohid_future[:] = (
+                y_mohid_future.values - timeSeries_tideAstro_whole.values
+            )
+            if event == TYPHOON:
+                timeSeries_kma_whole[:] = (
+                    timeSeries_kma_whole.values - timeSeries_tideAstro_whole.values
+                )
+        else:
+            timeSeries_gt_whole = TWH_gt_whole.copy()
+
+            timeSeries_infer_whole = residual_infer_whole.copy()
+            timeSeries_infer_whole[:] = (
+                timeSeries_infer_whole.values + timeSeries_tideAstro_whole.values
+            )
 
         infos = {}
         # event 모두 통째로 보는게 아니라, 개개 사건별로 보는것이므로,
@@ -275,15 +281,18 @@ def step4_plot_score_per_prediciton_4barGraph(
             infer = timeSeries_infer_whole.loc[itsct]
             mohid = y_mohid_future.loc[itsct]
             astro = timeSeries_tideAstro_whole.loc[itsct]
-            kma = timeSeries_kma_whole.loc[itsct]
+
+            if event == TYPHOON:
+                kma = timeSeries_kma_whole.loc[itsct]
 
             mask = (
                 gt.isna().any(axis=1)
                 | infer.isna().any(axis=1)
                 | mohid.isna().any(axis=1)
                 | astro.isna().any(axis=1)
-                | kma.isna().any(axis=1)
             )
+            if event == TYPHOON:
+                mask = mask | kma.isna().any(axis=1)
 
             if len(gt) == sum(mask):  # all data includes nan
                 continue
@@ -298,28 +307,34 @@ def step4_plot_score_per_prediciton_4barGraph(
                 obs=TWH_gt_whole.loc[itsct][~mask],
                 infer=astro[~mask],
             )
-            score_gt_kma = calculate_metrics_regression(
-                obs=gt[~mask],
-                infer=kma[~mask],
-            )
+            if event == TYPHOON:
+                score_gt_kma = calculate_metrics_regression(
+                    obs=gt[~mask],
+                    infer=kma[~mask],
+                )
+
             infos.update(
                 {
                     name: [
                         score_gt_ai["rmse"],
                         score_gt_mohid["rmse"],
                         score_gt_astro["rmse"],
-                        score_gt_kma["rmse"],
                     ]
                 }
             )
-
+            if event == TYPHOON:
+                infos[name].append(score_gt_kma["rmse"])
+            else:
+                infos[name].append("dummy")
+            
         x = np.arange(len(infos))
         x_ticks = x
         xticklabels = list(infos.keys())
         rmses_ai = [val1 for val1, _, _, _ in infos.values()]
         rmses_mohid = [val2 for _, val2, _, _ in infos.values()]
         rmses_astro = [val3 for _, _, val3, _ in infos.values()]
-        rmses_kma = [val4 for _, _, _, val4 in infos.values()]
+        if event == TYPHOON:
+            rmses_kma = [val4 for _, _, _, val4 in infos.values()]
 
         # sort ascending years
         sort_idx = np.argsort([int(item[-5:-1]) for item in list(infos.keys())])
@@ -327,7 +342,8 @@ def step4_plot_score_per_prediciton_4barGraph(
         rmses_ai = [rmses_ai[idx] for idx in sort_idx]
         rmses_mohid = [rmses_mohid[idx] for idx in sort_idx]
         rmses_astro = [rmses_astro[idx] for idx in sort_idx]
-        rmses_kma = [rmses_kma[idx] for idx in sort_idx]
+        if event == TYPHOON:
+            rmses_kma = [rmses_kma[idx] for idx in sort_idx]
 
         save_path = (
             f"{cfg.save_dir}/"
@@ -339,32 +355,33 @@ def step4_plot_score_per_prediciton_4barGraph(
             np.array(rmses_ai) * 100,
             np.array(rmses_mohid) * 100,
             np.array(rmses_astro) * 100,
-            np.array(rmses_kma) * 100,
-            figsize=(12, 8),
+            np.array(rmses_kma) * 100 if event == TYPHOON else None,
             data1_label="AI",
             data2_label="MOHID",
             data3_label="ASTRO",
-            data4_label="KMA",
+            data4_label="KMA" if event == TYPHOON else None,
+            figsize=(12, 8),
+            fontweight="bold", # FIXME fontweight가 전혀 안먹음. string이던 integer든
             x_ticks=x_ticks,
             xticklabels=xticklabels,
-            xtick_fontsize=15,
-            xtick_rotation=90,
-            ytick_fontsize=15,
+            xtick_fontsize=20,
+            xtick_rotation=0,
+            ytick_fontsize=20,
             color1="navajowhite",
             color2="silver",
             color3="lavender",
             color4="lightcoral",
             bar_width=0.2,
-            annotate_fontsize=12,
+            annotate_fontsize=20,
             ylabel="RMSE (cm)",
             ylabel_size=20,
             legend_bbox_to_anchor=(0.5, 1.07),
             legend_ncols=4,
             legend_mode=None,
             legend_loc="center",
-            legend_fontsize=15,
+            legend_fontsize=20,
             suptitle=f"{cfg.station} {event_name_kor}",
-            suptitle_size=20,
+            suptitle_size=25,
             save_path=save_path,
         )
         # print(infos)

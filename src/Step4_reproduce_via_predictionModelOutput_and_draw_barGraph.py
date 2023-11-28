@@ -36,14 +36,14 @@ from Step2_pre_train_ml import load_obs_data, Custom_kfold_CV
 from Step2_kfold_cross_validation import evaluate_kfoldCV_ML
 from utils_visualize_HTY import (
     draw_time_indices_obs_pred_and_others,
-    draw_time_series_twoData_and_save,
+    draw_time_series_data_and_save,
     plot_score_per_prediciton_time_1barGraph,
     plot_score_per_prediciton_3barGraph,
 )
 from utils_step4 import (
     step4_plot_score_per_prediciton_3barGraph,
     read_KMA_TWH_outputs,
-    step4_plot_score_per_prediciton_4barGraph,
+    step4_plot_score_per_prediciton_3or4barGraph,
 )
 
 
@@ -487,13 +487,14 @@ if __name__ == "__main__":
         else:
             cfg_base.analyze_trainSet = False
 
-        df_KMA_TWH = read_KMA_TWH_outputs()
+        df_KMA_TWH_original = read_KMA_TWH_outputs()
 
         for station in cfg_base.stations:
+            # for station in ["Janghang"]:
             cfg_base.station = station
 
             # KMA 24h future information extract
-            df_KMA_TWH = df_KMA_TWH.filter(like=cfg_base.station) / 100.0
+            df_KMA_TWH = df_KMA_TWH_original.filter(like=cfg_base.station) / 100.0
 
             # future 정보 추가
             timeSeries_kma_whole = pd.concat(
@@ -545,9 +546,10 @@ if __name__ == "__main__":
                 TWH_gt = df.filter(like="TWH_gt")
 
                 for target in [
-                    "TWH",
                     "residual",
+                    "TWH",
                 ]:
+                    print(f"current process : {target}")
                     # draw1 : 24시간 별 예측 성능 막대그래프
                     rmse_list = []
                     corr_list = []
@@ -576,7 +578,7 @@ if __name__ == "__main__":
                             obs=gt_tmp.loc[~mask].squeeze() * 100,  # meter to cm
                             infer=infer_tmp.loc[~mask].squeeze() * 100,  # meter to cm
                         )
-                        print(scores)
+                        # print(scores)
                         rmse_list.append(scores["rmse"])
                         corr_list.append(scores["corr"])
 
@@ -612,29 +614,38 @@ if __name__ == "__main__":
                         + f"_{target}_pred[range(1_24_1)]_{dataSet}.jpg"
                     )
 
-                    plot_score_per_prediciton_time_1barGraph(
-                        x,
-                        rmse_list,
-                        corr_list,
-                        data1_label="AImodel",
-                        figsize=(10, 7),
-                        subplot_share_X=True,
-                        legend_bbox_to_anchor=(0.5, 1.07),
-                        legend_ncols=2,
-                        legend_loc="center",
-                        legend_mode=None,
-                        legend_fontsize=12,
-                        x_ticks=x_ticks,
-                        xticklabels=xticklabels,
-                        y_range=[0.0, 1.05],
-                        color_data1="gray",
-                        y_label1="RMSE (cm)",
-                        y_label2="Corr.",
-                        ylabel_size=15,
-                        suptitle=f"{cfg.station} 총수위 예측",
-                        suptitle_size=20,
-                        save_path=save_path,
-                    )
+                    if target == "residual":
+                        if station == "Incheon":
+                            y_range1 = [0, 18]
+                        elif station == "Janghang":
+                            y_range1 = [0, 25]
+                        elif station == "Tongyeong":
+                            y_range1 = [0, 7]
+
+                        plot_score_per_prediciton_time_1barGraph(
+                            x,
+                            rmse_list,
+                            corr_list,
+                            data1_label="AImodel",
+                            figsize=(10, 7),
+                            subplot_share_X=True,
+                            legend_bbox_to_anchor=(0.5, 1.07),
+                            legend_ncols=2,
+                            legend_loc="center",
+                            legend_mode=None,
+                            legend_fontsize=12,
+                            x_ticks=x_ticks,
+                            xticklabels=xticklabels,
+                            y_range1=y_range1,
+                            y_range2=[0.0, 1.05],
+                            color_data1="gray",
+                            y_label1="RMSE (cm)",
+                            y_label2="Corr.",
+                            ylabel_size=15,
+                            suptitle=f"{cfg.station} 해일고 예측",
+                            suptitle_size=20,
+                            save_path=save_path,
+                        )
 
                     for flag in ["typhoon", "meteo", "riverHeight", "TOHT", "ordinary"]:
                         if not os.path.exists(f"{cfg.save_dir}/timeSeriesPlot/{flag}"):
@@ -719,7 +730,14 @@ if __name__ == "__main__":
 
                     if is_plot_score_per_prediciton_4barGraph and target == "residual":
                         # 이건 residual (해일고) 랑 비교하는게 맞음. TWH는 성능 다 똑같아보이거든.
-                        step4_plot_score_per_prediciton_4barGraph(
+                        if station == "Incheon":
+                            y_range1 = [0, 140]
+                        elif station == "Janghang":
+                            y_range1 = [0, 25]
+                        elif station == "Tongyeong":
+                            y_range1 = [0, 7]
+
+                        step4_plot_score_per_prediciton_3or4barGraph(
                             cfg,
                             target,
                             y_mohid_future,
@@ -777,34 +795,17 @@ if __name__ == "__main__":
                             if event_name == "RIVER_HIGH" and cfg.station != "Janghang":
                                 continue
 
-                            if target == "TWH":
-                                draw_time_indices_obs_pred_and_others(
-                                    cfg,
-                                    event_name,
-                                    timeSeries_gt.loc[itsct_event],
-                                    timeSeries_infer.loc[itsct_event],
-                                    target,
-                                    dataSet,
-                                    time_idx,
-                                    x,
-                                    x_ticks,
-                                    xticklabels,
-                                    tide_astronomical=timeSeries_tideAstro,
-                                    timeSeries_kma=timeSeries_kma_whole                                   
-                                )
-
-                            # draw_time_indices_obs_pred_optional_other1(
-                            #     cfg,
-                            #     event_name,
-                            #     timeSeries_gt.loc[itsct_event],
-                            #     timeSeries_infer.loc[itsct_event],
-                            #     target,
-                            #     dataSet,
-                            #     time_idx,
-                            #     x,
-                            #     x_ticks,
-                            #     xticklabels,
-                            #     tide_astronomical=timeSeries_tideAstro
-                            #     if target == "TWH"
-                            #     else None,
-                            # )
+                            draw_time_indices_obs_pred_and_others(
+                                cfg,
+                                event_name,
+                                timeSeries_gt.loc[itsct_event],
+                                timeSeries_infer.loc[itsct_event],
+                                target,
+                                dataSet,
+                                time_idx,
+                                x,
+                                x_ticks,
+                                xticklabels,
+                                tide_astronomical=timeSeries_tideAstro,
+                                timeSeries_kma=timeSeries_kma_whole,
+                            )
