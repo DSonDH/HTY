@@ -63,6 +63,7 @@ step 3. get final performance or visualize results
     - pred 라고 하면 예측obs랑 헷갈림
     - infer 라고 하면 모델 결과라고 명확해짐
     - 정답 정보는 obs, 모델 결과는 infer
+    - 단위를 표기할 필요가 있는 경우는 _in_~~ 로 표기하자  (df_in_cm, df_in_m, df_in_km, ... )
 
 
   ### 시계열 데이터 다루는 convention을 정리하자.

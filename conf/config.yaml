@@ -4,7 +4,8 @@
 
 is_singlerun: false
 # exp_name: predict_HeadOnce_noWP_weightThresh30_typhoonV2  # predict / reproduce / obsNMresidual
-exp_name: step4_weightThresh30_typhoonV2_obsNM  # predict / reproduce / obsNMresidual / obsNM
+# exp_name: step4_weightThresh30_typhoonV2_replaceObs2NM  # predict / reproduce / obsNMresidual / obsNM
+exp_name: step4_weightThresh30_typhoonV2  # predict / reproduce / obsNMresidual / obsNM
 # FIXME: experiment name
 
 gpu_index: 1 #FIXME:

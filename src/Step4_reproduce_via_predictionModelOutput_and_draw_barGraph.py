@@ -25,6 +25,7 @@ from data.recorded_dates import (
     TOHT,
     TYPHOON_NAMES,
     ORDINARY,
+    when_NM_replace_AIpred,
 )
 from Step1_preprocessing_utils import (
     get_typhoon_indices_reading_file,
@@ -44,6 +45,7 @@ from utils_step4 import (
     step4_plot_score_per_prediciton_3barGraph,
     read_KMA_TWH_outputs,
     step4_plot_score_per_prediciton_3or4barGraph,
+    replace_yhat_with_NM,
 )
 
 
@@ -281,6 +283,11 @@ def reproduce_using_prediction_readingLog(
             site_kor = sites[int(feat.split("_")[0][-1]) - 1]
             feature = feat.split("_")[0].split("-")[0]
             data = X_predict_dict[f"{cfg.station}_{site_kor}_{feature}"].loc[intersect]
+
+            # 수치모델로 덮어쓰는 옵션이면 원하는 예측 시간대 선택해서 덮어씌우기
+            if "replaceObs2NM" in cfg.exp_name_step4:
+                data = replace_yhat_with_NM(cfg, data.copy(), when_NM_replace_AIpred)
+
             data = data.filter(like=f"future")  # future 정보 선택
 
             site_idx = sites.index(site_kor) + 1
@@ -296,14 +303,7 @@ def reproduce_using_prediction_readingLog(
 
         else:
             feature = feat.split("_")[0]
-            """
-            rain1_lag06
-            rain2_lag06
-            solarRadiation1_lag06
-            solarRadiation2_lag06
-            riverHeight_lag06
-            residual_lag06
-            """
+
             if "residual" in feat:
                 data = X_predict_dict[f"{cfg.station}_allSite_residual"].loc[intersect]
 
@@ -474,6 +474,7 @@ if __name__ == "__main__":
     cfg_base.best_criteria = cfg_base.best_criteria[roc]
     cfg_base.model_name = "lgb"
     base_exp_name = cfg_base.exp_name
+    cfg_base.exp_name_step4 = base_exp_name
 
     if not os.path.exists(cfg_base.save_dir):
         os.makedirs(cfg_base.save_dir)
@@ -518,7 +519,7 @@ if __name__ == "__main__":
 
                 # if score is exist :
                 print(f"\n\n{'=' * 60}")
-                print(f"!! Step 4 !!")
+                print(f"!! {cfg.exp_name} !!")
                 print(f"dataset : {dataSet}")
                 print(f"station : {cfg.station}")
                 print(f"site : {pred_hour}")
@@ -549,7 +550,7 @@ if __name__ == "__main__":
                     "residual",
                     "TWH",
                 ]:
-                    print(f"current process : {target}")
+                    print(f"current process : {target}\n")
                     # draw1 : 24시간 별 예측 성능 막대그래프
                     rmse_list = []
                     corr_list = []
@@ -806,6 +807,7 @@ if __name__ == "__main__":
                                 x,
                                 x_ticks,
                                 xticklabels,
+                                y_mohid_future=y_mohid_future,
                                 tide_astronomical=timeSeries_tideAstro,
                                 timeSeries_kma=timeSeries_kma_whole,
                             )

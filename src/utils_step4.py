@@ -1,3 +1,5 @@
+import os
+
 import pandas as pd
 import numpy as np
 
@@ -7,6 +9,7 @@ from utils_visualize_HTY import (
     plot_score_per_prediciton_3barGraph,
     plot_score_per_prediciton_4barGraph,
 )
+from Step1_preprocessing_utils import get_Xlag_Xfuture
 
 
 def step4_plot_score_per_prediciton_3barGraph(
@@ -326,7 +329,7 @@ def step4_plot_score_per_prediciton_3or4barGraph(
                 infos[name].append(score_gt_kma["rmse"])
             else:
                 infos[name].append("dummy")
-            
+
         x = np.arange(len(infos))
         x_ticks = x
         xticklabels = list(infos.keys())
@@ -361,7 +364,7 @@ def step4_plot_score_per_prediciton_3or4barGraph(
             data3_label="ASTRO",
             data4_label="KMA" if event == TYPHOON else None,
             figsize=(12, 8),
-            fontweight="bold", # FIXME fontweight가 전혀 안먹음. string이던 integer든
+            fontweight="bold",  # FIXME fontweight가 전혀 안먹음. string이던 integer든
             x_ticks=x_ticks,
             xticklabels=xticklabels,
             xtick_fontsize=20,
@@ -385,3 +388,73 @@ def step4_plot_score_per_prediciton_3or4barGraph(
             save_path=save_path,
         )
         # print(infos)
+
+
+def replace_yhat_with_NM(cfg: OmegaConf, X: pd.DataFrame, when_NM_replace_AIpred: dict):
+    # X에는 하나의 feature에 대한 lag, future infer정보가 들어간다.
+
+    col_name = X.filter(like="lag01").columns[0].split("_")[0]
+    feat = col_name.split("-")[0]
+    site_idx = int(col_name[-1]) - 1
+    nm_model = "CWW3" if feat == "wh" else "WRF"
+
+    flist = os.listdir(f"data/수치모델/processed/")
+    files = [f for f in flist if f"{nm_model}_{cfg.station}" in f and feat in f]
+    site = files[site_idx].split("_")[2]
+
+    # 수치모델 읽어오기
+    df_nm = pd.read_csv(
+        f"data/수치모델/processed/{nm_model}_{cfg.station}_{site}_{feat}.csv",
+        index_col="Unnamed: 0",
+    )
+    df_nm.index = pd.to_datetime(df_nm.index)
+
+    if feat == "wh":
+        new_idx = pd.date_range(df_nm.index[0], df_nm.index[-1], freq="60T")
+        nm_tmp_interp = pd.DataFrame(index=new_idx, columns=df_nm.columns)
+        nm_tmp_interp.loc[df_nm.index] = df_nm.values
+        nm_tmp_interp = nm_tmp_interp.astype(float)
+        nm_tmp_interp.interpolate("linear", axis=0, inplace=True, limit=3)
+        df_nm = nm_tmp_interp.copy()
+
+    idx_original = df_nm.index
+    # X = X.loc[intersection]
+
+    # nm_tmp로 미리 future df만들고,
+    # 미래 자료는 낮은 index부터 높은 index가 시간순서에 맞음
+    df_nm_dummy = pd.concat(
+        [
+            df_nm.shift(periods=-pred, freq="60T").add_suffix(f"_future{pred:02d}")
+            for pred in cfg.pred_hour_decoded
+        ],
+        axis=1,  # column이 늘어남
+    )
+
+    df_nm_dummy.loc[idx_original[-1]] = np.nan
+
+    not_exis_idx = df_nm.index.difference(df_nm_dummy.index)
+    nm_future = df_nm_dummy.loc[idx_original.difference(not_exis_idx)]
+    for idx in not_exis_idx:
+        nm_future.loc[idx] = np.nan
+    nm_future.sort_index(inplace=True)
+
+    assert (
+        nm_future.index != df_nm.index
+    ).sum() == 0, "index processing has some bug !!!"
+
+    # X랑 nm_future의 조합할 차례
+    # numerical model, X의 intersection
+    itsct = nm_future.index.intersection(X.index)
+    nm_future2 = nm_future.loc[itsct]
+
+    # when_NM_replace_AIpred에 해당하는 숫자의 future부터
+    when = when_NM_replace_AIpred[f"{cfg.station}-{site}-{feat}"]
+
+    # 값을 덮어쓴다
+    for i in range(when, 25):
+        # nan인 시간은 덮어씌우지 않는다
+        mask = ~nm_future2.loc[itsct, nm_future2.columns[i - 1]].isna()
+        X.loc[
+            itsct[mask], f"{feat}-buoyKMA{site_idx + 1}_future{i:02d}_infer"
+        ] = nm_future2.loc[itsct[mask], nm_future2.columns[i - 1]].values
+    return X

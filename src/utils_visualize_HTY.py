@@ -511,10 +511,12 @@ def draw_time_indices_obs_pred_and_others(
     x,
     x_ticks,
     xticklabels,
+    y_mohid_future: pd.DataFrame = None,
     tide_astronomical: pd.DataFrame = None,
     timeSeries_kma: pd.DataFrame = None,
 ):
     before_time = None
+    tide_astronomical_in_cm = tide_astronomical * 100
 
     if flag == "ordinary":
         timeSeries_gt = timeSeries_gt[::100]
@@ -527,8 +529,8 @@ def draw_time_indices_obs_pred_and_others(
 
         timeSeries_gt = timeSeries_gt.loc[itsct2]
         timeSeries_infer = timeSeries_infer.loc[itsct2]
-        tide_astronomical = tide_astronomical.loc[itsct2] * 100
-        timeSeries_kma = timeSeries_kma.loc[itsct2] * 100
+        tide_astronomical_in_cm = tide_astronomical_in_cm.loc[itsct2]
+        timeSeries_kma_in_cm = timeSeries_kma.loc[itsct2] * 100
         legend_ncols += 2
 
     for i, time_idx in enumerate(timeSeries_gt.index):
@@ -554,22 +556,8 @@ def draw_time_indices_obs_pred_and_others(
         flag_kor = flag_kor_dict[flag]
 
         # convert m to cm
-        gt = timeSeries_gt.loc[time_idx] * 100
-        infer = timeSeries_infer.loc[time_idx] * 100
-
-        value = np.max([infer.abs().max(), gt.abs().max()])
-
-        if target == "residual":
-            if value <= 50:
-                y_range = [-51.0, 51.0]
-            elif value <= 100:
-                y_range = [-101.0, 101.0]
-            elif value <= 150:
-                y_range = [-151.0, 151.0]
-            else:
-                y_range = None
-        else:
-            y_range = None
+        gt_in_cm = timeSeries_gt.loc[time_idx] * 100
+        infer_in_cm = timeSeries_infer.loc[time_idx] * 100
 
         if target == "residual":
             target_kor = "조위잔차"
@@ -577,10 +565,10 @@ def draw_time_indices_obs_pred_and_others(
             target_kor = "총수위"
 
         if target == "TWH":
-            data_other1 = tide_astronomical.loc[time_idx]
+            data_other1 = tide_astronomical_in_cm.loc[time_idx]
             label_other_name1 = "Tide_Astronomical"
 
-            data_other2 = timeSeries_kma.loc[time_idx]
+            data_other2 = timeSeries_kma_in_cm.loc[time_idx]
             label_other_name2 = "KMA"
 
             if len(data_other1) == 0:
@@ -595,13 +583,47 @@ def draw_time_indices_obs_pred_and_others(
             data_other2 = None
             label_other_name2 = None
 
+        # mohid 그리기위한 전처리
+        if time_idx in y_mohid_future.index:
+            mohid_in_cm = y_mohid_future.loc[time_idx] * 100
+
+            if target == "residual":
+                try:
+                    mohid_in_cm -= tide_astronomical_in_cm.loc[time_idx].values
+                except:
+                    print("error of 'mohid -= tide_astronomical.loc[time_idx]' ")
+            legend_ncols += 1
+            label_other_name3 = "MOHID"
+        else:
+            mohid_in_cm = None
+            label_other_name3 = None
+
+
+        value = np.max([infer_in_cm.abs().max(), gt_in_cm.abs().max()])
+        if mohid_in_cm is not None:
+            value = np.max([value, mohid_in_cm.abs().max()])
+
+        if target == "residual":
+            if value <= 50:
+                y_range = [-51.0, 51.0]
+            elif value <= 100:
+                y_range = [-101.0, 101.0]
+            elif value <= 150:
+                y_range = [-151.0, 151.0]
+            else:
+                y_range = None
+        else:
+            y_range = None
+
         draw_time_series_data_and_save(
-            gt,
-            infer,
+            gt_in_cm,
+            infer_in_cm,
             data_other1=data_other1,
             label_other_name1=label_other_name1,
             data_other2=data_other2,
             label_other_name2=label_other_name2,
+            data_other3=mohid_in_cm,
+            label_other_name3=label_other_name3,
             x=x,
             y_range=y_range,
             suptitle=f"{cfg.station}_{time_idx}\n{flag_kor} {target_kor}",
@@ -624,6 +646,7 @@ def draw_time_indices_obs_pred_and_others(
             scatter_marker1="d",
             scatter_marker2="x",
             scatter_marker3="o",
+            scatter_marker4="*",
             save_path=save_path,
             # y_range=Y_RANGE[target],
             # legend_loc = "upper center"
@@ -707,7 +730,7 @@ def plot_score_per_prediciton_time_1barGraph(
 
     # FIXME for loop 돌면서 axs 하나 완성하는 함수 계속 호출해서 모든 subplot완성하게 가능함.
     rects1 = axs[1].bar(
-        x - bar_width * 1.0,
+        x,
         data2_ai,
         bar_width,
         label=data1_label,
@@ -789,21 +812,21 @@ def plot_score_per_prediciton_4barGraph(
     bar_position_adjustor = 1.5 if data4_or_none is not None else 1.3
     bar_position_adjustor2 = 0.5 if data4_or_none is not None else 0
 
-    rects1 = axs.bar(
-        x - bar_width * bar_position_adjustor,
-        data1,
-        bar_width,
-        label=data1_label,
-        color=color1,
-        alpha=1.0,
-        zorder=10.0,
-    )
     rects2 = axs.bar(
         x - bar_width * bar_position_adjustor2,
         data2,
         bar_width,
         label=data2_label,
         color=color2,
+        alpha=1.0,
+        zorder=10.0,
+    )
+    rects1 = axs.bar(
+        x - bar_width * bar_position_adjustor,
+        data1,
+        bar_width,
+        label=data1_label,
+        color=color1,
         alpha=1.0,
         zorder=10.0,
     )
@@ -1210,6 +1233,7 @@ def draw_time_series_data_and_save(
     data_infer: pd.DataFrame,
     data_other1: pd.DataFrame = None,
     data_other2: pd.DataFrame = None,
+    data_other3: pd.DataFrame = None,
     x: np.ndarray = None,
     title: str = "",
     x_label_name: str = None,
@@ -1218,6 +1242,7 @@ def draw_time_series_data_and_save(
     label_infer_name: str = None,
     label_other_name1: str = None,
     label_other_name2: str = None,
+    label_other_name3: str = None,
     figsize: tuple = (10, 3),
     legend_bbox_to_anchor: tuple = (0.5, 1.04),
     legend_ncols: int = 1,
@@ -1240,6 +1265,7 @@ def draw_time_series_data_and_save(
     scatter_marker1: str = "d",
     scatter_marker2: str = "X",
     scatter_marker3: str = "o",
+    scatter_marker4: str = "*",
     save_path: str = "./default_image_name.jpg",
 ) -> None:
     fig, axs = plt.subplots(nrows=1, figsize=figsize)  # , sharex=True
@@ -1287,6 +1313,17 @@ def draw_time_series_data_and_save(
             c="green",
             s=dot_size,
             marker=scatter_marker3,
+            zorder=zorder_scatter,
+        )
+
+    if data_other3 is not None:
+        axs.scatter(
+            x,
+            data_other3,
+            label=f"{label_other_name3}",
+            c="peru",
+            s=dot_size,
+            marker=scatter_marker4,
             zorder=zorder_scatter,
         )
 

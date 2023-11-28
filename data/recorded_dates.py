@@ -130,6 +130,29 @@ ORDINARY = [
     ("2022-01-01 00:00:00", "2022-12-31 23:59:00"),
 ]
 
+when_NM_replace_AIpred = {
+    "Incheon-덕적도-ap" : 3,
+    "Incheon-덕적도-wh" : 4,
+    "Incheon-덕적도-ws" : 8,
+    "Incheon-외연도-ap" : 4,
+    "Incheon-외연도-wh" : 3,
+    "Incheon-외연도-ws" : 7,
+
+    "Janghang-외연도-ap" : 4,
+    "Janghang-외연도-wh" : 2,
+    "Janghang-외연도-ws" : 7,
+    "Janghang-칠발도-ap" : 2,
+    "Janghang-칠발도-wh" : 9,
+    "Janghang-칠발도-ws" : 11,
+
+    "Tongyeong-거제도-ap" : 2,
+    "Tongyeong-거제도-wh" : 10,
+    "Tongyeong-거제도-ws" : 8,
+    "Tongyeong-거문도-ap" : 3,
+    "Tongyeong-거문도-wh" : 3,
+    "Tongyeong-거문도-ws" : 8,
+}
+
 FAKE_RAIN = [
     0,
     0,
