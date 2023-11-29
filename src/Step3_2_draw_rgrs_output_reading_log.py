@@ -608,6 +608,14 @@ def visualize_using_log(
     )
     cfg.model_name = best_model_name
 
+    # #TODO 민기씨 모델 전달용
+    # import shutil
+    # shutil.copy(
+    #     f"{study_path_to_date}/model_{cfg.site}.h5", 
+    #     f"data/processed/step2_meta/models/reproduce_{cfg.station}_{cfg.site}_{cfg.pred_feature}.h5"
+    #     )
+    # return
+
     # assert best_value > 0, "f1 score is strange T_T"
     if best_model_name is None:
         print("best model name is strange !!!")
@@ -939,4 +947,5 @@ if __name__ == "__main__":
                     df_record = visualize_using_log(cfg, roc, df_record)
 
     print(df_record)
-    df_record.to_csv(f"results/summary_{cfg.exp_name}.csv", encoding="euc-kr")
+    if df_record is not None:
+        df_record.to_csv(f"results/summary_{cfg.exp_name}.csv", encoding="euc-kr")

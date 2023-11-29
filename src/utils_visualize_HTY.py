@@ -566,10 +566,10 @@ def draw_time_indices_obs_pred_and_others(
 
         if target == "TWH":
             data_other1 = tide_astronomical_in_cm.loc[time_idx]
-            label_other_name1 = "Tide_Astronomical"
+            label_other_name1 = "예측천문조"
 
             data_other2 = timeSeries_kma_in_cm.loc[time_idx]
-            label_other_name2 = "KMA"
+            label_other_name2 = "기상청총수위"
 
             if len(data_other1) == 0:
                 data_other1 = None
@@ -597,7 +597,6 @@ def draw_time_indices_obs_pred_and_others(
         else:
             mohid_in_cm = None
             label_other_name3 = None
-
 
         value = np.max([infer_in_cm.abs().max(), gt_in_cm.abs().max()])
         if mohid_in_cm is not None:
@@ -643,6 +642,11 @@ def draw_time_indices_obs_pred_and_others(
             zorder_plot=0,
             zorder_scatter=10,
             plot_marker="--^",
+            groundTruth_color="r",
+            line_color="black",
+            scatter_color1="b",
+            scatter_color2="green",
+            scatter_color3="peru",
             scatter_marker1="d",
             scatter_marker2="x",
             scatter_marker3="o",
@@ -654,6 +658,93 @@ def draw_time_indices_obs_pred_and_others(
         )
 
         before_time = time_idx
+
+
+def plot_barGraph(
+    x: list,
+    data: list,
+    data_label: str = "",
+    y_label: str = "???",
+    figsize: tuple = (10, 7),
+    subplot_share_X: bool = True,
+    fontweight: str = "bold",
+    color_data1: str = "black",
+    bar_width: float = 0.35,  # the width of the bars
+    annotate_bar_label: bool = False,
+    annotate_fontsize: int = 10,
+    legend_bbox_to_anchor: tuple = (0.0, 1.04),
+    legend_ncols: int = 1,
+    legend_mode: str = "expand",
+    legend_loc: str = "center left",
+    legend_fontsize: int = 15,
+    x_ticks: list = None,
+    xticklabels: list = None,
+    xtick_fontsize: int = 10,
+    ytick_fontsize: int = 10,
+    xtick_rotation: float = 0.0,
+    y_range1: tuple = None,
+    ylabel_size: int = 10,
+    suptitle: str = "",
+    suptitle_size: int = 10,
+    save_path: str = "./default_image_name.jpg",
+    dpi: int = 100,
+):
+    def autolabel(rects, ax, annotate_fontsize, fontweight):
+        """Attach a text label above each bar in *rects*, displaying its height."""
+        for i, rect in enumerate(rects):
+            height = rect.get_height()
+            ax.annotate(
+                f"{height :.2f}",
+                xy=(rect.get_x() + rect.get_width() / 2, height),
+                xytext=(0, 3),  # 3 points vertical offset
+                textcoords="offset points",
+                ha="center",
+                va="bottom",
+                fontsize=annotate_fontsize,
+                fontweight=fontweight,
+            )
+
+    fig, axs = plt.subplots(1, 1, figsize=figsize)  # sharex=subplot_share_X
+    # axs.set_title("rmse, r2 plot")
+    rects1 = axs.bar(
+        x,
+        data,
+        bar_width,
+        label=data_label,
+        color=color_data1,
+        alpha=1.0,
+        zorder=10.0,
+    )
+
+    if annotate_bar_label:
+        autolabel(rects1, axs, annotate_fontsize, fontweight)
+
+    axs.set_ylabel(y_label, fontsize=ylabel_size)
+    axs.set_ylim(y_range1)
+    axs.legend(
+        bbox_to_anchor=legend_bbox_to_anchor,
+        loc=legend_loc,
+        ncol=legend_ncols,
+        mode=legend_mode,
+        fontsize=legend_fontsize,
+    ).set_zorder(20)
+
+    axs.grid(which="major", linestyle="-", linewidth="1.", color="gray")
+    axs.grid(which="minor", linestyle=":", linewidth="0.1", color="black")
+    axs.minorticks_on()
+    axs.yaxis.set_tick_params(labelsize=ytick_fontsize)
+    axs.set_xticks(x_ticks)
+    axs.set_xticklabels(
+        xticklabels,
+        fontsize=xtick_fontsize,
+        rotation=xtick_rotation,
+        fontweight=fontweight,
+    )  #
+
+    plt.suptitle(suptitle, fontsize=suptitle_size)
+    fig.tight_layout()
+    plt.savefig(save_path, dpi=dpi)
+    plt.close()
 
 
 def plot_score_per_prediciton_time_1barGraph(
@@ -775,6 +866,7 @@ def plot_score_per_prediciton_4barGraph(
     bar_width: float = 0.35,  # the width of the bars
     annotate_bar_label: bool = True,
     annotate_fontsize: int = 10,
+    yrange: tuple = None,
     ylabel: str = "RMSE (cm)",
     ylabel_size: int = 20,
     legend_bbox_to_anchor: tuple = (0.0, 1.04),
@@ -789,12 +881,17 @@ def plot_score_per_prediciton_4barGraph(
     xtick_rotation: float = 0.0,
     suptitle: str = "",
     suptitle_size: int = 10,
+    do_not_label_index: list = [],
     save_path: str = "./default_image_name.jpg",
     dpi: int = 100,
 ):
-    def autolabel(rects, ax, annotate_fontsize, fontweight):
+    def autolabel(
+        rects, ax, annotate_fontsize, fontweight, do_not_label_index: list = []
+    ):
         """Attach a text label above each bar in *rects*, displaying its height."""
-        for rect in rects:
+        for i, rect in enumerate(rects):
+            if i in do_not_label_index:
+                continue
             height = rect.get_height()
             ax.annotate(
                 f"{height :.2f}",
@@ -812,15 +909,6 @@ def plot_score_per_prediciton_4barGraph(
     bar_position_adjustor = 1.5 if data4_or_none is not None else 1.3
     bar_position_adjustor2 = 0.5 if data4_or_none is not None else 0
 
-    rects2 = axs.bar(
-        x - bar_width * bar_position_adjustor2,
-        data2,
-        bar_width,
-        label=data2_label,
-        color=color2,
-        alpha=1.0,
-        zorder=10.0,
-    )
     rects1 = axs.bar(
         x - bar_width * bar_position_adjustor,
         data1,
@@ -830,8 +918,23 @@ def plot_score_per_prediciton_4barGraph(
         alpha=1.0,
         zorder=10.0,
     )
+
+    rects2 = axs.bar(
+        x - bar_width * bar_position_adjustor2,
+        data2,
+        bar_width,
+        label=data2_label,
+        color=color2,
+        alpha=1.0,
+        zorder=10.0,
+    )
+
+    if data4_or_none is not None:
+        rects3_position = x + bar_width * bar_position_adjustor2
+    else:
+        rects3_position = x + bar_width * bar_position_adjustor
     rects3 = axs.bar(
-        x + bar_width * bar_position_adjustor2,
+        rects3_position,
         data3,
         bar_width,
         label=data3_label,
@@ -839,6 +942,7 @@ def plot_score_per_prediciton_4barGraph(
         alpha=1.0,
         zorder=10.0,
     )
+
     if data4_or_none is not None:
         rects4 = axs.bar(
             x + bar_width * bar_position_adjustor,
@@ -851,14 +955,38 @@ def plot_score_per_prediciton_4barGraph(
         )
 
     if annotate_bar_label:
-        autolabel(rects1, axs, annotate_fontsize, fontweight)
-        autolabel(rects2, axs, annotate_fontsize, fontweight)
-        autolabel(rects3, axs, annotate_fontsize, fontweight)
+        autolabel(
+            rects1,
+            axs,
+            annotate_fontsize,
+            fontweight,
+            do_not_label_index=do_not_label_index,
+        )
+        autolabel(
+            rects2,
+            axs,
+            annotate_fontsize,
+            fontweight,
+            do_not_label_index=do_not_label_index,
+        )
+        autolabel(
+            rects3,
+            axs,
+            annotate_fontsize,
+            fontweight,
+            do_not_label_index=do_not_label_index,
+        )
         if data4_or_none is not None:
-            autolabel(rects4, axs, annotate_fontsize, fontweight)
+            autolabel(
+                rects4,
+                axs,
+                annotate_fontsize,
+                fontweight,
+                do_not_label_index=do_not_label_index,
+            )
 
     axs.set_ylabel(ylabel, fontsize=ylabel_size, fontweight=fontweight)
-    # axs[0].set_ylim(y_range)
+    axs.set_ylim(yrange)
     axs.legend(
         bbox_to_anchor=legend_bbox_to_anchor,
         ncol=legend_ncols,
@@ -1253,7 +1381,6 @@ def draw_time_series_data_and_save(
     xticklabels: list = None,
     dpi: int = 100,
     dot_size: float = 10,
-    line_color: str = "black",
     line_alpha: float = 1.0,
     line_width: float = 1.5,
     zorder_plot: int = 0,
@@ -1262,6 +1389,11 @@ def draw_time_series_data_and_save(
     suptitle: str = "",
     suptitle_size: int = 10,
     plot_marker: str = "--^",
+    groundTruth_color: str = "r",
+    line_color: str = "black",
+    scatter_color1: str = "b",
+    scatter_color2: str = "grean",
+    scatter_color3: str = "peru",
     scatter_marker1: str = "d",
     scatter_marker2: str = "X",
     scatter_marker3: str = "o",
@@ -1274,6 +1406,15 @@ def draw_time_series_data_and_save(
     axs.set_xlabel(x_label_name)
     axs.set_ylabel(y_label_name)
 
+    axs.scatter(
+        x,
+        data_gt,
+        label=f"{label_gt_name}",
+        c=groundTruth_color,
+        s=dot_size * 2,
+        marker=scatter_marker1,
+        zorder=zorder_scatter,
+    )
     axs.plot(
         x,
         data_infer,
@@ -1284,22 +1425,13 @@ def draw_time_series_data_and_save(
         linewidth=line_width,
         zorder=zorder_plot,
     )
-    axs.scatter(
-        x,
-        data_gt,
-        label=f"{label_gt_name}",
-        c="r",
-        s=dot_size * 2,
-        marker=scatter_marker1,
-        zorder=zorder_scatter,
-    )
 
     if data_other1 is not None:
         axs.scatter(
             x,
             data_other1,
             label=f"{label_other_name1}",
-            c="b",
+            c=scatter_color1,
             s=dot_size * 2,
             marker=scatter_marker2,
             zorder=zorder_scatter,
@@ -1310,7 +1442,7 @@ def draw_time_series_data_and_save(
             x,
             data_other2,
             label=f"{label_other_name2}",
-            c="green",
+            c=scatter_color2,
             s=dot_size,
             marker=scatter_marker3,
             zorder=zorder_scatter,
@@ -1321,7 +1453,7 @@ def draw_time_series_data_and_save(
             x,
             data_other3,
             label=f"{label_other_name3}",
-            c="peru",
+            c=scatter_color3,
             s=dot_size,
             marker=scatter_marker4,
             zorder=zorder_scatter,

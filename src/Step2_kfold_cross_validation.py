@@ -319,15 +319,17 @@ def evaluate_kfoldCV_ML(
             )  # returning-a-view-versus-a-copy warining없애려고 이짓 함...
             X_obs = pd.concat([X_obs, typhoon_info], axis=1)
 
-        # TODO: 민기씨한테 자료 전달할때 쓰는 코드
-        if "reproduce" in cfg.exp_name:
-            X_obs.to_csv(
-                f"/home/sdh/HTY/data/processed/step2_meta/reproduce_{cfg.station}.csv"
-            )
-        else:
-            X_obs.to_csv(
-                f"/home/sdh/HTY/data/processed/step2_meta/predict_{cfg.station}.csv"
-            )
+        # # TODO: 민기씨한테 자료 전달할때 쓰는 코드
+        # if "reproduce" in cfg.exp_name:
+        #     X_obs.to_csv(
+        #         f"/home/sdh/HTY/data/processed/step2_meta/reproduce_{cfg.station}.csv"
+        #     )
+        # else:
+        #     X_obs.to_csv(
+        #         f"/home/sdh/HTY/data/processed/step2_meta/predict_{cfg.station}.csv"
+        #     )
+        # return df_debug, {cfg.best_criteria: 0}, obs_infer_allCV, None
+    
 
         # fit 과정에 사용할 값들 적용
         fit_params["sample_weight"] = class_weight[train_idx]

@@ -3,14 +3,14 @@
 # TODO: pred를 모두 infer로 바꾸기
 
 is_singlerun: false
-# exp_name: predict_HeadOnce_noWP_weightThresh30_typhoonV2  # predict / reproduce / obsNMresidual
-# exp_name: step4_weightThresh30_typhoonV2_replaceObs2NM  # predict / reproduce / obsNMresidual / obsNM
+# exp_name: reproduce_HeadOnce_noWP_weightThresh30_typhoonV2  # predict / reproduce / obsNMresidual
 exp_name: step4_weightThresh30_typhoonV2  # predict / reproduce / obsNMresidual / obsNM
+# exp_name: step4_weightThresh30_typhoonV2_replaceObs2NM  # predict / reproduce / obsNMresidual / obsNM
 # FIXME: experiment name
 
 gpu_index: 1 #FIXME:
 
-on_debug: false  # FIXME:  
+on_debug: true  # FIXME:  
 debug_N_trial: 1
 # debug면 dl train, val 횟수 1회씩, n_trials 2회로 바꿈.
 

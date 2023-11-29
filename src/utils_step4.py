@@ -6,169 +6,11 @@ import numpy as np
 from omegaconf import OmegaConf
 from utils_metrics import calculate_metrics_regression
 from utils_visualize_HTY import (
+    plot_barGraph,
     plot_score_per_prediciton_3barGraph,
     plot_score_per_prediciton_4barGraph,
 )
 from Step1_preprocessing_utils import get_Xlag_Xfuture
-
-
-def step4_plot_score_per_prediciton_3barGraph(
-    cfg: OmegaConf,
-    target: str,
-    y_mohid_future,
-    TWH_gt_whole,
-    residual_gt_whole,
-    residual_infer_whole,
-    TYPHOON,
-    METEO,
-    TOHT,
-    RIVER_HIGH,
-    ORDINARY,
-    TYPHOON_NAMES,
-):
-    # 천문조를 더할거냐 말거냐를 처리해줘야함 !
-    # MOHID는 이미 천문조 더할걸 가정한 값이므로,
-    # residual 분석단계라면 천문조 빼줘야함.
-    itsct_mohid_ai = y_mohid_future.index.intersection(residual_gt_whole.index)
-    TWH_gt_whole = TWH_gt_whole.loc[itsct_mohid_ai]
-    residual_gt_whole = residual_gt_whole.loc[itsct_mohid_ai]
-    residual_infer_whole = residual_infer_whole.loc[itsct_mohid_ai]
-    y_mohid_future = y_mohid_future.loc[itsct_mohid_ai]
-
-    timeSeries_tideAstro_whole = TWH_gt_whole.copy()
-    timeSeries_tideAstro_whole[:] = TWH_gt_whole.values - residual_gt_whole.values
-
-    if target == "residual":
-        timeSeries_gt_whole = residual_gt_whole.copy()
-        timeSeries_infer_whole = residual_infer_whole.copy()
-        y_mohid_future[:] = y_mohid_future.values - timeSeries_tideAstro_whole.values
-    else:
-        timeSeries_gt_whole = TWH_gt_whole.copy()
-
-        timeSeries_infer_whole = residual_infer_whole.copy()
-        timeSeries_infer_whole[:] = (
-            timeSeries_infer_whole.values + timeSeries_tideAstro_whole.values
-        )
-
-    # final 그림
-    for event_name, event_name_kor, event in zip(
-        ["TYPHOON", "METEO", "TOHT", "RIVER_HIGH", "ORDINARY"],
-        ["태풍", "기상해일", "백중사리", "강수위", "평상시"],
-        [TYPHOON, METEO, TOHT, RIVER_HIGH, ORDINARY],
-    ):
-        if event_name == "RIVER_HIGH" and cfg.station != "Janghang":
-            continue
-
-        infos = {}
-        # event 모두 통째로 보는게 아니라, 개개 사건별로 보는것이므로,
-        # 다시 시기를 일일이 불러와서 계산하는것임.
-        for i, (t1, t2) in enumerate(event):
-            year = t1.split("-")[0]
-
-            if event == TYPHOON:
-                name = f"{TYPHOON_NAMES[i]}({year})"
-            elif event == METEO:
-                name = f"기상해일({year})"
-            elif event == TOHT:
-                name = f"백중사리({year})"
-            elif event == RIVER_HIGH:
-                name = f"강수위({year})"
-            elif event == ORDINARY:
-                name = f"평상시({year})"
-
-            indices = pd.date_range(t1, t2, freq="60T")
-
-            itsct = y_mohid_future.index.intersection(indices)
-
-            if len(itsct) == 0:
-                continue
-
-            gt = timeSeries_gt_whole.loc[itsct]
-            infer = timeSeries_infer_whole.loc[itsct]
-            mohid = y_mohid_future.loc[itsct]
-            astro = timeSeries_tideAstro_whole.loc[itsct]
-
-            mask = (
-                gt.isna().any(axis=1)
-                | infer.isna().any(axis=1)
-                | mohid.isna().any(axis=1)
-                | astro.isna().any(axis=1)
-            )
-
-            if len(gt) == sum(mask):  # all data includes nan
-                continue
-
-            score_gt_ai = calculate_metrics_regression(
-                obs=gt[~mask], infer=infer[~mask]
-            )
-            score_gt_mohid = calculate_metrics_regression(
-                obs=gt[~mask], infer=mohid[~mask]
-            )
-            score_gt_astro = calculate_metrics_regression(
-                obs=TWH_gt_whole.loc[itsct][~mask],
-                infer=astro[~mask],
-            )
-
-            infos.update(
-                {
-                    name: [
-                        score_gt_ai["rmse"],
-                        score_gt_mohid["rmse"],
-                        score_gt_astro["rmse"],
-                    ]
-                }
-            )
-
-        x = np.arange(len(infos))
-        x_ticks = x
-        xticklabels = list(infos.keys())
-        rmses_ai = [val1 for val1, _, _ in infos.values()]
-        rmses_mohid = [val2 for _, val2, _ in infos.values()]
-        rmses_astro = [val3 for _, _, val3 in infos.values()]
-
-        # sort ascending years
-        sort_idx = np.argsort([int(item[-5:-1]) for item in list(infos.keys())])
-        xticklabels = [xticklabels[idx] for idx in sort_idx]
-        rmses_ai = [rmses_ai[idx] for idx in sort_idx]
-        rmses_mohid = [rmses_mohid[idx] for idx in sort_idx]
-        rmses_astro = [rmses_astro[idx] for idx in sort_idx]
-
-        save_path = (
-            f"{cfg.save_dir}/"
-            + f"final_3barPlot{event_name}_{cfg.station}_{target}.jpg"
-        )
-
-        plot_score_per_prediciton_3barGraph(
-            x,
-            np.array(rmses_ai) * 100,
-            np.array(rmses_mohid) * 100,
-            np.array(rmses_astro) * 100,
-            figsize=(12, 7),
-            data1_label="AI",
-            data2_label="MOHID",
-            data3_label="ASTRO",
-            x_ticks=x_ticks,
-            xticklabels=xticklabels,
-            xtick_fontsize=15,
-            xtick_rotation=90,
-            ytick_fontsize=15,
-            color1="navajowhite",
-            color2="silver",
-            color3="lavender",
-            bar_width=0.2,
-            annotate_fontsize=12,
-            ylabel="RMSE (cm)",
-            ylabel_size=20,
-            legend_bbox_to_anchor=(0.5, 1.07),
-            legend_ncols=3,
-            legend_mode=None,
-            legend_loc="center",
-            legend_fontsize=15,
-            suptitle=f"{cfg.station} {event_name_kor}",
-            suptitle_size=20,
-            save_path=save_path,
-        )
-        # print(infos)
 
 
 def read_KMA_TWH_outputs() -> pd.DataFrame:
@@ -192,6 +34,75 @@ def read_KMA_TWH_outputs() -> pd.DataFrame:
     df_KMA_TWH["TWH_KMA_Tongyeong"] = df3["TOTAL"]
 
     return df_KMA_TWH
+
+
+def plot_max_residual_bargraph_each_typhoon(
+    cfg: OmegaConf,
+    residual_gt_whole,
+    TYPHOON,
+    TYPHOON_NAMES,
+):
+    infos = {}
+    for i, (t1, t2) in enumerate(TYPHOON):
+        indices = pd.date_range(t1, t2, freq="60T")
+
+        itsct = residual_gt_whole.index.intersection(indices)
+
+        if len(itsct) == 0:
+            continue
+
+        residuals_tmp_in_cm = (
+            residual_gt_whole.filter(like="residual_gt").loc[itsct] * 100
+        )
+
+        year = t1.split("-")[0]
+        name = f"{TYPHOON_NAMES[i]}({year})"
+
+        infos.update({name: residuals_tmp_in_cm.iloc[0].max()})
+
+    x = np.arange(len(infos))
+    x_ticks = x
+    xticklabels = list(infos.keys())
+    values = [val1 for val1 in infos.values()]
+
+    # sort ascending years
+    sort_idx = np.argsort([int(item[-5:-1]) for item in list(infos.keys())])
+    xticklabels = [xticklabels[idx] for idx in sort_idx]
+    values = [values[idx] for idx in sort_idx]
+
+    save_path = f"{cfg.save_dir}/typhoon_maxResidual_{cfg.station}.jpg"
+    if cfg.station == "Incheon":
+        suptitle = f"인천 태풍"
+    elif cfg.station == "Janghang":
+        suptitle = f"장항 태풍"
+    elif cfg.station == "Tongyeong":
+        suptitle = f"통영 태풍"
+
+    plot_barGraph(
+        x,
+        values,
+        data_label="예측천문조 잔차",
+        figsize=(12, 8),
+        fontweight="bold",  # FIXME fontweight가 전혀 안먹음. string이던 integer든
+        x_ticks=x_ticks,
+        xticklabels=xticklabels,
+        xtick_fontsize=20,
+        xtick_rotation=90,
+        ytick_fontsize=20,
+        color_data1="b",
+        bar_width=0.2,
+        annotate_fontsize=20,
+        y_label="예측천문조 잔차 (cm)",
+        ylabel_size=20,
+        legend_bbox_to_anchor=(0.5, 1.07),
+        legend_ncols=1,
+        legend_mode=None,
+        legend_loc="center",
+        legend_fontsize=20,
+        suptitle=suptitle,
+        suptitle_size=25,
+        save_path=save_path,
+    )
 
 
 def step4_plot_score_per_prediciton_3or4barGraph(
@@ -227,31 +138,35 @@ def step4_plot_score_per_prediciton_3or4barGraph(
             print("No data for step4_plot_score_per_prediciton_4barGraph !!!")
             return
 
-        # 여기서 변수 자체를 바꾸지만, 외부 호출자의 TWH_gt_whole은 바뀌지 않음.
-        TWH_gt_whole = TWH_gt_whole.loc[itsct_final]
-        residual_gt_whole = residual_gt_whole.loc[itsct_final]
-        residual_infer_whole = residual_infer_whole.loc[itsct_final]
-        y_mohid_future = y_mohid_future.loc[itsct_final]
-        if event == TYPHOON:
-            timeSeries_kma_whole = timeSeries_kma_whole.loc[itsct_final]
+        # 여기서 변수 자체를 바꾸지만, 함수외부 호출자의 TWH_gt_whole은 바뀌지 않음.
+        TWH_gt_whole_select = TWH_gt_whole.loc[itsct_final]
+        residual_gt_whole_select = residual_gt_whole.loc[itsct_final]
+        residual_infer_whole_select = residual_infer_whole.loc[itsct_final]
+        y_mohid_future_select = y_mohid_future.loc[itsct_final]
 
-        timeSeries_tideAstro_whole = TWH_gt_whole.copy()
-        timeSeries_tideAstro_whole[:] = TWH_gt_whole.values - residual_gt_whole.values
+        if event == TYPHOON:
+            timeSeries_kma_whole_select = timeSeries_kma_whole.loc[itsct_final]
+
+        timeSeries_tideAstro_whole = TWH_gt_whole_select.copy()
+        timeSeries_tideAstro_whole[:] = (
+            TWH_gt_whole_select.values - residual_gt_whole_select.values
+        )
 
         if target == "residual":
-            timeSeries_gt_whole = residual_gt_whole.copy()
-            timeSeries_infer_whole = residual_infer_whole.copy()
-            y_mohid_future[:] = (
-                y_mohid_future.values - timeSeries_tideAstro_whole.values
+            timeSeries_gt_whole = residual_gt_whole_select.copy()
+            timeSeries_infer_whole = residual_infer_whole_select.copy()
+            y_mohid_future_select[:] = (
+                y_mohid_future_select.values - timeSeries_tideAstro_whole.values
             )
             if event == TYPHOON:
-                timeSeries_kma_whole[:] = (
-                    timeSeries_kma_whole.values - timeSeries_tideAstro_whole.values
+                timeSeries_kma_whole_select[:] = (
+                    timeSeries_kma_whole_select.values
+                    - timeSeries_tideAstro_whole.values
                 )
         else:
-            timeSeries_gt_whole = TWH_gt_whole.copy()
+            timeSeries_gt_whole = TWH_gt_whole_select.copy()
 
-            timeSeries_infer_whole = residual_infer_whole.copy()
+            timeSeries_infer_whole = residual_infer_whole_select.copy()
             timeSeries_infer_whole[:] = (
                 timeSeries_infer_whole.values + timeSeries_tideAstro_whole.values
             )
@@ -275,18 +190,18 @@ def step4_plot_score_per_prediciton_3or4barGraph(
 
             indices = pd.date_range(t1, t2, freq="60T")
 
-            itsct = y_mohid_future.index.intersection(indices)
+            itsct = y_mohid_future_select.index.intersection(indices)
 
             if len(itsct) == 0:
                 continue
 
             gt = timeSeries_gt_whole.loc[itsct]
             infer = timeSeries_infer_whole.loc[itsct]
-            mohid = y_mohid_future.loc[itsct]
+            mohid = y_mohid_future_select.loc[itsct]
             astro = timeSeries_tideAstro_whole.loc[itsct]
 
             if event == TYPHOON:
-                kma = timeSeries_kma_whole.loc[itsct]
+                kma = timeSeries_kma_whole_select.loc[itsct]
 
             mask = (
                 gt.isna().any(axis=1)
@@ -310,6 +225,7 @@ def step4_plot_score_per_prediciton_3or4barGraph(
                 obs=TWH_gt_whole.loc[itsct][~mask],
                 infer=astro[~mask],
             )
+
             if event == TYPHOON:
                 score_gt_kma = calculate_metrics_regression(
                     obs=gt[~mask],
@@ -353,6 +269,39 @@ def step4_plot_score_per_prediciton_3or4barGraph(
             + f"final_4barPlot{event_name}_{cfg.station}_{target}.jpg"
         )
 
+        # 예외처리: 통영에 CHANTHU경우는 비어있어도 살리기
+        if cfg.station == "Tongyeong" and event == TYPHOON:
+            rmses_ai.append(0)
+            rmses_mohid.append(0)
+            rmses_astro.append(0)
+            rmses_kma.append(0)
+            x = np.arange(len(infos) + 1)
+            x_ticks = x
+            xticklabels = xticklabels + ["CHANTHU(2021)"]
+            do_not_label_index = [1]
+        elif cfg.station == "Tongyeong" and event == TOHT:
+            rmses_ai.insert(1, 0)
+            rmses_mohid.insert(1, 0)
+            rmses_astro.insert(1, 0)
+            x = np.arange(len(infos) + 1)
+            x_ticks = x
+            xticklabels.insert(1, "백중사리(2021)")
+            do_not_label_index = [1]
+        else:
+            do_not_label_index = []
+
+        # yrange
+        if event == TYPHOON:
+            yrange = (0, 140)
+        elif event == TOHT:
+            yrange = (0, 140)
+        elif event == METEO:
+            yrange = (0, 125)
+        elif event == ORDINARY:
+            yrange = (0, 105)
+        else:
+            yrange = None
+
         plot_score_per_prediciton_4barGraph(
             x,
             np.array(rmses_ai) * 100,
@@ -361,8 +310,8 @@ def step4_plot_score_per_prediciton_3or4barGraph(
             np.array(rmses_kma) * 100 if event == TYPHOON else None,
             data1_label="AI",
             data2_label="MOHID",
-            data3_label="ASTRO",
-            data4_label="KMA" if event == TYPHOON else None,
+            data3_label="예측천문조",
+            data4_label="기상청총수위" if event == TYPHOON else None,
             figsize=(12, 8),
             fontweight="bold",  # FIXME fontweight가 전혀 안먹음. string이던 integer든
             x_ticks=x_ticks,
@@ -376,6 +325,7 @@ def step4_plot_score_per_prediciton_3or4barGraph(
             color4="lightcoral",
             bar_width=0.2,
             annotate_fontsize=20,
+            yrange=yrange,
             ylabel="RMSE (cm)",
             ylabel_size=20,
             legend_bbox_to_anchor=(0.5, 1.07),
@@ -386,6 +336,7 @@ def step4_plot_score_per_prediciton_3or4barGraph(
             suptitle=f"{cfg.station} {event_name_kor}",
             suptitle_size=25,
             save_path=save_path,
+            do_not_label_index=do_not_label_index,
         )
         # print(infos)
 
@@ -458,3 +409,162 @@ def replace_yhat_with_NM(cfg: OmegaConf, X: pd.DataFrame, when_NM_replace_AIpred
             itsct[mask], f"{feat}-buoyKMA{site_idx + 1}_future{i:02d}_infer"
         ] = nm_future2.loc[itsct[mask], nm_future2.columns[i - 1]].values
     return X
+
+
+# def step4_plot_score_per_prediciton_3barGraph(
+#     cfg: OmegaConf,
+#     target: str,
+#     y_mohid_future,
+#     TWH_gt_whole,
+#     residual_gt_whole,
+#     residual_infer_whole,
+#     TYPHOON,
+#     METEO,
+#     TOHT,
+#     RIVER_HIGH,
+#     ORDINARY,
+#     TYPHOON_NAMES,
+# ):
+#     # 천문조를 더할거냐 말거냐를 처리해줘야함 !
+#     # MOHID는 이미 천문조 더할걸 가정한 값이므로,
+#     # residual 분석단계라면 천문조 빼줘야함.
+#     itsct_mohid_ai = y_mohid_future.index.intersection(residual_gt_whole.index)
+#     TWH_gt_whole = TWH_gt_whole.loc[itsct_mohid_ai]
+#     residual_gt_whole = residual_gt_whole.loc[itsct_mohid_ai]
+#     residual_infer_whole = residual_infer_whole.loc[itsct_mohid_ai]
+#     y_mohid_future = y_mohid_future.loc[itsct_mohid_ai]
+
+#     timeSeries_tideAstro_whole = TWH_gt_whole.copy()
+#     timeSeries_tideAstro_whole[:] = TWH_gt_whole.values - residual_gt_whole.values
+
+#     if target == "residual":
+#         timeSeries_gt_whole = residual_gt_whole.copy()
+#         timeSeries_infer_whole = residual_infer_whole.copy()
+#         y_mohid_future[:] = y_mohid_future.values - timeSeries_tideAstro_whole.values
+#     else:
+#         timeSeries_gt_whole = TWH_gt_whole.copy()
+
+#         timeSeries_infer_whole = residual_infer_whole.copy()
+#         timeSeries_infer_whole[:] = (
+#             timeSeries_infer_whole.values + timeSeries_tideAstro_whole.values
+#         )
+
+#     # final 그림
+#     for event_name, event_name_kor, event in zip(
+#         ["TYPHOON", "METEO", "TOHT", "RIVER_HIGH", "ORDINARY"],
+#         ["태풍", "기상해일", "백중사리", "강수위", "평상시"],
+#         [TYPHOON, METEO, TOHT, RIVER_HIGH, ORDINARY],
+#     ):
+#         if event_name == "RIVER_HIGH" and cfg.station != "Janghang":
+#             continue
+
+#         infos = {}
+#         # event 모두 통째로 보는게 아니라, 개개 사건별로 보는것이므로,
+#         # 다시 시기를 일일이 불러와서 계산하는것임.
+#         for i, (t1, t2) in enumerate(event):
+#             year = t1.split("-")[0]
+
+#             if event == TYPHOON:
+#                 name = f"{TYPHOON_NAMES[i]}({year})"
+#             elif event == METEO:
+#                 name = f"기상해일({year})"
+#             elif event == TOHT:
+#                 name = f"백중사리({year})"
+#             elif event == RIVER_HIGH:
+#                 name = f"강수위({year})"
+#             elif event == ORDINARY:
+#                 name = f"평상시({year})"
+
+#             indices = pd.date_range(t1, t2, freq="60T")
+
+#             itsct = y_mohid_future.index.intersection(indices)
+
+#             if len(itsct) == 0:
+#                 continue
+
+#             gt = timeSeries_gt_whole.loc[itsct]
+#             infer = timeSeries_infer_whole.loc[itsct]
+#             mohid = y_mohid_future.loc[itsct]
+#             astro = timeSeries_tideAstro_whole.loc[itsct]
+
+#             mask = (
+#                 gt.isna().any(axis=1)
+#                 | infer.isna().any(axis=1)
+#                 | mohid.isna().any(axis=1)
+#                 | astro.isna().any(axis=1)
+#             )
+
+#             if len(gt) == sum(mask):  # all data includes nan
+#                 continue
+
+#             score_gt_ai = calculate_metrics_regression(
+#                 obs=gt[~mask], infer=infer[~mask]
+#             )
+#             score_gt_mohid = calculate_metrics_regression(
+#                 obs=gt[~mask], infer=mohid[~mask]
+#             )
+#             score_gt_astro = calculate_metrics_regression(
+#                 obs=TWH_gt_whole.loc[itsct][~mask],
+#                 infer=astro[~mask],
+#             )
+
+#             infos.update(
+#                 {
+#                     name: [
+#                         score_gt_ai["rmse"],
+#                         score_gt_mohid["rmse"],
+#                         score_gt_astro["rmse"],
+#                     ]
+#                 }
+#             )
+
+#         x = np.arange(len(infos))
+#         x_ticks = x
+#         xticklabels = list(infos.keys())
+#         rmses_ai = [val1 for val1, _, _ in infos.values()]
+#         rmses_mohid = [val2 for _, val2, _ in infos.values()]
+#         rmses_astro = [val3 for _, _, val3 in infos.values()]
+
+#         # sort ascending years
+#         sort_idx = np.argsort([int(item[-5:-1]) for item in list(infos.keys())])
+#         xticklabels = [xticklabels[idx] for idx in sort_idx]
+#         rmses_ai = [rmses_ai[idx] for idx in sort_idx]
+#         rmses_mohid = [rmses_mohid[idx] for idx in sort_idx]
+#         rmses_astro = [rmses_astro[idx] for idx in sort_idx]
+
+#         save_path = (
+#             f"{cfg.save_dir}/"
+#             + f"final_3barPlot{event_name}_{cfg.station}_{target}.jpg"
+#         )
+
+#         plot_score_per_prediciton_3barGraph(
+#             x,
+#             np.array(rmses_ai) * 100,
+#             np.array(rmses_mohid) * 100,
+#             np.array(rmses_astro) * 100,
+#             figsize=(12, 7),
+#             data1_label="AI",
+#             data2_label="MOHID",
+#             data3_label="ASTRO",
+#             x_ticks=x_ticks,
+#             xticklabels=xticklabels,
+#             xtick_fontsize=15,
+#             xtick_rotation=90,
+#             ytick_fontsize=15,
+#             color1="navajowhite",
+#             color2="silver",
+#             color3="lavender",
+#             bar_width=0.2,
+#             annotate_fontsize=12,
+#             ylabel="RMSE (cm)",
+#             ylabel_size=20,
+#             legend_bbox_to_anchor=(0.5, 1.07),
+#             legend_ncols=3,
+#             legend_mode=None,
+#             legend_loc="center",
+#             legend_fontsize=15,
+#             suptitle=f"{cfg.station} {event_name_kor}",
+#             suptitle_size=20,
+#             save_path=save_path,
+#         )
+#         # print(infos)

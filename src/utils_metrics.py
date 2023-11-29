@@ -228,6 +228,7 @@ def calculate_metrics_regression(
     """true, infer로 성능 계산
     https://sequence-data.tistory.com/5
     # CAUTION !!
+    NaN 처리하지 않음. sklearn함수에서 에러 뱉을 수 있음.!
     Args:
         true : np.ndarray (N x M)
         infer : np.ndarray (N x M)
