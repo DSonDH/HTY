@@ -143,7 +143,9 @@ def load_obs_data(
 
     # predict결과 합쳐서 reproduce할 때 meta없어서 못돌리면 안되니 추가 처리함
     if cfg.is_step4 and len(X.filter(like="typhoon").columns) == 0:
+        
         X_for_typhoon = joblib.load(cfg.processed_obs_path)["x"]
+
         names = get_singleColName_from_multiCol(X_for_typhoon.columns)
         X_for_typhoon = X_for_typhoon.set_axis(names, axis=1)
         X_for_typhoon = X_for_typhoon.filter(like="typhoon")

@@ -43,6 +43,7 @@ from utils_visualize_HTY import (
 )
 from utils_step4 import (
     read_KMA_TWH_outputs,
+    get_whole_time_scores,
     step4_plot_score_per_prediciton_3or4barGraph,
     replace_yhat_with_NM,
     plot_max_residual_bargraph_each_typhoon,
@@ -436,15 +437,15 @@ def reproduce_using_prediction_readingLog(
         # print(f"pred hour {pred_idx + 1} : {scores}")
 
     df_final.to_csv(
-        f"{cfg.meta_save_path}/df_TWHbyPredAIModel_{cfg.station}_{train_or_test}.csv"
+        f"{cfg.meta_save_path}/df_TWHbyPredAIModel_{cfg.station}_{train_or_test}.csv",
+        encoding="euc-kr"
     )
-    print()
 
 
 if __name__ == "__main__":
     is_plot_max_residual_bargraph_of_each_typhoon = True  # FIXME:
     is_plot_score_per_prediciton_4barGraph = True  # FIXME:
-    step4_draw_24h_prediction_instances = False  # FIXME:
+    step4_draw_24h_prediction_instances = True  # FIXME:
 
     parser = argparse.ArgumentParser(
         description="HTY reproduce by using model prediction output"
@@ -493,6 +494,7 @@ if __name__ == "__main__":
         df_KMA_TWH_original = read_KMA_TWH_outputs()
 
         for station in cfg_base.stations:
+            df_record_recored = False
             # for station in ["Janghang"]:
             cfg_base.station = station
 
@@ -541,8 +543,8 @@ if __name__ == "__main__":
             TWH_gt = df.filter(like="TWH_gt")
 
             for target in [
-                "residual",
                 "TWH",
+                # "residual",
             ]:
                 print(f"\n\n{'=' * 60}")
                 print(f"!! {cfg.exp_name} !!")
@@ -565,12 +567,15 @@ if __name__ == "__main__":
                         infer_tmp += gt_tmp.values - gt_residual.values
 
                     # remove nan
-                    mask = gt_tmp.isna().any(axis=1) | infer_tmp.isna().any(axis=1)
+                    mask_gt_infer = gt_tmp.isna().any(axis=1) | infer_tmp.isna().any(
+                        axis=1
+                    )
 
                     # get scores
                     scores = calculate_metrics_regression(
-                        obs=gt_tmp.loc[~mask].squeeze() * 100,  # meter to cm
-                        infer=infer_tmp.loc[~mask].squeeze() * 100,  # meter to cm
+                        obs=gt_tmp.loc[~mask_gt_infer].squeeze() * 100,  # meter to cm
+                        infer=infer_tmp.loc[~mask_gt_infer].squeeze()
+                        * 100,  # meter to cm
                     )
                     # print(scores)
                     rmse_list.append(scores["rmse"])
@@ -680,25 +685,6 @@ if __name__ == "__main__":
                 residual_infer_whole = df_whole.filter(like="residual_infer")
                 TWH_gt_whole = df_whole.filter(like="TWH_gt")
 
-                # 항 별로 전체 기간 (tr + val + te) 성능 추출
-                if target == "residual":
-                    target_gt = df_whole.filter(like=f"{target}_gt")
-                    target_infer = df_whole.filter(like=f"{target}_infer")
-
-                    mask = target_gt.isna().any(axis=1) | target_infer.isna().any(
-                        axis=1
-                    )
-
-                    score_whole = calculate_metrics_regression(
-                        obs=target_gt[~mask] * 100, infer=target_infer[~mask] * 100
-                    )
-
-                    df_record.loc[len(df_record)] = [
-                        f"{cfg.station}-whole-{target}",
-                        score_whole["rmse"],
-                        score_whole["corr"],
-                    ]
-
                 # read MOHID data
                 timeSeries_mohid = pd.read_csv(
                     "data/수치모델/processed/processed_tide_from_MOHID_allStations.csv",
@@ -706,7 +692,6 @@ if __name__ == "__main__":
                 ).filter(like=cfg.station)
                 timeSeries_mohid.index = pd.to_datetime(timeSeries_mohid.index)
                 timeSeries_mohid.rename(columns={cfg.station: "mohid"}, inplace=True)
-
                 y_mohid_future = pd.concat(
                     [
                         timeSeries_mohid.shift(periods=-pred, freq="60T").add_suffix(
@@ -721,10 +706,14 @@ if __name__ == "__main__":
                 )
                 y_mohid_future = y_mohid_future.loc[itsct_mohid_future]
 
-                if is_plot_max_residual_bargraph_of_each_typhoon and target == "residual":
+                if (
+                    is_plot_max_residual_bargraph_of_each_typhoon
+                    and target == "residual"
+                ):
                     plot_max_residual_bargraph_each_typhoon(
                         cfg,
                         residual_gt_whole,
+                        residual_infer_whole,
                         TYPHOON,
                         TYPHOON_NAMES,
                     )
@@ -785,6 +774,7 @@ if __name__ == "__main__":
                         if event_name == "RIVER_HIGH" and cfg.station != "Janghang":
                             continue
 
+                        # TODO: 동시간대 관측자료 같이 그리기 ...
                         draw_time_indices_obs_pred_and_others(
                             cfg,
                             event_name,
@@ -796,11 +786,22 @@ if __name__ == "__main__":
                             x,
                             x_ticks,
                             xticklabels,
-                            y_mohid_future=y_mohid_future,
-                            tide_astronomical=timeSeries_tideAstro,
-                            timeSeries_kma=timeSeries_kma_whole,
+                            # y_mohid_future=y_mohid_future,
+                            # tide_astronomical=timeSeries_tideAstro,
+                            # timeSeries_kma=timeSeries_kma_whole,
                         )
 
-    df_record.to_csv(
-        f"{cfg.save_dir}/whole_score_record.csv"
-    )
+            # 항 별로 전체 기간 (tr + val + te) 성능 추출
+            # train, test 각각 구할거 없음
+            if dataSet == "trainSet" and not df_record_recored:
+                df_record = get_whole_time_scores(
+                    cfg,
+                    df_record,
+                    residual_gt_whole,
+                    residual_infer_whole,
+                    TWH_gt_whole,
+                    y_mohid_future,
+                )
+                df_record_recored = True
+
+    df_record.to_csv(f"{cfg.save_dir}/whole_score_record.csv", encoding="euc-kr")

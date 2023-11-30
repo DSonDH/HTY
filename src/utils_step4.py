@@ -6,11 +6,97 @@ import numpy as np
 from omegaconf import OmegaConf
 from utils_metrics import calculate_metrics_regression
 from utils_visualize_HTY import (
-    plot_barGraph,
+    plot_2barGraph,
     plot_score_per_prediciton_3barGraph,
     plot_score_per_prediciton_4barGraph,
+    plot_score_per_prediciton_time_2barGraph,
 )
-from Step1_preprocessing_utils import get_Xlag_Xfuture
+from Step1_preprocessing_utils import (
+    get_Xlag_Xfuture,
+    get_typhoon_indices_reading_file,
+    get_meteoTsunami_indices,
+    get_riverHeight_indices,
+    get_TOHT_indices,
+    get_x_from_AImodel_pred_output,
+    replace_Xy_with_numerical_model,
+)
+
+
+def get_whole_time_scores(
+    cfg: OmegaConf,
+    df_record: pd.DataFrame,
+    residual_gt_whole: pd.DataFrame,
+    residual_infer_whole: pd.DataFrame,
+    TWH_gt_whole: pd.DataFrame,
+    y_mohid_future: pd.DataFrame,
+):
+    ASTRO_whole = TWH_gt_whole.copy() - residual_gt_whole.values
+    twh_infer_whole = residual_infer_whole.copy() + ASTRO_whole.values
+
+    for is_with_mohid in [True, False]:
+        suffix = "_withMOHID" if is_with_mohid else ""
+
+        for target in ["residual", "TWH"]:
+            if target == "residual":
+                gt = residual_gt_whole
+                infer = residual_infer_whole
+            else:
+                gt = TWH_gt_whole
+                infer = twh_infer_whole
+                astro = ASTRO_whole
+
+            if is_with_mohid:
+                itsct_mohid = y_mohid_future.index.intersection(residual_gt_whole.index)
+
+                mohid = y_mohid_future.loc[itsct_mohid]
+                if target == "residual":
+                    mohid -= ASTRO_whole.loc[itsct_mohid].values
+                gt = gt.loc[itsct_mohid]
+                infer = infer.loc[itsct_mohid]
+                astro = ASTRO_whole.loc[itsct_mohid]
+            else:
+                mohid = None
+
+            mask_gt_infer = gt.isna().any(axis=1) | infer.isna().any(axis=1)
+            score_ai_gt_whole = calculate_metrics_regression(
+                obs=gt[~mask_gt_infer] * 100,
+                infer=infer[~mask_gt_infer] * 100,
+            )
+            # 전체기간 모델 residual, 정답 residual
+            df_record.loc[len(df_record)] = [
+                f"{cfg.station}-whole-{target}_AI{suffix}",
+                score_ai_gt_whole["rmse"],
+                score_ai_gt_whole["corr"],
+            ]
+
+            if target == "TWH":
+                mask_TWH_astro = gt.isna().any(axis=1) | astro.isna().any(axis=1)
+                score_TWH_astro_whole = calculate_metrics_regression(
+                    obs=gt[~mask_TWH_astro] * 100,
+                    infer=astro[~mask_TWH_astro] * 100,
+                )
+                # 예측조위
+                df_record.loc[len(df_record)] = [
+                    f"{cfg.station}-whole_예측조위{suffix}",
+                    score_TWH_astro_whole["rmse"],
+                    score_TWH_astro_whole["corr"],
+                ]
+
+            if is_with_mohid:
+                mask_gt_mohid = gt.isna().any(axis=1) | mohid.isna().any(axis=1)
+                score_gt_mohid_whole = calculate_metrics_regression(
+                    obs=gt[~mask_gt_mohid] * 100,
+                    infer=mohid[~mask_gt_mohid] * 100,
+                )
+
+                # 전체기간 모델 residual, 정답 residual
+                df_record.loc[len(df_record)] = [
+                    f"{cfg.station}-whole-{target}_mohid{suffix}",
+                    score_gt_mohid_whole["rmse"],
+                    score_gt_mohid_whole["corr"],
+                ]
+
+    return df_record
 
 
 def read_KMA_TWH_outputs() -> pd.DataFrame:
@@ -39,6 +125,7 @@ def read_KMA_TWH_outputs() -> pd.DataFrame:
 def plot_max_residual_bargraph_each_typhoon(
     cfg: OmegaConf,
     residual_gt_whole,
+    residual_infer_whole,
     TYPHOON,
     TYPHOON_NAMES,
 ):
@@ -51,24 +138,38 @@ def plot_max_residual_bargraph_each_typhoon(
         if len(itsct) == 0:
             continue
 
-        residuals_tmp_in_cm = (
+        residuals_gt_tmp_in_cm = (
             residual_gt_whole.filter(like="residual_gt").loc[itsct] * 100
+        )
+        residuals_infer_tmp_in_cm = (
+            residual_infer_whole.filter(like="residual_infer").loc[itsct] * 100
         )
 
         year = t1.split("-")[0]
         name = f"{TYPHOON_NAMES[i]}({year})"
 
-        infos.update({name: residuals_tmp_in_cm.iloc[0].max()})
+        val_gt = residuals_gt_tmp_in_cm.iloc[0].max()
+        val_infer = residuals_infer_tmp_in_cm.iloc[:24, 0].max()
+        infos.update({name: [val_gt, val_infer]})
 
     x = np.arange(len(infos))
     x_ticks = x
     xticklabels = list(infos.keys())
-    values = [val1 for val1 in infos.values()]
+    values_gt = [val1 for val1, _ in infos.values()]
+    values_infer = [val2 for _, val2 in infos.values()]
 
     # sort ascending years
     sort_idx = np.argsort([int(item[-5:-1]) for item in list(infos.keys())])
     xticklabels = [xticklabels[idx] for idx in sort_idx]
-    values = [values[idx] for idx in sort_idx]
+    values_gt = [values_gt[idx] for idx in sort_idx]
+    values_infer = [values_infer[idx] for idx in sort_idx]
+
+    df = pd.DataFrame(
+        index=infos.keys(), data=infos.values(), columns=["예측조위잔차", "AI모델잔차"]
+    )
+    df.to_csv(
+        f"{cfg.save_dir}/typhoon_maxResidual_{cfg.station}.csv", encoding="euc-kr"
+    )
 
     save_path = f"{cfg.save_dir}/typhoon_maxResidual_{cfg.station}.jpg"
     if cfg.station == "Incheon":
@@ -78,10 +179,12 @@ def plot_max_residual_bargraph_each_typhoon(
     elif cfg.station == "Tongyeong":
         suptitle = f"통영 태풍"
 
-    plot_barGraph(
+    plot_2barGraph(
         x,
-        values,
-        data_label="예측천문조 잔차",
+        values_gt,
+        values_infer,
+        data_label2="AI모델 최대잔차",
+        data_label1="예측조위 최대잔차",
         figsize=(12, 8),
         fontweight="bold",  # FIXME fontweight가 전혀 안먹음. string이던 integer든
         x_ticks=x_ticks,
@@ -89,13 +192,14 @@ def plot_max_residual_bargraph_each_typhoon(
         xtick_fontsize=20,
         xtick_rotation=90,
         ytick_fontsize=20,
-        color_data1="b",
+        color_data1="silver",
+        color_data2="lightcoral",
         bar_width=0.2,
         annotate_fontsize=20,
-        y_label="예측천문조 잔차 (cm)",
+        y_label="예측조위 최대잔차 (cm)",
         ylabel_size=20,
         legend_bbox_to_anchor=(0.5, 1.07),
-        legend_ncols=1,
+        legend_ncols=2,
         legend_mode=None,
         legend_loc="center",
         legend_fontsize=20,
@@ -126,6 +230,95 @@ def step4_plot_score_per_prediciton_3or4barGraph(
         ["태풍", "기상해일", "백중사리", "강수위", "평상시"],
         [TYPHOON, METEO, TOHT, RIVER_HIGH, ORDINARY],
     ):
+        # 개별 사례 합쳐서 그리기=========================================
+        if event_name == "TYPHOON":
+            typhoon_indices = get_typhoon_indices_reading_file()
+            itsct_record = residual_gt_whole.index.intersection(typhoon_indices)
+            itsct_mohid = itsct_record.intersection(y_mohid_future.index)
+            itsct_record_kma = itsct_record.intersection(timeSeries_kma_whole.index)
+        elif event_name == "METEO":
+            meteo_indices = get_meteoTsunami_indices()
+            itsct_record = residual_gt_whole.index.intersection(meteo_indices)
+        elif event_name == "TOHT":
+            TOHT_indices = get_TOHT_indices()
+            itsct_record = residual_gt_whole.index.intersection(TOHT_indices)
+        elif event_name == "RIVER_HIGH":
+            riverHeight_indices = get_riverHeight_indices()
+            itsct_record = residual_gt_whole.index.intersection(riverHeight_indices)
+        elif event_name == "ORDINARY":
+            pass
+
+        df_record = get_whole_time_scores(
+            cfg,
+            pd.DataFrame(columns=["name", "rmse", "corr"]),
+            residual_gt_whole.loc[itsct_record],
+            residual_infer_whole.loc[itsct_record],
+            TWH_gt_whole.loc[itsct_record],
+            y_mohid_future,
+        )
+
+        if event_name == "TYPHOON" and len(itsct_record_kma) > 0:
+            # 테풍이면 KMA 예측까지 추가해서 4개 비교하는 자료 추가
+            ASTRO_whole = TWH_gt_whole.copy() - residual_gt_whole.values
+
+            # residual말고 TWH기준으로만 작성함
+            twh_gt = TWH_gt_whole.loc[itsct_record_kma]
+            astro = ASTRO_whole.loc[itsct_record_kma]
+            twh_infer = residual_infer_whole.loc[itsct_record_kma] + astro.values
+            mohid = y_mohid_future.loc[itsct_record_kma]
+            kma = timeSeries_kma_whole.loc[itsct_record_kma]
+
+            masks = (
+                twh_gt.isna().any(axis=1)
+                | astro.isna().any(axis=1)
+                | mohid.isna().any(axis=1)
+                | kma.isna().any(axis=1)
+            )
+
+            score_gt_infer = calculate_metrics_regression(
+                obs=twh_gt[~masks] * 100,
+                infer=twh_infer[~masks] * 100,
+            )
+            score_gt_astro = calculate_metrics_regression(
+                obs=twh_gt[~masks] * 100,
+                infer=astro[~masks] * 100,
+            )
+            score_gt_mohid = calculate_metrics_regression(
+                obs=twh_gt[~masks] * 100,
+                infer=mohid[~masks] * 100,
+            )
+            score_gt_kma = calculate_metrics_regression(
+                obs=twh_gt[~masks] * 100,
+                infer=kma[~masks] * 100,
+            )
+
+            df_record.loc[len(df_record)] = [
+                f"{cfg.station}-whole-{target}_AI_KMA",
+                score_gt_infer["rmse"],
+                score_gt_infer["corr"],
+            ]
+            df_record.loc[len(df_record)] = [
+                f"{cfg.station}-whole-{target}_예측조위_KMA",
+                score_gt_astro["rmse"],
+                score_gt_astro["corr"],
+            ]
+            df_record.loc[len(df_record)] = [
+                f"{cfg.station}-whole-{target}_MOHID_KMA",
+                score_gt_mohid["rmse"],
+                score_gt_mohid["corr"],
+            ]
+            df_record.loc[len(df_record)] = [
+                f"{cfg.station}-whole-{target}_KMA_KMA",
+                score_gt_kma["rmse"],
+                score_gt_kma["corr"],
+            ]
+
+        df_record.to_csv(
+            f"{cfg.save_dir}/whole_{event_name}_score_record_{cfg.station}.csv",
+            encoding="euc-kr",
+        )
+
+        # 개별 사례 따로 그리기=========================================
         if event_name == "RIVER_HIGH" and cfg.station != "Janghang":
             continue
 
@@ -246,6 +439,26 @@ def step4_plot_score_per_prediciton_3or4barGraph(
             else:
                 infos[name].append("dummy")
 
+        df_record.loc[len(df_record)] = [
+            f"{cfg.station}-whole-{target}_KMA_KMA",
+            score_gt_kma["rmse"],
+            score_gt_kma["corr"],
+        ]
+
+        df_record.to_csv(
+            f"{cfg.save_dir}/whole_{event_name}_score_record_eachEvent_{cfg.station}.csv",
+            encoding="euc-kr",
+        )
+
+        df_record_eachEvent = pd.DataFrame(columns=["AI", "MOHID", "예측조위", "기상청해일고"])
+        for k, v in infos.items():
+            df_record_eachEvent.loc[k] = v
+
+        df_record_eachEvent.to_csv(
+            f"{cfg.save_dir}/csv_eachEvent/whole_{event_name}_{cfg.station}.csv",
+            encoding="euc-kr",
+        )
+
         x = np.arange(len(infos))
         x_ticks = x
         xticklabels = list(infos.keys())
@@ -310,31 +523,31 @@ def step4_plot_score_per_prediciton_3or4barGraph(
             np.array(rmses_kma) * 100 if event == TYPHOON else None,
             data1_label="AI",
             data2_label="MOHID",
-            data3_label="예측천문조",
-            data4_label="기상청총수위" if event == TYPHOON else None,
+            data3_label="예측조위",
+            data4_label="기상청해일고" if event == TYPHOON else None,
             figsize=(12, 8),
             fontweight="bold",  # FIXME fontweight가 전혀 안먹음. string이던 integer든
             x_ticks=x_ticks,
             xticklabels=xticklabels,
-            xtick_fontsize=20,
+            xtick_fontsize=25,
             xtick_rotation=0,
-            ytick_fontsize=20,
+            ytick_fontsize=28,
             color1="navajowhite",
             color2="silver",
             color3="lavender",
             color4="lightcoral",
             bar_width=0.2,
-            annotate_fontsize=20,
+            annotate_fontsize=28,
             yrange=yrange,
             ylabel="RMSE (cm)",
-            ylabel_size=20,
-            legend_bbox_to_anchor=(0.5, 1.07),
+            ylabel_size=28,
+            legend_bbox_to_anchor=(0.5, -0.2),
             legend_ncols=4,
             legend_mode=None,
             legend_loc="center",
-            legend_fontsize=20,
+            legend_fontsize=23,
             suptitle=f"{cfg.station} {event_name_kor}",
-            suptitle_size=25,
+            suptitle_size=28,
             save_path=save_path,
             do_not_label_index=do_not_label_index,
         )

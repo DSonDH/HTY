@@ -125,16 +125,6 @@ def evaluate_kfoldCV_ML(
 
     class_weight = get_class_weight(cfg, y_obs)
 
-    # if cfg.model_version == "typhoon_version":
-    #     mask = meta["is_typhoon"] == 1
-    #     X_obs = X_obs[mask]
-    #     y_obs = y_obs[mask]
-
-    # elif cfg.model_version == "non_typhoon_version":
-    #     mask = meta["is_typhoon"] == 0
-    #     X_obs = X_obs[mask]
-    #     y_obs = y_obs[mask]
-
     # add month onehot
     df_month_onehot = pd.DataFrame(
         data=pd.get_dummies(X_obs.index.month),
@@ -319,18 +309,6 @@ def evaluate_kfoldCV_ML(
             )  # returning-a-view-versus-a-copy warining없애려고 이짓 함...
             X_obs = pd.concat([X_obs, typhoon_info], axis=1)
 
-        # # TODO: 민기씨한테 자료 전달할때 쓰는 코드
-        # if "reproduce" in cfg.exp_name:
-        #     X_obs.to_csv(
-        #         f"/home/sdh/HTY/data/processed/step2_meta/reproduce_{cfg.station}.csv"
-        #     )
-        # else:
-        #     X_obs.to_csv(
-        #         f"/home/sdh/HTY/data/processed/step2_meta/predict_{cfg.station}.csv"
-        #     )
-        # return df_debug, {cfg.best_criteria: 0}, obs_infer_allCV, None
-    
-
         # fit 과정에 사용할 값들 적용
         fit_params["sample_weight"] = class_weight[train_idx]
         if cfg.is_regressor:
@@ -379,11 +357,14 @@ def evaluate_kfoldCV_ML(
             # 그걸 한번에 가지고 있다가 병렬처리하는 개념이었음...
 
             try:
-                """removeit
+                # """ TODO 민기씨 자료전달 코드
+
+
                 X_trVal = np.concatenate([X_tr, X_val], axis=0)
                 y_trVal = y_obs.iloc[np.concatenate([train_idx, valid_idx])]
 
-                cols = X_obs.columns[:-1].append(pd.Index(["is_typhoon"]))
+                for tc in typhoon_cols:
+                    cols = X_obs.columns[:-1].append(pd.Index([tc]))
 
                 df_XtrVal = pd.DataFrame(index=y_trVal.index, columns=cols)
                 df_XtrVal[:] = X_trVal
@@ -407,7 +388,8 @@ def evaluate_kfoldCV_ML(
                     f"data/processed/step2_meta/{mode}_{cfg.station}_{cfg.site}_XYTest.pkl",
                 )
                 return df_debug, {cfg.best_criteria: 0}, obs_infer_allCV, model
-                """
+            
+                # """
                 model.fit(X_tr, y_tr, **fit_params)
             except:
                 """

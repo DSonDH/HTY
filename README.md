@@ -128,9 +128,11 @@ step 3. get final performance or visualize results
 
 
   ### 그림그릴 때 관례 by bgk: 
-  관측자료는 점, 예측자료는 선으로
-  막대그래프로 여러 성능을 그리면, 본인 성능은 가장 오른쪽에 둔다  
-  correlation graph에서 기준이 x축 비교대상이 y축
+    - 관측자료는 점, 예측자료는 선으로
+    - 막대그래프로 여러 성능을 그리면, 본인 성능은 가장 오른쪽에 둔다  
+    - correlation graph에서 기준이 x축 비교대상이 y축
+    - 어차피 상사가 그림 고칠거니까 ... excel파일로 작업하기 편하게 csv로 반환할 수 있도록 염두해두는게 좋을지도 모른다.
+
 
   # TODO list 
   2. 그림 캡션에 색깔 의미하는 정보 적어두기

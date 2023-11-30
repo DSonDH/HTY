@@ -516,14 +516,14 @@ def draw_time_indices_obs_pred_and_others(
     timeSeries_kma: pd.DataFrame = None,
 ):
     before_time = None
-    tide_astronomical_in_cm = tide_astronomical * 100
 
     if flag == "ordinary":
         timeSeries_gt = timeSeries_gt[::100]
         timeSeries_infer = timeSeries_infer[::100]
 
     legend_ncols = 2
-    if target == "TWH":
+    if target == "TWH" and tide_astronomical is not None and timeSeries_kma is not None:
+        tide_astronomical_in_cm = tide_astronomical * 100
         itsct1 = timeSeries_kma.index.intersection(timeSeries_gt.index)
         itsct2 = itsct1.intersection(tide_astronomical.index)
 
@@ -564,12 +564,12 @@ def draw_time_indices_obs_pred_and_others(
         elif target == "TWH":
             target_kor = "총수위"
 
-        if target == "TWH":
+        if tide_astronomical is not None and timeSeries_kma is not None:
             data_other1 = tide_astronomical_in_cm.loc[time_idx]
             label_other_name1 = "예측천문조"
 
             data_other2 = timeSeries_kma_in_cm.loc[time_idx]
-            label_other_name2 = "기상청총수위"
+            label_other_name2 = "기상청해일고"
 
             if len(data_other1) == 0:
                 data_other1 = None
@@ -584,10 +584,10 @@ def draw_time_indices_obs_pred_and_others(
             label_other_name2 = None
 
         # mohid 그리기위한 전처리
-        if time_idx in y_mohid_future.index:
+        if y_mohid_future is not None and time_idx in y_mohid_future.index:
             mohid_in_cm = y_mohid_future.loc[time_idx] * 100
 
-            if target == "residual":
+            if target == "residual" and tide_astronomical is not None:
                 try:
                     mohid_in_cm -= tide_astronomical_in_cm.loc[time_idx].values
                 except:
@@ -658,6 +658,106 @@ def draw_time_indices_obs_pred_and_others(
         )
 
         before_time = time_idx
+
+
+def plot_2barGraph(
+    x: list,
+    data: list,
+    data2: list,
+    data_label1: str = "",
+    data_label2: str = "",
+    y_label: str = "???",
+    figsize: tuple = (10, 7),
+    subplot_share_X: bool = True,
+    fontweight: str = "bold",
+    color_data1: str = "black",
+    color_data2: str = "black",
+    bar_width: float = 0.35,  # the width of the bars
+    annotate_bar_label: bool = False,
+    annotate_fontsize: int = 10,
+    legend_bbox_to_anchor: tuple = (0.0, 1.04),
+    legend_ncols: int = 2,
+    legend_mode: str = "expand",
+    legend_loc: str = "center left",
+    legend_fontsize: int = 15,
+    x_ticks: list = None,
+    xticklabels: list = None,
+    xtick_fontsize: int = 10,
+    ytick_fontsize: int = 10,
+    xtick_rotation: float = 0.0,
+    y_range1: tuple = None,
+    ylabel_size: int = 10,
+    suptitle: str = "",
+    suptitle_size: int = 10,
+    save_path: str = "./default_image_name.jpg",
+    dpi: int = 100,
+):
+    def autolabel(rects, ax, annotate_fontsize, fontweight):
+        """Attach a text label above each bar in *rects*, displaying its height."""
+        for i, rect in enumerate(rects):
+            height = rect.get_height()
+            ax.annotate(
+                f"{height :.2f}",
+                xy=(rect.get_x() + rect.get_width() / 2, height),
+                xytext=(0, 3),  # 3 points vertical offset
+                textcoords="offset points",
+                ha="center",
+                va="bottom",
+                fontsize=annotate_fontsize,
+                fontweight=fontweight,
+            )
+
+    fig, axs = plt.subplots(1, 1, figsize=figsize)  # sharex=subplot_share_X
+    # axs.set_title("rmse, r2 plot")
+    rects1 = axs.bar(
+        x - bar_width * 0.5,
+        data,
+        bar_width,
+        label=data_label1,
+        color=color_data1,
+        alpha=1.0,
+        zorder=10.0,
+    )
+    rects2 = axs.bar(
+        x + bar_width * 0.5,
+        data2,
+        bar_width,
+        label=data_label2,
+        color=color_data2,
+        alpha=1.0,
+        zorder=10.0,
+    )
+
+    if annotate_bar_label:
+        autolabel(rects1, axs, annotate_fontsize, fontweight)
+        autolabel(rects2, axs, annotate_fontsize, fontweight)
+
+    axs.set_ylabel(y_label, fontsize=ylabel_size)
+    axs.set_ylim(y_range1)
+    axs.legend(
+        bbox_to_anchor=legend_bbox_to_anchor,
+        loc=legend_loc,
+        ncol=legend_ncols,
+        mode=legend_mode,
+        fontsize=legend_fontsize,
+    ).set_zorder(20)
+
+    axs.grid(which="major", linestyle="-", linewidth="1.", color="gray")
+    axs.grid(which="minor", linestyle=":", linewidth="0.1", color="black")
+    axs.minorticks_on()
+    axs.yaxis.set_tick_params(labelsize=ytick_fontsize)
+    axs.set_xticks(x_ticks)
+    axs.set_xticklabels(
+        xticklabels,
+        fontsize=xtick_fontsize,
+        rotation=xtick_rotation,
+        fontweight=fontweight,
+    )  #
+
+    plt.suptitle(suptitle, fontsize=suptitle_size)
+    fig.tight_layout()
+    plt.savefig(save_path, dpi=dpi)
+    plt.close()
 
 
 def plot_barGraph(
@@ -902,6 +1002,7 @@ def plot_score_per_prediciton_4barGraph(
                 va="bottom",
                 fontsize=annotate_fontsize,
                 fontweight=fontweight,
+                zorder=20,
             )
 
     fig, axs = plt.subplots(1, 1, figsize=figsize)  # figsize(width, height)
