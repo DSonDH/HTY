@@ -36,14 +36,16 @@ from Step1_preprocessing_utils import (
 from Step2_pre_train_ml import load_obs_data, Custom_kfold_CV
 from Step2_kfold_cross_validation import evaluate_kfoldCV_ML
 from utils_visualize_HTY import (
-    draw_time_indices_obs_pred_and_others,
     draw_time_series_data_and_save,
     plot_score_per_prediciton_time_1barGraph,
     plot_score_per_prediciton_3barGraph,
+    acf_plot,
 )
 from utils_step4 import (
     read_KMA_TWH_outputs,
     get_whole_time_scores,
+    draw_time_indices_obs_pred_and_others_presentationVer,
+    draw_time_indices_obs_pred_and_others_reportVersion,
     step4_plot_score_per_prediciton_3or4barGraph,
     replace_yhat_with_NM,
     plot_max_residual_bargraph_each_typhoon,
@@ -361,6 +363,7 @@ def reproduce_using_prediction_readingLog(
     model_reproduce = joblib.load(model_reproduce_path)
 
     df_final = pd.DataFrame(index=y_reproduce_gt.index)
+    print(f"\n {cfg.station} {train_or_test} step4 final prediction score !!!!")
     for pred_idx in range(0, 24):
         X_reproduce_tmp = pd.DataFrame(index=X_dump.index, columns=X_reproduce.columns)
 
@@ -438,13 +441,13 @@ def reproduce_using_prediction_readingLog(
 
     df_final.to_csv(
         f"{cfg.meta_save_path}/df_TWHbyPredAIModel_{cfg.station}_{train_or_test}.csv",
-        encoding="euc-kr"
+        encoding="euc-kr",
     )
 
 
 if __name__ == "__main__":
     is_plot_max_residual_bargraph_of_each_typhoon = True  # FIXME:
-    is_plot_score_per_prediciton_4barGraph = True  # FIXME:
+    is_plot_score_per_prediciton_4barGraph = False  # FIXME:
     step4_draw_24h_prediction_instances = True  # FIXME:
 
     parser = argparse.ArgumentParser(
@@ -489,7 +492,7 @@ if __name__ == "__main__":
         if dataSet == "trainSet":
             cfg_base.analyze_trainSet = True
         else:
-            cfg_base.analyze_trainSet = True
+            cfg_base.analyze_trainSet = False
 
         df_KMA_TWH_original = read_KMA_TWH_outputs()
 
@@ -526,6 +529,7 @@ if __name__ == "__main__":
             ):
                 reproduce_using_prediction_readingLog(cfg, roc)
 
+            continue
             # ==============================================================
             # draw somethings !!
             # bar graph drawing
@@ -543,8 +547,8 @@ if __name__ == "__main__":
             TWH_gt = df.filter(like="TWH_gt")
 
             for target in [
-                "TWH",
-                # "residual",
+                "TWH",  # FIXME:
+                "residual",  # FIXME:
             ]:
                 print(f"\n\n{'=' * 60}")
                 print(f"!! {cfg.exp_name} !!")
@@ -578,24 +582,11 @@ if __name__ == "__main__":
                         * 100,  # meter to cm
                     )
                     # print(scores)
+
                     rmse_list.append(scores["rmse"])
                     corr_list.append(scores["corr"])
 
-                Y_RANGE = {
-                    "ap": [-0.1, 5.1],
-                    "wh": [-0.1, 1.1],
-                    "ws": [-0.1, 3.1],
-                    "wp": [-0.1, 2.1],
-                    "residual": [-0.1, 0.5],
-                }
-
-                feature_name_fullname = {
-                    "ap": "atmospheric pressure",
-                    "wh": "wave height",
-                    "ws": "wind speed",
-                    "wp": "wave period",
-                    "residual": "residual",
-                }
+                # continue
 
                 # 항별 학습or검증기간 성능 추출
                 df_record.loc[len(df_record)] = [
@@ -706,10 +697,29 @@ if __name__ == "__main__":
                 )
                 y_mohid_future = y_mohid_future.loc[itsct_mohid_future]
 
+                # # draw autocorrelation plot
+                # if cfg.station == "Janghang":
+
+                #     obs = joblib.load(
+                #         f"/home/sdh/HTY/data/processed/{cfg.station}_lag6_predict_TyphoonV2.pkl"
+                #     )["y"]
+                #     obs_select = obs.filter(like="riverHeight2")
+
+                #     acf_plot(
+                #         # df_whole.filter(like="residual_gt").iloc[:, 0].dropna(),
+                #         obs_select.iloc[:, 0].dropna(),
+                #         save_path=(
+                #             f"results/step4_weightThresh30_typhoonV2/autocorrelation/"
+                #             + f"autocorrelation_{cfg.station}_riverHeight02.jpg"
+                #         ),
+                #     )
+
                 if (
                     is_plot_max_residual_bargraph_of_each_typhoon
                     and target == "residual"
                 ):
+                    # TODO: FIXME: 예측시간 더 많이 그리기. 
+                    # 예측 시간 별 subplot으로 해서 하나의 이미지로 처리하는게 좋을듯
                     plot_max_residual_bargraph_each_typhoon(
                         cfg,
                         residual_gt_whole,
@@ -774,8 +784,8 @@ if __name__ == "__main__":
                         if event_name == "RIVER_HIGH" and cfg.station != "Janghang":
                             continue
 
-                        # TODO: 동시간대 관측자료 같이 그리기 ...
-                        draw_time_indices_obs_pred_and_others(
+                        # TODO: FIXME: 보고서용 그림 그리기.
+                        draw_time_indices_obs_pred_and_others_reportVersion(
                             cfg,
                             event_name,
                             timeSeries_gt.loc[itsct_event],
@@ -787,9 +797,32 @@ if __name__ == "__main__":
                             x_ticks,
                             xticklabels,
                             # y_mohid_future=y_mohid_future,
-                            # tide_astronomical=timeSeries_tideAstro,
+                            tide_astronomical=timeSeries_tideAstro,
                             # timeSeries_kma=timeSeries_kma_whole,
                         )
+
+                        # # 동시간대 관측자료 같이 그리기 ...
+                        # obs = joblib.load(
+                        #     f"/home/sdh/HTY/data/processed/{cfg.station}_lag6_predict_TyphoonV2.pkl"
+                        # )["y"]
+                        # obs_select = obs.filter(like="buoyKMA1")
+
+                        # draw_time_indices_obs_pred_and_others_presentationVer(
+                        #     cfg,
+                        #     event_name,
+                        #     timeSeries_gt.loc[itsct_event],
+                        #     timeSeries_infer.loc[itsct_event],
+                        #     target,
+                        #     dataSet,
+                        #     time_idx,
+                        #     x,
+                        #     x_ticks,
+                        #     xticklabels,
+                        #     # y_mohid_future=y_mohid_future,
+                        #     tide_astronomical=timeSeries_tideAstro,
+                        #     # timeSeries_kma=timeSeries_kma_whole,
+                        #     obs=obs_select,
+                        # )
 
             # 항 별로 전체 기간 (tr + val + te) 성능 추출
             # train, test 각각 구할거 없음

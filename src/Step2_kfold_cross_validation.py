@@ -358,8 +358,6 @@ def evaluate_kfoldCV_ML(
 
             try:
                 # """ TODO 민기씨 자료전달 코드
-
-
                 X_trVal = np.concatenate([X_tr, X_val], axis=0)
                 y_trVal = y_obs.iloc[np.concatenate([train_idx, valid_idx])]
 
@@ -387,8 +385,7 @@ def evaluate_kfoldCV_ML(
                     },
                     f"data/processed/step2_meta/{mode}_{cfg.station}_{cfg.site}_XYTest.pkl",
                 )
-                return df_debug, {cfg.best_criteria: 0}, obs_infer_allCV, model
-            
+                # return df_debug, {cfg.best_criteria: 0}, obs_infer_allCV, model
                 # """
                 model.fit(X_tr, y_tr, **fit_params)
             except:

@@ -10,6 +10,8 @@ from utils_visualize_HTY import (
     plot_score_per_prediciton_3barGraph,
     plot_score_per_prediciton_4barGraph,
     plot_score_per_prediciton_time_2barGraph,
+    draw_time_series_data_and_save,
+    draw_time_series_data_as_twinX_and_save,
 )
 from Step1_preprocessing_utils import (
     get_Xlag_Xfuture,
@@ -20,6 +22,399 @@ from Step1_preprocessing_utils import (
     get_x_from_AImodel_pred_output,
     replace_Xy_with_numerical_model,
 )
+
+
+def draw_time_indices_obs_pred_and_others_reportVersion(
+    cfg,
+    flag,
+    timeSeries_gt,
+    timeSeries_infer,
+    target,
+    dataSet,
+    time_idx,
+    x,
+    x_ticks,
+    xticklabels,
+    y_mohid_future: pd.DataFrame = None,
+    tide_astronomical: pd.DataFrame = None,
+    timeSeries_kma: pd.DataFrame = None,
+):
+    before_time = None
+
+    if flag == "ordinary":
+        timeSeries_gt = timeSeries_gt[::100]
+        timeSeries_infer = timeSeries_infer[::100]
+
+    legend_ncols = 2
+    if target == "TWH":
+        if tide_astronomical is not None:
+            tide_astronomical_in_cm = tide_astronomical * 100
+            itsct2 = timeSeries_gt.index.intersection(tide_astronomical_in_cm.index)
+        if timeSeries_kma is not None:
+            itsct1 = timeSeries_kma.index.intersection(timeSeries_gt.index)
+            itsct2 = itsct1.intersection(tide_astronomical.index)
+
+        timeSeries_gt = timeSeries_gt.loc[itsct2]
+        timeSeries_infer = timeSeries_infer.loc[itsct2]
+        if tide_astronomical is not None:
+            tide_astronomical_in_cm = tide_astronomical_in_cm.loc[itsct2]
+            legend_ncols += 1
+        if timeSeries_kma is not None:
+            timeSeries_kma_in_cm = timeSeries_kma.loc[itsct2] * 100
+            legend_ncols += 1
+
+    # FIXME: 3일 씩 묶어서 그리기
+    # 엄밀히 24시간 뒤에 자료가 없으면 이를 날려야하나 ?
+    # 별 생각없이 내려온 지시이므로, 내 맘대로 구현해서 그리면 될듯.
+    # 적당히 3일 간격 내에 있는 자료들 추리고,
+    # 처음 인덱스에서 24시간 뒤에 자료가 있으면 쓰고, 없으면 근처의 자료를 (앞, 뒤 모두 고려해야함)
+    # 이를 하나의 시계열로 합쳐서 그린다
+    # 
+    for i, time_idx in enumerate(timeSeries_gt.index):
+        # 인접한 시간 너무 많이 뽑아봤자 안보니깐 추출 간격 줄임.
+        # i인덱스가 아니라 실제 시간 기준으로 걸러야 뜨문뜨문 시간대에 자료를 안날리게 됨.
+        if before_time is not None and time_idx - before_time < pd.Timedelta("4H"):
+            continue
+
+        flag_kor_dict = {
+            "TOHT": "백중사리",
+            "typhoon": "태풍기간",
+            "meteo": "기상해일",
+            "riverHeight": "강수량",
+            "ordinary": "평상시",
+        }
+
+        flag_kor = flag_kor_dict[flag]
+
+        # convert m to cm
+        gt_in_cm = timeSeries_gt.loc[time_idx] * 100
+        infer_in_cm = timeSeries_infer.loc[time_idx] * 100
+
+        if target == "residual":
+            target_kor = "조위잔차"
+        elif target == "TWH":
+            target_kor = "총수위"
+
+        data_other1 = None
+        label_other_name1 = None
+        data_other2 = None
+        label_other_name2 = None
+        if tide_astronomical is not None:
+            data_other1 = tide_astronomical_in_cm.loc[time_idx]
+            label_other_name1 = "예측천문조"
+
+        if timeSeries_kma is not None:
+            data_other2 = timeSeries_kma_in_cm.loc[time_idx]
+            label_other_name2 = "기상청해일고"
+
+        # mohid 그리기위한 전처리
+        if y_mohid_future is not None and time_idx in y_mohid_future.index:
+            mohid_in_cm = y_mohid_future.loc[time_idx] * 100
+
+            if target == "residual" and tide_astronomical is not None:
+                try:
+                    mohid_in_cm -= tide_astronomical_in_cm.loc[time_idx].values
+                except:
+                    print("error of 'mohid -= tide_astronomical.loc[time_idx]' ")
+            legend_ncols += 1
+            label_other_name3 = "MOHID"
+        else:
+            mohid_in_cm = None
+            label_other_name3 = None
+
+        value = np.max([infer_in_cm.abs().max(), gt_in_cm.abs().max()])
+        if mohid_in_cm is not None:
+            value = np.max([value, mohid_in_cm.abs().max()])
+
+        if target == "residual":
+            if value <= 50:
+                y_range = [-51.0, 51.0]
+            elif value <= 100:
+                y_range = [-101.0, 101.0]
+            elif value <= 150:
+                y_range = [-151.0, 151.0]
+            else:
+                y_range = None
+        else:
+            y_range = None
+
+        save_path = (
+            f"{cfg.save_dir}/timeSeriesPlot/{flag}/timeSeries_{flag}"
+            + f"_{cfg.station}-{cfg.site}_{target}"
+            + f"_pred[{cfg.pred_hour}]_{dataSet}_{time_idx}.jpg"
+        )
+
+        draw_time_series_data_and_save(
+            gt_in_cm,
+            infer_in_cm,
+            data_other1=data_other1,
+            label_other_name1=label_other_name1,
+            data_other2=data_other2,
+            label_other_name2=label_other_name2,
+            data_other3=mohid_in_cm,
+            label_other_name3=label_other_name3,
+            x=x,
+            y_range=y_range,
+            suptitle=f"{cfg.station}_{time_idx}\n{flag_kor} {target_kor}",
+            suptitle_size=15,
+            label_name1=f"{target}_AI",
+            label_name2=f"{target}_obs",
+            legend_bbox_to_anchor=(0.5, 1.15),
+            legend_ncols=legend_ncols,
+            legend_loc="center",
+            legend_fontsize=12,
+            x_ticks=x_ticks,
+            x_label_name="예측시간",
+            y_label_name=f"{target_kor}(cm)",
+            xticklabels=xticklabels,
+            dpi=100,
+            dot_size=30,
+            zorder_plot=0,
+            zorder_scatter=10,
+            plot_marker="--^",
+            groundTruth_color="r",
+            line_color="black",
+            scatter_color1="b",
+            scatter_color2="green",
+            scatter_color3="peru",
+            scatter_marker1="d",
+            scatter_marker2="x",
+            scatter_marker3="o",
+            scatter_marker4="*",
+            save_path=save_path,
+            # y_range=Y_RANGE[target],
+            # legend_loc = "upper center"
+            # fontsize = 12
+        )
+
+        before_time = time_idx
+
+
+def draw_time_indices_obs_pred_and_others_presentationVer(
+    cfg,
+    flag,
+    timeSeries_gt,
+    timeSeries_infer,
+    target,
+    dataSet,
+    time_idx,
+    x,
+    x_ticks,
+    xticklabels,
+    y_mohid_future: pd.DataFrame = None,
+    tide_astronomical: pd.DataFrame = None,
+    timeSeries_kma: pd.DataFrame = None,
+    obs: pd.DataFrame = None,
+):
+    before_time = None
+
+    if flag == "ordinary":
+        timeSeries_gt = timeSeries_gt[::100]
+        timeSeries_infer = timeSeries_infer[::100]
+
+    legend_ncols = 2
+    if target == "TWH":
+        if tide_astronomical is not None:
+            tide_astronomical_in_cm = tide_astronomical * 100
+            itsct2 = timeSeries_gt.index.intersection(tide_astronomical_in_cm.index)
+        if timeSeries_kma is not None:
+            itsct1 = timeSeries_kma.index.intersection(timeSeries_gt.index)
+            itsct2 = itsct1.intersection(tide_astronomical.index)
+
+        timeSeries_gt = timeSeries_gt.loc[itsct2]
+        timeSeries_infer = timeSeries_infer.loc[itsct2]
+        if tide_astronomical is not None:
+            tide_astronomical_in_cm = tide_astronomical_in_cm.loc[itsct2]
+            legend_ncols += 1
+        if timeSeries_kma is not None:
+            timeSeries_kma_in_cm = timeSeries_kma.loc[itsct2] * 100
+            legend_ncols += 1
+
+    for i, time_idx in enumerate(timeSeries_gt.index):
+        # 인접한 시간 너무 많이 뽑아봤자 안보니깐 추출 간격 줄임.
+        # i인덱스가 아니라 실제 시간 기준으로 걸러야 뜨문뜨문 시간대에 자료를 안날리게 됨.
+        if before_time is not None and time_idx - before_time < pd.Timedelta("4H"):
+            continue
+
+        flag_kor_dict = {
+            "TOHT": "백중사리",
+            "typhoon": "태풍기간",
+            "meteo": "기상해일",
+            "riverHeight": "강수량",
+            "ordinary": "평상시",
+        }
+
+        flag_kor = flag_kor_dict[flag]
+
+        # convert m to cm
+        gt_in_cm = timeSeries_gt.loc[time_idx] * 100
+        infer_in_cm = timeSeries_infer.loc[time_idx] * 100
+
+        if target == "residual":
+            target_kor = "조위잔차"
+        elif target == "TWH":
+            target_kor = "총수위"
+
+        data_other1 = None
+        label_other_name1 = None
+        data_other2 = None
+        label_other_name2 = None
+        if tide_astronomical is not None:
+            data_other1 = tide_astronomical_in_cm.loc[time_idx]
+            label_other_name1 = "예측천문조"
+
+        if timeSeries_kma is not None:
+            data_other2 = timeSeries_kma_in_cm.loc[time_idx]
+            label_other_name2 = "기상청해일고"
+
+        # mohid 그리기위한 전처리
+        if y_mohid_future is not None and time_idx in y_mohid_future.index:
+            mohid_in_cm = y_mohid_future.loc[time_idx] * 100
+
+            if target == "residual" and tide_astronomical is not None:
+                try:
+                    mohid_in_cm -= tide_astronomical_in_cm.loc[time_idx].values
+                except:
+                    print("error of 'mohid -= tide_astronomical.loc[time_idx]' ")
+            legend_ncols += 1
+            label_other_name3 = "MOHID"
+        else:
+            mohid_in_cm = None
+            label_other_name3 = None
+
+        value = np.max([infer_in_cm.abs().max(), gt_in_cm.abs().max()])
+        if mohid_in_cm is not None:
+            value = np.max([value, mohid_in_cm.abs().max()])
+
+        if target == "residual":
+            if value <= 50:
+                y_range = [-51.0, 51.0]
+            elif value <= 100:
+                y_range = [-101.0, 101.0]
+            elif value <= 150:
+                y_range = [-151.0, 151.0]
+            else:
+                y_range = None
+        else:
+            y_range = None
+
+        # 4. results/step4_weightThresh30_typhoonV2/timeSeries_obs에 저장한다.
+        if time_idx in obs.index:
+            ws = obs.filter(like="ws").loc[time_idx]
+            wh = obs.filter(like="wh").loc[time_idx]
+            ap = obs.filter(like="ap").loc[time_idx]
+
+            for item_name, item in zip(["파고풍속", "기압"], [[wh, ws], ap]):
+                save_path_obs = (
+                    f"{cfg.save_dir}/timeSeries_obs/{cfg.station}_{flag}_"
+                    + f"_{item_name}_{dataSet}_{time_idx}.jpg"
+                )
+
+                if isinstance(item, list):
+                    wh, ws = item
+
+                if item_name == "파고풍속":
+                    data1 = wh * 100
+                    data2 = ws
+                    y_label1_name = f"파고 (cm)"
+                    y_label2_name = f"풍속 (m/s)"
+                    legend_name1 = "파고"
+                    legend_name2 = "풍속"
+                    is_twin_x = True
+
+                elif item_name == "기압":
+                    data1 = ap
+                    data2 = None
+                    y_label1_name = f"{item_name} (hPa)"
+                    y_label2_name = None
+                    legend_name1 = "기압"
+                    legend_name2 = None
+                    is_twin_x = False
+
+                draw_time_series_data_as_twinX_and_save(
+                    data1,
+                    data2,
+                    x=x,
+                    is_twin_x=is_twin_x,
+                    suptitle=f"{cfg.station}_{time_idx}\n{flag_kor} {item_name}",
+                    suptitle_size=15,
+                    y_label_name1=y_label1_name,
+                    y_label_name2=y_label2_name,
+                    draw_legend=True,
+                    legend_name1=legend_name1,
+                    legend_name2=legend_name2,
+                    legend_bbox_to_anchor=(0.5, 1.2),
+                    legend_ncols=2,
+                    legend_loc="center",
+                    legend_fontsize=12,
+                    x_ticks=x_ticks,
+                    x_label_name="예측시간",
+                    # y_label_name=y_label_name,
+                    xticklabels=xticklabels,
+                    dpi=100,
+                    dot_size=30,
+                    zorder_plot=0,
+                    zorder_scatter=10,
+                    scatter_color1="k" if is_twin_x else "b",
+                    scatter_color2="gray",
+                    scatter_marker1="x",
+                    scatter_marker2="o",
+                    save_path=save_path_obs,
+                    # y_range=Y_RANGE[target],
+                    # legend_loc = "upper center"
+                    # fontsize = 12
+                )
+
+        save_path = (
+            f"{cfg.save_dir}/timeSeriesPlot/{flag}/timeSeries_{flag}"
+            + f"_{cfg.station}-{cfg.site}_{target}"
+            + f"_pred[{cfg.pred_hour}]_{dataSet}_{time_idx}.jpg"
+        )
+
+        draw_time_series_data_and_save(
+            gt_in_cm,
+            infer_in_cm,
+            data_other1=data_other1,
+            label_other_name1=label_other_name1,
+            data_other2=data_other2,
+            label_other_name2=label_other_name2,
+            data_other3=mohid_in_cm,
+            label_other_name3=label_other_name3,
+            x=x,
+            y_range=y_range,
+            suptitle=f"{cfg.station}_{time_idx}\n{flag_kor} {target_kor}",
+            suptitle_size=15,
+            label_name1=f"{target}_AI",
+            label_name2=f"{target}_obs",
+            legend_bbox_to_anchor=(0.5, 1.15),
+            legend_ncols=legend_ncols,
+            legend_loc="center",
+            legend_fontsize=12,
+            x_ticks=x_ticks,
+            x_label_name="예측시간",
+            y_label_name=f"{target_kor}(cm)",
+            xticklabels=xticklabels,
+            dpi=100,
+            dot_size=30,
+            zorder_plot=0,
+            zorder_scatter=10,
+            plot_marker="--^",
+            groundTruth_color="r",
+            line_color="black",
+            scatter_color1="b",
+            scatter_color2="green",
+            scatter_color3="peru",
+            scatter_marker1="d",
+            scatter_marker2="x",
+            scatter_marker3="o",
+            scatter_marker4="*",
+            save_path=save_path,
+            # y_range=Y_RANGE[target],
+            # legend_loc = "upper center"
+            # fontsize = 12
+        )
+
+        before_time = time_idx
 
 
 def get_whole_time_scores(

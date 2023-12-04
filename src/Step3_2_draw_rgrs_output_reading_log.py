@@ -405,8 +405,8 @@ def select_targets_and_draw_various_plots(
                     data_infer.loc[time_idx],
                     x=x,
                     y_label_name=y_label_dict[cfg.pred_feature],
-                    label_infer_name=f"AImodel result",
-                    label_gt_name=f"observation",
+                    label_name2=f"AImodel result",
+                    label_name1=f"observation",
                     figsize=(10, 4),
                     legend_bbox_to_anchor=(0.5, 1.1),
                     legend_ncols=2,
@@ -610,10 +610,16 @@ def visualize_using_log(
 
     # #TODO 민기씨 모델 전달용
     # import shutil
-    # shutil.copy(
-    #     f"{study_path_to_date}/model_{cfg.site}.h5", 
-    #     f"data/processed/step2_meta/models/reproduce_{cfg.station}_{cfg.site}_{cfg.pred_feature}.h5"
-    #     )
+    # if "reproduce" in cfg.exp_name:
+    #     shutil.copy(
+    #         f"{study_path_to_date}/model_{cfg.site}.h5",
+    #         f"data/processed/step2_meta/models/reproduce_{cfg.station}_{cfg.site}_{cfg.pred_feature}.h5"
+    #         )
+    # else:
+    #     shutil.copy(
+    #         f"{study_path_to_date}/model_{cfg.site}.h5",
+    #         f"data/processed/step2_meta/models/predict_{cfg.station}_{cfg.site}_{cfg.pred_feature}.h5"
+    #         )
     # return
 
     # assert best_value > 0, "f1 score is strange T_T"

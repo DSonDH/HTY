@@ -459,8 +459,6 @@ def get_Xlag_Xfuture_after_reading_obs(cfg: OmegaConf) -> tuple:
     # do pre-processing if you need it
     df = df.ffill(limit=2).bfill(limit=2)
 
-    # FutureWarning: DataFrame.fillna with 'method' is deprecated and will raise
-    # in a future version. Use obj.ffill() or obj.bfill() instead.
     df = df.interpolate(method="linear", limit_direction="both", axis=0, limit=3)
 
     if cfg.preprocess_ws_window_in_hour is not None:
