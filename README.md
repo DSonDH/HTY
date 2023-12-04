@@ -47,23 +47,29 @@ step 3. get final performance or visualize results
   1. data collecting
     - 우선은 현업화에서 어떻게 자료 가져오는지부터 물어봐야할듯
     - 만약 우리가 자료 직접 수집해야한다면 ... 
-    - 1. data crawling ? 
-    - 2. 지훈씨나 김봉국 차장님께 자료수집 어떻게 했는지 물어봐야함
-    - 3. 수치모델 자료는 어디서 어떤 형식으로 불러오는지도 물어봐야함, 수치모델 전처리도 올해 연구했듯이 똑같이 수행하면 되는건지 물어봐야함
-    - cf: KHOA 해무사업에서는 db에 저장된 정보를 불러와서 dataframe으로 변환하여 사용함
+    - 1. data crawling ?  
+    - 2. 지훈씨나 김봉국 차장님께 자료수집 어떻게 했는지 물어봐야함  
+    - 3. 수치모델 자료는 어디서 어떤 형식으로 불러오는지도 물어봐야함, 수치모델 전처리도 올해 연구했듯이 똑같이 수행하면 되는건지 물어봐야함  
+    - cf: KHOA 해무사업에서는 db에 저장된 정보를 불러와서 dataframe으로 변환하여 사용함  
   
   2~5 : 아래 함수호출을 따름
-  (Step4_reproduce_via_predictionModelOutput_and_draw.py에 reproduce_using_prediction_readingLog <- Step2_pre_train_ml에 load_obs_data <- preprocess_pipeline_HTY_columnWise <- 조사원 조위관측소 자료, 조사원 해양관측부이 자료, 기상청 해양기상부이 관측자료, 기상청 종관기상관측자료, 수자원공사 홍수통제소, 수치모델(WRF), 수치모델(CWW3))
+  (
+    Step4_reproduce_via_predictionModelOutput_and_draw.py에  reproduce_using_prediction_readingLog  
+    <- Step2_pre_train_ml에 load_obs_data  
+    <- preprocess_pipeline_HTY_columnWise  
+    <- 조사원 조위관측소 자료, 조사원 해양관측부이 자료, 기상청 해양기상부이 관측자료,  기상청 종관기상관측자료, 수자원공사 홍수통제소, 수치모델(WRF), 수치모델(CWW3)  
+  )
+
   2. data pre-processing
-    - prediciton model input generation (preprocess_pipeline_HTY_columnWise)
-    - reproduction model input generation (preprocess_pipeline_HTY_columnWise)
-    - 수치모델 자료 전처리 (Step1_preprocessing_numerical_model_*)
+    - prediciton model input generation (preprocess_pipeline_HTY_columnWise)  
+    - reproduction model input generation (preprocess_pipeline_HTY_columnWise)  
+    - 수치모델 자료 전처리 (Step1_preprocessing_numerical_model_*)  
   
-  3. loading prediction data and pre-processing for prediction model (reproduce_using_prediction_readingLog)
+  3. loading prediction data and pre-processing for prediction model  (reproduce_using_prediction_readingLog)
   
-  4. load prediction model and do inference (reproduce_using_prediction_readingLog)
+  4. load prediction model and do inference (reproduce_using_prediction_readingLog)  
   
-  5. load reproduction model, loading reproduction data and prediction output and merge and slice for 24hour reproduction (reproduce_using_prediction_readingLog)
+  5. load reproduction model, loading reproduction data and prediction output and   merge and slice for 24hour reproduction (reproduce_using_prediction_readingLog)
 
   6. with given final output, get shap value
 
