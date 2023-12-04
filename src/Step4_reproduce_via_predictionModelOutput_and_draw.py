@@ -529,7 +529,7 @@ if __name__ == "__main__":
             ):
                 reproduce_using_prediction_readingLog(cfg, roc)
 
-            continue
+            # continue
             # ==============================================================
             # draw somethings !!
             # bar graph drawing
