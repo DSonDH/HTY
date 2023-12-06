@@ -22,6 +22,27 @@ from Step1_preprocessing_utils import (
     get_x_from_AImodel_pred_output,
     replace_Xy_with_numerical_model,
 )
+from utils import get_intersection_fill_nan
+
+
+def get_nearest_time_or_None(df: pd.DataFrame, criteria_time: pd.Timestamp):
+    # initial_time2의 과거로 23시간 까지 먼저 찾고, 미래로 23시간까지 찾기
+    if criteria_time in df.index:
+        return criteria_time
+
+    # 과거 23시간 찾기
+    for i in range(1, 24):
+        time_tmp = criteria_time - pd.Timedelta(f"-{i}H")
+        if time_tmp in df.index:
+            return time_tmp
+
+    # 미래 23시간 찾기
+    for i in range(1, 24):
+        time_tmp = criteria_time - pd.Timedelta(f"+{i}H")
+        if time_tmp in df.index:
+            return time_tmp
+
+    return None
 
 
 def draw_time_indices_obs_pred_and_others_reportVersion(
@@ -38,6 +59,7 @@ def draw_time_indices_obs_pred_and_others_reportVersion(
     y_mohid_future: pd.DataFrame = None,
     tide_astronomical: pd.DataFrame = None,
     timeSeries_kma: pd.DataFrame = None,
+    obs: pd.DataFrame = None,
 ):
     before_time = None
 
@@ -45,34 +67,10 @@ def draw_time_indices_obs_pred_and_others_reportVersion(
         timeSeries_gt = timeSeries_gt[::100]
         timeSeries_infer = timeSeries_infer[::100]
 
-    legend_ncols = 2
-    if target == "TWH":
-        if tide_astronomical is not None:
-            tide_astronomical_in_cm = tide_astronomical * 100
-            itsct2 = timeSeries_gt.index.intersection(tide_astronomical_in_cm.index)
-        if timeSeries_kma is not None:
-            itsct1 = timeSeries_kma.index.intersection(timeSeries_gt.index)
-            itsct2 = itsct1.intersection(tide_astronomical.index)
-
-        timeSeries_gt = timeSeries_gt.loc[itsct2]
-        timeSeries_infer = timeSeries_infer.loc[itsct2]
-        if tide_astronomical is not None:
-            tide_astronomical_in_cm = tide_astronomical_in_cm.loc[itsct2]
-            legend_ncols += 1
-        if timeSeries_kma is not None:
-            timeSeries_kma_in_cm = timeSeries_kma.loc[itsct2] * 100
-            legend_ncols += 1
-
-    # FIXME: 3일 씩 묶어서 그리기
-    # 엄밀히 24시간 뒤에 자료가 없으면 이를 날려야하나 ?
-    # 별 생각없이 내려온 지시이므로, 내 맘대로 구현해서 그리면 될듯.
-    # 적당히 3일 간격 내에 있는 자료들 추리고,
-    # 처음 인덱스에서 24시간 뒤에 자료가 있으면 쓰고, 없으면 근처의 자료를 (앞, 뒤 모두 고려해야함)
-    # 이를 하나의 시계열로 합쳐서 그린다
-    # 
+    # draw for each time index!
     for i, time_idx in enumerate(timeSeries_gt.index):
         # 인접한 시간 너무 많이 뽑아봤자 안보니깐 추출 간격 줄임.
-        # i인덱스가 아니라 실제 시간 기준으로 걸러야 뜨문뜨문 시간대에 자료를 안날리게 됨.
+        # i 인덱스가 아니라 실제 시간 기준으로 걸러야 뜨문뜨문 시간대에 자료를 안날리게 됨.
         if before_time is not None and time_idx - before_time < pd.Timedelta("4H"):
             continue
 
@@ -86,43 +84,120 @@ def draw_time_indices_obs_pred_and_others_reportVersion(
 
         flag_kor = flag_kor_dict[flag]
 
+        # bgk's order : 3일 씩 묶어서 그리라고 함
+        # 적당히 3일 간격 내에 있는 자료들 추리고,
+        # 처음 인덱스에서 24시간 뒤에 자료가 있으면 쓰고,
+        # 없으면 근처의 자료를 (앞, 뒤 모두 고려해야함)
+        # 이를 하나의 시계열로 합쳐서 그린다
+        initial_time = time_idx
+        initial_time2 = initial_time + pd.Timedelta("24H")
+        initial_time3 = initial_time2 + pd.Timedelta("24H")
+
+        initial_time2_2 = get_nearest_time_or_None(timeSeries_gt, initial_time2)
+        initial_time3_2 = get_nearest_time_or_None(timeSeries_gt, initial_time3)
+
+        # get sequences
+        seq1_gt = timeSeries_gt.loc[initial_time]
+        seq1_infer = timeSeries_infer.loc[initial_time]
+
+        if initial_time2_2 is not None:
+            nonOverlap_12 = (initial_time2_2 - initial_time) / pd.Timedelta("1H")
+            seq2_gt = timeSeries_gt.loc[initial_time2_2]
+            seq2_infer = timeSeries_infer.loc[initial_time2_2]
+
+            seq1_gt = seq1_gt[: int(nonOverlap_12)]
+            seq1_infer = seq1_infer[: int(nonOverlap_12)]
+        else:
+            seq2_gt = None
+            seq2_infer = None
+
+        if initial_time3_2 is not None and seq2_gt is not None:
+            # initialtime2가 어디에 세팅될지에 따라서 seq2의 overlap도 달라져야함
+            nonOverlap_23 = (initial_time3_2 - initial_time2_2) / pd.Timedelta("1H")
+            seq3_gt = timeSeries_gt.loc[initial_time3_2]
+            seq3_infer = timeSeries_infer.loc[initial_time3_2]
+
+            seq2_gt = seq2_gt[: int(nonOverlap_23)]
+            seq2_infer = seq2_infer[: int(nonOverlap_23)]
+        else:
+            seq3_gt = None
+            seq3_infer = None
+
+        gt_merged = pd.concat([seq1_gt, seq2_gt, seq3_gt])
+        infer_merged = pd.concat([seq1_infer, seq2_infer, seq3_infer])
+        toi_merged = pd.date_range(
+            initial_time, initial_time + len(gt_merged) * pd.Timedelta("1h"), freq="1h"
+        )
+
+        x = np.arange(len(gt_merged))
+        itv = len(gt_merged) // 5
+        x_ticks = x[::itv]
+        xticklabels = toi_merged[x_ticks]
+
         # convert m to cm
-        gt_in_cm = timeSeries_gt.loc[time_idx] * 100
-        infer_in_cm = timeSeries_infer.loc[time_idx] * 100
+        gt_merged_in_cm = gt_merged * 100
+        infer_merged_in_cm = infer_merged * 100
 
         if target == "residual":
             target_kor = "조위잔차"
         elif target == "TWH":
             target_kor = "총수위"
 
+        # 예측천문조, 기상청해일고 함께 그릴 준비
         data_other1 = None
         label_other_name1 = None
         data_other2 = None
         label_other_name2 = None
+
+
+
+
+
+
+        legend_ncols = 2
         if tide_astronomical is not None:
-            data_other1 = tide_astronomical_in_cm.loc[time_idx]
+
+            tide_astronomical_in_cm = tide_astronomical * 100
+            itsct2 = timeSeries_gt.index.intersection(tide_astronomical_in_cm.index)
+            tide_astronomical_in_cm = tide_astronomical_in_cm.loc[itsct2]
+
+            # FIXME: 24t시간 예측으료 접어놨던 시간을 다시 펴야할거같은데 ...
+            # 여기 호출되기 전에 1차원으로 있던 자료를 가져다 쓸까?
+            # TODO: 그러기엔 timeSeries_gt랑도 맞추긴 해야하는데 ...
+
+            data_other1 = get_intersection_fill_nan(tide_astronomical_in_cm, toi_merged)
+            legend_ncols += 1
             label_other_name1 = "예측천문조"
 
         if timeSeries_kma is not None:
-            data_other2 = timeSeries_kma_in_cm.loc[time_idx]
+
+            itsct1 = timeSeries_kma.index.intersection(timeSeries_gt.index)
+            itsct2 = itsct1.intersection(tide_astronomical.index)
+            timeSeries_kma_in_cm = timeSeries_kma.loc[itsct2] * 100
+
+            data_other2 = get_intersection_fill_nan(timeSeries_kma_in_cm, toi_merged)
+            legend_ncols += 1
             label_other_name2 = "기상청해일고"
+
+
+        if tide_astronomical is not None or timeSeries_kma is not None:
+            timeSeries_gt = timeSeries_gt.loc[itsct2]
+            timeSeries_infer = timeSeries_infer.loc[itsct2]
 
         # mohid 그리기위한 전처리
         if y_mohid_future is not None and time_idx in y_mohid_future.index:
             mohid_in_cm = y_mohid_future.loc[time_idx] * 100
 
             if target == "residual" and tide_astronomical is not None:
-                try:
-                    mohid_in_cm -= tide_astronomical_in_cm.loc[time_idx].values
-                except:
-                    print("error of 'mohid -= tide_astronomical.loc[time_idx]' ")
+                mohid_in_cm -= tide_astronomical_in_cm.loc[time_idx].values
+
             legend_ncols += 1
             label_other_name3 = "MOHID"
         else:
             mohid_in_cm = None
             label_other_name3 = None
 
-        value = np.max([infer_in_cm.abs().max(), gt_in_cm.abs().max()])
+        value = np.max([infer_merged_in_cm.abs().max(), gt_merged_in_cm.abs().max()])
         if mohid_in_cm is not None:
             value = np.max([value, mohid_in_cm.abs().max()])
 
@@ -144,18 +219,24 @@ def draw_time_indices_obs_pred_and_others_reportVersion(
             + f"_pred[{cfg.pred_hour}]_{dataSet}_{time_idx}.jpg"
         )
 
+        # FIXME: 예측조위 같은 부가 정보도 길이가 늘어나야함 !!
+        # TODO: 관측자료 추가도 해야함
         draw_time_series_data_and_save(
-            gt_in_cm,
-            infer_in_cm,
+            gt_merged_in_cm,
+            infer_merged_in_cm,
+            x=x,
+            x_ticks=x_ticks,
+            x_label_name="예측시간",
+            xticklabels=xticklabels,
+            y_label_name=f"{target_kor}(cm)",
+            y_range=y_range,
             data_other1=data_other1,
             label_other_name1=label_other_name1,
             data_other2=data_other2,
             label_other_name2=label_other_name2,
             data_other3=mohid_in_cm,
             label_other_name3=label_other_name3,
-            x=x,
-            y_range=y_range,
-            suptitle=f"{cfg.station}_{time_idx}\n{flag_kor} {target_kor}",
+            title=f"{cfg.station}_{time_idx} {flag_kor} {target_kor}\n\n",
             suptitle_size=15,
             label_name1=f"{target}_AI",
             label_name2=f"{target}_obs",
@@ -163,10 +244,6 @@ def draw_time_indices_obs_pred_and_others_reportVersion(
             legend_ncols=legend_ncols,
             legend_loc="center",
             legend_fontsize=12,
-            x_ticks=x_ticks,
-            x_label_name="예측시간",
-            y_label_name=f"{target_kor}(cm)",
-            xticklabels=xticklabels,
             dpi=100,
             dot_size=30,
             zorder_plot=0,
@@ -543,15 +620,61 @@ def plot_max_residual_bargraph_each_typhoon(
         year = t1.split("-")[0]
         name = f"{TYPHOON_NAMES[i]}({year})"
 
-        val_gt = residuals_gt_tmp_in_cm.iloc[0].max()
-        val_infer = residuals_infer_tmp_in_cm.iloc[:24, 0].max()
-        infos.update({name: [val_gt, val_infer]})
+        # val_gt = residuals_gt_tmp_in_cm.iloc[:25, 0].max()
+        # val_infer = residuals_infer_tmp_in_cm.iloc[:25, 0].max()
+        val_infer = residuals_infer_tmp_in_cm.max(axis=0).mean()
+        val_gt = residuals_gt_tmp_in_cm.max(axis=0).mean()
+
+        val_gt_ver2 = residuals_gt_tmp_in_cm.iloc[:, [0, 5, 11, 23]].max(
+            axis=0, skipna=True
+        )
+
+        val_infer_ver2 = residuals_infer_tmp_in_cm.iloc[:, [0, 5, 11, 23]].max(
+            axis=0, skipna=True
+        )
+
+        val_gt_ver2_1h = val_gt_ver2.iloc[0]
+        val_infer_ver2_1h = val_infer_ver2.iloc[0]
+        val_gt_ver2_6h = val_gt_ver2.iloc[1]
+        val_infer_ver2_6h = val_infer_ver2.iloc[1]
+        val_gt_ver2_12h = val_gt_ver2.iloc[2]
+        val_infer_ver2_12h = val_infer_ver2.iloc[2]
+        val_gt_ver2_24h = val_gt_ver2.iloc[3]
+        val_infer_ver2_24h = val_infer_ver2.iloc[3]
+
+        infos.update(
+            {
+                name: [
+                    val_gt,
+                    val_infer,
+                    val_gt_ver2_1h,
+                    val_infer_ver2_1h,
+                    val_gt_ver2_6h,
+                    val_infer_ver2_6h,
+                    val_gt_ver2_12h,
+                    val_infer_ver2_12h,
+                    val_gt_ver2_24h,
+                    val_infer_ver2_24h,
+                ]
+            }
+        )
 
     x = np.arange(len(infos))
     x_ticks = x
     xticklabels = list(infos.keys())
-    values_gt = [val1 for val1, _ in infos.values()]
-    values_infer = [val2 for _, val2 in infos.values()]
+    values_gt = [val1 for val1, _, _, _, _, _, _, _, _, _ in infos.values()]
+    values_infer = [val2 for _, val2, _, _, _, _, _, _, _, _ in infos.values()]
+
+    values_gt_ver2_1h = [val3 for _, _, val3, _, _, _, _, _, _, _ in infos.values()]
+    values_infer_ver2_1h = [val4 for _, _, _, val4, _, _, _, _, _, _ in infos.values()]
+    values_gt_ver2_6h = [val5 for _, _, _, _, val5, _, _, _, _, _ in infos.values()]
+    values_infer_ver2_6h = [val6 for _, _, _, _, _, val6, _, _, _, _ in infos.values()]
+    values_gt_ver2_12h = [val7 for _, _, _, _, _, _, val7, _, _, _ in infos.values()]
+    values_infer_ver2_12h = [val8 for _, _, _, _, _, _, _, val8, _, _ in infos.values()]
+    values_gt_ver2_24h = [val9 for _, _, _, _, _, _, _, _, val9, _ in infos.values()]
+    values_infer_ver2_24h = [
+        val10 for _, _, _, _, _, _, _, _, _, val10 in infos.values()
+    ]
 
     # sort ascending years
     sort_idx = np.argsort([int(item[-5:-1]) for item in list(infos.keys())])
@@ -559,20 +682,61 @@ def plot_max_residual_bargraph_each_typhoon(
     values_gt = [values_gt[idx] for idx in sort_idx]
     values_infer = [values_infer[idx] for idx in sort_idx]
 
-    df = pd.DataFrame(
-        index=infos.keys(), data=infos.values(), columns=["예측조위잔차", "AI모델잔차"]
-    )
-    df.to_csv(
-        f"{cfg.save_dir}/typhoon_maxResidual_{cfg.station}.csv", encoding="euc-kr"
-    )
+    values_gt_ver2_1h = [values_gt_ver2_1h[idx] for idx in sort_idx]
+    values_infer_ver2_1h = [values_infer_ver2_1h[idx] for idx in sort_idx]
+    values_gt_ver2_6h = [values_gt_ver2_6h[idx] for idx in sort_idx]
+    values_infer_ver2_6h = [values_infer_ver2_6h[idx] for idx in sort_idx]
+    values_gt_ver2_12h = [values_gt_ver2_12h[idx] for idx in sort_idx]
+    values_infer_ver2_12h = [values_infer_ver2_12h[idx] for idx in sort_idx]
+    values_gt_ver2_24h = [values_gt_ver2_24h[idx] for idx in sort_idx]
+    values_infer_ver2_24h = [values_infer_ver2_24h[idx] for idx in sort_idx]
 
-    save_path = f"{cfg.save_dir}/typhoon_maxResidual_{cfg.station}.jpg"
     if cfg.station == "Incheon":
         suptitle = f"인천 태풍"
     elif cfg.station == "Janghang":
         suptitle = f"장항 태풍"
     elif cfg.station == "Tongyeong":
         suptitle = f"통영 태풍"
+
+    # version1 : 기존 태풍기간 1일 중에서 모델은 1시간 예측 값을 선택한거를
+    # 이제 24시간별 max의 평균값으로 정하기
+
+    # version2 : 1, 6, 12, 24시간 예측값을 한번에 표기하기.
+    # obs, model_infer bar-graph 곂칠 수 있게 하면 좋을듯. 4bar-graph가 되겠군
+
+    df = pd.DataFrame(
+        index=xticklabels,
+        columns=[
+            "values_gt",
+            "values_infer",
+            "values_gt_ver2_1h",
+            "values_infer_ver2_1h",
+            "values_gt_ver2_6h",
+            "values_infer_ver2_6h",
+            "values_gt_ver2_12h",
+            "values_infer_ver2_12h",
+            "values_gt_ver2_24h",
+            "values_infer_ver2_24h",
+        ],
+    )
+    df.values_gt = values_gt
+    df.values_infer = values_infer
+    df.values_gt_ver2_1h = values_gt_ver2_1h
+    df.values_infer_ver2_1h = values_infer_ver2_1h
+    df.values_gt_ver2_6h = values_gt_ver2_6h
+    df.values_infer_ver2_6h = values_infer_ver2_6h
+    df.values_gt_ver2_12h = values_gt_ver2_12h
+    df.values_infer_ver2_12h = values_infer_ver2_12h
+    df.values_gt_ver2_24h = values_gt_ver2_24h
+    df.values_infer_ver2_24h = values_infer_ver2_24h
+
+    df.to_csv(
+        f"{cfg.save_dir}/typhoon_maxResidual/{cfg.station}.csv", encoding="euc-kr"
+    )
+
+    save_path = (
+        f"{cfg.save_dir}/typhoon_maxResidual/typhoon_maxResidual_{cfg.station}.jpg"
+    )
 
     plot_2barGraph(
         x,

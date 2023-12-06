@@ -17,9 +17,9 @@ sys.path.append("/home/sdh/HTY")
 from data.recorded_latlon import latlon
 
 
-# X_incheon = joblib.load("data/processed/Incheon_lag6_predict.pkl")["x"]
-# X_janghang = joblib.load("data/processed/Janghang_lag6_predict.pkl")["x"]
-# X_tongyeong = joblib.load("data/processed/Tongyeong_lag6_predict.pkl")["x"]
+X_incheon = joblib.load("data/processed/Incheon_lag6_predict_TyphoonV2.pkl")["x"]
+X_janghang = joblib.load("data/processed/Janghang_lag6_predict_TyphoonV2.pkl")["x"]
+X_tongyeong = joblib.load("data/processed/Tongyeong_lag6_predict_TyphoonV2.pkl")["x"]
 
 
 for obsName in ["busn", "dajn", "gwju", "jeju"]:
@@ -57,7 +57,7 @@ for obsName in ["busn", "dajn", "gwju", "jeju"]:
             cbar_label="wh(m)",
             cbar_min=0,
             cbar_max=2,
-            save_path=f"results/CWW3_KMA_timeseries/{obsName}_pcolormesh.jpg",
+            save_path=f"results/KMA_3NM_timeSeries/CWW3_KMA_timeseries/{obsName}_pcolormesh.jpg",
         )
 
         # draw_scatter_map_using_mplToolkits(
@@ -97,26 +97,18 @@ for obsName in ["busn", "dajn", "gwju", "jeju"]:
                 df_CWW3 = pd.DataFrame(index=cww3_times, data=data_CWW3_avg)
 
                 df_CWW3.to_csv(f"data/수치모델/CWW3_{station}_{site}_{feature}.csv")
-                continue
 
                 if station == "Incheon":
-                    df_KMA = (
-                        X_incheon.filter(like="lag00")
-                        .filter(like=feature)
-                        .filter(like=f"{site_idx + 1}")
-                    )
+                    df_KMA = X_incheon
                 elif station == "Janghang":
-                    df_KMA = (
-                        X_janghang.filter(like="lag00")
-                        .filter(like=feature)
-                        .filter(like=f"{site_idx + 1}")
-                    )
+                    df_KMA = X_janghang
                 elif station == "Tongyeong":
-                    df_KMA = (
-                        X_tongyeong.filter(like="lag00")
-                        .filter(like=feature)
-                        .filter(like=f"{site_idx + 1}")
-                    )
+                    df_KMA = X_tongyeong
+                df_KMA = (
+                    df_KMA.filter(like="lag00")
+                    .filter(like=feature)
+                    .filter(like=f"{site_idx + 1}")
+                )
 
                 # CWW3이랑 KMA둘 다 3시간 간격 됨
                 intersection = df_CWW3.index.intersection(df_KMA.index)
@@ -128,7 +120,10 @@ for obsName in ["busn", "dajn", "gwju", "jeju"]:
                     continue
 
                 # draw scatter plot
-                dir_path = f"results/CWW3_KMA_timeseries/dataof_{obsName}_{station}_{site}_{feature}"
+                dir_path = (
+                    f"results/KMA_3NM_timeSeries/CWW3_KMA_timeseries/"
+                    + f"dataof_{obsName}_{station}_{site}_{feature}"
+                )
                 if not os.path.exists(dir_path):
                     os.makedirs(dir_path)
                 save_path = f"{dir_path}/CWW3_KMA_scatter_plot.jpg"
@@ -139,6 +134,12 @@ for obsName in ["busn", "dajn", "gwju", "jeju"]:
                 )
                 drop_mask = bool1 | bool2
 
+                # for i, idx in enumerate(df_CWW3.index):
+                #     if i < len(df_CWW3) - 1 and df_CWW3.index[
+                #         i + 1
+                #     ] - idx > pd.Timedelta("3H"):
+                #         print(i)
+
                 df_KMA_nonan = df_KMA[~drop_mask]
                 df_CWW3_nonan = df_CWW3[~drop_mask]
 
@@ -146,8 +147,8 @@ for obsName in ["busn", "dajn", "gwju", "jeju"]:
 
                 # scatter plot 추가
                 plot_hist2d_and_save(
-                    df_KMA_nonan.values.squeeze(),  # 정답
                     df_CWW3_nonan.values.squeeze(),  # 비교군
+                    df_KMA_nonan.values.squeeze(),  # 정답
                     figsize=(5, 5),
                     font_weight="bold",
                     suptitle=f"{obsName}_{station}_{site}_{feature}",
@@ -161,11 +162,17 @@ for obsName in ["busn", "dajn", "gwju", "jeju"]:
                 )
 
                 # data_CWW3_avg, data_KMA 두개 두달씩 시계열 그려보기
-                target = [df_CWW3.index[0]]
-                target.extend(
-                    list(pd.date_range(df_CWW3.index[0], df_CWW3.index[-1], freq="2M"))
-                )
-                target.append(df_CWW3.index[-1])
+                # target = [df_CWW3.index[0]]
+                # target.extend(
+                #     list(pd.date_range(df_CWW3.index[0], df_CWW3.index[-1], freq="1M"))
+                # )
+                # target.append(df_CWW3.index[-1])
+
+                # TOI setting
+                target = [
+                    pd.to_datetime("2019-09-17 06:00"),
+                    pd.to_datetime("2019-10-18 06:00"),
+                ]
 
                 for i in range(len(target) - 1):
                     idx_start = target[i]
@@ -193,21 +200,29 @@ for obsName in ["busn", "dajn", "gwju", "jeju"]:
                     kma_tmp = df_KMA.loc[idx_start:idx_end]
                     cww3_tmp = df_CWW3.loc[idx_start:idx_end]
                     x = np.arange(len(kma_tmp))
+                    x_ticks = x[::48]
+                    # x_ticks = np.append(x_ticks, 23)
+                    xticklabels = [cww3_tmp.index[i] for i in x_ticks]
 
                     draw_time_series_data_and_save(
-                        kma_tmp,
                         cww3_tmp,
-                        x=kma_tmp.index,
+                        kma_tmp,
+                        x=x,
                         title=f"{station}_{site}_{feature}_{idx_start}\n RMSE: {rmse :.2f},  corr: {corr :.2f}",
+                        suptitle_size=12,
                         y_label_name=y_label_name,
-                        label_name2="KMA",
-                        label_name1="CWW3",
-                        save_path=save_path,
-                        # x_ticks=x_ticks,
-                        # xticklabels=xticklabels,
+                        label_name2="CWW3",
+                        label_name1="KMA",
+                        x_ticks=x_ticks,
+                        xticklabels=xticklabels,
                         dpi=100,
-                        dot_size=5,
-                        line_width=0.5,
+                        dot_size=30,
+                        line_width=1,
                         # scatter_marker="x",
-                        legend_loc="upper left",
+                        legend_bbox_to_anchor=(0, 0.8),
+                        legend_fontsize=10,
+                        legend_loc="center left",
+                        plot_marker="--.",
+                        scatter_marker1=".",
+                        save_path=save_path,
                     )

@@ -21,12 +21,24 @@ from sklearn.preprocessing import (
 # miscellaneous util files
 
 
+def get_intersection_fill_nan(df: pd.DataFrame, toi: pd.DatetimeIndex) -> pd.DataFrame:
+    """df에서 toi와 intersect하는 부분을 선택하고,
+    나머지 부분은 nan으로 채워서 df와 동일한 크기의 df를 반환한다.
+    """
+    new_df = df.copy()
+    new_df[:] = np.nan
+
+    itsct = df.index.intersection(toi)
+    new_df.loc[itsct] = df.loc[itsct]
+
+    return new_df
+
+
 def get_ordinary_time_indices(
     time_from: str, time_to: str, exclude_events: list
 ) -> pd.DatetimeIndex:
-    
     ordinary = pd.date_range(time_from, time_to, freq="60T")
-    
+
     for event in exclude_events:
         for i, (t1, t2) in enumerate(event):
             indices_to_remove = pd.date_range(t1, t2, freq="60T")

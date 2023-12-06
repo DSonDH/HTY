@@ -1560,6 +1560,7 @@ def draw_time_series_data_and_save(
     axs.minorticks_on()
 
     plt.suptitle(suptitle, fontsize=suptitle_size)
+    plt.title(title, fontsize=suptitle_size)
     plt.tight_layout()
 
     # TODO: save도 따로 함수로 만들까 .. 저장할 개체, 저장 경로, dpi등 조절할게 나름 있는데
