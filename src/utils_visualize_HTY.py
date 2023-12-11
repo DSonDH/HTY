@@ -26,6 +26,113 @@ plt.rcParams["axes.unicode_minus"] = False
 plt.rcParams["font.family"] = FONT_NAME
 
 
+def plot_model_out_with_obs_paper_version(
+    data1: pd.DataFrame,
+    data2: pd.DataFrame,
+    data_other1: pd.DataFrame = None,
+    data_other2: pd.DataFrame = None,
+    data_other3: pd.DataFrame = None,
+    x: np.ndarray = None,
+    title: str = "",
+    is_twin_x: bool = False,
+    x_label_name: str = None,
+    y_label_name: str = None,
+    y_range_tide: list = None,
+    y_range_wh: list = None,
+    y_range_ws: list = None,
+    y_range_ap: list = None,
+    label_name1: str = None,
+    label_name2: str = None,
+    data_ws: list = None,
+    data_wh: list = None,
+    data_ap: list = None,
+    label_other_name1: str = None,
+    label_other_name2: str = None,
+    label_other_name3: str = None,
+    figsize: tuple = (10, 3),
+    draw_legend: bool = True,
+    legend_bbox_to_anchor: tuple = (0.5, 1.04),
+    legend_ncols: int = 1,
+    legend_mode: str = None,
+    legend_loc: str = "center left",
+    legend_fontsize: int = 15,
+    x_ticks: list = None,
+    xticklabels: list = None,
+    dpi: int = 100,
+    dot_size: float = 10,
+    line_alpha: float = 1.0,
+    line_width: float = 1.5,
+    zorder_plot: int = 0,
+    zorder_scatter: int = 0,
+    suptitle: str = "",
+    suptitle_size: int = 10,
+    plot_marker: str = "--^",
+    groundTruth_color: str = "r",
+    line_color: str = "black",
+    scatter_color1: str = "b",
+    scatter_color2: str = "grean",
+    scatter_color3: str = "peru",
+    scatter_marker1: str = "d",
+    scatter_marker2: str = "X",
+    scatter_marker3: str = "o",
+    scatter_marker4: str = "*",
+    save_path: str = "./default_image_name.jpg",
+) -> None:
+    # interpolation quality check
+    fig, axs = plt.subplots(nrows=3)
+
+    # TODO: TWH, TWH_ai, residual, residual_ai
+    axs[0].set_title("Total Wave Height")
+    axs[0].plot(x, tideH_pred, label="tideObsPre", c="k")  # 관측 총수위
+    axs[0].plot(x, tideH_obs, label="tideObs", c="b")  # AI 총수위
+    axs[0].plot(x, stormWH, label="storm-wave height", c="r")  # 관측 잔차
+    axs[0].plot(x, stormWH, label="storm-wave height", c="r")  # AI 잔차
+    axs[0].plot(x[highlight1[0]], highlight1[1], "*", c="magenta", ms=10, label=None)
+    axs[0].set_ylabel("tide(m)")
+    axs[0].legend(loc="lower left")
+    axs[0].set_ylim(y_range_tide)
+    axs[0].grid(which="major", linestyle="-", linewidth="0.5", color="gray")
+    axs[0].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
+    axs[0].minorticks_on()
+
+    # TODO: wh, ws
+    axs[1].set_title(
+        f"wind speed, wave height\n"
+        f"max: {np.nanmax(waveH):.2f}(m), "
+        f"highest time: {gap_waveHeight[0]}h {gap_waveHeight[1]}min"
+    )
+    axs2 = axs[1].twinx()
+    axs[1].scatter(
+        x, windSpd, label="tidalBuWind", c="gray", alpha=0.7, zorder=0.1, s=8
+    )  # 풍속
+    axs2.scatter(
+        x, waveH, label="obsWaveHeight", c="b", alpha=1.0, zorder=2.0, s=8
+    )  # 파고
+    axs2.plot(x[highlight2[0]], highlight2[1], "*", c="lime", ms=10, label=None)
+    axs2.set_ylabel("wave height(m)")
+    axs2.legend(loc="upper right")
+    axs[1].set_ylabel("wind speed(m/s)")
+    axs[1].legend(loc="upper left")
+    axs[1].grid(which="major", linestyle="-", linewidth="0.5", color="gray")
+    axs[1].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
+    axs[1].minorticks_on()
+    
+    # TODO: ap
+    axs[2].set_title("atmospheric pressure")
+    axs[2].scatter(x, dist, label="distance", c="k", s=8)
+    axs[2].set_xlabel("Time")
+    axs[2].set_ylabel("distance(km)")
+    axs[2].legend(loc="lower left")
+    axs[2].tick_params(axis="both", labelsize=5)
+    axs[2].grid(which="major", linestyle="-", linewidth="0.5", color="gray")
+    axs[2].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
+    axs[2].minorticks_on()
+
+    plt.tight_layout()
+    plt.savefig(save_path, dpi=100)
+    plt.close()
+
+
 def draw_time_series_data_as_twinX_and_save(
     data1: pd.DataFrame,
     data2: pd.DataFrame,

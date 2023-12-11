@@ -12,6 +12,7 @@ from utils_visualize_HTY import (
     plot_score_per_prediciton_time_2barGraph,
     draw_time_series_data_and_save,
     draw_time_series_data_as_twinX_and_save,
+    plot_model_out_with_obs_paper_version,
 )
 from Step1_preprocessing_utils import (
     get_Xlag_Xfuture,
@@ -23,6 +24,26 @@ from Step1_preprocessing_utils import (
     replace_Xy_with_numerical_model,
 )
 from utils import get_intersection_fill_nan
+
+
+def get_selected_time_from_2d_df(
+    data_other: pd.DataFrame,
+    initial_time: pd.DatetimeIndex,
+    initial_time2_2_or_None: pd.DatetimeIndex,
+    initial_time3_2_or_None: pd.DatetimeIndex,
+) -> pd.Series:
+    seq_other1 = data_other.loc[initial_time]
+
+    seq_other1_2 = None
+    seq_other1_3 = None
+    if initial_time2_2_or_None is not None:
+        seq_other1_2 = data_other.loc[initial_time2_2_or_None]
+
+    if initial_time3_2_or_None is not None:
+        seq_other1_3 = data_other.loc[initial_time3_2_or_None]
+
+    data_other1_edited = pd.concat([seq_other1, seq_other1_2, seq_other1_3])
+    return data_other1_edited
 
 
 def get_nearest_time_or_None(df: pd.DataFrame, criteria_time: pd.Timestamp):
@@ -126,8 +147,14 @@ def draw_time_indices_obs_pred_and_others_reportVersion(
         gt_merged = pd.concat([seq1_gt, seq2_gt, seq3_gt])
         infer_merged = pd.concat([seq1_infer, seq2_infer, seq3_infer])
         toi_merged = pd.date_range(
-            initial_time, initial_time + len(gt_merged) * pd.Timedelta("1h"), freq="1h"
+            initial_time,
+            initial_time + len(gt_merged) * pd.Timedelta("1h"),
+            freq="1h",
+            inclusive="left",
         )
+        # note about inclusive="right"
+        # !!! 1시간 뒤 정보를 가진 아이들이었으므로, initial_time을 가지면 안됬었음!
+        # 1시간 뒤가 아니라 n시간 뒤 였으면, 더 복잡한 처리를 해야했음
 
         x = np.arange(len(gt_merged))
         itv = len(gt_merged) // 5
@@ -149,28 +176,16 @@ def draw_time_indices_obs_pred_and_others_reportVersion(
         data_other2 = None
         label_other_name2 = None
 
-
-
-
-
-
         legend_ncols = 2
         if tide_astronomical is not None:
-
             tide_astronomical_in_cm = tide_astronomical * 100
             itsct2 = timeSeries_gt.index.intersection(tide_astronomical_in_cm.index)
             tide_astronomical_in_cm = tide_astronomical_in_cm.loc[itsct2]
-
-            # FIXME: 24t시간 예측으료 접어놨던 시간을 다시 펴야할거같은데 ...
-            # 여기 호출되기 전에 1차원으로 있던 자료를 가져다 쓸까?
-            # TODO: 그러기엔 timeSeries_gt랑도 맞추긴 해야하는데 ...
-
             data_other1 = get_intersection_fill_nan(tide_astronomical_in_cm, toi_merged)
             legend_ncols += 1
             label_other_name1 = "예측천문조"
 
         if timeSeries_kma is not None:
-
             itsct1 = timeSeries_kma.index.intersection(timeSeries_gt.index)
             itsct2 = itsct1.intersection(tide_astronomical.index)
             timeSeries_kma_in_cm = timeSeries_kma.loc[itsct2] * 100
@@ -178,7 +193,6 @@ def draw_time_indices_obs_pred_and_others_reportVersion(
             data_other2 = get_intersection_fill_nan(timeSeries_kma_in_cm, toi_merged)
             legend_ncols += 1
             label_other_name2 = "기상청해일고"
-
 
         if tide_astronomical is not None or timeSeries_kma is not None:
             timeSeries_gt = timeSeries_gt.loc[itsct2]
@@ -197,21 +211,44 @@ def draw_time_indices_obs_pred_and_others_reportVersion(
             mohid_in_cm = None
             label_other_name3 = None
 
-        value = np.max([infer_merged_in_cm.abs().max(), gt_merged_in_cm.abs().max()])
-        if mohid_in_cm is not None:
-            value = np.max([value, mohid_in_cm.abs().max()])
+        # 예측천문조 2차원으로 접힘거 중에서 필요한것만 뽑아서 1d로 만들기
+        data_other1_edited = None
+        if data_other1 is not None and target != "residual":
+            data_other1_edited = get_selected_time_from_2d_df(
+                data_other1, initial_time, initial_time2_2, initial_time3_2
+            )
 
-        if target == "residual":
-            if value <= 50:
-                y_range = [-51.0, 51.0]
-            elif value <= 100:
-                y_range = [-101.0, 101.0]
-            elif value <= 150:
-                y_range = [-151.0, 151.0]
-            else:
-                y_range = None
-        else:
-            y_range = None
+        data_other2_edited = None
+        if data_other2 is not None:
+            data_other2_edited = get_selected_time_from_2d_df(
+                data_other2, initial_time, initial_time2_2, initial_time3_2
+            )
+
+        if cfg.station == "Janghang" and flag == "riverHeight":
+            riverHeight = obs.filter(like="riverHeight")
+            riverHeight_edited = get_selected_time_from_2d_df(
+                riverHeight, initial_time, initial_time2_2, initial_time3_2
+            )
+
+        ws = obs.filter(like="ws-buoyKMA1")
+        ws_edited = get_selected_time_from_2d_df(
+            ws, initial_time, initial_time2_2, initial_time3_2
+        )
+
+        wh = obs.filter(like="wh-buoyKMA1")
+        wh_edited = get_selected_time_from_2d_df(
+            wh, initial_time, initial_time2_2, initial_time3_2
+        ) * 100
+
+        ap = obs.filter(like="ap-buoyKMA1")
+        ap_edited = get_selected_time_from_2d_df(
+            ap, initial_time, initial_time2_2, initial_time3_2
+        )
+
+        y_range_tide = [-100, 210]
+        y_range_wh = [0, 10]
+        y_range_ws = [0, 10]
+        y_range_ap = [950, 1050]
 
         save_path = (
             f"{cfg.save_dir}/timeSeriesPlot/{flag}/timeSeries_{flag}"
@@ -219,50 +256,59 @@ def draw_time_indices_obs_pred_and_others_reportVersion(
             + f"_pred[{cfg.pred_hour}]_{dataSet}_{time_idx}.jpg"
         )
 
-        # FIXME: 예측조위 같은 부가 정보도 길이가 늘어나야함 !!
-        # TODO: 관측자료 추가도 해야함
-        draw_time_series_data_and_save(
-            gt_merged_in_cm,
-            infer_merged_in_cm,
-            x=x,
-            x_ticks=x_ticks,
-            x_label_name="예측시간",
-            xticklabels=xticklabels,
-            y_label_name=f"{target_kor}(cm)",
-            y_range=y_range,
-            data_other1=data_other1,
-            label_other_name1=label_other_name1,
-            data_other2=data_other2,
-            label_other_name2=label_other_name2,
-            data_other3=mohid_in_cm,
-            label_other_name3=label_other_name3,
-            title=f"{cfg.station}_{time_idx} {flag_kor} {target_kor}\n\n",
-            suptitle_size=15,
-            label_name1=f"{target}_AI",
-            label_name2=f"{target}_obs",
-            legend_bbox_to_anchor=(0.5, 1.15),
-            legend_ncols=legend_ncols,
-            legend_loc="center",
-            legend_fontsize=12,
-            dpi=100,
-            dot_size=30,
-            zorder_plot=0,
-            zorder_scatter=10,
-            plot_marker="--^",
-            groundTruth_color="r",
-            line_color="black",
-            scatter_color1="b",
-            scatter_color2="green",
-            scatter_color3="peru",
-            scatter_marker1="d",
-            scatter_marker2="x",
-            scatter_marker3="o",
-            scatter_marker4="*",
-            save_path=save_path,
-            # y_range=Y_RANGE[target],
-            # legend_loc = "upper center"
-            # fontsize = 12
-        )
+        # TODO: 관측자료 추가
+        
+        if cfg.station == "Janghang" and flag == "riverHeight":
+            print("add new function here!")
+        else:
+            plot_model_out_with_obs_paper_version(
+                gt_merged_in_cm,
+                infer_merged_in_cm,
+                x=x,
+                x_ticks=x_ticks,
+                x_label_name="예측시간",
+                xticklabels=xticklabels,
+                y_label_name=f"{target_kor}(cm)",
+                y_range_tide=y_range_tide,
+                y_range_wh=y_range_wh,
+                y_range_ws=y_range_ws,
+                y_range_ap=y_range_ap,
+                label_name1=f"{target}_obs",
+                label_name2=f"{target}_AI",
+                data_ws=ws_edited,
+                data_wh=wh_edited,
+                data_ap=ap_edited,
+                data_other1=data_other1_edited,
+                label_other_name1=label_other_name1,
+                data_other2=data_other2_edited,
+                label_other_name2=label_other_name2,
+                data_other3=mohid_in_cm,
+                label_other_name3=label_other_name3,
+                title=f"{cfg.station}_{time_idx} {flag_kor} {target_kor}\n\n",
+                suptitle_size=15,
+                legend_bbox_to_anchor=(0.5, 1.15),
+                legend_ncols=legend_ncols,
+                legend_loc="center",
+                legend_fontsize=12,
+                dpi=100,
+                dot_size=30,
+                zorder_plot=0,
+                zorder_scatter=10,
+                plot_marker="--^",
+                groundTruth_color="r",
+                line_color="black",
+                scatter_color1="b",
+                scatter_color2="green",
+                scatter_color3="peru",
+                scatter_marker1="d",
+                scatter_marker2="x",
+                scatter_marker3="o",
+                scatter_marker4="*",
+                save_path=save_path,
+                # y_range=Y_RANGE[target],
+                # legend_loc = "upper center"
+                # fontsize = 12
+            )
 
         before_time = time_idx
 

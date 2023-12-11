@@ -422,9 +422,9 @@ if __name__ == "__main__":
                         obs = joblib.load(
                             f"/home/sdh/HTY/data/processed/{cfg.station}_lag6_predict_TyphoonV2.pkl"
                         )["y"]
-                        obs_select = obs.filter(like="buoyKMA1")
 
                         # 보고서용 그림 그리기.
+                        # TODO:FIXME: 이건 residual이나 twh일때나 모두 그려야 하므로 인자 바꿔서 넣기
                         draw_time_indices_obs_pred_and_others_reportVersion(
                             cfg,
                             event_name,
@@ -439,7 +439,7 @@ if __name__ == "__main__":
                             # y_mohid_future=y_mohid_future,
                             tide_astronomical=timeSeries_tideAstro,
                             # timeSeries_kma=timeSeries_kma_whole,
-                            obs=obs_select,
+                            obs=obs,
                         )
 
                         # draw_time_indices_obs_pred_and_others_presentationVer(
