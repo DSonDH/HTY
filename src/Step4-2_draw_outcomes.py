@@ -45,6 +45,8 @@ from Step4_reproduce_via_predictionModelOutput import (
     reproduce_using_prediction_readingLog,
 )
 from utils_step4 import (
+    calc_24h_avg_rmse_corr,
+    record_scores_with_obs_infer_mohid_kma,
     read_KMA_TWH_outputs,
     get_whole_time_scores,
     draw_time_indices_obs_pred_and_others_presentationVer,
@@ -57,7 +59,9 @@ from utils_step4 import (
 if __name__ == "__main__":
     is_plot_max_residual_bargraph_of_each_typhoon = False  # FIXME:
     is_plot_score_per_prediciton_4barGraph = False  # FIXME:
-    step4_draw_24h_prediction_instances = True  # FIXME:
+    step4_draw_24h_prediction_instances = False  # FIXME:
+    # TODO:이건 residual이나 twh일때나 동일한 그림이라 중복임.
+    # 따라서 한번 그리면 False로 바꿔놓기
 
     parser = argparse.ArgumentParser(
         description="HTY reproduce by using model prediction output"
@@ -95,7 +99,7 @@ if __name__ == "__main__":
     df_record = pd.DataFrame(columns=["name", "rmse", "corr"])
     # =================
     for dataSet in [
-        # "trainSet",  # FIXME:
+        "trainSet",  # FIXME:
         "testSet",  # FIXME:
     ]:
         if dataSet == "trainSet":
@@ -103,6 +107,7 @@ if __name__ == "__main__":
         else:
             cfg_base.analyze_trainSet = False
 
+        # KMA랑 비교하려고 불러옴
         df_KMA_TWH_original = read_KMA_TWH_outputs()
 
         for station in cfg_base.stations:
@@ -114,7 +119,7 @@ if __name__ == "__main__":
             df_KMA_TWH = df_KMA_TWH_original.filter(like=cfg_base.station) / 100.0
 
             # future 정보 추가
-            timeSeries_kma_whole = pd.concat(
+            y_kma_future = pd.concat(
                 [
                     df_KMA_TWH.shift(periods=-pred, freq="60T").add_suffix(
                         f"_future{pred:02d}"
@@ -123,10 +128,10 @@ if __name__ == "__main__":
                 ],
                 axis=1,  # column이 늘어남
             )
-            itsct_KMA = df_KMA_TWH.index.intersection(timeSeries_kma_whole.index)
-            timeSeries_kma_whole = timeSeries_kma_whole.loc[itsct_KMA]
-            timeSeries_kma_whole.loc[df_KMA_TWH.index[-1], :] = np.nan
-            assert sum(timeSeries_kma_whole.index != df_KMA_TWH.index) == 0
+            itsct_KMA = df_KMA_TWH.index.intersection(y_kma_future.index)
+            y_kma_future = y_kma_future.loc[itsct_KMA]
+            y_kma_future.loc[df_KMA_TWH.index[-1], :] = np.nan
+            assert sum(y_kma_future.index != df_KMA_TWH.index) == 0
 
             cfg = cfg_base.copy()
             # 어차피 예측시간 1개니깐 하드코딩함
@@ -155,6 +160,46 @@ if __name__ == "__main__":
             residual_infer = df.filter(like="residual_infer")
             TWH_gt = df.filter(like="TWH_gt")
 
+            timeSeries_tideAstro = TWH_gt.copy()
+            timeSeries_tideAstro[:] = TWH_gt.values - residual_gt.values
+
+            # read MOHID data
+            timeSeries_mohid = pd.read_csv(
+                "data/수치모델/processed/processed_tide_from_MOHID_allStations.csv",
+                index_col="Unnamed: 0",
+            ).filter(like=cfg.station)
+            timeSeries_mohid.index = pd.to_datetime(timeSeries_mohid.index)
+            timeSeries_mohid.rename(columns={cfg.station: "mohid"}, inplace=True)
+            y_mohid_future = pd.concat(
+                [
+                    timeSeries_mohid.shift(periods=-pred, freq="60T").add_suffix(
+                        f"_future{pred:02d}"
+                    )  # 미래의 정보를 현재로
+                    for pred in range(1, 25)
+                ],
+                axis=1,  # column이 늘어남
+            )
+            itsct_mohid_future = y_mohid_future.index.intersection(
+                timeSeries_mohid.index
+            )
+            y_mohid_future = y_mohid_future.loc[itsct_mohid_future]
+
+            # get tr,val,te merged dataset
+            theOtherSet = "trainSet" if dataSet == "testSet" else "testSet"
+            df_otherSet = pd.read_csv(
+                f"{cfg.meta_save_path}/df_TWHbyPredAIModel_{cfg.station}_{theOtherSet}.csv",
+                index_col="Unnamed: 0",
+            )
+            df_otherSet.index = pd.to_datetime(df_otherSet.index)
+
+            # merge into whole dataset
+            df_whole = pd.concat([df, df_otherSet], axis=0)
+            df_whole.sort_index(inplace=True)
+
+            residual_gt_whole = df_whole.filter(like="residual_gt")
+            residual_infer_whole = df_whole.filter(like="residual_infer")
+            TWH_gt_whole = df_whole.filter(like="TWH_gt")
+
             for target in [
                 "residual",  # FIXME:
                 # "TWH",  # FIXME:
@@ -165,63 +210,24 @@ if __name__ == "__main__":
                 print(f"station : {cfg.station}")
                 print(f"target : {target}")
                 print(f"{'=' * 60}")
-                # draw1 : 24시간 별 예측 성능 막대그래프
-                rmse_list = []
-                corr_list = []
-                rmse_astro_list = []
-                corr_astro_list = []
-                for time_idx in range(24):
-                    if target == "residual":
-                        gt_tmp = residual_gt.filter(like=f"{time_idx + 1 :02d}")
-                        infer_tmp = residual_infer.filter(like=f"{time_idx + 1 :02d}")
-                        astro_tmp = (
-                            TWH_gt.filter(like=f"{time_idx + 1 :02d}") - gt_tmp.values
-                        )
-                    else:
-                        gt_residual = residual_gt.filter(like=f"{time_idx + 1 :02d}")
-                        gt_tmp = TWH_gt.filter(like=f"{time_idx + 1 :02d}")
 
-                        infer_tmp = residual_infer.filter(like=f"{time_idx + 1 :02d}")
-                        infer_tmp += gt_tmp.values - gt_residual.values
-
-                    # remove nan
-                    mask_gt_infer = gt_tmp.isna().any(axis=1) | infer_tmp.isna().any(
-                        axis=1
-                    )
-
-                    # get scores
-                    scores = calculate_metrics_regression(
-                        obs=gt_tmp.loc[~mask_gt_infer].squeeze() * 100,  # meter to cm
-                        infer=infer_tmp.loc[~mask_gt_infer].squeeze()
-                        * 100,  # meter to cm
-                    )
-                    scores_astro = calculate_metrics_regression(
-                        obs=TWH_gt.filter(like=f"{time_idx + 1 :02d}")
-                        .loc[~mask_gt_infer]
-                        .squeeze()
-                        * 100,  # meter to cm
-                        infer=astro_tmp.loc[~mask_gt_infer].squeeze()
-                        * 100,  # meter to cm
-                    )
-
-                    rmse_list.append(scores["rmse"])
-                    corr_list.append(scores["corr"])
-                    rmse_astro_list.append(scores_astro["rmse"])
-                    corr_astro_list.append(scores_astro["corr"])
-
-                # continue
-
-                # 항별 학습or검증기간 성능 추출
-                df_record.loc[len(df_record)] = [
-                    f"{cfg.station}-{dataSet}-{target}",
-                    np.mean(rmse_list),
-                    np.mean(corr_list),
-                ]
-                df_record.loc[len(df_record)] = [
-                    f"{cfg.station}-{dataSet}-{target}_astro",
-                    np.mean(rmse_astro_list),
-                    np.mean(corr_astro_list),
-                ]
+                # 이거는 예측 시간 별로 각각 성능 계산해서 평균한 것이므로, 
+                # 전체시간 한번에 계산한거랑 다름...
+                (
+                    df_record,
+                    rmse_list,
+                    corr_list,
+                ) = record_scores_with_obs_infer_mohid_kma(
+                    cfg,
+                    df_record,
+                    "whole" if dataSet == "trainSet" else dataSet,
+                    target,
+                    residual_gt_whole if dataSet == "trainSet" else residual_gt,
+                    residual_infer_whole if dataSet == "trainSet" else residual_infer,
+                    TWH_gt_whole if dataSet == "trainSet" else TWH_gt,
+                    y_mohid_future,
+                    y_kma_future,
+                )
 
                 x = np.arange(24)
                 x_ticks = x[::4]
@@ -231,6 +237,8 @@ if __name__ == "__main__":
                     f"{cfg.save_dir}/metrics_timeSeries_{cfg.station}-allSite"
                     + f"_{target}_pred[range(1_24_1)]_{dataSet}.jpg"
                 )
+
+                continue
 
                 if target == "residual":
                     if station == "Incheon":
@@ -279,51 +287,15 @@ if __name__ == "__main__":
                     exclude_events=[TYPHOON, METEO, TOHT, RIVER_HIGH],
                 )
 
-                # ===========================================================
-                # for each typhoon time, calc scores
-                # !!!! train, test set merged !!!!
-
-                theOtherSet = "trainSet" if dataSet == "testSet" else "testSet"
-                df_otherSet = pd.read_csv(
-                    f"{cfg.meta_save_path}/df_TWHbyPredAIModel_{cfg.station}_{theOtherSet}.csv",
-                    index_col="Unnamed: 0",
-                )
-                df_otherSet.index = pd.to_datetime(df_otherSet.index)
-
-                # merge into whole dataset
-                df_whole = pd.concat([df, df_otherSet], axis=0)
-                df_whole.sort_index(inplace=True)
-
                 itsct_typhoon_whole = df_whole.index.intersection(indices_typhoon)
                 itsct_meteo_whole = df_whole.index.intersection(indices_meteo)
                 itsct_river_whole = df_whole.index.intersection(indices_river)
                 itsct_TOHT_whole = df_whole.index.intersection(indices_TOHT)
                 itsct_ordinary_whole = df_whole.index.intersection(indices_ordinary)
 
-                residual_gt_whole = df_whole.filter(like="residual_gt")
-                residual_infer_whole = df_whole.filter(like="residual_infer")
-                TWH_gt_whole = df_whole.filter(like="TWH_gt")
-
-                # read MOHID data
-                timeSeries_mohid = pd.read_csv(
-                    "data/수치모델/processed/processed_tide_from_MOHID_allStations.csv",
-                    index_col="Unnamed: 0",
-                ).filter(like=cfg.station)
-                timeSeries_mohid.index = pd.to_datetime(timeSeries_mohid.index)
-                timeSeries_mohid.rename(columns={cfg.station: "mohid"}, inplace=True)
-                y_mohid_future = pd.concat(
-                    [
-                        timeSeries_mohid.shift(periods=-pred, freq="60T").add_suffix(
-                            f"_future{pred:02d}"
-                        )  # 미래의 정보를 현재로
-                        for pred in range(1, 25)
-                    ],
-                    axis=1,  # column이 늘어남
-                )
-                itsct_mohid_future = y_mohid_future.index.intersection(
-                    timeSeries_mohid.index
-                )
-                y_mohid_future = y_mohid_future.loc[itsct_mohid_future]
+                # ===========================================================
+                # for each typhoon time, calc scores
+                # !!!! train, test set merged !!!!
 
                 # # draw autocorrelation plot
                 # if cfg.station == "Janghang":
@@ -363,7 +335,7 @@ if __name__ == "__main__":
                         TWH_gt_whole,
                         residual_gt_whole,
                         residual_infer_whole,
-                        timeSeries_kma_whole,
+                        y_kma_future,
                         TYPHOON,
                         METEO,
                         TOHT,
@@ -375,14 +347,12 @@ if __name__ == "__main__":
                 # draw 24h prediction instances
                 # ===========================================================
                 if step4_draw_24h_prediction_instances:
-                    timeSeries_tideAstro = TWH_gt.copy()
-                    timeSeries_tideAstro[:] = TWH_gt.values - residual_gt.values
                     timeSeries_tideAstro.rename(
                         columns={
                             item: item.replace("TWH", "tideAstro")
                             for item in TWH_gt.columns
                         },
-                        inplace=True
+                        inplace=True,
                     )
 
                     if target == "residual":
@@ -424,22 +394,27 @@ if __name__ == "__main__":
                         )["y"]
 
                         # 보고서용 그림 그리기.
-                        # TODO:FIXME: 이건 residual이나 twh일때나 모두 그려야 하므로 인자 바꿔서 넣기
+                        if target == "residual":
+                            TWH_infer = residual_infer.copy()
+                            TWH_infer[:] = (
+                                TWH_infer.values + timeSeries_tideAstro.values
+                            )
+                        else:
+                            TWH_infer = timeSeries_infer.copy()
+
                         draw_time_indices_obs_pred_and_others_reportVersion(
                             cfg,
                             event_name,
-                            timeSeries_gt.loc[itsct_event],
-                            timeSeries_infer.loc[itsct_event],
+                            residual_gt.loc[itsct_event],
+                            residual_infer.loc[itsct_event],
+                            TWH_gt.loc[itsct_event],
+                            TWH_infer.loc[itsct_event],
                             target,
                             dataSet,
-                            time_idx,
-                            x,
-                            x_ticks,
-                            xticklabels,
-                            # y_mohid_future=y_mohid_future,
-                            tide_astronomical=timeSeries_tideAstro,
-                            # timeSeries_kma=timeSeries_kma_whole,
                             obs=obs,
+                            tide_astronomical=timeSeries_tideAstro,
+                            # y_mohid_future=y_mohid_future,
+                            # timeSeries_kma=timeSeries_kma_whole,
                         )
 
                         # draw_time_indices_obs_pred_and_others_presentationVer(
@@ -461,15 +436,15 @@ if __name__ == "__main__":
 
             # 항 별로 전체 기간 (tr + val + te) 성능 추출
             # train, test 각각 구할거 없음
-            if dataSet == "trainSet" and not df_record_recored:
-                df_record = get_whole_time_scores(
-                    cfg,
-                    df_record,
-                    residual_gt_whole,
-                    residual_infer_whole,
-                    TWH_gt_whole,
-                    y_mohid_future,
-                )
-                df_record_recored = True
+            # if dataSet == "trainSet" and not df_record_recored:
+            #     df_record = get_whole_time_scores(
+            #         cfg,
+            #         df_record,
+            #         residual_gt_whole,
+            #         residual_infer_whole,
+            #         TWH_gt_whole,
+            #         y_mohid_future,
+            #     )
+            #     df_record_recored = True
 
     df_record.to_csv(f"{cfg.save_dir}/whole_score_record.csv", encoding="euc-kr")

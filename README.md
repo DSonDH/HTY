@@ -180,20 +180,38 @@ step 3. get final performance or visualize results
     - correlation graph에서 기준이 x축 비교대상이 y축
     - 어차피 상사가 그림 고칠거니까 ... excel파일로 작업하기 편하게 csv로 반환할 수 있도록 염두해두는게 좋을지도 모른다.
 
+  ### 현업화 db관련
+  1. PostgreSQL(DBMS) 설치하기
+    - 9.3버전/ Windowsx86-32  
+    https://www.enterprisedb.com/downloads/postgres-postgresql-downloads
+
+  2. DB GUI프로그램으로 하기 > dbeaver
+  https://spiritup91.tistory.com/56
+
+  3. python cx_Oracle 라이브러리 설치 방법
+  https://cubenuri.tistory.com/202
+
+  4. New Ocean DB 샘플 연결방법
+  ocean db (오라클 11g)
+  192.168.120.251
+  id/pw : ocean/ocean
+  port : 1524
+  SERVICE_NAME=EE.oracle.docker
+
 
   # TODO: list 
   1. 현업화를 위한 코드 정리
+  2. 현업화를 위해 db정리하는 방법, 기타 알아야 할 사항들 정리해야함
 
   - 보고서 작성 시 -
   최종보고서 수요일까지
-  0. 3일 합치고 관측자료랑 함께 그리는 그림 그리기
   1. whole 기간 (2개, 3개, 4개) 성능 정리, test시간 (2개, 3개, 4개) 성능 정리
-  2. 수치모델로만 성능낸 거 bar graph그리기
   3. 학습, 검증기간 구체적으로 명시
   4. 학습, 검증기간 결측치 기록하기
   5. 그림 캡션에 색깔 의미하는 정보 적어두기
   6. 수치모델로 대체 활용하는 방안 5장에 작성
-  7. 수치모델 final 예측 시계열 그려보기?
+  2. 수치모델로만 성능낸 거 bar graph그리기
+  7. 수치모델 final 예측 시계열 그려보기? : 시간되면?
   
   처음 몇 시간은 인공지능 나중 몇시간은 수치모델 자료로 대체하기로 함.
   -----
