@@ -81,6 +81,12 @@ def select_targets_and_draw_various_plots(
             pred_ai = df_one_feature.filter(like="infer")
             pred_nm = y_nm.loc[intersection_nm] + obs.values
 
+            # m to cm
+            if cfg.pred_feature == "wh":  # riverHeight는 아래 다른 if블록에서 처리됨
+                obs *= 100
+                pred_ai *= 100
+                pred_nm *= 100
+
             # nan제거
             bool1 = obs.isna().any(axis=1) if obs.ndim > 1 else obs.isna()
             bool2 = pred_ai.isna().any(axis=1) if pred_ai.ndim > 1 else pred_ai.isna()
@@ -149,7 +155,7 @@ def select_targets_and_draw_various_plots(
                 y_range1=Y_RANGE[cfg.pred_feature],
                 y_range2=[0.0, 1.05],
                 color_data1="navajowhite",
-                color_data2="silver",
+                color_data2="gray",
                 ylabel_size=15,
                 suptitle=f"{cfg.station}-{cfg.site} {feature_name_fullname[cfg.pred_feature]}",
                 suptitle_size=20,
@@ -164,7 +170,12 @@ def select_targets_and_draw_various_plots(
             df_one_feature = best_csv.filter(like=f"{cfg.pred_feature}")
             obs = df_one_feature.filter(like="obs")
             pred_ai = df_one_feature.filter(like="infer")
-
+            
+            # m to cm
+            if cfg.pred_feature == "riverHeight":
+                obs *= 100
+                pred_ai *= 100
+            
             # nan제거
             bool1 = obs.isna().any(axis=1) if obs.ndim > 1 else obs.isna()
             bool2 = pred_ai.isna().any(axis=1) if pred_ai.ndim > 1 else pred_ai.isna()
@@ -202,7 +213,7 @@ def select_targets_and_draw_various_plots(
             xticklabels = [f"{i + 1}h" for i in x_ticks]
             save_path = (
                 f"{cfg.save_dir}/metrics_timeSeries_{cfg.station}-{cfg.site}_"
-                + f"{cfg.pred_feature}_pred[{cfg.pred_hour}]_{dataset}2.jpg"
+                + f"{cfg.pred_feature}_pred[{cfg.pred_hour}]_{dataset}.jpg"
             )
 
             plot_score_per_prediciton_time_1barGraph(
@@ -219,7 +230,7 @@ def select_targets_and_draw_various_plots(
                 legend_fontsize=12,
                 x_ticks=x_ticks,
                 xticklabels=xticklabels,
-                y_range=[0.0, 1.05],
+                y_range1=[0.0, 30],
                 color_data1="gray",
                 ylabel_size=15,
                 suptitle=f"{cfg.station}-{cfg.site} {feature_name_fullname[cfg.pred_feature]}",
@@ -788,6 +799,7 @@ def visualize_using_log(
         f"{cfg.save_dir}/metrics_timeSeries_{cfg.station}-{cfg.site}_"
         + f"{cfg.pred_feature}_pred[{cfg.pred_hour}]_{dataset}.jpg"
     )
+
     if os.path.exists(bargraph_path):
         return df_record
 
@@ -889,46 +901,46 @@ if __name__ == "__main__":
     )
 
     for dataSet in [
-        "trainSet",
         "testSet",
+        "trainSet",
     ]:
         if dataSet == "trainSet":
             cfg_base.analyze_trainSet = True
         else:
             cfg_base.analyze_trainSet = False
 
-        for feature in cfg_base.pred_features:
-            cfg_base.pred_feature = feature
+        # for feature in cfg_base.pred_features:
+        #     cfg_base.pred_feature = feature
 
-            for station in cfg_base.stations:
-                cfg_base.station = station
+        #     for station in cfg_base.stations:
+        #         cfg_base.station = station
 
-                if (
-                    "reproduce" in cfg_base.exp_name
-                    or cfg_base.pred_feature == "residual"
-                ):
-                    sites = ["allSite"]
-                else:
-                    csvs = os.listdir(f"{cfg_base.data_path}/{cfg_base.station}/해양기상부이")
-                    sites = [item.split("_")[-1][:-4] for item in csvs]
-                cfg_base.sites = sites
+        #         if (
+        #             "reproduce" in cfg_base.exp_name
+        #             or cfg_base.pred_feature == "residual"
+        #         ):
+        #             sites = ["allSite"]
+        #         else:
+        #             csvs = os.listdir(f"{cfg_base.data_path}/{cfg_base.station}/해양기상부이")
+        #             sites = [item.split("_")[-1][:-4] for item in csvs]
+        #         cfg_base.sites = sites
 
-                for site in sites:
-                    cfg_base.site = site
+        #         for site in sites:
+        #             cfg_base.site = site
 
-                    cfg = cfg_base.copy()
-                    cfg.processed_obs_path = (
-                        f"{cfg.processed_obs_path}/"
-                        + f"{station}_{cfg.data_obs_suffix}.pkl"
-                    )
+        #             cfg = cfg_base.copy()
+        #             cfg.processed_obs_path = (
+        #                 f"{cfg.processed_obs_path}/"
+        #                 + f"{station}_{cfg.data_obs_suffix}.pkl"
+        #             )
 
-                    for pred_hour_idx, pred_hour in enumerate(pred_hours):
-                        cfg.pred_hour = pred_hour
-                        cfg.pred_hour_decoded = cfg.pred_hours_decoded[pred_hour_idx]
-                        # if cfg.pred_feature == "residual":
-                        #     cfg.pred_hour = 0
-                        #     cfg.pred_hour_decoded = [0]
-                        df_record = visualize_using_log(cfg, roc, df_record)
+        #             for pred_hour_idx, pred_hour in enumerate(pred_hours):
+        #                 cfg.pred_hour = pred_hour
+        #                 cfg.pred_hour_decoded = cfg.pred_hours_decoded[pred_hour_idx]
+        #                 # if cfg.pred_feature == "residual":
+        #                 #     cfg.pred_hour = 0
+        #                 #     cfg.pred_hour_decoded = [0]
+        #                 df_record = visualize_using_log(cfg, roc, df_record)
 
         # Janghang riverHeight 예외처리
         if "predict" in cfg_base.exp_name and "Janghang" in cfg_base.stations:

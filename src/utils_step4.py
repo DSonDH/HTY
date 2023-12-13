@@ -143,6 +143,7 @@ def record_scores_with_obs_infer_mohid_kma(
     twh_gt_v3 = twh_gt.loc[itsct_kma]
     astro_v3 = astro.loc[itsct_kma]
     y_mohid_future_v3 = y_mohid_future.loc[itsct_kma]
+    y_kma_future_v3 = y_kma_future.loc[itsct_kma]
 
     # gt infer
     rmse_list_kmaTime_gtInfer, corr_list_kmaTime_gtInfer = calc_24h_avg_rmse_corr(
@@ -176,7 +177,7 @@ def record_scores_with_obs_infer_mohid_kma(
 
     # gt kma
     rmse_list_kmaTime_gtKMA, corr_list_kmaTime_gtKMA = calc_24h_avg_rmse_corr(
-        twh_gt_v3, y_mohid_future_v3
+        twh_gt_v3, y_kma_future_v3
     )
     df_record.loc[len(df_record)] = [
         f"{cfg.station}-{dataSet}-{target}_kmaTime_gtKMA",

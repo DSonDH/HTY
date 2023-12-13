@@ -59,7 +59,7 @@ from utils_step4 import (
 if __name__ == "__main__":
     is_plot_max_residual_bargraph_of_each_typhoon = False  # FIXME:
     is_plot_score_per_prediciton_4barGraph = False  # FIXME:
-    step4_draw_24h_prediction_instances = False  # FIXME:
+    step4_draw_24h_prediction_instances = True  # FIXME:
     # TODO:이건 residual이나 twh일때나 동일한 그림이라 중복임.
     # 따라서 한번 그리면 False로 바꿔놓기
 
@@ -99,8 +99,8 @@ if __name__ == "__main__":
     df_record = pd.DataFrame(columns=["name", "rmse", "corr"])
     # =================
     for dataSet in [
-        "trainSet",  # FIXME:
         "testSet",  # FIXME:
+        "trainSet",  # FIXME:
     ]:
         if dataSet == "trainSet":
             cfg_base.analyze_trainSet = True
@@ -229,6 +229,8 @@ if __name__ == "__main__":
                     y_kma_future,
                 )
 
+                continue
+            
                 x = np.arange(24)
                 x_ticks = x[::4]
                 x_ticks = np.append(x_ticks, 23)
@@ -237,8 +239,6 @@ if __name__ == "__main__":
                     f"{cfg.save_dir}/metrics_timeSeries_{cfg.station}-allSite"
                     + f"_{target}_pred[range(1_24_1)]_{dataSet}.jpg"
                 )
-
-                continue
 
                 if target == "residual":
                     if station == "Incheon":
