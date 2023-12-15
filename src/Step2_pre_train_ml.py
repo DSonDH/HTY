@@ -211,21 +211,12 @@ def load_obs_data(
         X = X_nm.copy()
         y = y_nm.copy()
 
-    if cfg.each_input_feature:
-        # target과 동일한 feature만 입력으로 사용
-        X = X.filter(like=cfg.pred_feature)
+    # if cfg.each_input_feature:
+    #     # target과 동일한 feature만 입력으로 사용
+    #     X = X.filter(like=cfg.pred_feature)
 
-    if not cfg.is_lag_used:
-        X = X.filter(like="lag00")
-
-    # FIXME 여기서 필터링 하지 않고 cv split이후에 필터링 하기로 약속함.
-    # column_select = []
-    # for col in X.columns:
-    #     for item in cfg.input_features:
-    #         if item in col:
-    #             column_select.append(col)
-    #             break
-    # X2 = X[column_select]
+    # if not cfg.is_lag_used:
+    #     X = X.filter(like="lag00")
 
     # remove nan for X and y
     if "obsNMresidual" in cfg.exp_name and cfg.pred_feature in ["ap", "ws", "wh"]:

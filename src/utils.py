@@ -313,12 +313,14 @@ def apply_fn_each_feature_inverse(
 
 def _transform_one_feature_each_timePoint(
     fn: object,
-    d_tr: np.ndarray,
-    d_val: np.ndarray,
-    d_te: np.ndarray,
+    d_tr_or_None: np.ndarray,
+    d_val_or_None: np.ndarray,
+    d_te_or_None: np.ndarray,
     indices: list,
 ) -> tuple:
     """Apply distribution transformer for each feature
+    tr, val, te모두 같은 시간 길이를 갖는다는 가정이 들어감.
+    길이가 다른 특수한 경우는 ... ?
     왜 design matrix 통째로 안하냐고?
         train transformer, test transformer 각각 만드는 non-sensical한 상황을 피하고,
         (왜냐면 학습 lagging시간, test gt시계열 길이가 달라서 ml같이 모든 시간이
@@ -327,35 +329,34 @@ def _transform_one_feature_each_timePoint(
         나중에 시계열3d자료나 여러 feature 동시에 사용할 때에도 쓸 수 있게
         확장 가능성 열어놓을려고.
     """
-    assert (
-        (d_tr is not None) and (d_val is not None) and (d_te is not None)
-    ), "invalid transform target"
+    if d_tr_or_None is not None:
+        one_tp_tr = d_tr_or_None[:, indices]
+        for i in range(one_tp_tr.shape[1]):  # tr, val, te모두 같은 시간 길이를 갖는다는 가정
+            one_tp_tr[:, i] = fn.transform(
+                np.expand_dims(one_tp_tr[:, i], axis=1)
+            ).squeeze()
+        d_tr_or_None[:, indices] = one_tp_tr
 
-    one_tp_tr = d_tr[:, indices]
-    one_tp_val = d_val[:, indices]
-    one_tp_te = d_te[:, indices]
+    if d_val_or_None is not None:
+        one_tp_val = d_val_or_None[:, indices]
+        for i in range(one_tp_tr.shape[1]):  # tr, val, te모두 같은 시간 길이를 갖는다는 가정
+            one_tp_val[:, i] = fn.transform(
+                np.expand_dims(one_tp_val[:, i], axis=1)
+            ).squeeze()
+        d_val_or_None[:, indices] = one_tp_val
 
-    for i in range(one_tp_tr.shape[1]):
-        one_tp_tr[:, i] = fn.transform(
-            np.expand_dims(one_tp_tr[:, i], axis=1)
-        ).squeeze()
-        one_tp_val[:, i] = fn.transform(
-            np.expand_dims(one_tp_val[:, i], axis=1)
-        ).squeeze()
-
-        if len(d_te) != 0:  # FIXME: removeit!!!
+    if d_te_or_None is not None:
+        one_tp_te = d_te_or_None[:, indices]
+        for i in range(one_tp_tr.shape[1]):  # tr, val, te모두 같은 시간 길이를 갖는다는 가정
             one_tp_te[:, i] = fn.transform(
                 np.expand_dims(one_tp_te[:, i], axis=1)
             ).squeeze()
+        d_te_or_None[:, indices] = one_tp_te
 
-    d_tr[:, indices] = one_tp_tr
-    d_val[:, indices] = one_tp_val
-    d_te[:, indices] = one_tp_te
-
-    return d_tr, d_val, d_te
+    return d_tr_or_None, d_val_or_None, d_te_or_None
 
 
-def apply_transformer(
+def apply_dataTransformer(
     cfg: OmegaConf,
     mode: str,
     X_obs: pd.DataFrame,
@@ -371,7 +372,6 @@ def apply_transformer(
     """Apply scaler or distribution-transformer
     # Caution: argument로 들어온 값의 원본을 바꿈. 복사본을 넣어야 원본 안바뀜.
     TODO: dl에서 3차원 시계열 자료 transformer 적용
-    TODO: scaler적용 안된 feature 있으면 크래시나기? 혹은 warning? or just print?
     # 가장 과거의 특징(lag6)으로 현재, 미래를 스케일링 함.
 
         scaler, dist-transformer 둘 다 transformer 또는 fn로 지칭함.
@@ -450,7 +450,7 @@ def apply_transformer(
                     transformer_tmp, y_tr, y_val, y_te, idxes_y
                 )
                 processed_y_feat_names.append(feat_x)
-
+    
     # transform 안된 y feature들 나중에 모아서 처리.
     if cfg.is_regressor:
         unprocessed_y_feat_names = y_features_unique - set(processed_y_feat_names)

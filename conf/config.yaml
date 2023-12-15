@@ -3,8 +3,8 @@
 # TODO: pred를 모두 infer로 바꾸기
 
 is_singlerun: false
-# exp_name: predict_HeadOnce_noWP_weightThresh30_typhoonV2  # predict / reproduce / obsNMresidual
-exp_name: step4_weightThresh30_typhoonV2  # predict / reproduce / obsNMresidual / obsNM
+exp_name: predict_HeadOnce_noWP_weightThresh30_typhoonV2_removeit  # predict / reproduce / obsNMresidual
+# exp_name: step4_weightThresh30_typhoonV2  # predict / reproduce / obsNMresidual / obsNM
 # exp_name: step4_weightThresh30_typhoonV2_replaceObs2NM  # predict / reproduce / obsNMresidual / obsNM
 # FIXME: experiment name
 

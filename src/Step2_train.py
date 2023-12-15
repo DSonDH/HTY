@@ -18,29 +18,30 @@ def core_manage_folders(
     # log folder 관리
     if cfg.is_singlerun:
         os.makedirs(cfg.log_path)
-    else:
-        # 시간 빼고 폴더 존재 확인함.
-        if not os.path.exists(
-            f"{log_prefix}/{cfg.pred_feature}/{cfg.model_name}_{cfg.roc}/{cfg.run_mode}"
-        ):
-            os.makedirs(cfg.log_path)
-            return "directory_generated"
-        else:
-            if not cfg.on_debug:
-                print(
-                    f"\n{log_prefix}/{cfg.pred_feature}/"
-                    + f"/{cfg.model_name}_{cfg.roc} multirun already done !"
-                )
-                return "skip_loop"
-            else:
-                # 디버깅중이면 코드 자주 반복해서 돌릴거니깐...
-                os.makedirs(cfg.log_path)
-
-                if os.path.exists(study_name):
-                    # FIXME 디버깅 모드에서 폴더만 지우고 db안지우면
-                    # 다음 디버깅에 0아니라 1부터 trial 폴더 생김
-                    os.remove(study_name)
-            return "directory_generated"
+        return "it's singlerun"
+    
+    # multirun: 시간 빼고 폴더 존재 확인함.
+    if not os.path.exists(
+        f"{log_prefix}/{cfg.pred_feature}/{cfg.model_name}_{cfg.roc}/{cfg.run_mode}"
+    ):
+        os.makedirs(cfg.log_path)
+        return "directory_generated"
+    
+    # if folder exist already
+    if not cfg.on_debug:
+        print(
+            f"\n{log_prefix}/{cfg.pred_feature}/"
+            + f"/{cfg.model_name}_{cfg.roc} multirun already done !"
+        )
+        return "skip_loop"
+    
+    # 디버깅중이면 코드 자주 반복해서 돌릴거니깐...
+    os.makedirs(cfg.log_path)
+    if os.path.exists(study_name):
+        # FIXME 디버깅 모드에서 폴더만 지우고 db안지우면
+        # 다음 디버깅에 0아니라 1부터 trial 폴더 생김
+        os.remove(study_name)
+    return "directory_generated"
 
 
 def core_run_and_save_result(
@@ -62,49 +63,49 @@ def core_run_and_save_result(
 
     if cfg.is_singlerun:
         _main_for_optuna(0, cfg)
-    else:
-        # suppress message printed after each trial finished.
-        optuna.logging.set_verbosity(optuna.logging.WARN)
+        return
+    
+    # suppress message printed after each trial finished.
+    optuna.logging.set_verbosity(optuna.logging.WARN)
 
-        study.optimize(
-            lambda trial: _main_for_optuna(trial, cfg),
-            n_trials=cfg.n_trials,
-            n_jobs=1,
-            gc_after_trial=True,
-            timeout=cfg.timeout,
-            callbacks=[logging_callback],
-        )
-        # optuna 는 objective function을 넘겨줘야하는데,
-        # 사용자가 추가로 arg넘겨주려면 (나는 cfg 넘겨주고픔)
-        # 공식문서에 따르면, 이상한 짓을 해야함.
-        # 클래스로 만들던, lambda를 쓰던 해야함. 난 람다함수 씀.
+    study.optimize(
+        lambda trial: _main_for_optuna(trial, cfg),
+        n_trials=cfg.n_trials,
+        n_jobs=1,
+        gc_after_trial=True,
+        timeout=cfg.timeout,
+        callbacks=[logging_callback],
+    )
+    # optuna 는 objective function을 넘겨줘야하는데,
+    # 사용자가 추가로 arg넘겨주려면 (나는 cfg 넘겨주고픔)
+    # 공식문서에 따르면, 이상한 짓을 해야함.
+    # 클래스로 만들던, lambda를 쓰던 해야함. 난 람다함수 씀.
 
-        # save best params and best metrics
-        OmegaConf.save(
-            study.best_params,
-            f"{cfg.log_path}/best_params_{cfg.site}.yaml",
-        )
+    # save best params and best metrics
+    OmegaConf.save(
+        study.best_params,
+        f"{cfg.log_path}/best_params_{cfg.site}.yaml",
+    )
+    shutil.copy(
+        f"{cfg.log_path}/{study.best_trial.number}/metrics_{cfg.site}.yaml",
+        f"{cfg.log_path}/best_metrics_{cfg.site}.yaml",
+    )
+    if cfg.model_name in cfg.dl_or_ml["dl"] and os.path.exists(
+        f"{cfg.log_path}/{study.best_trial.number}/best_model_{cfg.site}.pt"
+    ):
         shutil.copy(
-            f"{cfg.log_path}/{study.best_trial.number}/metrics_{cfg.site}.yaml",
-            f"{cfg.log_path}/best_metrics_{cfg.site}.yaml",
+            f"{cfg.log_path}/{study.best_trial.number}/best_model_{cfg.site}.pt",
+            f"{cfg.log_path}/best_model_{cfg.site}.pt",
         )
-        if cfg.model_name in cfg.dl_or_ml["dl"] and os.path.exists(
-            f"{cfg.log_path}/{study.best_trial.number}/best_model_{cfg.site}.pt"
-        ):
-            shutil.copy(
-                f"{cfg.log_path}/{study.best_trial.number}/best_model_{cfg.site}.pt",
-                f"{cfg.log_path}/best_model_{cfg.site}.pt",
-            )
 
 
 def main():
-    """KHOA fog prediction, classification training code
-    Designed using only Optuna for tuning.
+    """HTY training code for prediction and reproduction using Optuna.
 
     1. read / select config to read
         The config file contains all parameters needed for an experiments.
         Additionally read another config for each model.
-    2. using values in the config,
+    2. using values in the config, the training logic changes
     """
     parser = argparse.ArgumentParser(description="HTY tuning code")
     parser.add_argument(
@@ -116,21 +117,6 @@ def main():
     args = parser.parse_args()
 
     cfg_base = OmegaConf.load(f"./conf/{args.config_name}")
-
-    """
-    #TODO
-    #TODO:
-    #FIXME:
-    아래처럼, 주로 쓰는 실험 세팅 두세개에 대해서 미리 명세를 세팅해놓는게
-    config.yaml을 일일히 쓰는것 보다 실수가 많이 줄어들고 편하다.
-    => 아래처럼 메인함수에 쓰지 말고, 따로 config를 만들어서 관리하는게 나을지 고민해보기
-    step2에서 설정한 이런 세팅을 step3, step4에도 불러와서 쓰도록 하려면 따로 파일로 만드는게
-    바람직해 보인다.
-    각각의 모드? 별로 cfg를 만들면 좀 헷갈릴거 같고, 하나의 스크립트에 관리하는게 일단은 편해보임
-    #FIXME:
-    #TODO:
-    #FIXME
-    """
 
     if "obsNMresidual" in cfg_base.exp_name:
         assert "predict" in cfg_base.exp_name, "obsNMresidual is only for predict task!"
@@ -155,7 +141,7 @@ def main():
         elif "typhoonV3" in cfg_base.exp_name:
             cfg_base.data_obs_suffix += "_reproduce_TyphoonV3"
 
-    else:
+    else:  # prediction 
         cfg_base.pred_hours = ["range(1_24_1)"]
         cfg_base.pred_features = ["ap", "wh", "ws", "residual"]
         cfg_base.is_timeseries_forecast = True
@@ -207,10 +193,6 @@ def main():
             # iteration variable setting
             i_var = DotDict(dict(zip(var_names, item)))
 
-            # TODO 밑에 변수들 순서가 좀 의식의 흐름인데, 깔끔하게 정리할 수 있을듯...
-            # FIXME 불필요한 config를 함수 호출 깊이 가져갈 필요가 없음.
-            # FIXME 필요한 부분에만 쓰고, 사라지도록 할려면 pop을 써아햠.
-
             run_mode = "singlerun" if cfg_base.is_singlerun else "multirun"
             if cfg_base.on_debug:
                 run_mode += "_debug"
@@ -223,7 +205,7 @@ def main():
             cfg.model_name = i_var.model
             cfg.pred_hour = i_var.pred_hour
             cfg.processed_obs_path = (
-                f"data/processed/{station}_{cfg.data_obs_suffix}.pkl"
+                f"data/processed/{station}_{cfg.data_obs_suffix}_removeit.pkl" #FIXME:
             )
             cfg.run_mode = run_mode
             # processed_img = f"data/processed/${station}_${cfg.data_img_suffix}.pkl"
@@ -278,6 +260,7 @@ def main():
                 # run core function
                 core_run_and_save_result(cfg, study_name)
 
+    # 특수한 경우 : 장항 강수위
     if "predict" in cfg_base.exp_name and "Janghang" in cfg_base.stations:
         # run riverheight trainnig.
         # site의 정의가 KMA가 아니라 river관측소 2군데로 바뀜

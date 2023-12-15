@@ -32,6 +32,9 @@ results/*
 # db files
 *.db
 
+# deploy directory
+src/deploy/log/*
+src/deploy/models/*
 
 # *.[oa] # “.o”나 “.a”인 파일을 Git이 무시하라는 것
 #  *~ # ~로 끝나는 모든 파일을 무시하라는 것

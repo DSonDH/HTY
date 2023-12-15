@@ -18,7 +18,7 @@ from model.load_model import (
 )
 from utils import (
     edit_params_to_optuna_style,
-    apply_transformer,
+    apply_dataTransformer,
     apply_fn_each_feature_inverse,
     is_df_column_sorted_in_timeOrder,
 )
@@ -35,42 +35,44 @@ def get_class_weight(cfg: OmegaConf, y_obs: pd.DataFrame) -> np.ndarray:
     # give less weight in y==0 samples
     class_weight = np.ones_like(y_obs.iloc[:, 0])
 
-    if cfg.give_weight_by is not None:
-        if len(y_obs.columns) > 0:
-            target_value = y_obs.values.max(axis=1)  # instance별로 계산
+    if cfg.give_weight_by is None:
+        return class_weight
+
+    if len(y_obs.columns) > 0:
+        target_value = y_obs.values.max(axis=1)  # instance별로 계산
+    else:
+        target_value = y_obs.values
+
+    if cfg.pred_feature == "residual":
+        target_value = np.abs(target_value)
+
+    if "obsNMresidual" in cfg.exp_name and cfg.pred_feature in ["ap", "ws", "wh"]:
+        threshold = cfg.give_weight_by.thresh_NMresidual_dict[cfg.pred_feature]
+    else:
+        threshold = cfg.give_weight_by.thresh_dict[cfg.pred_feature]
+
+    if cfg.give_weight_by.weight_style == "function":
+        if cfg.pred_feature == "ap":
+            dummy = target_value - threshold
+            value = np.abs(dummy.clip(-1, 0))
         else:
-            target_value = y_obs.values
+            value = target_value - threshold
 
-        if cfg.pred_feature == "residual":
-            target_value = np.abs(target_value)
+        class_weight = (
+            (value).clip(0) + 1 / cfg.give_weight_by.weight
+        ) * cfg.give_weight_by.weight
+        class_weight = class_weight.clip(1, cfg.give_weight_by.weight).squeeze()
 
-        if "obsNMresidual" in cfg.exp_name and cfg.pred_feature in ["ap", "ws", "wh"]:
-            threshold = cfg.give_weight_by.thresh_NMresidual_dict[cfg.pred_feature]
+    elif cfg.give_weight_by.weight_style == "constant":
+        if cfg.pred_feature == "ap":
+            mask = target_value < threshold
         else:
-            threshold = cfg.give_weight_by.thresh_dict[cfg.pred_feature]
-        
-        if cfg.give_weight_by.weight_style == "function":
-            if cfg.pred_feature == "ap":
-                dummy = target_value - threshold
-                value = np.abs(dummy.clip(-1, 0))
-            else:
-                value = target_value - threshold
-
-            class_weight = (
-                (value).clip(0) + 1 / cfg.give_weight_by.weight
-            ) * cfg.give_weight_by.weight
-            class_weight = class_weight.clip(1, cfg.give_weight_by.weight).squeeze()
-
-        elif cfg.give_weight_by.weight_style == "constant":
-            if cfg.pred_feature == "ap":
-                mask = target_value < threshold
-            else:
-                mask = target_value > threshold
-            class_weight[mask] = cfg.give_weight_by.weight
-        elif cfg.give_weight_by.weight_style == "noWeight":
-            ...
-        else:
-            raise ValueError("weight option is given wrong !")
+            mask = target_value > threshold
+        class_weight[mask] = cfg.give_weight_by.weight
+    elif cfg.give_weight_by.weight_style == "noWeight":
+        ...
+    else:
+        raise ValueError("weight option is given wrong !")
 
     # is_weighted = class_weight > 1
 
@@ -138,7 +140,6 @@ def evaluate_kfoldCV_ML(
 
     # lagging 순서가 중요한 특히 iter, chain 모드에서는
     # lagging끝이 맨 왼쪽, lagging00이 맨 오른쪽에 있어야함.
-    # FIXME load_obs_data에서 cfg.input_features에 맞게 필터링 안한걸 받아야 함
     for in_feat in cfg.input_features:
         # 특징별로 시간순서 정렬이 다르다면, 그 특징만 재정렬해서 합치면 되는데
         # 귀찮아서 일단 전처리 코드 탓으로 돌림. 일단 내 코드에서는 문제 안생김
@@ -206,55 +207,38 @@ def evaluate_kfoldCV_ML(
                     f"{cfg.scaler_save_path}/distTransformer_X_cv{cv_idx}.h5"
                 )
 
-            if os.path.exists(transformer_path):
-                # FIXME apply_transformer함수는 이미 있는 scaler / transformer를 적용하는건 아니라...
-                # 이 경우에 사용이 불편하네
+            is_dataTransformer_exist = os.path.exists(transformer_path)
+            if is_dataTransformer_exist:
                 fn_scale = joblib.load(transformer_path)
-
-                (fn_scale, X_tr, X_val, X_te, y_tr, y_val, y_te) = apply_transformer(
-                    cfg,
-                    "scaling" if cfg.do_scaling else "transformer",
-                    X_obs,
-                    y_obs,
-                    X_tr,
-                    X_val,
-                    X_te,
-                    y_tr,
-                    y_val,
-                    y_te,
-                    given_transformers=fn_scale,
-                )
-            else:
-                (
-                    fn_scale,
-                    X_tr,
-                    X_val,
-                    X_te,
-                    y_tr,
-                    y_val,
-                    y_te,
-                ) = apply_transformer(
-                    cfg,
-                    "scaling" if cfg.do_scaling else "transformer",
-                    X_obs,
-                    y_obs,
-                    X_tr,
-                    X_val,
-                    X_te,
-                    y_tr,
-                    y_val,
-                    y_te,
-                )
-
-                joblib.dump(
-                    fn_scale,
-                    transformer_path,
-                )
+            (
+                fn_scale,
+                X_tr,
+                X_val,
+                X_te,
+                y_tr,
+                y_val,
+                y_te,
+            ) = apply_dataTransformer(
+                cfg,
+                "scaling" if cfg.do_scaling else "transformer",
+                X_obs,
+                y_obs,
+                X_tr,
+                X_val,
+                X_te,
+                y_tr,
+                y_val,
+                y_te,
+                given_transformers=fn_scale if is_dataTransformer_exist else None,
+            )
             transformer_stack.append(fn_scale)
+
+            if not is_dataTransformer_exist:
+                joblib.dump(fn_scale, transformer_path)
 
         # 전 step과의 차이를 입력/출력값으로 설정
         if cfg.do_diff_input:
-            assert "reproduce" not in cfg.exp_name, "None sensical experiment setting!"
+            assert "reproduce" not in cfg.exp_name, "Non sensical experiment setting!"
             idx = [
                 i
                 for i, item in enumerate(X_obs.filter(like="lag00").columns)
@@ -272,7 +256,7 @@ def evaluate_kfoldCV_ML(
             y_val_pad = np.concatenate([base_val, y_val], axis=1)
             y_val = np.diff(y_val_pad, axis=1)
 
-            """TODO 나중에 프로젝트 구현할 때 필요한 정보
+            """ TODO 나중에 프로젝트 구현할 때 필요한 정보
             time series forecasting : 
                 X_tr, y_tr, X_val, y_val, X_te, y_te 모두 diff 계산.
             multi-output regression :
@@ -330,9 +314,6 @@ def evaluate_kfoldCV_ML(
                 fit_params[f"verbose"] = False
 
         # loop안에서 모델 빌드해야 model cv독립적으로 생성됨
-        # FIXME regressor, time_series, multi-output 분류계통에 따라 모델불러오기
-        # FIXME fogTotal과 통합 ... 쉽진 않을듯
-        # TODO chain이 multioutput까지 할려면 nested가 되어야할거같은데 모델 호출 순서가 중요할듯함.
         if cfg.analyze_trainSet or cfg.is_step4:
             # use trained model!
             model = trained_model
@@ -353,9 +334,7 @@ def evaluate_kfoldCV_ML(
                 model = get_estimator(cfg.model_name, edited_params)
                 # model = load_pipe(cfg.model_name, edited_params)
 
-            # 헐 .. multi-output이 단순히 output별로 모델 만들고
-            # 그걸 한번에 가지고 있다가 병렬처리하는 개념이었음...
-
+            # multi-output은 단순히 output별로 모델 만들어 한번에 가지고 있다가 병렬처리하는 개념임
             try:
                 # """ TODO 민기씨 자료전달 코드
                 X_trVal = np.concatenate([X_tr, X_val], axis=0)
@@ -489,7 +468,6 @@ def evaluate_kfoldCV_ML(
             infer_test_cumsum = np.cumsum(infer_test_dummy, axis=1)
             infer_test = infer_test_cumsum + base_te
 
-        # TODO 이 밑에 코드는 나중에 dl과 합치는 접점 중 하나임.
         if cfg.is_regressor:
             # inverse transform scaler 먼저, dist_transform 나중에 하도록 구현하기
 
@@ -528,7 +506,6 @@ def evaluate_kfoldCV_ML(
         # calculate metrics !!
         if cfg.is_regressor:
             scores = calculate_metrics_regression(obs=obs, infer=infer_test)
-
         else:
             scores = calculate_metrics_classification(
                 obs=y_te,
@@ -548,8 +525,8 @@ def evaluate_kfoldCV_ML(
         )
 
         if cfg.is_regressor and (scores["mae"] >= 0.99):
-            ...
-            # FIXME regression early stop 기준 ??
+            print("performance not good !! do ML early stop !!")
+            return df_debug, scores, obs_infer_allCV, model
 
         elif not cfg.is_regressor and (scores["F1_macro"] <= (1 / cfg.num_class) * 100):
             # early stop when f1-macro <= (100 / num_class)%
@@ -559,7 +536,7 @@ def evaluate_kfoldCV_ML(
     # 3 fold evaluation done. merge cross validation results.
     """ df_debug과 scores_dict의 차이점
         debug는 cv별 모든 confusion matrix 성분도 다 볼 수 있어야 진정한 디버깅임.
-            따라서, configure로 별도 제어하지 않고  무조건 모든 성능, 
+            따라서, configure로 별도 제어하지 않고 무조건 모든 성능, 
             confusion matrix 성분 가짐. 그리고 dataframe으로 저장됨.
         scores_dict는 지금은 df_debug와 같지만,
         나중에 보고싶은 metric만 yaml로 저장하기 위한 변수임. 

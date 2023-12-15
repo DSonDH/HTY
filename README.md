@@ -48,18 +48,8 @@ step 3. get final performance or visualize results
     - 우선은 현업화에서 어떻게 자료 가져오는지부터 물어봐야할듯
     - 만약 우리가 자료 직접 수집해야한다면 ... 
     - 1. data crawling ?  
-    - 2. 지훈씨나 김봉국 차장님께 자료수집 어떻게 했는지 물어봐야함  
     - 3. 수치모델 자료는 어디서 어떤 형식으로 불러오는지도 물어봐야함, 수치모델 전처리도 올해 연구했듯이 똑같이 수행하면 되는건지 물어봐야함  
     - cf: KHOA 해무사업에서는 db에 저장된 정보를 불러와서 dataframe으로 변환하여 사용함  
-  
-  2~5 : 아래 함수호출을 따름
-  (
-    Step4_reproduce_via_predictionModelOutput_and_draw.py에  reproduce_using_prediction_readingLog  
-    <- Step2_pre_train_ml에 load_obs_data  
-    <- preprocess_pipeline_HTY_columnWise  
-    <- 조사원 조위관측소 자료, 조사원 해양관측부이 자료, 기상청 해양기상부이 관측자료,  기상청 종관기상관측자료, 수자원공사 홍수통제소, 수치모델(WRF), 수치모델(CWW3)  
-  )
-
   2. data pre-processing
     - prediciton model input generation (preprocess_pipeline_HTY_columnWise)  
     - reproduction model input generation (preprocess_pipeline_HTY_columnWise)  
@@ -106,12 +96,13 @@ step 3. get final performance or visualize results
       1시 정각 정보는 포함하는지, 2시 정각 정보는 포함하는지 민감하게 생각해야함.  
       단순히 길이 24개 라고만 생각하면 1시간씩 밀린 정보를 써버리는 대참사가 일어날 수 있음.  
       
-
-  ### 시계열 데이터 다루는 convention을 정리하자.
+  ### 시계열 데이터 convention 정리
     - index를 시간으로 하기
     - df = df.sort_index()로 시간 순서 맞추기
     - 여러 지점 합치고 나서도 sort_index() 쓰기
     - 시간순서에 맞게 : lagging은 큰숫자부터 작은 숫자로, future은 작은숫자부터 큰 숫자로.
+    - data transform (scaling) 주의 : 각 feature별로 모든 시간에 대해 동일한 처리를 해야한다. pred feature가 input feature에 없는 경우는 따로 처리해줘야한다. 
+    모든 시간에대해 뭐를 기준으로 scaling할지 다른데, 가장 과거 시간을 기준으로해도 되고, 현재시간을 기준으로 해도 된다.
     - 최적화 팁 : for loop 안에서 concat하지 말고, item들을 따로 list에 모은뒤에 나중에 한번에 pd.concat(items, axis=?)하기
     - 시간 최적화 팁 : 호출 빈도가 낮은 함수에서 가장 무거운 작업 하고, 호출 빈도 높은 함수에서 가장 가벼운 작업 해야함. 그리고 함수 호출 수 적을 수록 좋다.
     - !!! 시간 빈게 있으면 shift, diff시 불균일한 시간점프를 할 수 있다. shift, diff전에는 무조건 모든 자료가 동일한 시간간격임을 assert해야함. 
@@ -138,8 +129,8 @@ step 3. get final performance or visualize results
           obs_infer_step4.filter(like="obs").columns[0]
       ]
       
-    - 여러 feature를 추가해서 그리는 경우가 시계열분석에서는 많다. 따라서 일반화가 가능한 시계열 그림 그리는 코드를 짜놓는게 좋을것이다. plt옵션은 제대로 그리려면 수십가지를 건들여야 하므로, 이를 제어할 수 있는 최적화가 중요할 것 같다. 그릴 때 마다 구글링하는거 자체가 병목이니까.
-
+    - 여러 feature를 추가해서 그리는 경우가 시계열분석에서는 많다. 따라서 일반화가 가능한 시계열 그림 그리는 코드를 짜놓는게 좋을것이다.  
+      plt옵션은 제대로 그리려면 수십가지를 건들여야 하므로, 이를 제어할 수 있는 최적화가 중요할 것 같다. 그릴 때 마다 구글링하는거 자체가 병목이니까.
 
   ### 학습 전 데이터 확인 convention
     - 결측률 확인하여 이상한 점이 없는지 확인
