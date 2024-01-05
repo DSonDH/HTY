@@ -223,7 +223,7 @@ def calculate_correlation(obs: np.ndarray, infer: np.ndarray) -> float:
 
 
 def calculate_metrics_regression(
-    obs: np.ndarray = None, infer: np.ndarray = None
+    obs: np.ndarray = None, infer: np.ndarray = None, infer2: np.ndarray = None,
 ) -> dict:
     """true, infer로 성능 계산
     https://sequence-data.tistory.com/5
@@ -283,6 +283,10 @@ def calculate_metrics_regression(
         corr=calculate_correlation(obs, infer),
         r2=r2_score(y_true=obs, y_pred=infer),
     )
+
+    if infer2 is not None:
+        assert False, "write your elegant code here!"
+        # TODO: 시계열 3종류 (gt, model_infer, model2_infer로 relative error계산하는 옵션 추가하기)
 
     return result_dict
 

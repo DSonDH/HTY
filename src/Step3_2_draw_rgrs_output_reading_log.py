@@ -170,12 +170,12 @@ def select_targets_and_draw_various_plots(
             df_one_feature = best_csv.filter(like=f"{cfg.pred_feature}")
             obs = df_one_feature.filter(like="obs")
             pred_ai = df_one_feature.filter(like="infer")
-            
+
             # m to cm
             if cfg.pred_feature == "riverHeight":
                 obs *= 100
                 pred_ai *= 100
-            
+
             # nan제거
             bool1 = obs.isna().any(axis=1) if obs.ndim > 1 else obs.isna()
             bool2 = pred_ai.isna().any(axis=1) if pred_ai.ndim > 1 else pred_ai.isna()
@@ -786,6 +786,13 @@ def visualize_using_log(
         + [best_model_name]
     )
 
+    #FIXME: model output residual이 아니라 총수위로 계산하기!!
+    metrics_tidePred = calculate_metrics_regression(
+        obs=gt_TWH.loc[best_csv.index], infer=tide_pred.loc[best_csv.index]
+    )
+    
+    print(f"Metric of tide pred is {metrics_tidePred['rmse']: .4f}")
+
     # ["times", "dataSet", "mae", "mse", "rmse", "corr", "r2", "model"]
 
     # show result
@@ -830,7 +837,7 @@ if __name__ == "__main__":
 
     cfg_base = OmegaConf.load(f"./conf/{args.config_name}")
 
-    cfg_base.do_select_targets_and_draw_various_plots = True
+    cfg_base.do_select_targets_and_draw_various_plots = False  # TODO:
 
     if "reproduce" in cfg_base.exp_name:
         pred_hours = [0]
@@ -902,45 +909,45 @@ if __name__ == "__main__":
 
     for dataSet in [
         "testSet",
-        "trainSet",
+        # "trainSet",
     ]:
         if dataSet == "trainSet":
             cfg_base.analyze_trainSet = True
         else:
             cfg_base.analyze_trainSet = False
 
-        # for feature in cfg_base.pred_features:
-        #     cfg_base.pred_feature = feature
+        for feature in cfg_base.pred_features:
+            cfg_base.pred_feature = feature
 
-        #     for station in cfg_base.stations:
-        #         cfg_base.station = station
+            for station in cfg_base.stations:
+                cfg_base.station = station
 
-        #         if (
-        #             "reproduce" in cfg_base.exp_name
-        #             or cfg_base.pred_feature == "residual"
-        #         ):
-        #             sites = ["allSite"]
-        #         else:
-        #             csvs = os.listdir(f"{cfg_base.data_path}/{cfg_base.station}/해양기상부이")
-        #             sites = [item.split("_")[-1][:-4] for item in csvs]
-        #         cfg_base.sites = sites
+                if (
+                    "reproduce" in cfg_base.exp_name
+                    or cfg_base.pred_feature == "residual"
+                ):
+                    sites = ["allSite"]
+                else:
+                    csvs = os.listdir(f"{cfg_base.data_path}/{cfg_base.station}/해양기상부이")
+                    sites = [item.split("_")[-1][:-4] for item in csvs]
+                cfg_base.sites = sites
 
-        #         for site in sites:
-        #             cfg_base.site = site
+                for site in sites:
+                    cfg_base.site = site
 
-        #             cfg = cfg_base.copy()
-        #             cfg.processed_obs_path = (
-        #                 f"{cfg.processed_obs_path}/"
-        #                 + f"{station}_{cfg.data_obs_suffix}.pkl"
-        #             )
+                    cfg = cfg_base.copy()
+                    cfg.processed_obs_path = (
+                        f"{cfg.processed_obs_path}/"
+                        + f"{station}_{cfg.data_obs_suffix}.pkl"
+                    )
 
-        #             for pred_hour_idx, pred_hour in enumerate(pred_hours):
-        #                 cfg.pred_hour = pred_hour
-        #                 cfg.pred_hour_decoded = cfg.pred_hours_decoded[pred_hour_idx]
-        #                 # if cfg.pred_feature == "residual":
-        #                 #     cfg.pred_hour = 0
-        #                 #     cfg.pred_hour_decoded = [0]
-        #                 df_record = visualize_using_log(cfg, roc, df_record)
+                    for pred_hour_idx, pred_hour in enumerate(pred_hours):
+                        cfg.pred_hour = pred_hour
+                        cfg.pred_hour_decoded = cfg.pred_hours_decoded[pred_hour_idx]
+                        # if cfg.pred_feature == "residual":
+                        #     cfg.pred_hour = 0
+                        #     cfg.pred_hour_decoded = [0]
+                        df_record = visualize_using_log(cfg, roc, df_record)
 
         # Janghang riverHeight 예외처리
         if "predict" in cfg_base.exp_name and "Janghang" in cfg_base.stations:

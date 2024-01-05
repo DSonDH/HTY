@@ -608,8 +608,10 @@ def get_TWHfuture_and_RESfuture(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
     y_TWH.loc[outlier_value_based] = np.nan
     y_res.loc[outlier_value_based] = np.nan
 
-    # diff 연산도 빈거 있으면 이상한 값 나옴 !!
-    print(y_res[np.abs(y_res.diff().values) > 1].index)
+    # diff 연산도 시간 빈거 있으면 엉뚱한 시간끼리 연산한 값 나옴 !!
+    print(
+        "tide residual outlier check : ", y_res[np.abs(y_res.diff().values) > 1].index
+    )
     mask = list(y_res[np.abs(y_res.diff().values) > 1].index)
 
     if cfg.station == "Tongyeong":

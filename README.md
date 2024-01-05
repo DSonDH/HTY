@@ -76,6 +76,12 @@ step 3. get final performance or visualize results
     - 시간 순서에 따라서 sorting먼저 하기. 시간 순서가 엉터리일 수 있음
     - df.describe()로 outlier 없는지 확인
 
+  ### 함수명 convention 정해보기
+    - 여러가지 역할을 하는 함수는 pipeline_어쩌고저쩌고 로 이름을 정한다.
+    - pipeline_preprocess, pipeline_getModelInference, pipeline_postprocess etc...
+    - 하나의 함수는 한가지 일을 하는게 원칙이므로, 애초에 여러가지 일을 일련의 과정으로 한다는 명시가 필요하므로 pipeline이라는 단어를 사용하는게 좋아보임.
+
+
   ### lagging, futureLagging 변수 이름 규칙을 정해야할듯 ?
     - featName_lag00로 정하자...
     - featName안에서는 ws-buoyKMA 처럼 -로 구분하도록

@@ -205,7 +205,7 @@ def main():
             cfg.model_name = i_var.model
             cfg.pred_hour = i_var.pred_hour
             cfg.processed_obs_path = (
-                f"data/processed/{station}_{cfg.data_obs_suffix}_removeit.pkl" #FIXME:
+                f"data/processed/{station}_{cfg.data_obs_suffix}.pkl" #FIXME:
             )
             cfg.run_mode = run_mode
             # processed_img = f"data/processed/${station}_${cfg.data_img_suffix}.pkl"

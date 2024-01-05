@@ -3,7 +3,7 @@
 # TODO: pred를 모두 infer로 바꾸기
 
 is_singlerun: false
-exp_name: predict_HeadOnce_noWP_weightThresh30_typhoonV2_removeit  # predict / reproduce / obsNMresidual
+exp_name: reproduce_HeadOnce_noWP_weightThresh30_typhoonV2  # predict / reproduce / obsNMresidual
 # exp_name: step4_weightThresh30_typhoonV2  # predict / reproduce / obsNMresidual / obsNM
 # exp_name: step4_weightThresh30_typhoonV2_replaceObs2NM  # predict / reproduce / obsNMresidual / obsNM
 # FIXME: experiment name
@@ -38,7 +38,7 @@ check_feature_importance: false
 # ============== iteration lists
 # 항별로 pred_features에 예외가 생겨서 station는 따로 for loop 돌림
 for_loop_items: [pred_features, models, pred_hours]
-stations: [Janghang, Tongyeong, Incheon, ]  # FIXME:
+stations: [Incheon, Janghang, Tongyeong, ]  # FIXME:
 pred_features: [ap, ws, wh , residual, ] # ap, ws, wh , residual  # wp, 
 input_features: [ap, ws, wh , residual, rain, solarRadiation, riverHeight]
 input_feature_kor: [기압, 풍속, 파고, 조위잔차, 강수량, 일사량, 강수위]
@@ -48,7 +48,7 @@ meta_types: [typhoon, datetime]  # site는 TWH - column 방향 stack에선 의�
 
 models: [lgb] #[lgb, xgb]
 # model_versions: [both_version, typhoon_version, non_typhoon_version]
-# pred_hours: [0] # range(1_24_1)  # main에서 고치도록 함
+pred_hours: [range(1_24_1)] # 0 / range(1_24_1)  # main에서 고치도록 함
 # !!! range와 1, 3, 6처럼 각각 있는건 같이 못쓰도록 제한
 # 전처리 할때 1,3,6모은거랑 range로 모은거랑 분간이 안감...
 # 그리고 어차피 range에서 1,3,6뽑아 쓸수 있으니까 !

@@ -302,6 +302,10 @@ def reproduce_using_prediction_readingLog(
                 )
                 X_dump = pd.concat([X_dump, toBeAppended], axis=1)
             else:
+                # FIXME : 실수로 통영 KHOA3개 특징 이지만 ws는 거지같아서 -1로 넣기로 했고
+                # 아무튼 KHOA예측모델을 만들었어야하는데 빼먹었엇네 ... 
+                # 일단 0으로 해도 성능상에 문제는 없다는게 보고서 만들면서 알게됬으니
+                # 일단은 KHOA값 0으로 넣고 현업화 하자 ...
                 toBeAppended = pd.DataFrame(
                     index=X_dump.index,
                     data=np.zeros((len(X_dump), 24)),
