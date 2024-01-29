@@ -339,7 +339,7 @@ def _transform_one_feature_each_timePoint(
 
     if d_val_or_None is not None:
         one_tp_val = d_val_or_None[:, indices]
-        for i in range(one_tp_tr.shape[1]):  # tr, val, te모두 같은 시간 길이를 갖는다는 가정
+        for i in range(one_tp_val.shape[1]):  # tr, val, te모두 같은 시간 길이를 갖는다는 가정
             one_tp_val[:, i] = fn.transform(
                 np.expand_dims(one_tp_val[:, i], axis=1)
             ).squeeze()
@@ -347,7 +347,7 @@ def _transform_one_feature_each_timePoint(
 
     if d_te_or_None is not None:
         one_tp_te = d_te_or_None[:, indices]
-        for i in range(one_tp_tr.shape[1]):  # tr, val, te모두 같은 시간 길이를 갖는다는 가정
+        for i in range(one_tp_te.shape[1]):  # tr, val, te모두 같은 시간 길이를 갖는다는 가정
             one_tp_te[:, i] = fn.transform(
                 np.expand_dims(one_tp_te[:, i], axis=1)
             ).squeeze()
@@ -360,13 +360,13 @@ def apply_dataTransformer(
     cfg: OmegaConf,
     mode: str,
     X_obs: pd.DataFrame,
-    y_obs: pd.DataFrame,
-    X_tr: np.ndarray,
-    X_val: np.ndarray,
-    X_te: np.ndarray,
-    y_tr: np.ndarray,
-    y_val: np.ndarray,
-    y_te: np.ndarray,
+    y_obs_or_None: pd.DataFrame,
+    X_tr: np.ndarray = None,
+    X_val: np.ndarray = None,
+    X_te: np.ndarray = None,
+    y_tr: np.ndarray = None,
+    y_val: np.ndarray = None,
+    y_te: np.ndarray = None,
     given_transformers: dict = None,
 ) -> tuple:
     """Apply scaler or distribution-transformer
@@ -399,9 +399,10 @@ def apply_dataTransformer(
     )
 
     # unique feature of y
-    y_features_unique = set(
-        [item.split("_")[0] for item in y_obs.filter(like=filter_y).columns]
-    )
+    if y_obs_or_None is not None:
+        y_features_unique = set(
+            [item.split("_")[0] for item in y_obs_or_None.filter(like=filter_y).columns]
+        )
 
     if mode == "distribution_convert":
         transformer_name = cfg.dist_transform_fn
@@ -442,21 +443,25 @@ def apply_dataTransformer(
 
         # regressor면 y에도 scaler 적용!
         # multi-output y 면 각각의 output 종류별로 각각의 시간에 transform 적용
-        if cfg.is_regressor:
+        if cfg.is_regressor and y_obs_or_None is not None:
             # 모든 lagging 다 가져와서 같이 처리
-            idxes_y = [i for i, item in enumerate(y_obs.columns) if feat_x in item]
+            idxes_y = [
+                i for i, item in enumerate(y_obs_or_None.columns) if feat_x in item
+            ]
             if len(idxes_y) > 0:
                 y_tr, y_val, y_te = _transform_one_feature_each_timePoint(
                     transformer_tmp, y_tr, y_val, y_te, idxes_y
                 )
                 processed_y_feat_names.append(feat_x)
-    
+
     # transform 안된 y feature들 나중에 모아서 처리.
-    if cfg.is_regressor:
+    if cfg.is_regressor and y_obs_or_None is not None:
         unprocessed_y_feat_names = y_features_unique - set(processed_y_feat_names)
 
         for idx, feat_y in enumerate(list(unprocessed_y_feat_names)):
-            idxes_y = [i for i, item in enumerate(y_obs.columns) if feat_y in item]
+            idxes_y = [
+                i for i, item in enumerate(y_obs_or_None.columns) if feat_y in item
+            ]
 
             if given_transformers is not None and feat_y in given_transformers.keys():
                 transformer_tmp_y = given_transformers[feat_y]

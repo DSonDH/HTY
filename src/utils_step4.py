@@ -1049,9 +1049,12 @@ def step4_plot_score_per_prediciton_3or4barGraph(
 ):
     # final 그림
     for event_name, event_name_kor, event in zip(
-        ["TYPHOON", "METEO", "TOHT", "RIVER_HIGH", "ORDINARY"],
-        ["태풍", "기상해일", "백중사리", "강수위", "평상시"],
-        [TYPHOON, METEO, TOHT, RIVER_HIGH, ORDINARY],
+        # ["TYPHOON", "METEO", "TOHT", "RIVER_HIGH", "ORDINARY"],
+        # ["태풍", "기상해일", "백중사리", "강수위", "평상시"],
+        ["TYPHOON"],
+        ["태풍"],
+        [TYPHOON],
+        # [TYPHOON, METEO, TOHT, RIVER_HIGH, ORDINARY],
     ):
         # 개별 사례 합쳐서 그리기=========================================
         if event_name == "TYPHOON":
@@ -1217,7 +1220,8 @@ def step4_plot_score_per_prediciton_3or4barGraph(
             astro = timeSeries_tideAstro_whole.loc[itsct]
 
             if event == TYPHOON:
-                kma = timeSeries_kma_whole_select.loc[itsct]
+                pass # FIXME: removit
+                # kma = timeSeries_kma_whole_select.loc[itsct]
 
             mask = (
                 gt.isna().any(axis=1)
@@ -1226,7 +1230,8 @@ def step4_plot_score_per_prediciton_3or4barGraph(
                 | astro.isna().any(axis=1)
             )
             if event == TYPHOON:
-                mask = mask | kma.isna().any(axis=1)
+                pass # FIXME: removit
+                # mask = mask | kma.isna().any(axis=1)
 
             if len(gt) == sum(mask):  # all data includes nan
                 continue
@@ -1235,7 +1240,7 @@ def step4_plot_score_per_prediciton_3or4barGraph(
                 obs=gt[~mask], infer=infer[~mask]
             )
             score_gt_mohid = calculate_metrics_regression(
-                obs=gt[~mask], infer=mohid[~mask]
+                obs=TWH_gt_whole.loc[itsct][~mask], infer=mohid[~mask] /100
             )
             score_gt_astro = calculate_metrics_regression(
                 obs=TWH_gt_whole.loc[itsct][~mask],
@@ -1243,10 +1248,11 @@ def step4_plot_score_per_prediciton_3or4barGraph(
             )
 
             if event == TYPHOON:
-                score_gt_kma = calculate_metrics_regression(
-                    obs=gt[~mask],
-                    infer=kma[~mask],
-                )
+                pass # FIXME: removit
+                # score_gt_kma = calculate_metrics_regression(
+                #     obs=gt[~mask],
+                #     infer=kma[~mask],
+                # )
 
             infos.update(
                 {
@@ -1258,7 +1264,8 @@ def step4_plot_score_per_prediciton_3or4barGraph(
                 }
             )
             if event == TYPHOON:
-                infos[name].append(score_gt_kma["rmse"])
+                pass # FIXME: removit
+                # infos[name].append(score_gt_kma["rmse"])
             else:
                 infos[name].append("dummy")
 

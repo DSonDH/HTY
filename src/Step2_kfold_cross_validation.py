@@ -127,28 +127,14 @@ def evaluate_kfoldCV_ML(
 
     class_weight = get_class_weight(cfg, y_obs)
 
-    # add month onehot
-    df_month_onehot = pd.DataFrame(
-        data=pd.get_dummies(X_obs.index.month),
-        index=X_obs.index,
-    )
-    df_month_onehot = df_month_onehot.rename(
-        columns={item: f"month{item}" for item in df_month_onehot.columns}
-    )
-
-    X_obs = pd.concat([X_obs, df_month_onehot], axis=1)
-
     # lagging 순서가 중요한 특히 iter, chain 모드에서는
     # lagging끝이 맨 왼쪽, lagging00이 맨 오른쪽에 있어야함.
-    for in_feat in cfg.input_features:
-        # 특징별로 시간순서 정렬이 다르다면, 그 특징만 재정렬해서 합치면 되는데
-        # 귀찮아서 일단 전처리 코드 탓으로 돌림. 일단 내 코드에서는 문제 안생김
-        X_obs_tmp = X_obs.filter(like=in_feat)
-        if cfg.merging_each_site_fashion == "column":
-            assert cfg.head_mechanism not in [
-                "iterative",
-                "chain",
-            ], "this experiment only supports 'once' head mechanism"
+    
+    if cfg.merging_each_site_fashion == "column":
+        assert cfg.head_mechanism not in [
+            "iterative",
+            "chain",
+        ], "this experiment only supports 'once' head mechanism"
 
     # filter X_obs
     column_select = []

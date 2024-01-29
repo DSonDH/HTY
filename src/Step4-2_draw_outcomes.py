@@ -58,7 +58,7 @@ from utils_step4 import (
 
 if __name__ == "__main__":
     is_plot_max_residual_bargraph_of_each_typhoon = False  # FIXME:
-    is_plot_score_per_prediciton_4barGraph = False  # FIXME:
+    is_plot_score_per_prediciton_4barGraph = True  # FIXME:
     step4_draw_24h_prediction_instances = True  # FIXME:
     # TODO:이건 residual이나 twh일때나 동일한 그림이라 중복임.
     # 따라서 한번 그리면 False로 바꿔놓기
@@ -211,7 +211,7 @@ if __name__ == "__main__":
                 print(f"target : {target}")
                 print(f"{'=' * 60}")
 
-                # 이거는 예측 시간 별로 각각 성능 계산해서 평균한 것이므로, 
+                # 이거는 예측 시간 별로 각각 성능 계산해서 평균한 것이므로,
                 # 전체시간 한번에 계산한거랑 다름...
                 (
                     df_record,
@@ -229,8 +229,6 @@ if __name__ == "__main__":
                     y_kma_future,
                 )
 
-                continue
-            
                 x = np.arange(24)
                 x_ticks = x[::4]
                 x_ticks = np.append(x_ticks, 23)
@@ -402,20 +400,20 @@ if __name__ == "__main__":
                         else:
                             TWH_infer = timeSeries_infer.copy()
 
-                        draw_time_indices_obs_pred_and_others_reportVersion(
-                            cfg,
-                            event_name,
-                            residual_gt.loc[itsct_event],
-                            residual_infer.loc[itsct_event],
-                            TWH_gt.loc[itsct_event],
-                            TWH_infer.loc[itsct_event],
-                            target,
-                            dataSet,
-                            obs=obs,
-                            tide_astronomical=timeSeries_tideAstro,
-                            # y_mohid_future=y_mohid_future,
-                            # timeSeries_kma=timeSeries_kma_whole,
-                        )
+                        # draw_time_indices_obs_pred_and_others_reportVersion(
+                        #     cfg,
+                        #     event_name,
+                        #     residual_gt.loc[itsct_event],
+                        #     residual_infer.loc[itsct_event],
+                        #     TWH_gt.loc[itsct_event],
+                        #     TWH_infer.loc[itsct_event],
+                        #     target,
+                        #     dataSet,
+                        #     obs=obs,
+                        #     tide_astronomical=timeSeries_tideAstro,
+                        #     # y_mohid_future=y_mohid_future,
+                        #     # timeSeries_kma=timeSeries_kma_whole,
+                        # )
 
                         # draw_time_indices_obs_pred_and_others_presentationVer(
                         #     cfg,

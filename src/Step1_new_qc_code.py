@@ -98,6 +98,7 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
 
     # 해양관측부이 자료 읽기
     if cfg.station == "Tongyeong":
+        # 통영은 남해동부 하나로 fix되서 하드코딩함
         csv_buoyKHOA = pd.read_csv(
             f"{cfg.data_path}/{cfg.station}/해양관측부이/해양관측부이_남해동부.csv",
             encoding="euc_kr",
