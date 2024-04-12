@@ -223,7 +223,9 @@ def calculate_correlation(obs: np.ndarray, infer: np.ndarray) -> float:
 
 
 def calculate_metrics_regression(
-    obs: np.ndarray = None, infer: np.ndarray = None, infer2: np.ndarray = None,
+    obs: np.ndarray = None,
+    infer: np.ndarray = None,
+    infer2: np.ndarray = None,
 ) -> dict:
     """true, infer로 성능 계산
     https://sequence-data.tistory.com/5
@@ -378,14 +380,9 @@ def record_one_cv_score(
             if "reproduce" in cfg.exp_name:
                 obs_infer = y_te[column_name].copy().to_frame(name=column_name + "_obs")
                 # record inference result
-                if cfg.merging_each_site_fashion == "row":
-                    obs_infer.loc[:, f'{column_name + "_infer"}'] = test_infer_outputs[
-                        :, i
-                    ]
-                else:
-                    obs_infer.loc[
-                        y_te.index, f'{column_name + "_infer"}'
-                    ] = test_infer_outputs[:, i]
+                obs_infer.loc[y_te.index, f'{column_name + "_infer"}'] = (
+                    test_infer_outputs[:, i]
+                )
             else:
                 obs_infer = y_te[column_name].copy().to_frame(name=column_name + "_obs")
                 # record inference result

@@ -1,28 +1,18 @@
-from typing import List
 import os
 import sys
-import argparse
 import pandas as pd
-import numpy as np
 import joblib
 
 from omegaconf import OmegaConf
-from pathlib import Path
 
 sys.path.append("/home/sdh/HTY")
-from data.recorded_dates import METEO, RIVER_HIGH
 from utils import (
     is_df_column_sorted_in_timeOrder,
-    slice_index_into_timeIndexSiteBoundary,
-    get_intersect_df_of_timeIndexSiteBoundary,
-    is_equivalent_time_interval,
 )
-from Step1_new_qc_code import merge_observatories_and_qc
 
 from Step1_preprocessing_utils import (
-    get_typhoon_indices,
+    get_typhoon_information,
     get_Xlag_Xfuture_after_reading_obs,
-    get_x_from_AImodel_pred_output,
     get_TWHfuture_and_RESfuture,
 )
 
@@ -99,7 +89,7 @@ def preprocess_pipeline_HTY_rowWise(cfg: OmegaConf) -> None:
             # x["center_pressure"] = -100
             # x["maxWS"] = -100
 
-            time_indices_v2 = get_typhoon_indices(cfg, x_lag)
+            time_indices_v2 = get_typhoon_information(cfg, x_lag)
             x_lag.loc[time_indices_v2, "is_typhoon"] = 1
             print(f"{len(time_indices_v2)} hours of typhoon informations updated !")
 
@@ -149,12 +139,12 @@ def preprocess_pipeline_HTY_rowWise(cfg: OmegaConf) -> None:
         if not is_df_column_sorted_in_timeOrder(cfg, y_merged, is_future=True):
             y_merged = y_merged.iloc[:, ::-1]
 
-    if not cfg.processed_obs_path.endswith(".pkl"):
+    if not cfg.processed_obs_Xy_path.endswith(".pkl"):
         save_fullPath = (
-            f"{cfg.processed_obs_path}/{cfg.station}_{cfg.data_obs_suffix}.pkl"
+            f"{cfg.processed_obs_Xy_path}/{cfg.station}_{cfg.data_obs_suffix}.pkl"
         )
     else:
-        save_fullPath = cfg.processed_obs_path
+        save_fullPath = cfg.processed_obs_Xy_path
 
     # save preprocessing results
     if "reproduce" in cfg.exp_name:

@@ -47,43 +47,45 @@ def get_ordinary_time_indices(
     return ordinary
 
 
-def convert_pred_hours(pred_hour_cfg: List[Union[str, int]]) -> Union[int, np.ndarray]:
+def convert_infer_hours(
+    infer_hour_cfg: List[Union[str, int]]
+) -> Union[int, np.ndarray]:
     """range나 category로 여러 시간대 표기한 것 시간 정보 뽑아내기.
     그냥 숫자 표기했으면 그 숫자 반환
 
     test case 1
-        pred_hour_cfg = ["category(1_2_4_8)", 1, 3, 6, "range(0_24_1)"]
+        infer_hour_cfg = ["category(1_2_4_8)", 1, 3, 6, "range(0_24_1)"]
 
     test case 2
-        pred_hour_cfg = ["category(0_1_3_6)", "category(1_3_6)", 1, 3, 6, "range(1_24_1)"]
+        infer_hour_cfg = ["category(0_1_3_6)", "category(1_3_6)", 1, 3, 6, "range(1_24_1)"]
     """
     all_times = []
-    for values in pred_hour_cfg:
+    for values in infer_hour_cfg:
         if isinstance(values, str):
             if "range" in values:
                 values_edit = values[6:-1]
                 from_ = int(values_edit.split("_")[0])
                 to_ = int(values_edit.split("_")[1])
                 interval_ = int(values_edit.split("_")[2])
-                pred_hours = np.arange(from_, to_ + 1, interval_)
+                infer_hours = np.arange(from_, to_ + 1, interval_)
 
             elif "category" in values:
                 values_edit = values[9:-1]
                 splits = values_edit.split("_")
                 items_ = [int(item) for item in splits]
-                pred_hours = np.array(items_)
+                infer_hours = np.array(items_)
             else:
                 raise ValueError
         else:
-            pred_hours = values
+            infer_hours = values
 
-        if isinstance(pred_hours, int):
-            pred_hours = [pred_hours]
+        if isinstance(infer_hours, int):
+            infer_hours = [infer_hours]
 
-        if isinstance(pred_hours, np.ndarray):
-            pred_hours = [int(item) for item in pred_hours]
+        if isinstance(infer_hours, np.ndarray):
+            infer_hours = [int(item) for item in infer_hours]
 
-        all_times.append(pred_hours)
+        all_times.append(infer_hours)
 
     return all_times
 
@@ -331,7 +333,9 @@ def _transform_one_feature_each_timePoint(
     """
     if d_tr_or_None is not None:
         one_tp_tr = d_tr_or_None[:, indices]
-        for i in range(one_tp_tr.shape[1]):  # tr, val, te모두 같은 시간 길이를 갖는다는 가정
+        for i in range(
+            one_tp_tr.shape[1]
+        ):  # tr, val, te모두 같은 시간 길이를 갖는다는 가정
             one_tp_tr[:, i] = fn.transform(
                 np.expand_dims(one_tp_tr[:, i], axis=1)
             ).squeeze()
@@ -339,7 +343,9 @@ def _transform_one_feature_each_timePoint(
 
     if d_val_or_None is not None:
         one_tp_val = d_val_or_None[:, indices]
-        for i in range(one_tp_val.shape[1]):  # tr, val, te모두 같은 시간 길이를 갖는다는 가정
+        for i in range(
+            one_tp_val.shape[1]
+        ):  # tr, val, te모두 같은 시간 길이를 갖는다는 가정
             one_tp_val[:, i] = fn.transform(
                 np.expand_dims(one_tp_val[:, i], axis=1)
             ).squeeze()
@@ -347,7 +353,9 @@ def _transform_one_feature_each_timePoint(
 
     if d_te_or_None is not None:
         one_tp_te = d_te_or_None[:, indices]
-        for i in range(one_tp_te.shape[1]):  # tr, val, te모두 같은 시간 길이를 갖는다는 가정
+        for i in range(
+            one_tp_te.shape[1]
+        ):  # tr, val, te모두 같은 시간 길이를 갖는다는 가정
             one_tp_te[:, i] = fn.transform(
                 np.expand_dims(one_tp_te[:, i], axis=1)
             ).squeeze()
@@ -521,10 +529,6 @@ def is_df_column_sorted_in_timeOrder(
         time_info = [int(item.split("_")[1]) for item in target]
     else:
         raise ValueError("Unknown lagging marking format !")
-
-    # row-wise or column-wise에 따라 다름
-    # if cfg.merging_each_site_fashion == "column":
-    #     print("select each site by ")
 
     time_info_ascend = sorted(time_info, reverse=False)
     time_info_descend = sorted(time_info, reverse=True)

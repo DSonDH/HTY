@@ -2,8 +2,6 @@ import os
 import argparse
 import pandas as pd
 import numpy as np
-import matplotlib.pyplot as plt
-
 
 from omegaconf import OmegaConf
 from utils import is_equivalent_time_interval
@@ -26,12 +24,9 @@ RENAMER_KHOA = {
 
 
 def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
-    """자료 합치고, qc할거 하고 중간과정 저장하기"""
-    # Incheon : 해양기상
-    # Janghang : 해양기상, 홍수통제
-    # Tongyeong : 해양기상, 해양관측
+    """KMA, ASOS, KHOA, 홍수통제소 순서대로 자료 합치고, qc"""
 
-    # buoyKMA
+    # laod buoyKMA
     csv = pd.DataFrame(
         index=pd.date_range(
             "2013-01-01 00:00",
@@ -66,7 +61,7 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
         for feat in new_name_buoyKMA[1:]:
             csv[f"{feat}{i + 1}"] = csv_buoyKMA_tmp[feat]
 
-    # ASOS
+    # load ASOS
     csv_asos_dirs = os.listdir(f"{cfg.data_path}/{cfg.station}/종관기상관측")
     if len(csv_asos_dirs) == 0:
         csv[f"rain"] = -1
@@ -96,7 +91,7 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
             else:
                 csv[f"solarRadiation{i + 1}"] = 0
 
-    # 해양관측부이 자료 읽기
+    # load buoyKHOA
     if cfg.station == "Tongyeong":
         # 통영은 남해동부 하나로 fix되서 하드코딩함
         csv_buoyKHOA = pd.read_csv(
@@ -169,7 +164,7 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
             if "ws" in feature:
                 csv[f"{feature}-buoyKHOA"] = -1
 
-    # 홍수통제소 자료 읽기
+    # load 홍수통제소
     csv_hongsu_dirs = os.listdir(f"{cfg.data_path}/{cfg.station}/홍수통제소")
     if len(csv_hongsu_dirs) > 0:
         for i, csv_hongsu in enumerate(csv_hongsu_dirs):

@@ -7,19 +7,14 @@ import pandas as pd
 from omegaconf import OmegaConf
 from sklearn.model_selection import StratifiedGroupKFold
 from Step1_preprocessing_columnWise import (
-    ports_code2en_dict,
     preprocess_pipeline_HTY_columnWise,
 )
-from Step1_data_analysis.Draw_histogram import draw_histogram_base
-from Step1_preprocessing_rowWise import preprocess_pipeline_HTY_rowWise
-from Step1_preprocessing_utils import get_Xlag_Xfuture, replace_Xy_with_numerical_model
+from Step1_preprocessing_utils import replace_Xy_with_numerical_model
 from utils import (
     get_singleColName_from_multiCol,
     is_df_column_sorted_in_timeOrder,
 )
-from utils_visualize_HTY import (
-    draw_time_series_input_and_save,
-)
+from utils_analysis import check_obs_by_drawying, check_y_by_drawing
 
 
 class Custom_kfold_CV:
@@ -95,22 +90,9 @@ class Custom_kfold_CV:
 def load_obs_data(
     cfg: OmegaConf, X_replace: pd.DataFrame = None, y_replace: pd.DataFrame = None
 ) -> tuple:
-    """load preprocessed observation data, remove nan instances and return cv object
-    # FIXME cfg.input_features으로 필터링 안한걸 받아야 함. 나중에 cv split 내부에서 필터링 함
-    # TODO 이런 세세한 구현은 일반화 함수에는 적합하지 않은 코드임. 나중에 모두 삭제할 것.
-    # TODO 나중에 사용자가 알아서 원하는 위치에 구현하도록 하는게 맞다
-    Args:
-
-    """
-    # FIXME time-series forecasting이고, len(pred_h) > 1이고, num_output도 여러개인 3d 데이터가
-    # 출력되어야 한다면, 이 코드 수정해야하고,
-    # config validity check assert문 추가되야하고,
-    # scaler 적용 방식도 바껴야하고
-    # iteration 도는 fitting 함수도 로직이 조금 바껴야하고
+    """load preprocessed observation data, remove nan instances and return cv object"""
     if cfg.is_timeseries_forecast and cfg.num_outputs > 1:
         assert False, "Write your elegant code here!"
-
-    # y = _y.filter(regex=r"(ws|ap)")  # multiple regular expression
 
     if cfg.model_name in cfg.model_using_3d_obs and not cfg.is_lag_used:
         assert 0, (
@@ -118,38 +100,28 @@ def load_obs_data(
             "Example : time series 3D data 뽑아야 하는데 lagging 날리는 옵션 넣는 경우"
         )
 
-    meta = {}  # accessory informations for miscellaneous processing.
-
-    if not os.path.exists(cfg.processed_obs_path):
+    if not os.path.exists(cfg.processed_obs_Xy_path):
         print("Dataset do not exist. Preprocess first!")
-        if cfg.merging_each_site_fashion == "column":
-            preprocess_pipeline_HTY_columnWise(cfg)
-
-        elif cfg.merging_each_site_fashion == "row":
-            preprocess_pipeline_HTY_rowWise(cfg)
-
-        else:
-            raise ValueError("site merging fashion unrecognizable!")
+        preprocess_pipeline_HTY_columnWise(cfg)
 
     if X_replace is not None:
         X = X_replace
     else:
-        X = joblib.load(cfg.processed_obs_path)["x"]
+        X = joblib.load(cfg.processed_obs_Xy_path)["x"]
 
     # 이중 column 처리
     if not (cfg.is_step4 and "reproduce" in cfg.exp_name):
         names = get_singleColName_from_multiCol(X.columns)
         X = X.set_axis(names, axis=1)
 
-    # predict결과 합쳐서 reproduce할 때 meta없어서 못돌리면 안되니 추가 처리함
+    # predict결과 합쳐서 reproduce할때 meta없어서 못돌리면 안되니 추가 처리함
     if cfg.is_step4 and len(X.filter(like="typhoon").columns) == 0:
-        
-        X_for_typhoon = joblib.load(cfg.processed_obs_path)["x"]
+        X_for_typhoon = joblib.load(cfg.processed_obs_Xy_path)["x"]
 
         names = get_singleColName_from_multiCol(X_for_typhoon.columns)
         X_for_typhoon = X_for_typhoon.set_axis(names, axis=1)
         X_for_typhoon = X_for_typhoon.filter(like="typhoon")
-        
+
         itsct = X.index.intersection(X_for_typhoon.index)
         X_for_typhoon = X_for_typhoon.loc[itsct]
         assert sum(X_for_typhoon.index != X.index) == 0
@@ -177,11 +149,9 @@ def load_obs_data(
     ):
         y = y.iloc[:, ::-1]
 
-    # datetime, is_typhoon
+    # accessory informations for miscellaneous processing
+    meta = {}  # datetime, is_typhoon
     for item in cfg.meta_types:
-        # if not "reproduce" in cfg.exp_name:
-        #     meta[item] = X_tmp[item]
-        # else:
         if "typhoon" in item:
             for item_tmp in X.filter(like=item).columns:
                 meta[item_tmp] = X[item_tmp]
@@ -189,7 +159,6 @@ def load_obs_data(
             meta[item] = X[item]
 
     # remove meta from X
-    # 다른지점의 lagging 변수는 살린다
     if not cfg.is_step4:
         X = X.drop(columns=list(meta.keys()))
 
@@ -198,7 +167,6 @@ def load_obs_data(
         # 각 residual을 예측하는데 그 자료만 수치모델이면 또 말이 안되는게
         # 대체할거면 싹 대체해야지 ... 안그러면 어차피 관측자료 모두 필요해서 결측생기면 모델 못돌리게 됨
         # ap, ws, wh모두 수치모델로 대체하되, 예측하려는 특징의 입력특징도 residual인걸로 하자.
-
         X_nm, y_nm, nm_data_lag, nm_data_future = replace_Xy_with_numerical_model(
             cfg, X.copy(), y.copy()
         )
@@ -210,13 +178,6 @@ def load_obs_data(
 
         X = X_nm.copy()
         y = y_nm.copy()
-
-    # if cfg.each_input_feature:
-    #     # target과 동일한 feature만 입력으로 사용
-    #     X = X.filter(like=cfg.pred_feature)
-
-    # if not cfg.is_lag_used:
-    #     X = X.filter(like="lag00")
 
     # remove nan for X and y
     if "obsNMresidual" in cfg.exp_name and cfg.pred_feature in ["ap", "ws", "wh"]:
@@ -244,107 +205,13 @@ def load_obs_data(
             missing_one_feat = sum(feat_tmp.isna()) / len(feat_tmp) * 100
             print(f"missing ratio of {col} : {missing_one_feat :.2f}")
         print()
-        # FIXME 갯수확인  ==> dataFrame으로 바꾸기
-        # meta["is_typhoon"].sum()
-        # meta["weight_by_wh"].sum()
-        # (X_nonan.wh_lag00 >= 3).sum()
 
-        # X_nonan[X_nonan.site == "덕적도"]["weight_by_wh"].sum()
-        # X_nonan[X_nonan.site == "외연도"]["weight_by_wh"].sum()
-
-    # draw residual histogram
-    # data = y.values.squeeze()
-    # data2 = data[~np.isnan(data)]
-    # data3 = y.diff()
-    # data = y_nonan.filter(like="future01")
-    # draw_histogram_base(
-    #     cfg.pred_feature,
-    #     data,
-    #     f"{cfg.station}_{cfg.site}_{cfg.pred_feature}",
-    #     f"results/NMresidual/{cfg.station}_{cfg.site}_{cfg.pred_feature}.jpg",
-    #     bins_list=np.arange(data.min().values, data.max().values, 0.1),
-    #     is_log_scale=True,
-    # )
-
-    # 태풍, 기상해일 시기 잔차 시계열 그림 -> 최대, 최소 파악하기위함이래
-    # TODO 다른 함수로 빼내기
+    # 태풍, 기상해일 시기 잔차 시계열 그림 -> 최대, 최소 파악하기위함
     if cfg.check_y_by_drawing:
-        if not os.path.exists(f"results/input_residual_visualization_{cfg.station}"):
-            os.makedirs(f"results/input_residual_visualization_{cfg.station}")
+        check_y_by_drawing(cfg, y, y_nonan)
 
-        for col in y_nonan.filter(like=cfg.pred_feature).columns:
-            y_tmp = y_nonan[col]
-
-            indices = y_tmp.index[:: 24 * 30].to_list()
-            indices.append(y_tmp.index[-1])
-            for i, time in enumerate(indices[:-1]):
-                save_path = f"results/input_residual_visualization_{cfg.station}/{col}_{time}.jpg"
-                data = y.loc[time : indices[i + 1], col]
-                x_index = np.arange(len(data))
-                x_ticks = x_index[:: 24 * 11]
-                xticklabels = data.iloc[x_ticks].index
-
-                draw_time_series_input_and_save(
-                    cfg,
-                    data,
-                    x=x_index,
-                    label_name=col,
-                    save_path=save_path,
-                    x_ticks=x_ticks,
-                    xticklabels=xticklabels,
-                    dpi=100,
-                    dot_size=10,
-                )
-
-    # TODO 다른 함수로 빼내기
     if cfg.check_obs_by_drawing:
-        if not os.path.exists(f"results/input_visualization_{cfg.station}"):
-            os.makedirs(f"results/input_visualization_{cfg.station}")
-
-        for col in X.filter(like="lag00").columns:
-            X_tmp = X[col]
-
-            indices = X_tmp.index[:: 24 * 60].to_list()
-            indices.append(X_tmp.index[-1])
-            for i, time in enumerate(indices[:-1]):
-                save_path = (
-                    f"results/input_visualization_{cfg.station}/{col}_{time}.jpg"
-                )
-                data = X.loc[time : indices[i + 1], col]
-                x_index = np.arange(len(data))
-                x_ticks = x_index[:: 24 * 11]
-                xticklabels = data.iloc[x_ticks].index
-
-                # if cfg.station == "Tongyeong" and "ws" in col:
-                #     data = X.loc[time : indices[i + 1], "ws-buoyKHOA_lag00"]
-                #     data2 = X.loc[time : indices[i + 1], "ws-buoyKMA1_lag00"]
-                #     data3 = X.loc[time : indices[i + 1], "ws-buoyKMA2_lag00"]
-
-                #     draw_ourlier_check_time_series_input_and_save(
-                #         cfg,
-                #         data,
-                #         data2,
-                #         data3,
-                #         x=np.arange(len(data)),
-                #         label_name="ws-buoyKHOA_lag00",
-                #         save_path=f"results/input_visualization_{cfg.station}/outlier_check_{col}_{time}.jpg",
-                #         x_ticks=x_ticks,
-                #         xticklabels=xticklabels,
-                #         dpi=100,
-                #         dot_size=10,
-                #     )
-
-                # draw_time_series_input_and_save(
-                #     cfg,
-                #     data,
-                #     x=x_index,
-                #     label_name=col,
-                #     save_path=save_path,
-                #     x_ticks=x_ticks,
-                #     xticklabels=xticklabels,
-                #     dpi=100,
-                #     dot_size=10,
-                # )
+        check_obs_by_drawying(cfg, X)
 
     if y_nonan.ndim == 1:
         y_nonan = pd.DataFrame(y_nonan)
@@ -358,9 +225,9 @@ def load_obs_data(
 
 def load_and_filter_y(cfg: OmegaConf):
     if "reproduce" in cfg.exp_name:
-        _y = joblib.load(cfg.processed_obs_path)["y_residual"]
+        _y = joblib.load(cfg.processed_obs_Xy_path)["y_residual"]
     else:
-        _y = joblib.load(cfg.processed_obs_path)["y"]
+        _y = joblib.load(cfg.processed_obs_Xy_path)["y"]
         _y = _y[_y.columns.drop(list(_y.filter(regex="00")))]
 
     site_idx = cfg.sites.index(cfg.site) + 1
@@ -383,7 +250,3 @@ def load_and_filter_y(cfg: OmegaConf):
         y = _y
 
     return y
-
-
-def load_img_data(cfg: OmegaConf) -> tuple:
-    ...

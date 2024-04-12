@@ -11,7 +11,7 @@ from pathlib import Path
 from omegaconf import DictConfig, OmegaConf
 
 from utils import (
-    convert_pred_hours,
+    convert_infer_hours,
     get_singleColName_from_multiCol,
     get_ordinary_time_indices,
 )
@@ -83,8 +83,8 @@ if __name__ == "__main__":
         cfg_base.step4.exp_name_predict is not None
         and cfg_base.step4.exp_name_reproduce is not None
     ), "this code is only for step4: reproduce TWH with predicted features"
-    cfg_base.pred_hours = ["range(1_24_1)"]
-    cfg_base.pred_hours_decoded = convert_pred_hours(cfg_base.pred_hours)
+    cfg_base.infer_hours = ["range(1_24_1)"]
+    cfg_base.infer_hours_decoded = convert_infer_hours(cfg_base.infer_hours)
 
     roc = "rgrs"
     cfg_base.roc = roc
@@ -135,8 +135,8 @@ if __name__ == "__main__":
 
             cfg = cfg_base.copy()
             # 어차피 예측시간 1개니깐 하드코딩함
-            cfg.pred_hour = cfg.pred_hours[0]
-            cfg.pred_hour_decoded = cfg.pred_hours_decoded[0]
+            cfg.infer_hour = cfg.infer_hours[0]
+            cfg.infer_hour_decoded = cfg.infer_hours_decoded[0]
 
             if not os.path.exists(
                 f"{cfg.meta_save_path}/df_TWHbyPredAIModel_{cfg.station}_{dataSet}.csv"

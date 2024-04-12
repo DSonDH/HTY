@@ -12,9 +12,9 @@ def draw_histogram_base(
     data: pd.DataFrame,
     site_name: str,
     save_path: str,
-    num_bins:int = 20,
-    bins_list:list = None,
-    is_log_scale:bool = False,
+    num_bins: int = 20,
+    bins_list: list = None,
+    is_log_scale: bool = False,
 ):
     plt.close("all")
     fig, ax = plt.subplots(figsize=(13, 7))
@@ -24,7 +24,7 @@ def draw_histogram_base(
         bins = bins_list
     else:
         bins = np.linspace(min(data), max(data), num_bins)
-        
+
     counts, b, patches = ax.hist(
         data,  # bins=bins,
         edgecolor="black",
@@ -33,7 +33,7 @@ def draw_histogram_base(
         alpha=0.5,
         linewidth=1,
         align="left",
-        log=is_log_scale
+        log=is_log_scale,
     )
 
     ax.set_xlabel(f"{feature_name}")
@@ -62,7 +62,9 @@ def draw_histogram(
     fig, ax = plt.subplots(figsize=(13, 7))
     ax2 = ax.twinx()
 
-    bins = np.linspace(min(data_all), max(data_all), 20)  # bin 경계선 설정. X range설정 효과도 있음
+    bins = np.linspace(
+        min(data_all), max(data_all), 20
+    )  # bin 경계선 설정. X range설정 효과도 있음
     counts, b, patches = ax.hist(
         data_all,  # bins=bins,
         edgecolor="black",
@@ -71,7 +73,7 @@ def draw_histogram(
         alpha=0.5,
         linewidth=1,
         align="left",
-        log=is_logScale
+        log=is_logScale,
     )
 
     counts, b, patches = ax2.hist(
@@ -82,7 +84,7 @@ def draw_histogram(
         alpha=0.8,
         linewidth=0.5,
         align="left",
-        log=is_logScale
+        log=is_logScale,
     )
 
     ax.set_xlabel(f"{feature_name}")
@@ -164,7 +166,7 @@ def preprocess(cfg: OmegaConf) -> None:
         ).mean()
 
     # instance extraction
-    #FIXME: test3 = test.shift(periods=2, freq="60T")
+    # FIXME: test3 = test.shift(periods=2, freq="60T")
     x = pd.concat(
         [
             df.shift(lag).add_prefix(f"lag_{lag:02d}_")
@@ -173,18 +175,18 @@ def preprocess(cfg: OmegaConf) -> None:
         axis=1,  # column이 늘어남
     )
 
-    if isinstance(cfg.pred_hours[0], str):
-        values = cfg.pred_hours[0][6:-1]
+    if isinstance(cfg.infer_hours[0], str):
+        values = cfg.infer_hours[0][6:-1]
         from_ = int(values.split("_")[0])
         to_ = int(values.split("_")[1])
         interval_ = int(values.split("_")[2])
-        pred_hours = np.arange(from_, to_ + 1, interval_)
+        infer_hours = np.arange(from_, to_ + 1, interval_)
     else:
-        pred_hours = cfg.pred_hours
+        infer_hours = cfg.infer_hours
 
-    #FIXME: test3 = test.shift(periods=2, freq="60T")
+    # FIXME: test3 = test.shift(periods=2, freq="60T")
     y = pd.concat(
-        [df.shift(-1 * pred).add_prefix(f"pred_{pred:02d}_") for pred in pred_hours],
+        [df.shift(-1 * pred).add_prefix(f"pred_{pred:02d}_") for pred in infer_hours],
         axis=1,  # column이 늘어남
     )
 
@@ -262,7 +264,7 @@ def preprocess(cfg: OmegaConf) -> None:
             foi_for_histogram[f"{feature_name}_all"].extend(
                 list(x_nonan[f"{feature_name}"]["lag00"].values)
             )
-            
+
     test = x_nonan[f"{feature_name}"]["lag00"]
     x_nonan.iloc[test.argmax()]
 
@@ -275,7 +277,7 @@ def preprocess(cfg: OmegaConf) -> None:
                 "/home/sdh/HTY/results/statistical_analysis/histogram_typhoonPeriod_"
                 + f"{cfg.station}_{feature_name}_QCver2_logScale.jpg"
             ),
-            is_logScale=True
+            is_logScale=True,
         )
 
 

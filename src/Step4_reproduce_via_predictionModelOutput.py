@@ -11,7 +11,7 @@ from pathlib import Path
 from omegaconf import DictConfig, OmegaConf
 
 from utils import (
-    convert_pred_hours,
+    convert_infer_hours,
     get_singleColName_from_multiCol,
 )
 
@@ -53,16 +53,18 @@ def reproduce_using_prediction_readingLog(
     else:
         train_or_test = "testSet"
 
-    cfg.is_step4_predictStep = True  # 중요한 변수임. 이걸로 데이터 쓸데없이 날라가지 않게 제어해야함.
-    processed_obs_path = cfg.processed_obs_path
+    cfg.is_step4_predictStep = (
+        True  # 중요한 변수임. 이걸로 데이터 쓸데없이 날라가지 않게 제어해야함.
+    )
+    processed_obs_Xy_path = cfg.processed_obs_Xy_path
 
     pred_feature_list = ["ap", "wh", "ws", "residual"]
     if cfg.station == "Janghang":
         pred_feature_list.append("riverHeight")
 
     cfg.is_timeseries_forecast = True
-    cfg.processed_obs_path = (
-        f"{processed_obs_path}/{cfg.station}_"
+    cfg.processed_obs_Xy_path = (
+        f"{processed_obs_Xy_path}/{cfg.station}_"
         + f"{cfg.data_obs_suffix}_predict_TyphoonV2.pkl"
     )
     cfg.exp_name = cfg.step4.exp_name_predict
@@ -99,7 +101,7 @@ def reproduce_using_prediction_readingLog(
 
                 target_predict = (
                     f"./outputs/log_{cfg.step4.exp_name_predict}/{cfg.station}/{site}/"
-                    + f"{cfg.pred_hour}/{feature}/"
+                    + f"{cfg.infer_hour}/{feature}/"
                 )
                 target_predict += f"{cfg.models[0]}_{roc}"
 
@@ -174,23 +176,25 @@ def reproduce_using_prediction_readingLog(
     # TODO merge X_reproduce with y_predicted each feature
     # ==========================================================================
     #
-    cfg.is_step4_predictStep = False  # 중요한 변수임. 이걸로 데이터 쓸데없이 날라가지 않게 제어해야함.
+    cfg.is_step4_predictStep = (
+        False  # 중요한 변수임. 이걸로 데이터 쓸데없이 날라가지 않게 제어해야함.
+    )
     cfg.is_timeseries_forecast = False
     cfg.do_diff_input = False
     cfg.exp_name = cfg.step4.exp_name_reproduce
-    cfg.processed_obs_path = (
-        f"{processed_obs_path}/{cfg.station}_"
+    cfg.processed_obs_Xy_path = (
+        f"{processed_obs_Xy_path}/{cfg.station}_"
         + f"{cfg.data_obs_suffix}_reproduce_TyphoonV2.pkl"
     )
     sites = ["allSite"]
     cfg.sites = sites
     cfg.site = sites[0]
     cfg.pred_feature = "residual"
-    cfg.pred_hour = 0
+    cfg.infer_hour = 0
 
     target_predict = (
         f"./outputs/log_{cfg.step4.exp_name_reproduce}/{cfg.station}/{cfg.site}/"
-        + f"{cfg.pred_hour}/{cfg.pred_feature}/"
+        + f"{cfg.infer_hour}/{cfg.pred_feature}/"
     )
     target_predict += f"{cfg.models[0]}_{roc}"
 
@@ -219,7 +223,7 @@ def reproduce_using_prediction_readingLog(
     # =====================================
     # laod reproduce data
     Xy_reproduce = joblib.load(
-        f"{processed_obs_path}/{cfg.station}_{cfg.data_obs_suffix}_reproduce_TyphoonV2.pkl"
+        f"{processed_obs_Xy_path}/{cfg.station}_{cfg.data_obs_suffix}_reproduce_TyphoonV2.pkl"
     )
 
     y_reproduce_gt = Xy_reproduce["y_residual"]
@@ -303,7 +307,7 @@ def reproduce_using_prediction_readingLog(
                 X_dump = pd.concat([X_dump, toBeAppended], axis=1)
             else:
                 # FIXME : 실수로 통영 KHOA3개 특징 이지만 ws는 거지같아서 -1로 넣기로 했고
-                # 아무튼 KHOA예측모델을 만들었어야하는데 빼먹었엇네 ... 
+                # 다른 특징의 KHOA예측모델을 만들었어야하는데 빼먹었엇네 ...
                 # 일단 0으로 해도 성능상에 문제는 없다는게 보고서 만들면서 알게됬으니
                 # 일단은 KHOA값 0으로 넣고 현업화 하자 ...
                 toBeAppended = pd.DataFrame(
@@ -444,8 +448,8 @@ if __name__ == "__main__":
         cfg_base.step4.exp_name_predict is not None
         and cfg_base.step4.exp_name_reproduce is not None
     ), "this code is only for step4: reproduce TWH with predicted features"
-    cfg_base.pred_hours = ["range(1_24_1)"]
-    cfg_base.pred_hours_decoded = convert_pred_hours(cfg_base.pred_hours)
+    cfg_base.infer_hours = ["range(1_24_1)"]
+    cfg_base.infer_hours_decoded = convert_infer_hours(cfg_base.infer_hours)
 
     roc = "rgrs"
     cfg_base.roc = roc
@@ -474,8 +478,8 @@ if __name__ == "__main__":
 
             cfg = cfg_base.copy()
             # 어차피 예측시간 1개니깐 하드코딩함
-            cfg.pred_hour = cfg.pred_hours[0]
-            cfg.pred_hour_decoded = cfg.pred_hours_decoded[0]
+            cfg.infer_hour = cfg.infer_hours[0]
+            cfg.infer_hour_decoded = cfg.infer_hours_decoded[0]
 
             if not os.path.exists(
                 f"{cfg.meta_save_path}/df_TWHbyPredAIModel_{cfg.station}_{dataSet}.csv"

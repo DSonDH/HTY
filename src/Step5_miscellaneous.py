@@ -11,7 +11,7 @@ from pathlib import Path
 from omegaconf import DictConfig, OmegaConf
 
 from utils import (
-    convert_pred_hours,
+    convert_infer_hours,
     get_singleColName_from_multiCol,
     get_ordinary_time_indices,
 )
@@ -54,7 +54,8 @@ if __name__ == "__main__":
     ]
     for station in ["Incheon", "Janghang", "Tongyeong"]:
         df_TWH = pd.read_csv(
-            f"/home/sdh/HTY/data/TWH_1min_interval/TWH_{station}.csv", index_col="관측시간"
+            f"/home/sdh/HTY/data/TWH_1min_interval/TWH_{station}.csv",
+            index_col="관측시간",
         )
 
         # 안쓰는 특징들 버리자. 파주기는 원래 없는듯.

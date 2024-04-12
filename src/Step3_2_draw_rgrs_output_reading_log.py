@@ -6,18 +6,15 @@ import pandas as pd
 import numpy as np
 import argparse
 
-from functools import partial
-from tqdm.contrib.concurrent import process_map
 from omegaconf import DictConfig, OmegaConf
 
-from utils import convert_pred_hours, is_df_column_sorted_in_timeOrder
+from utils import convert_infer_hours, is_df_column_sorted_in_timeOrder
 from utils_metrics import calculate_metrics_regression
 
 from Step1_preprocessing_utils import (
     get_meteoTsunami_indices,
     get_riverHeight_indices,
     get_TOHT_indices,
-    get_x_from_AImodel_pred_output,
     replace_Xy_with_numerical_model,
 )
 
@@ -105,9 +102,9 @@ def select_targets_and_draw_various_plots(
 
             if "reproduce" in cfg.exp_name:
                 print(
-                    "for i in range(len(cfg.pred_hour_decoded)): [0]으로 도는거 맞음? {i + 1:02d}인덱스가 이상함. 그냥 i만 있어야할듯?"
+                    "for i in range(len(cfg.infer_hour_decoded)): [0]으로 도는거 맞음? {i + 1:02d}인덱스가 이상함. 그냥 i만 있어야할듯?"
                 )
-            for i in range(len(cfg.pred_hour_decoded)):
+            for i in range(len(cfg.infer_hour_decoded)):
                 obs_one_time = obs.filter(like=f"{i + 1:02d}")
                 pred_ai_one_time = pred_ai.filter(like=f"{i + 1:02d}")
                 pred_nm_one_time = pred_nm.filter(like=f"{i + 1:02d}")
@@ -131,7 +128,7 @@ def select_targets_and_draw_various_plots(
 
             save_path = (
                 f"{cfg.save_dir}/metrics_timeSeries_{cfg.station}-{cfg.site}_"
-                + f"{cfg.pred_feature}_pred[{cfg.pred_hour}]_{dataset}.jpg"
+                + f"{cfg.pred_feature}_pred[{cfg.infer_hour}]_{dataset}.jpg"
             )
             plot_score_per_prediciton_time_2barGraph(
                 x,
@@ -190,9 +187,9 @@ def select_targets_and_draw_various_plots(
 
             if "reproduce" in cfg.exp_name:
                 print(
-                    "for i in range(len(cfg.pred_hour_decoded)): [0]으로 도는거 맞음? {i + 1:02d}인덱스가 이상함. 그냥 i만 있어야할듯?"
+                    "for i in range(len(cfg.infer_hour_decoded)): [0]으로 도는거 맞음? {i + 1:02d}인덱스가 이상함. 그냥 i만 있어야할듯?"
                 )
-            for i in range(len(cfg.pred_hour_decoded)):
+            for i in range(len(cfg.infer_hour_decoded)):
                 if "predict" in cfg.exp_name:
                     obs_one_time = obs.filter(like=f"{i + 1:02d}")
                     pred_ai_one_time = pred_ai.filter(like=f"{i + 1:02d}")
@@ -213,7 +210,7 @@ def select_targets_and_draw_various_plots(
             xticklabels = [f"{i + 1}h" for i in x_ticks]
             save_path = (
                 f"{cfg.save_dir}/metrics_timeSeries_{cfg.station}-{cfg.site}_"
-                + f"{cfg.pred_feature}_pred[{cfg.pred_hour}]_{dataset}.jpg"
+                + f"{cfg.pred_feature}_pred[{cfg.infer_hour}]_{dataset}.jpg"
             )
 
             plot_score_per_prediciton_time_1barGraph(
@@ -604,7 +601,7 @@ def visualize_using_log(
 
     # best model 추려서 결과 확인
     target_prefix = (
-        f"./outputs/log_{cfg.exp_name}/{cfg.station}/{cfg.site}/{cfg.pred_hour}/"
+        f"./outputs/log_{cfg.exp_name}/{cfg.station}/{cfg.site}/{cfg.infer_hour}/"
         + f"{cfg.pred_feature}/"
     )
     target_suffix = f"_{roc}"
@@ -643,7 +640,7 @@ def visualize_using_log(
         return
 
     # X 불러오기
-    X_input = joblib.load(cfg.processed_obs_path)["x"]
+    X_input = joblib.load(cfg.processed_obs_Xy_path)["x"]
     y_input = load_and_filter_y(cfg)
 
     names = []
@@ -660,7 +657,7 @@ def visualize_using_log(
     tide_pred = None
     if "reproduce" in cfg.exp_name:
         # reproduction task에서의 y 불러오기
-        gt_TWH = joblib.load(cfg.processed_obs_path)["y_TWH"].reset_index()
+        gt_TWH = joblib.load(cfg.processed_obs_Xy_path)["y_TWH"].reset_index()
 
         if gt_TWH.columns[0] == "index":
             gt_TWH = gt_TWH.set_index("index")
@@ -673,7 +670,7 @@ def visualize_using_log(
         # gt_TWH = gt_TWH.loc[pd.to_datetime(best_csv.index.unique())]
 
         # laod prediction target : y_residual
-        y_residual = joblib.load(cfg.processed_obs_path)["y_residual"].reset_index()
+        y_residual = joblib.load(cfg.processed_obs_Xy_path)["y_residual"].reset_index()
 
         if y_residual.columns[0] == "index":
             y_residual = y_residual.set_index("index")
@@ -703,7 +700,7 @@ def visualize_using_log(
             gt_TWH = gt_TWH[gt_TWH.columns.drop(list(gt_TWH.filter(regex="00")))]
     else:
         # prediction task에서의 y 불러오기
-        _y = joblib.load(cfg.processed_obs_path)["y"]
+        _y = joblib.load(cfg.processed_obs_Xy_path)["y"]
         _y = _y[_y.columns.drop(list(_y.filter(regex="00")))]
 
         if cfg.pred_feature != "residual":
@@ -729,8 +726,6 @@ def visualize_using_log(
                 meta[item_tmp] = X_input[item_tmp]
         else:
             meta[item] = X_input[item]
-    # if cfg.merging_each_site_fashion == "row":
-    #     meta["site"] = X_input["site"]
 
     # remove meta from X
     X_input = X_input.drop(columns=list(meta.keys()))
@@ -740,9 +735,7 @@ def visualize_using_log(
         meta[f"weight_by_{cfg.pred_feature}"] = get_class_weight(cfg, y_residual)
     else:
         meta[f"weight_by_{cfg.pred_feature}"] = get_class_weight(cfg, y)
-
-    if cfg.merging_each_site_fashion == "column":
-        meta["site"] = cfg.site
+    meta["site"] = cfg.site
 
     if cfg.each_input_feature:
         # target과 동일한 feature만 입력으로 사용
@@ -781,16 +774,16 @@ def visualize_using_log(
     recalc_selected_metrics = [recalc_metrics[item] for item in metrics]
 
     df_record.loc[len(df_record), :] = (
-        [f"{cfg.station}-{cfg.site}-{cfg.pred_feature}", cfg.pred_hour, dataset]
+        [f"{cfg.station}-{cfg.site}-{cfg.pred_feature}", cfg.infer_hour, dataset]
         + recalc_selected_metrics
         + [best_model_name]
     )
 
-    #FIXME: model output residual이 아니라 총수위로 계산하기!!
+    # FIXME: model output residual이 아니라 총수위로 계산하기!!
     metrics_tidePred = calculate_metrics_regression(
         obs=gt_TWH.loc[best_csv.index], infer=tide_pred.loc[best_csv.index]
     )
-    
+
     print(f"Metric of tide pred is {metrics_tidePred['rmse']: .4f}")
 
     # ["times", "dataSet", "mae", "mse", "rmse", "corr", "r2", "model"]
@@ -804,7 +797,7 @@ def visualize_using_log(
     # plot many things
     bargraph_path = (
         f"{cfg.save_dir}/metrics_timeSeries_{cfg.station}-{cfg.site}_"
-        + f"{cfg.pred_feature}_pred[{cfg.pred_hour}]_{dataset}.jpg"
+        + f"{cfg.pred_feature}_pred[{cfg.infer_hour}]_{dataset}.jpg"
     )
 
     if os.path.exists(bargraph_path):
@@ -840,7 +833,7 @@ if __name__ == "__main__":
     cfg_base.do_select_targets_and_draw_various_plots = False  # TODO:
 
     if "reproduce" in cfg_base.exp_name:
-        pred_hours = [0]
+        infer_hours = [0]
         cfg_base.pred_features = ["residual"]
         cfg_base.is_timeseries_forecast = False
         cfg_base.do_diff_input = False
@@ -854,7 +847,7 @@ if __name__ == "__main__":
             cfg_base.data_obs_suffix += "_reproduce_TyphoonV3"
 
     elif "predict" in cfg_base.exp_name:
-        pred_hours = ["range(1_24_1)"]
+        infer_hours = ["range(1_24_1)"]
         cfg_base.pred_features = ["ap", "wh", "ws", "residual"]
         cfg_base.is_timeseries_forecast = True
         if "obsNMresidual" in cfg_base.exp_name:
@@ -873,7 +866,7 @@ if __name__ == "__main__":
     else:
         raise ValueError()
 
-    cfg_base.pred_hours_decoded = convert_pred_hours(pred_hours)
+    cfg_base.infer_hours_decoded = convert_infer_hours(infer_hours)
 
     # meta_types 이름 수정 (Omegaconfig 문법으로 안되는 부분이 있더라 ...)
     if cfg_base.is_regressor:
@@ -928,7 +921,9 @@ if __name__ == "__main__":
                 ):
                     sites = ["allSite"]
                 else:
-                    csvs = os.listdir(f"{cfg_base.data_path}/{cfg_base.station}/해양기상부이")
+                    csvs = os.listdir(
+                        f"{cfg_base.data_path}/{cfg_base.station}/해양기상부이"
+                    )
                     sites = [item.split("_")[-1][:-4] for item in csvs]
                 cfg_base.sites = sites
 
@@ -936,17 +931,17 @@ if __name__ == "__main__":
                     cfg_base.site = site
 
                     cfg = cfg_base.copy()
-                    cfg.processed_obs_path = (
-                        f"{cfg.processed_obs_path}/"
+                    cfg.processed_obs_Xy_path = (
+                        f"{cfg.processed_obs_Xy_path}/"
                         + f"{station}_{cfg.data_obs_suffix}.pkl"
                     )
 
-                    for pred_hour_idx, pred_hour in enumerate(pred_hours):
-                        cfg.pred_hour = pred_hour
-                        cfg.pred_hour_decoded = cfg.pred_hours_decoded[pred_hour_idx]
+                    for infer_hour_idx, infer_hour in enumerate(infer_hours):
+                        cfg.infer_hour = infer_hour
+                        cfg.infer_hour_decoded = cfg.infer_hours_decoded[infer_hour_idx]
                         # if cfg.pred_feature == "residual":
-                        #     cfg.pred_hour = 0
-                        #     cfg.pred_hour_decoded = [0]
+                        #     cfg.infer_hour = 0
+                        #     cfg.infer_hour_decoded = [0]
                         df_record = visualize_using_log(cfg, roc, df_record)
 
         # Janghang riverHeight 예외처리
@@ -954,8 +949,8 @@ if __name__ == "__main__":
             cfg = cfg_base.copy()
             cfg.pred_feature = "riverHeight"
             cfg.station = "Janghang"
-            cfg.processed_obs_path = (
-                f"{cfg.processed_obs_path}/"
+            cfg.processed_obs_Xy_path = (
+                f"{cfg.processed_obs_Xy_path}/"
                 + f"{cfg.station}_{cfg.data_obs_suffix}.pkl"
             )
 
@@ -966,9 +961,9 @@ if __name__ == "__main__":
             for site in sites:
                 cfg.site = site
 
-                for pred_hour_idx, pred_hour in enumerate(pred_hours):
-                    cfg.pred_hour = pred_hour
-                    cfg.pred_hour_decoded = cfg.pred_hours_decoded[pred_hour_idx]
+                for infer_hour_idx, infer_hour in enumerate(infer_hours):
+                    cfg.infer_hour = infer_hour
+                    cfg.infer_hour_decoded = cfg.infer_hours_decoded[infer_hour_idx]
                     df_record = visualize_using_log(cfg, roc, df_record)
 
     print(df_record)

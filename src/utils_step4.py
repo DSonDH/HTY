@@ -471,7 +471,7 @@ def draw_time_indices_obs_pred_and_others_reportVersion(
         save_path = (
             f"{cfg.save_dir}/timeSeriesPlot/{flag}/timeSeries_{flag}"
             + f"_{cfg.station}-{cfg.site}_{target}"
-            + f"_pred[{cfg.pred_hour}]_{dataSet_name}_{time_idx}.jpg"
+            + f"_pred[{cfg.infer_hour}]_{dataSet_name}_{time_idx}.jpg"
         )
 
         if cfg.station == "Janghang" and flag == "riverHeight":
@@ -709,7 +709,7 @@ def draw_time_indices_obs_pred_and_others_presentationVer(
         save_path = (
             f"{cfg.save_dir}/timeSeriesPlot/{flag}/timeSeries_{flag}"
             + f"_{cfg.station}-{cfg.site}_{target}"
-            + f"_pred[{cfg.pred_hour}]_{dataSet}_{time_idx}.jpg"
+            + f"_pred[{cfg.infer_hour}]_{dataSet}_{time_idx}.jpg"
         )
 
         draw_time_series_data_and_save(
@@ -1220,7 +1220,7 @@ def step4_plot_score_per_prediciton_3or4barGraph(
             astro = timeSeries_tideAstro_whole.loc[itsct]
 
             if event == TYPHOON:
-                pass # FIXME: removit
+                pass  # FIXME: removit
                 # kma = timeSeries_kma_whole_select.loc[itsct]
 
             mask = (
@@ -1230,7 +1230,7 @@ def step4_plot_score_per_prediciton_3or4barGraph(
                 | astro.isna().any(axis=1)
             )
             if event == TYPHOON:
-                pass # FIXME: removit
+                pass  # FIXME: removit
                 # mask = mask | kma.isna().any(axis=1)
 
             if len(gt) == sum(mask):  # all data includes nan
@@ -1240,7 +1240,7 @@ def step4_plot_score_per_prediciton_3or4barGraph(
                 obs=gt[~mask], infer=infer[~mask]
             )
             score_gt_mohid = calculate_metrics_regression(
-                obs=TWH_gt_whole.loc[itsct][~mask], infer=mohid[~mask] /100
+                obs=TWH_gt_whole.loc[itsct][~mask], infer=mohid[~mask] / 100
             )
             score_gt_astro = calculate_metrics_regression(
                 obs=TWH_gt_whole.loc[itsct][~mask],
@@ -1248,7 +1248,7 @@ def step4_plot_score_per_prediciton_3or4barGraph(
             )
 
             if event == TYPHOON:
-                pass # FIXME: removit
+                pass  # FIXME: removit
                 # score_gt_kma = calculate_metrics_regression(
                 #     obs=gt[~mask],
                 #     infer=kma[~mask],
@@ -1264,7 +1264,7 @@ def step4_plot_score_per_prediciton_3or4barGraph(
                 }
             )
             if event == TYPHOON:
-                pass # FIXME: removit
+                pass  # FIXME: removit
                 # infos[name].append(score_gt_kma["rmse"])
             else:
                 infos[name].append("dummy")
@@ -1280,7 +1280,9 @@ def step4_plot_score_per_prediciton_3or4barGraph(
             encoding="euc-kr",
         )
 
-        df_record_eachEvent = pd.DataFrame(columns=["AI", "MOHID", "예측조위", "기상청해일고"])
+        df_record_eachEvent = pd.DataFrame(
+            columns=["AI", "MOHID", "예측조위", "기상청해일고"]
+        )
         for k, v in infos.items():
             df_record_eachEvent.loc[k] = v
 
@@ -1419,7 +1421,7 @@ def replace_yhat_with_NM(cfg: OmegaConf, X: pd.DataFrame, when_NM_replace_AIpred
     df_nm_dummy = pd.concat(
         [
             df_nm.shift(periods=-pred, freq="60T").add_suffix(f"_future{pred:02d}")
-            for pred in cfg.pred_hour_decoded
+            for pred in cfg.infer_hour_decoded
         ],
         axis=1,  # column이 늘어남
     )
@@ -1448,9 +1450,9 @@ def replace_yhat_with_NM(cfg: OmegaConf, X: pd.DataFrame, when_NM_replace_AIpred
     for i in range(when, 25):
         # nan인 시간은 덮어씌우지 않는다
         mask = ~nm_future2.loc[itsct, nm_future2.columns[i - 1]].isna()
-        X.loc[
-            itsct[mask], f"{feat}-buoyKMA{site_idx + 1}_future{i:02d}_infer"
-        ] = nm_future2.loc[itsct[mask], nm_future2.columns[i - 1]].values
+        X.loc[itsct[mask], f"{feat}-buoyKMA{site_idx + 1}_future{i:02d}_infer"] = (
+            nm_future2.loc[itsct[mask], nm_future2.columns[i - 1]].values
+        )
     return X
 
 

@@ -58,9 +58,13 @@ def plot_model_out_with_obs_paper_version_janghang_riverHeight(
 
     # TWH, TWH_ai, residual, residual_ai
     axs[0].set_title(title)
-    axs[0].scatter(x, twh_gt, label="TWH_obs", c="k", alpha=0.7, zorder=0.1, s=8)  # 관측 총수위
+    axs[0].scatter(
+        x, twh_gt, label="TWH_obs", c="k", alpha=0.7, zorder=0.1, s=8
+    )  # 관측 총수위
     axs[0].plot(x, twh_infer, label="TWH_AI", c="gray")  # AI 총수위
-    axs[0].scatter(x, residual_gt, label="residual_obs", c="r", alpha=0.7, zorder=0.1, s=8)  # 관측 잔차
+    axs[0].scatter(
+        x, residual_gt, label="residual_obs", c="r", alpha=0.7, zorder=0.1, s=8
+    )  # 관측 잔차
     axs[0].plot(x, residual_infer, label="residual_AI", c="pink")  # AI 잔차
     axs[0].set_ylabel("Tide (cm)")
     axs[0].legend(
@@ -81,7 +85,13 @@ def plot_model_out_with_obs_paper_version_janghang_riverHeight(
     # wave height, wind speed
     # axs[1].set_title(f"wind speed, wave height")
     axs[1].scatter(
-        x, data_riverHeight1, label="river height_청양군(백제보상)", c="k", alpha=0.7, zorder=0.1, s=8
+        x,
+        data_riverHeight1,
+        label="river height_청양군(백제보상)",
+        c="k",
+        alpha=0.7,
+        zorder=0.1,
+        s=8,
     )  # 풍속
     axs[1].set_ylim(y_range_riverHeight1)
     axs[1].set_ylabel("River height (cm)")
@@ -101,7 +111,9 @@ def plot_model_out_with_obs_paper_version_janghang_riverHeight(
 
     # ap
     # axs[2].set_title("Atmospheric pressure")
-    axs[2].scatter(x, data_riverHeight2, label="river height_서천군(옥포리)", c="k", s=8)
+    axs[2].scatter(
+        x, data_riverHeight2, label="river height_서천군(옥포리)", c="k", s=8
+    )
     axs[2].set_ylabel("River height (cm)")
     axs[2].legend(
         bbox_to_anchor=legend_bbox_to_anchor,
@@ -159,9 +171,13 @@ def plot_model_out_with_obs_paper_version(
 
     # TWH, TWH_ai, residual, residual_ai
     axs[0].set_title(title)
-    axs[0].scatter(x, twh_gt, label="TWH_obs", c="k", alpha=0.7, zorder=0.1, s=8)  # 관측 총수위
+    axs[0].scatter(
+        x, twh_gt, label="TWH_obs", c="k", alpha=0.7, zorder=0.1, s=8
+    )  # 관측 총수위
     axs[0].plot(x, twh_infer, label="TWH_AI", c="gray")  # AI 총수위
-    axs[0].scatter(x, residual_gt, label="residual_obs", c="r", alpha=0.7, zorder=0.1, s=8)  # 관측 잔차
+    axs[0].scatter(
+        x, residual_gt, label="residual_obs", c="r", alpha=0.7, zorder=0.1, s=8
+    )  # 관측 잔차
     axs[0].plot(x, residual_infer, label="residual_AI", c="pink")  # AI 잔차
     axs[0].set_ylabel("Tide (cm)")
     axs[0].legend(
@@ -585,14 +601,7 @@ def get_obs_pred(
             # read TWH prediction result
             obs = gt_TWH.loc[time_idx]  # TWH_gt
             pred_ = df.loc[time_idx].values + tide_pred.loc[time_idx].values  # TWH_pred
-
-            if cfg.merging_each_site_fashion == "row":
-                if is_df_column_sorted_in_timeOrder(cfg, obs, is_future=True):
-                    idx = [f"pred_{i:02d}_" for i in range(len(obs.columns))]
-                else:
-                    idx = [f"pred_{i:02d}_" for i in range(len(obs.columns), 0, -1)]
-            else:
-                idx = [f"pred_{i:02d}_" for i in range(len(obs))]
+            idx = [f"pred_{i:02d}_" for i in range(len(obs))]
 
             pred = pd.DataFrame(data=pred_, columns=idx)
 
@@ -795,7 +804,7 @@ def draw_timeseries_one_instance_and_save(
     plt.savefig(
         (
             f"{cfg.save_dir}/{cfg.station}_{feature_name}_"
-            + f"timeSeries_from{time_idx}_pred[{cfg.pred_hours}]_"
+            + f"timeSeries_from{time_idx}_pred[{cfg.infer_hours}]_"
             + f"site{idx_instance}_{save_suffix}.jpg"
         ),
         dpi=200,
@@ -1611,7 +1620,7 @@ def plot_score_per_prediciton_time_scatter(
     plt.savefig(
         (
             f"{cfg.save_dir}/metrics_timeSeries_{port_name}_{feature_name}_"
-            + f"pred[{cfg.pred_hours}]{save_suffix}.jpg"
+            + f"pred[{cfg.infer_hours}]{save_suffix}.jpg"
         ),
         dpi=200,
     )

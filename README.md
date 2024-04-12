@@ -43,28 +43,6 @@ step 2. do trainig / tuning
 
 step 3. get final performance or visualize results
 
-## Steps for deploy
-  1. data collecting
-    - 우선은 현업화에서 어떻게 자료 가져오는지부터 물어봐야할듯
-    - 만약 우리가 자료 직접 수집해야한다면 ... 
-    - 1. data crawling ?  
-    - 3. 수치모델 자료는 어디서 어떤 형식으로 불러오는지도 물어봐야함, 수치모델 전처리도 올해 연구했듯이 똑같이 수행하면 되는건지 물어봐야함  
-    - cf: KHOA 해무사업에서는 db에 저장된 정보를 불러와서 dataframe으로 변환하여 사용함  
-  2. data pre-processing
-    - prediciton model input generation (preprocess_pipeline_HTY_columnWise)  
-    - reproduction model input generation (preprocess_pipeline_HTY_columnWise)  
-    - 수치모델 자료 전처리 (Step1_preprocessing_numerical_model_*)  
-  
-  3. loading prediction data and pre-processing for prediction model  (reproduce_using_prediction_readingLog)
-  
-  4. load prediction model and do inference (reproduce_using_prediction_readingLog)  
-  
-  5. load reproduction model, loading reproduction data and prediction output and   merge and slice for 24hour reproduction (reproduce_using_prediction_readingLog)
-
-  6. with given final output, get shap value
-
-  7. save result of 5, 6
-
 ## TODOs
   ### raw data 처리할때 테스트 할 항목 정리
     - nan을 빈칸으로? -로? ""로 ?
@@ -80,7 +58,6 @@ step 3. get final performance or visualize results
     - 여러가지 역할을 하는 함수는 pipeline_어쩌고저쩌고 로 이름을 정한다.
     - pipeline_preprocess, pipeline_getModelInference, pipeline_postprocess etc...
     - 하나의 함수는 한가지 일을 하는게 원칙이므로, 애초에 여러가지 일을 일련의 과정으로 한다는 명시가 필요하므로 pipeline이라는 단어를 사용하는게 좋아보임.
-
 
   ### lagging, futureLagging 변수 이름 규칙을 정해야할듯 ?
     - featName_lag00로 정하자...
@@ -120,7 +97,7 @@ step 3. get final performance or visualize results
     y_dummy = pd.concat(
       [
           df.shift(periods=-pred, freq="60T").add_suffix(f"_future{pred:02d}")
-          for pred in pred_hours
+          for pred in infer_hours
       ],
       axis=1,  # column이 늘어남
     ).loc[df.index]  # 다시 원래 index만 추출하려면 꼭 해야함
@@ -160,16 +137,15 @@ step 3. get final performance or visualize results
       unique index뽑아 봤자 index사용하려고하면 중복된거 다 뽑아버리므로.
     - 함수 인자로 넘긴 dataframe은 값복사 되서 함수 내에서 변경되도 호출자의 원본은 바뀌지 않는 것 같다. [관련설명](https://stackoverflow.com/questions/38895768/python-pandas-dataframe-is-it-pass-by-value-or-pass-by-reference)
     
-
   ### 그리는 함수 이름을 draw~로 할지 plot~로 할지? visualize~는 이름길어서 별로
     - 그림 그리는 과정 시나리오 추상화:
     1. 자료를 불러온다. 2. 그리고픈 자료를 추출하는 전처리를 수행한다. 3. 필요한 자료로 그림 그리는 함수를 호출한다. 그림 그리는 함수 인자를 제어하여 원하는 그림 디테일을 완성한다. 그림을 보거나 저장한다.
-    - 이 전 과정을 하나의 스크립트로 수행하면 매우매우 길어지므로, 
+    - 이 전 과정을 하나의 스크립트로 일반화하면 매우매우 길어지므로, 
+    - 그때그때 함수 조합해서 스크립트 짜는게 맞아보임
   
   ### 신기한거
     - custom class의 모델 개체를 joblib.dump(~~pkl)로 저장해서 다른사람이 joblib.load(~~pkl)할려고 하면, cumtom class 스크립트를 다른 사람이 가지고 있어야 함.
     어디에? cwd나 그 하위 폴더 어딘가에 !!  안그러면 custom class가 적힌 모듈 못찾는다고 에러 뱉더라... 대신에 그 파일을 어딘가에 가지고만 있어도 알아서 잘 불러오더라 ...
-
 
   ### 그림그릴 때 관례 by bgk: 
     - 관측자료는 점, 예측자료는 선으로

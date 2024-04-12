@@ -19,20 +19,6 @@ from utils import (
 )
 from Step1_new_qc_code import merge_observatories_and_qc
 
-ports_code2en_dict = {
-    "SF_0001": "Busan",
-    "SF_0002": "NBusan",
-    "SF_0003": "Incheon",
-    "SF_0004": "PTDJ",
-    "SF_0005": "Gunsan",
-    "SF_0006": "Daesan",
-    "SF_0007": "Mokpo",
-    "SF_0008": "Yeosu",
-    "SF_0009": "Haeundae",
-    "SF_0010": "Ulsan",
-    "SF_0011": "Pohang",
-}
-
 
 def calc_typhoon_dist(latlon: tuple, lat: pd.Series, lon: pd.Series) -> list:
     dist = np.sqrt((latlon[0] - lat) ** 2 + (latlon[1] - lon) ** 2)
@@ -80,7 +66,12 @@ def get_typhoon_indices_reading_file():
     return typhoon_indices
 
 
-def get_typhoon_indices(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
+def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
+    """
+    read typhoon information and return the DataFrame of all typhoons
+    정시 중심 기압, 12시간 예측 중심기압, 24시간 예측 중심기압
+    정시 최대 풍속, 12시간 예측 최대 풍속, 24시간 예측 최대 풍속
+    """
     csvs = os.listdir(cfg.typhoon_csv_path)
 
     if cfg.typhoon_by == "RSMC":
@@ -134,7 +125,9 @@ def get_typhoon_indices(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
 
             # calc typhoon distance
             typhoon_dist = calc_typhoon_dist(
-                LAT_LON_DICT_tideObservatory[cfg.station], csv_obs["위도"], csv_obs["경도"]
+                LAT_LON_DICT_tideObservatory[cfg.station],
+                csv_obs["위도"],
+                csv_obs["경도"],
             )
             typhoon_dist.name = "typhoon_dist"
             typhoon_dist.index = csv_processed.index
@@ -156,8 +149,12 @@ def get_typhoon_indices(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
                 tmp_time_index = pd.to_datetime(csv.loc[idx, "분석시간"])
 
                 # record 0h data
-                csv_processed.loc[tmp_time_index, "typhoonAP-00"] = csv.loc[idx, "중심기압"]
-                csv_processed.loc[tmp_time_index, "typhoonWS-00"] = csv.loc[idx, "최대풍속"]
+                csv_processed.loc[tmp_time_index, "typhoonAP-00"] = csv.loc[
+                    idx, "중심기압"
+                ]
+                csv_processed.loc[tmp_time_index, "typhoonWS-00"] = csv.loc[
+                    idx, "최대풍속"
+                ]
 
                 # record 12h data
                 if (
@@ -195,36 +192,19 @@ def get_typhoon_indices(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
             APs = csv_processed.filter(like="AP").columns
             WSs = csv_processed.filter(like="WS").columns
 
-            if (
-                "typhoonV1" not in cfg.exp_name
-                and "typhoonV2" not in cfg.exp_name
-                and "typhoonV3" not in cfg.exp_name
-            ):
-                raise ValueError("cfg.exp_name이 부적절합니다아아아")
+            for idx in csv_processed.index:
+                # 1050 기준으로 얼마나 떨어지는지 보기
+                ap_delta = 1050 - csv_processed.loc[idx, APs]
+                ap_delta[ap_delta == 1050] = 0
 
-            if "typhoonV3" in cfg.exp_name:
-                csv_processed.loc[:, "typhoonDist"] = typhoon_dist
-            else:
-                for idx in csv_processed.index:
-                    # 1050 기준으로 얼마나 떨어지는지 보기
-                    ap_delta = 1050 - csv_processed.loc[idx, APs]
-                    ap_delta[ap_delta == 1050] = 0
+                assert sum(ap_delta < 0) == 0, "ap over 1050 is exist !!!!"
 
-                    assert sum(ap_delta < 0) == 0, "ap over 1050 is exist !!!!"
-
-                    if "typhoonV1" in cfg.exp_name:
-                        csv_processed.loc[idx, APs] = ap_delta / typhoon_dist[idx]
-                        csv_processed.loc[idx, WSs] = (
-                            csv_processed.loc[idx, WSs] / typhoon_dist[idx]
-                        )
-
-                    elif "typhoonV2" in cfg.exp_name:
-                        csv_processed.loc[idx, APs] = ap_delta * (
-                            1 + np.exp(-typhoon_dist[idx] / 20)
-                        )  # 값 변화를 좀 주기위해 20으로 나눔
-                        csv_processed.loc[idx, WSs] = csv_processed.loc[idx, WSs] * (
-                            1 + np.exp(-typhoon_dist[idx] / 20)
-                        )  # 값 변화를 좀 주기위해 20으로 나눔
+                csv_processed.loc[idx, APs] = ap_delta * (
+                    1 + np.exp(-typhoon_dist[idx] / 20)
+                )  # 값 변화를 좀 주기위해 20으로 나눔
+                csv_processed.loc[idx, WSs] = csv_processed.loc[idx, WSs] * (
+                    1 + np.exp(-typhoon_dist[idx] / 20)
+                )  # 값 변화를 좀 주기위해 20으로 나눔
 
             # linear interpolation for one typhoon
             df_one_typhoon_interpolated[csv_processed.columns] = csv_processed
@@ -238,13 +218,17 @@ def get_typhoon_indices(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
                 df_one_typhoon_interpolated.index, pd.Timedelta("60T")
             )
 
+            # 일단 이렇게 산정함 이것도 엄밀한 기준은 아니긴 함
             assert cfg.typhoon_period_by == "waveheight"
 
             intersect = x.index.intersection(df_one_typhoon_interpolated.index)
-
             assert len(intersect) > 0
 
             # 태풍시기 가장 높은 파고 기준
+            # FIXME
+            # 이거 수정할 수 도 있는데, 중요한건 이런게 모델 성능을 다이나믹하게 올려주지는 않았음
+            # 시계열 패턴을 학습할 수 있는 다른 모델 또는 모듈 /
+            # 주요 시기에 대한 가중치를 확실하게 주는게 더 유효한 방법일듯
             x_tmp = x.loc[intersect].filter(like="wh").filter(like="lag00")
 
             toi_highWH_all = []
@@ -360,7 +344,7 @@ def get_x_from_AImodel_pred_output(cfg: OmegaConf) -> pd.DataFrame:
     for feature in cfg.input_features:
         target = (
             f"./outputs/log_{cfg.reproduce.csv_as_input_exp_name}/{cfg.station}/"
-            + f"{cfg.pred_hour}/{feature}/{cfg.model_name}_{cfg.roc}"
+            + f"{cfg.infer_hour}/{feature}/{cfg.model_name}_{cfg.roc}"
         )
         csv_path = list((Path(target)).glob("**/obs_pred_allCV_best.csv"))[0]
         csv = pd.read_csv(str(csv_path))
@@ -456,9 +440,7 @@ def get_Xlag_Xfuture_after_reading_obs(cfg: OmegaConf) -> tuple:
 
     df = merge_observatories_and_qc(cfg)
 
-    # do pre-processing if you need it
-    df = df.ffill(limit=2).bfill(limit=2)
-
+    # TODO: 수치모델로 대체하는 qc는 안해도 되나? 전후 3시간 선형보간
     df = df.interpolate(method="linear", limit_direction="both", axis=0, limit=3)
 
     if cfg.preprocess_ws_window_in_hour is not None:
@@ -494,28 +476,28 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
         axis=1,  # column이 늘어남
     ).loc[idx_original]
 
-    if isinstance(cfg.pred_hour, str):
-        values = cfg.pred_hour[6:-1]
+    if isinstance(cfg.infer_hour, str):
+        values = cfg.infer_hour[6:-1]
         from_ = int(values.split("_")[0])
         to_ = int(values.split("_")[1])
         interval_ = int(values.split("_")[2])
-        pred_hours = np.arange(from_, to_ + 1, interval_)
+        infer_hours = np.arange(from_, to_ + 1, interval_)
     else:
-        pred_hours = cfg.pred_hours
+        infer_hours = cfg.infer_hours
 
     # 미래 자료는 낮은 index부터 높은 index가 시간순서에 맞음
     y_dummy = pd.concat(
         [
             df.shift(periods=-pred, freq="60T").add_suffix(f"_future{pred:02d}")
-            for pred in pred_hours
+            for pred in infer_hours
         ],
         axis=1,  # column이 늘어남
     )
 
-    if 0 not in pred_hours:
-        y_dummy.loc[
-            idx_original[-1]
-        ] = np.nan  # 현재 정보가 없으면, 마지막 인덱스 자료는 사라지게 되므로. 따로 처리해야함.
+    if 0 not in infer_hours:
+        y_dummy.loc[idx_original[-1]] = (
+            np.nan
+        )  # 현재 정보가 없으면, 마지막 인덱스 자료는 사라지게 되므로. 따로 처리해야함.
     # 마지막 인덱스 외에도, lagging시간보다 더 길게 결측이 연속되면 새로만들어진 y_dummy
     # 에 자료가 없게된다. 이럴경우는 미리 이런 인덱스 찾아서 예외처리 해도되고,
     # 그냥 나중에 결과적으로 나오는 인덱스를 예외처리해도 됨.
@@ -552,15 +534,17 @@ def get_TWHfuture_and_RESfuture(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
         columns=["residual"],
     )
 
-    if isinstance(cfg.pred_hour, str):
-        values = cfg.pred_hour[6:-1]
+    if isinstance(cfg.infer_hour, str):
+        values = cfg.infer_hour[6:-1]
         from_ = int(values.split("_")[0])
         to_ = int(values.split("_")[1])
         interval_ = int(values.split("_")[2])
-        pred_hours = np.arange(from_, to_ + 1, interval_)
-        pred_hours = np.concatenate([[0], pred_hours])  # 나중에 0은 diff 역계산 base로 쓰임
+        infer_hours = np.arange(from_, to_ + 1, interval_)
+        infer_hours = np.concatenate(
+            [[0], infer_hours]
+        )  # 나중에 0은 diff 역계산 base로 쓰임
     else:
-        pred_hours = cfg.pred_hours
+        infer_hours = cfg.infer_hours
 
     # shift연산 전에 규칙적인 시간간격인지 반드시 check!
     assert is_equivalent_time_interval(
@@ -571,16 +555,13 @@ def get_TWHfuture_and_RESfuture(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
         y_residual.index, pd.Timedelta("60T")
     ), "There is missing timepoint. shift method will lead to nonsensical value!"
 
-    # if "reproduce" in cfg.exp_name:  ?? reproduce던 predict던 lag00은 모두 씀. reproduce의 residual 하나만 안쓰지.
-    #     x_revised = x.drop(columns=list(x.filter(regex="lag00").columns), inplace=False)
-
     idx_original = y_residual.index.copy()
     y_TWH = pd.concat(
         [
             df_tide_pred_TWH.TWH.to_frame()
             .shift(periods=-pred, freq="60T")
             .add_suffix(f"_future{pred:02d}")
-            for pred in pred_hours
+            for pred in infer_hours
         ],
         axis=1,  # column이 늘어남
     ).loc[idx_original]
@@ -590,7 +571,7 @@ def get_TWHfuture_and_RESfuture(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
             y_residual.shift(periods=-pred, freq="60T").add_suffix(
                 f"_future{pred:02d}"
             )  # 미래의 정보를 현재로
-            for pred in pred_hours
+            for pred in infer_hours
         ],
         axis=1,  # column이 늘어남
     ).loc[idx_original]
@@ -758,8 +739,8 @@ def get_RESlag(
     freq: str = "60T",
     is_lag0_included: bool = False,
 ) -> pd.DataFrame:
-    # -1부터 -6까지 residual 정보 추가하기. 0은 정답이니까 넣으면 안됨
-    # FIXME scaling 적용해야하지만, 일단은 once방식이니깐 무시
+    # 미래 1시간 부터 미래 k시간 까지 residual 정보 추가하기. 0은 정답이니까 넣으면 안됨
+    # FIXME scaling 적용해야하지만, 일단은 once방식에 값의 범위가 그리 크진 않아서 그냥 넣음
 
     if is_lag0_included:
         final_idx = -1

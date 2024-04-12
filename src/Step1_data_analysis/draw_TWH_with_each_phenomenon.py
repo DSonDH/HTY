@@ -194,11 +194,11 @@ if __name__ == "__main__":
         cfg = cfg_base.copy()
         cfg.station = station
         # if "reproduce" in cfg.exp_name:
-        #     cfg.processed_obs_path = "finalize later"
+        #     cfg.processed_obs_Xy_path = "finalize later"
         # else:
-        cfg.processed_obs_path = (
-            f"{cfg.processed_obs_path}/{station}_{cfg.data_obs_suffix}.pkl"
+        cfg.processed_obs_Xy_path = (
+            f"{cfg.processed_obs_Xy_path}/{station}_{cfg.data_obs_suffix}.pkl"
         )
-        cfg.processed_TWH_path = f"{cfg.processed_obs_path}{station}_{cfg.reproducecfg.TWH.data_obs_suffix}.pkl"
+        cfg.processed_TWH_path = f"{cfg.processed_obs_Xy_path}{station}_{cfg.reproducecfg.TWH.data_obs_suffix}.pkl"
 
         visualize_TWH_with_each_elements(cfg)

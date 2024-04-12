@@ -43,16 +43,18 @@ def get_class_weight(cfg: OmegaConf, y_obs: pd.DataFrame) -> np.ndarray:
     else:
         target_value = y_obs.values
 
-    if cfg.pred_feature == "residual":
+    if cfg.infer_feature == "residual":
         target_value = np.abs(target_value)
 
-    if "obsNMresidual" in cfg.exp_name and cfg.pred_feature in ["ap", "ws", "wh"]:
-        threshold = cfg.give_weight_by.thresh_NMresidual_dict[cfg.pred_feature]
+    여기서부터 리팩토링 겸 디버깅 다시 하면 됨
+    
+    if "obsNMresidual" in cfg.exp_name and cfg.infer_feature in ["ap", "ws", "wh"]:
+        threshold = cfg.give_weight_by.thresh_NMresidual_dict[cfg.infer_feature]
     else:
-        threshold = cfg.give_weight_by.thresh_dict[cfg.pred_feature]
+        threshold = cfg.give_weight_by.thresh_dict[cfg.infer_feature]
 
     if cfg.give_weight_by.weight_style == "function":
-        if cfg.pred_feature == "ap":
+        if cfg.infer_feature == "ap":
             dummy = target_value - threshold
             value = np.abs(dummy.clip(-1, 0))
         else:
@@ -64,7 +66,7 @@ def get_class_weight(cfg: OmegaConf, y_obs: pd.DataFrame) -> np.ndarray:
         class_weight = class_weight.clip(1, cfg.give_weight_by.weight).squeeze()
 
     elif cfg.give_weight_by.weight_style == "constant":
-        if cfg.pred_feature == "ap":
+        if cfg.infer_feature == "ap":
             mask = target_value < threshold
         else:
             mask = target_value > threshold
@@ -84,8 +86,6 @@ def evaluate_kfoldCV_DL(
     trial: optuna.trial._trial.Trial,
     X_obs: Union[pd.DataFrame, None],
     y_obs: Union[pd.Series, None],
-    X_img: Union[pd.DataFrame, None],
-    y_img: Union[pd.DataFrame, None],
     meta: dict,
     cv: Custom_kfold_CV,
     df_debug: pd.DataFrame,
@@ -98,8 +98,6 @@ def evaluate_kfoldCV_ML(
     trial: optuna.trial._trial.Trial,
     X_obs: pd.DataFrame,
     y_obs: pd.DataFrame,
-    X_img: list,
-    y_img: pd.DataFrame,
     meta: dict,
     cv: Custom_kfold_CV,
     df_debug: pd.DataFrame,
@@ -129,12 +127,10 @@ def evaluate_kfoldCV_ML(
 
     # lagging 순서가 중요한 특히 iter, chain 모드에서는
     # lagging끝이 맨 왼쪽, lagging00이 맨 오른쪽에 있어야함.
-    
-    if cfg.merging_each_site_fashion == "column":
-        assert cfg.head_mechanism not in [
-            "iterative",
-            "chain",
-        ], "this experiment only supports 'once' head mechanism"
+    assert cfg.head_mechanism not in [
+        "iterative",
+        "chain",
+    ], "this experiment only supports 'once' head mechanism"
 
     # filter X_obs
     column_select = []
@@ -176,7 +172,7 @@ def evaluate_kfoldCV_ML(
 
         # if "reproduce" in cfg.exp_name and cfg.is_timeseries_forecast:
         #     # FIXME 이런경우가 없을거 같은데 ,, 삭제할까 ?
-        #     y_te_dummy = y_te_dummy.drop(columns=[f"{cfg.pred_feature}_00_TWH"])
+        #     y_te_dummy = y_te_dummy.drop(columns=[f"{cfg.infer_feature}_00_TWH"])
         #     assert False, "is this case is needed?"
 
         # distribution conversion
@@ -228,7 +224,7 @@ def evaluate_kfoldCV_ML(
             idx = [
                 i
                 for i, item in enumerate(X_obs.filter(like="lag00").columns)
-                if cfg.pred_feature in item
+                if cfg.infer_feature in item
             ][0]
 
             base_tr = np.expand_dims(X_tr[:, idx], axis=1)
@@ -312,7 +308,7 @@ def evaluate_kfoldCV_ML(
                 model = load_chain_ML(cfg.model_name, edited_params)
 
             elif (
-                cfg.num_outputs > 1 or isinstance(cfg.pred_hour, str)
+                cfg.num_outputs > 1 or isinstance(cfg.infer_hour, str)
             ) and cfg.head_mechanism == "once":
                 model = load_multioutput_ML(cfg.model_name, edited_params)
 
@@ -474,7 +470,7 @@ def evaluate_kfoldCV_ML(
             obs = y_te_dummy.values
 
         if "predict" in cfg.exp_name and (
-            "obsNMresidual" in cfg.exp_name and cfg.pred_feature in ["ap", "ws", "wh"]
+            "obsNMresidual" in cfg.exp_name and cfg.infer_feature in ["ap", "ws", "wh"]
         ):
             if cfg.analyze_trainSet:
                 nm_data_future = meta["nm_data_future"].iloc[
@@ -501,7 +497,7 @@ def evaluate_kfoldCV_ML(
 
         df_debug, scores_cv_list, obs_infer_allCV = record_one_cv_score(
             cfg,
-            f"{cfg.station}_{cfg.pred_hour}H_cv{cv_idx}",
+            f"{cfg.station}_{cfg.infer_hour}H_cv{cv_idx}",
             scores,
             df_debug,
             scores_cv_list,
