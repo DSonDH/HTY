@@ -1,11 +1,10 @@
 is_singlerun: false
-exp_name: reproduce_HeadOnce_noWP_weightThresh30  # predict / reproduce / obsNMresidual
+exp_name: reproduce_refactoring  # predict / reproduce / obsNMresidual
 # exp_name: step4_weightThresh30_removeit  # predict / reproduce / obsNMresidual / obsNM
 # exp_name: step4_weightThresh30_replaceObs2NM  # predict / reproduce / obsNMresidual / obsNM
+
 # FIXME: experiment name
-
-gpu_index: 1 #FIXME:
-
+gpu_index: 0 #FIXME:
 on_debug: true  # FIXME:  
 debug_N_trial: 1
 # debug면 dl train, val 횟수 1회씩, n_trials 2회로 바꿈.
@@ -91,9 +90,8 @@ typhoon_period_by: waveheight  # distance
 typhoon_csv_path: ./data/typhoon_10year_forecast
 
 # input distribution changing / normalizing
-do_distribution_convert: false  # FIXME
 dist_transform_fn: quantile  # box-cox, yeo-johnson, quantile 중 하나
-do_scaling: true # FIXME
+scaler_type: minmax  # minmax, standard, distribution_transformers ...
 scaler: standard  # standard, minmax 중 하나
 scaler_save_path:
 # do_diff_input: predict : true, reproduce: false로 main에서 자동 세팅함

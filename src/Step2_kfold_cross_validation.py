@@ -18,7 +18,7 @@ from model.load_model import (
 )
 from utils import (
     edit_params_to_optuna_style,
-    apply_dataTransformer,
+    apply_Scaler_timeSeries,
     apply_fn_each_feature_inverse,
     is_df_column_sorted_in_timeOrder,
 )
@@ -46,8 +46,6 @@ def get_class_weight(cfg: OmegaConf, y_obs: pd.DataFrame) -> np.ndarray:
     if cfg.infer_feature == "residual":
         target_value = np.abs(target_value)
 
-    여기서부터 리팩토링 겸 디버깅 다시 하면 됨
-    
     if "obsNMresidual" in cfg.exp_name and cfg.infer_feature in ["ap", "ws", "wh"]:
         threshold = cfg.give_weight_by.thresh_NMresidual_dict[cfg.infer_feature]
     else:
@@ -90,6 +88,16 @@ def evaluate_kfoldCV_DL(
     cv: Custom_kfold_CV,
     df_debug: pd.DataFrame,
 ) -> tuple:
+
+    # FIXME: 3d deep learning input 만들려면
+    # lagging order가 제대로 정리되었는지 확인하는 코드 필요
+    # 3d reshape하는 멀티모달 함수 가져다 쓰기
+
+    # multimodal dl 코드 가져다 쓰면 될듯?
+    # timeseries forecasting수행 transformer 실험해보면 될듯!
+
+    # residual 과거자료랑, 다른 시계열관측자료를 covariate으로 넣는 시계열예측 모델 벤치마킹하기
+
     return None, None, None
 
 
@@ -124,13 +132,6 @@ def evaluate_kfoldCV_ML(
         edited_params["is_regressor"] = cfg.is_regressor
 
     class_weight = get_class_weight(cfg, y_obs)
-
-    # lagging 순서가 중요한 특히 iter, chain 모드에서는
-    # lagging끝이 맨 왼쪽, lagging00이 맨 오른쪽에 있어야함.
-    assert cfg.head_mechanism not in [
-        "iterative",
-        "chain",
-    ], "this experiment only supports 'once' head mechanism"
 
     # filter X_obs
     column_select = []
@@ -181,42 +182,40 @@ def evaluate_kfoldCV_ML(
 
         # aaply_transformer : scaler or distribution-transformer
         transformer_stack = []
-        if cfg.do_scaling or cfg.do_distribution_convert:
-            if cfg.do_scaling:
-                transformer_path = f"{cfg.scaler_save_path}/scaler_X_cv{cv_idx}.h5"
-            elif cfg.do_distribution_convert:
-                transformer_path = (
-                    f"{cfg.scaler_save_path}/distTransformer_X_cv{cv_idx}.h5"
-                )
+        if cfg.scaler_type is not None:
+            scaler_path = f"{cfg.scaler_save_path}/scaler_X_cv{cv_idx}.h5"
+            is_scaler_exist = os.path.exists(scaler_path)
 
-            is_dataTransformer_exist = os.path.exists(transformer_path)
-            if is_dataTransformer_exist:
-                fn_scale = joblib.load(transformer_path)
-            (
-                fn_scale,
-                X_tr,
-                X_val,
-                X_te,
-                y_tr,
-                y_val,
-                y_te,
-            ) = apply_dataTransformer(
+            if is_scaler_exist:
+                fn_scale = joblib.load(scaler_path)
+
+            (fn_scale, X_tr, y_tr) = apply_Scaler_timeSeries(
                 cfg,
-                "scaling" if cfg.do_scaling else "transformer",
-                X_obs,
-                y_obs,
                 X_tr,
-                X_val,
-                X_te,
+                list(X_obs.columns),
                 y_tr,
+                list(y_obs.columns),
+                given_scaler=fn_scale if is_scaler_exist else None,
+            )
+            (fn_scale, X_val, y_val) = apply_Scaler_timeSeries(
+                cfg,
+                X_val,
+                list(X_obs.columns),
                 y_val,
+                list(y_obs.columns),
+                given_scaler=fn_scale,
+            )
+            (fn_scale, X_te, y_te) = apply_Scaler_timeSeries(
+                cfg,
+                X_te,
+                list(X_obs.columns),
                 y_te,
-                given_transformers=fn_scale if is_dataTransformer_exist else None,
+                list(y_obs.columns),
+                given_scaler=fn_scale,
             )
             transformer_stack.append(fn_scale)
-
-            if not is_dataTransformer_exist:
-                joblib.dump(fn_scale, transformer_path)
+            if not is_scaler_exist:
+                joblib.dump(fn_scale, scaler_path)
 
         # 전 step과의 차이를 입력/출력값으로 설정
         if cfg.do_diff_input:
