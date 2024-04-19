@@ -7,15 +7,12 @@ import pandas as pd
 import numpy as np
 import argparse
 
-from pathlib import Path
 from omegaconf import DictConfig, OmegaConf
 
 from utils import (
     convert_infer_hours,
-    get_singleColName_from_multiCol,
     get_ordinary_time_indices,
 )
-from utils_metrics import calculate_metrics_regression
 
 sys.path.append("/home/sdh/HTY")
 from data.recorded_dates import (
@@ -33,416 +30,406 @@ from Step1_preprocessing_utils import (
     get_riverHeight_indices,
     get_TOHT_indices,
 )
-from Step2_pre_train_ml import load_obs_data, Custom_kfold_CV
-from Step2_kfold_cross_validation import evaluate_kfoldCV_ML
-from utils_visualize_HTY import (
-    draw_time_series_data_and_save,
+from utils_visualize import (
     plot_score_per_prediciton_time_1barGraph,
-    plot_score_per_prediciton_3barGraph,
-    acf_plot,
 )
 from Step4_reproduce_via_predictionModelOutput import (
     reproduce_using_prediction_readingLog,
 )
 from utils_step4 import (
-    calc_24h_avg_rmse_corr,
     record_scores_with_obs_infer_mohid_kma,
     read_KMA_TWH_outputs,
-    get_whole_time_scores,
-    draw_time_indices_obs_pred_and_others_presentationVer,
-    draw_time_indices_obs_pred_and_others_reportVersion,
     step4_plot_score_per_prediciton_3or4barGraph,
-    replace_yhat_with_NM,
     plot_max_residual_bargraph_each_typhoon,
 )
 
-if __name__ == "__main__":
-    is_plot_max_residual_bargraph_of_each_typhoon = False  # FIXME:
-    is_plot_score_per_prediciton_4barGraph = True  # FIXME:
-    step4_draw_24h_prediction_instances = True  # FIXME:
-    # TODO:이건 residual이나 twh일때나 동일한 그림이라 중복임.
-    # 따라서 한번 그리면 False로 바꿔놓기
 
-    parser = argparse.ArgumentParser(
-        description="HTY reproduce by using model prediction output"
-    )
-    parser.add_argument(
-        "--config_name",
-        type=str,
-        default=f"config.yaml",
-        help="config for an experiment",
-    )
-    args = parser.parse_args()
+is_plot_max_residual_bargraph_of_each_typhoon = False  # FIXME:
+is_plot_score_per_prediciton_4barGraph = True  # FIXME:
+step4_draw_24h_prediction_instances = True  # FIXME:
+# TODO:이건 residual이나 twh일때나 동일한 그림이라 중복임.
+# 따라서 한번 그리면 False로 바꿔놓기
 
-    cfg_base = OmegaConf.load(f"./conf/{args.config_name}")
-    cfg_base.is_step4 = True
-    cfg_base.meta_save_path = f"data/processed/step4_meta/{cfg_base.exp_name}"
+parser = argparse.ArgumentParser(
+    description="HTY reproduce by using model prediction output"
+)
+parser.add_argument(
+    "--config_name",
+    type=str,
+    default=f"config.yaml",
+    help="config for an experiment",
+)
+args = parser.parse_args()
 
-    assert (
-        # "step4" in cfg_base.exp_name
-        cfg_base.step4.exp_name_predict is not None
-        and cfg_base.step4.exp_name_reproduce is not None
-    ), "this code is only for step4: reproduce TWH with predicted features"
-    cfg_base.infer_hours = ["range(1_24_1)"]
-    cfg_base.infer_hours_decoded = convert_infer_hours(cfg_base.infer_hours)
+cfg_base = OmegaConf.load(f"./conf/{args.config_name}")
+cfg_base.is_step4 = True
+cfg_base.meta_save_path = f"data/processed/step4_meta/{cfg_base.exp_name}"
 
-    roc = "rgrs"
-    cfg_base.roc = roc
-    cfg_base.best_criteria = cfg_base.best_criteria[roc]
-    cfg_base.model_name = "lgb"
-    base_exp_name = cfg_base.exp_name
-    cfg_base.exp_name_step4 = base_exp_name
+assert (
+    # "step4" in cfg_base.exp_name
+    cfg_base.step4.exp_name_predict is not None
+    and cfg_base.step4.exp_name_reproduce is not None
+), "this code is only for step4: reproduce TWH with predicted features"
+cfg_base.infer_hours = ["range(1_24_1)"]
+cfg_base.infer_hours_decoded = convert_infer_hours(cfg_base.infer_hours)
 
-    if not os.path.exists(cfg_base.save_dir):
-        os.makedirs(cfg_base.save_dir)
+roc = "rgrs"
+cfg_base.roc = roc
+cfg_base.best_criteria = cfg_base.best_criteria[roc]
+cfg_base.model_name = "lgb"
+base_exp_name = cfg_base.exp_name
+cfg_base.exp_name_step4 = base_exp_name
 
-    df_record = pd.DataFrame(columns=["name", "rmse", "corr"])
-    # =================
-    for dataSet in [
-        "testSet",  # FIXME:
-        "trainSet",  # FIXME:
-    ]:
-        if dataSet == "trainSet":
-            cfg_base.analyze_trainSet = True
-        else:
-            cfg_base.analyze_trainSet = False
+if not os.path.exists(cfg_base.save_dir):
+    os.makedirs(cfg_base.save_dir)
 
-        # KMA랑 비교하려고 불러옴
-        df_KMA_TWH_original = read_KMA_TWH_outputs()
+df_record = pd.DataFrame(columns=["name", "rmse", "corr"])
+# =================
+for dataSet in [
+    "testSet",  # FIXME:
+    "trainSet",  # FIXME:
+]:
+    if dataSet == "trainSet":
+        cfg_base.analyze_trainSet = True
+    else:
+        cfg_base.analyze_trainSet = False
 
-        for station in cfg_base.stations:
-            df_record_recored = False
-            # for station in ["Janghang"]:
-            cfg_base.station = station
+    # KMA랑 비교하려고 불러옴
+    df_KMA_TWH_original = read_KMA_TWH_outputs()
 
-            # KMA 24h future information extract
-            df_KMA_TWH = df_KMA_TWH_original.filter(like=cfg_base.station) / 100.0
+    for station in cfg_base.stations:
+        df_record_recored = False
+        # for station in ["Janghang"]:
+        cfg_base.station = station
 
-            # future 정보 추가
-            y_kma_future = pd.concat(
-                [
-                    df_KMA_TWH.shift(periods=-pred, freq="60T").add_suffix(
-                        f"_future{pred:02d}"
-                    )  # 미래의 정보를 현재로
-                    for pred in range(1, 25)
-                ],
-                axis=1,  # column이 늘어남
+        # KMA 24h future information extract
+        df_KMA_TWH = df_KMA_TWH_original.filter(like=cfg_base.station) / 100.0
+
+        # future 정보 추가
+        y_kma_future = pd.concat(
+            [
+                df_KMA_TWH.shift(periods=-pred, freq="60T").add_suffix(
+                    f"_future{pred:02d}"
+                )  # 미래의 정보를 현재로
+                for pred in range(1, 25)
+            ],
+            axis=1,  # column이 늘어남
+        )
+        itsct_KMA = df_KMA_TWH.index.intersection(y_kma_future.index)
+        y_kma_future = y_kma_future.loc[itsct_KMA]
+        y_kma_future.loc[df_KMA_TWH.index[-1], :] = np.nan
+        assert sum(y_kma_future.index != df_KMA_TWH.index) == 0
+
+        cfg = cfg_base.copy()
+        # 어차피 예측시간 1개니깐 하드코딩함
+        cfg.infer_hour = cfg.infer_hours[0]
+        cfg.infer_hour_decoded = cfg.infer_hours_decoded[0]
+
+        if not os.path.exists(
+            f"{cfg.meta_save_path}/df_TWHbyPredAIModel_{cfg.station}_{dataSet}.csv"
+        ):
+            reproduce_using_prediction_readingLog(cfg, roc)
+
+        # continue
+        # ==============================================================
+        # draw somethings !!
+        # bar graph drawing
+        cfg.exp_name = base_exp_name
+        cfg.site = "allSite"
+        cfg.pred_feature = "residual"
+
+        df = pd.read_csv(
+            f"{cfg.meta_save_path}/df_TWHbyPredAIModel_{cfg.station}_{dataSet}.csv",
+            index_col="Unnamed: 0",
+        )
+        df.index = pd.to_datetime(df.index)
+        residual_gt = df.filter(like="residual_gt")
+        residual_infer = df.filter(like="residual_infer")
+        TWH_gt = df.filter(like="TWH_gt")
+
+        timeSeries_tideAstro = TWH_gt.copy()
+        timeSeries_tideAstro[:] = TWH_gt.values - residual_gt.values
+
+        # read MOHID data
+        timeSeries_mohid = pd.read_csv(
+            "data/수치모델/processed/processed_tide_from_MOHID_allStations.csv",
+            index_col="Unnamed: 0",
+        ).filter(like=cfg.station)
+        timeSeries_mohid.index = pd.to_datetime(timeSeries_mohid.index)
+        timeSeries_mohid.rename(columns={cfg.station: "mohid"}, inplace=True)
+        y_mohid_future = pd.concat(
+            [
+                timeSeries_mohid.shift(periods=-pred, freq="60T").add_suffix(
+                    f"_future{pred:02d}"
+                )  # 미래의 정보를 현재로
+                for pred in range(1, 25)
+            ],
+            axis=1,  # column이 늘어남
+        )
+        itsct_mohid_future = y_mohid_future.index.intersection(
+            timeSeries_mohid.index
+        )
+        y_mohid_future = y_mohid_future.loc[itsct_mohid_future]
+
+        # get tr,val,te merged dataset
+        theOtherSet = "trainSet" if dataSet == "testSet" else "testSet"
+        df_otherSet = pd.read_csv(
+            f"{cfg.meta_save_path}/df_TWHbyPredAIModel_{cfg.station}_{theOtherSet}.csv",
+            index_col="Unnamed: 0",
+        )
+        df_otherSet.index = pd.to_datetime(df_otherSet.index)
+
+        # merge into whole dataset
+        df_whole = pd.concat([df, df_otherSet], axis=0)
+        df_whole.sort_index(inplace=True)
+
+        residual_gt_whole = df_whole.filter(like="residual_gt")
+        residual_infer_whole = df_whole.filter(like="residual_infer")
+        TWH_gt_whole = df_whole.filter(like="TWH_gt")
+
+        for target in [
+            "residual",  # FIXME:
+            # "TWH",  # FIXME:
+        ]:
+            print(f"\n\n{'=' * 60}")
+            print(f"!! {cfg.exp_name} !!")
+            print(f"dataset : {dataSet}")
+            print(f"station : {cfg.station}")
+            print(f"target : {target}")
+            print(f"{'=' * 60}")
+
+            # 이거는 예측 시간 별로 각각 성능 계산해서 평균한 것이므로,
+            # 전체시간 한번에 계산한거랑 다름...
+            (
+                df_record,
+                rmse_list,
+                corr_list,
+            ) = record_scores_with_obs_infer_mohid_kma(
+                cfg,
+                df_record,
+                "whole" if dataSet == "trainSet" else dataSet,
+                target,
+                residual_gt_whole if dataSet == "trainSet" else residual_gt,
+                residual_infer_whole if dataSet == "trainSet" else residual_infer,
+                TWH_gt_whole if dataSet == "trainSet" else TWH_gt,
+                y_mohid_future,
+                y_kma_future,
             )
-            itsct_KMA = df_KMA_TWH.index.intersection(y_kma_future.index)
-            y_kma_future = y_kma_future.loc[itsct_KMA]
-            y_kma_future.loc[df_KMA_TWH.index[-1], :] = np.nan
-            assert sum(y_kma_future.index != df_KMA_TWH.index) == 0
 
-            cfg = cfg_base.copy()
-            # 어차피 예측시간 1개니깐 하드코딩함
-            cfg.infer_hour = cfg.infer_hours[0]
-            cfg.infer_hour_decoded = cfg.infer_hours_decoded[0]
-
-            if not os.path.exists(
-                f"{cfg.meta_save_path}/df_TWHbyPredAIModel_{cfg.station}_{dataSet}.csv"
-            ):
-                reproduce_using_prediction_readingLog(cfg, roc)
-
-            # continue
-            # ==============================================================
-            # draw somethings !!
-            # bar graph drawing
-            cfg.exp_name = base_exp_name
-            cfg.site = "allSite"
-            cfg.pred_feature = "residual"
-
-            df = pd.read_csv(
-                f"{cfg.meta_save_path}/df_TWHbyPredAIModel_{cfg.station}_{dataSet}.csv",
-                index_col="Unnamed: 0",
+            x = np.arange(24)
+            x_ticks = x[::4]
+            x_ticks = np.append(x_ticks, 23)
+            xticklabels = [f"{i + 1}h" for i in x_ticks]
+            save_path = (
+                f"{cfg.save_dir}/metrics_timeSeries_{cfg.station}-allSite"
+                + f"_{target}_pred[range(1_24_1)]_{dataSet}.jpg"
             )
-            df.index = pd.to_datetime(df.index)
-            residual_gt = df.filter(like="residual_gt")
-            residual_infer = df.filter(like="residual_infer")
-            TWH_gt = df.filter(like="TWH_gt")
 
-            timeSeries_tideAstro = TWH_gt.copy()
-            timeSeries_tideAstro[:] = TWH_gt.values - residual_gt.values
+            if target == "residual":
+                if station == "Incheon":
+                    y_range1 = [0, 18]
+                elif station == "Janghang":
+                    y_range1 = [0, 25]
+                elif station == "Tongyeong":
+                    y_range1 = [0, 7]
 
-            # read MOHID data
-            timeSeries_mohid = pd.read_csv(
-                "data/수치모델/processed/processed_tide_from_MOHID_allStations.csv",
-                index_col="Unnamed: 0",
-            ).filter(like=cfg.station)
-            timeSeries_mohid.index = pd.to_datetime(timeSeries_mohid.index)
-            timeSeries_mohid.rename(columns={cfg.station: "mohid"}, inplace=True)
-            y_mohid_future = pd.concat(
-                [
-                    timeSeries_mohid.shift(periods=-pred, freq="60T").add_suffix(
-                        f"_future{pred:02d}"
-                    )  # 미래의 정보를 현재로
-                    for pred in range(1, 25)
-                ],
-                axis=1,  # column이 늘어남
-            )
-            itsct_mohid_future = y_mohid_future.index.intersection(
-                timeSeries_mohid.index
-            )
-            y_mohid_future = y_mohid_future.loc[itsct_mohid_future]
-
-            # get tr,val,te merged dataset
-            theOtherSet = "trainSet" if dataSet == "testSet" else "testSet"
-            df_otherSet = pd.read_csv(
-                f"{cfg.meta_save_path}/df_TWHbyPredAIModel_{cfg.station}_{theOtherSet}.csv",
-                index_col="Unnamed: 0",
-            )
-            df_otherSet.index = pd.to_datetime(df_otherSet.index)
-
-            # merge into whole dataset
-            df_whole = pd.concat([df, df_otherSet], axis=0)
-            df_whole.sort_index(inplace=True)
-
-            residual_gt_whole = df_whole.filter(like="residual_gt")
-            residual_infer_whole = df_whole.filter(like="residual_infer")
-            TWH_gt_whole = df_whole.filter(like="TWH_gt")
-
-            for target in [
-                "residual",  # FIXME:
-                # "TWH",  # FIXME:
-            ]:
-                print(f"\n\n{'=' * 60}")
-                print(f"!! {cfg.exp_name} !!")
-                print(f"dataset : {dataSet}")
-                print(f"station : {cfg.station}")
-                print(f"target : {target}")
-                print(f"{'=' * 60}")
-
-                # 이거는 예측 시간 별로 각각 성능 계산해서 평균한 것이므로,
-                # 전체시간 한번에 계산한거랑 다름...
-                (
-                    df_record,
+                plot_score_per_prediciton_time_1barGraph(
+                    x,
                     rmse_list,
                     corr_list,
-                ) = record_scores_with_obs_infer_mohid_kma(
-                    cfg,
-                    df_record,
-                    "whole" if dataSet == "trainSet" else dataSet,
-                    target,
-                    residual_gt_whole if dataSet == "trainSet" else residual_gt,
-                    residual_infer_whole if dataSet == "trainSet" else residual_infer,
-                    TWH_gt_whole if dataSet == "trainSet" else TWH_gt,
-                    y_mohid_future,
-                    y_kma_future,
+                    data1_label="AImodel",
+                    figsize=(10, 7),
+                    subplot_share_X=True,
+                    legend_bbox_to_anchor=(0.5, 1.07),
+                    legend_ncols=2,
+                    legend_loc="center",
+                    legend_mode=None,
+                    legend_fontsize=12,
+                    x_ticks=x_ticks,
+                    xticklabels=xticklabels,
+                    y_range1=y_range1,
+                    y_range2=[0.0, 1.05],
+                    color_data1="gray",
+                    y_label1="RMSE (cm)",
+                    y_label2="Corr.",
+                    ylabel_size=15,
+                    suptitle=f"{cfg.station} 해일고 예측",
+                    suptitle_size=20,
+                    save_path=save_path,
                 )
+
+            for flag in ["typhoon", "meteo", "riverHeight", "TOHT", "ordinary"]:
+                if not os.path.exists(f"{cfg.save_dir}/timeSeriesPlot/{flag}"):
+                    os.makedirs(f"{cfg.save_dir}/timeSeriesPlot/{flag}")
+
+            indices_typhoon = get_typhoon_indices_reading_file()
+            indices_meteo = get_meteoTsunami_indices()
+            indices_river = get_riverHeight_indices()
+            indices_TOHT = get_TOHT_indices()
+            indices_ordinary = get_ordinary_time_indices(
+                "2013-01-01",
+                "2023-01-01",
+                exclude_events=[TYPHOON, METEO, TOHT, RIVER_HIGH],
+            )
+
+            itsct_typhoon_whole = df_whole.index.intersection(indices_typhoon)
+            itsct_meteo_whole = df_whole.index.intersection(indices_meteo)
+            itsct_river_whole = df_whole.index.intersection(indices_river)
+            itsct_TOHT_whole = df_whole.index.intersection(indices_TOHT)
+            itsct_ordinary_whole = df_whole.index.intersection(indices_ordinary)
+
+            # ===========================================================
+            # for each typhoon time, calc scores
+            # !!!! train, test set merged !!!!
+
+            # # draw autocorrelation plot
+            # if cfg.station == "Janghang":
+
+            #     obs = joblib.load(
+            #         f"/home/sdh/HTY/data/processed/{cfg.station}_lag6_predict_TyphoonV2.pkl"
+            #     )["y"]
+            #     obs_select = obs.filter(like="riverHeight2")
+
+            #     acf_plot(
+            #         # df_whole.filter(like="residual_gt").iloc[:, 0].dropna(),
+            #         obs_select.iloc[:, 0].dropna(),
+            #         save_path=(
+            #             f"results/step4_weightThresh30_typhoonV2/autocorrelation/"
+            #             + f"autocorrelation_{cfg.station}_riverHeight02.jpg"
+            #         ),
+            #     )
+
+            if (
+                is_plot_max_residual_bargraph_of_each_typhoon
+                and target == "residual"
+            ):
+                plot_max_residual_bargraph_each_typhoon(
+                    cfg,
+                    residual_gt_whole,
+                    residual_infer_whole,
+                    TYPHOON,
+                    TYPHOON_NAMES,
+                )
+
+            if is_plot_score_per_prediciton_4barGraph and target == "residual":
+                # 이건 residual (해일고) 랑 비교하는게 맞음. TWH는 성능 다 똑같아보이거든.
+                step4_plot_score_per_prediciton_3or4barGraph(
+                    cfg,
+                    target,
+                    y_mohid_future,
+                    TWH_gt_whole,
+                    residual_gt_whole,
+                    residual_infer_whole,
+                    y_kma_future,
+                    TYPHOON,
+                    METEO,
+                    TOHT,
+                    RIVER_HIGH,
+                    ORDINARY,
+                    TYPHOON_NAMES,
+                )
+
+            # draw 24h prediction instances
+            # ===========================================================
+            if step4_draw_24h_prediction_instances:
+                timeSeries_tideAstro.rename(
+                    columns={
+                        item: item.replace("TWH", "tideAstro")
+                        for item in TWH_gt.columns
+                    },
+                    inplace=True,
+                )
+
+                if target == "residual":
+                    timeSeries_gt = residual_gt.copy()
+                    timeSeries_infer = residual_infer.copy()
+                else:
+                    timeSeries_gt = TWH_gt.copy()
+                    timeSeries_infer = residual_infer.copy()
+                    timeSeries_infer[:] = (
+                        timeSeries_infer.values + timeSeries_tideAstro.values
+                    )
+
+                itsct_typhoon = timeSeries_gt.index.intersection(indices_typhoon)
+                itsct_meteo = timeSeries_gt.index.intersection(indices_meteo)
+                itsct_river = timeSeries_gt.index.intersection(indices_river)
+                itsct_TOHT = timeSeries_gt.index.intersection(indices_TOHT)
+                itsct_ordinary = timeSeries_gt.index.intersection(indices_ordinary)
 
                 x = np.arange(24)
                 x_ticks = x[::4]
                 x_ticks = np.append(x_ticks, 23)
                 xticklabels = [f"{i + 1}h" for i in x_ticks]
-                save_path = (
-                    f"{cfg.save_dir}/metrics_timeSeries_{cfg.station}-allSite"
-                    + f"_{target}_pred[range(1_24_1)]_{dataSet}.jpg"
-                )
-
-                if target == "residual":
-                    if station == "Incheon":
-                        y_range1 = [0, 18]
-                    elif station == "Janghang":
-                        y_range1 = [0, 25]
-                    elif station == "Tongyeong":
-                        y_range1 = [0, 7]
-
-                    plot_score_per_prediciton_time_1barGraph(
-                        x,
-                        rmse_list,
-                        corr_list,
-                        data1_label="AImodel",
-                        figsize=(10, 7),
-                        subplot_share_X=True,
-                        legend_bbox_to_anchor=(0.5, 1.07),
-                        legend_ncols=2,
-                        legend_loc="center",
-                        legend_mode=None,
-                        legend_fontsize=12,
-                        x_ticks=x_ticks,
-                        xticklabels=xticklabels,
-                        y_range1=y_range1,
-                        y_range2=[0.0, 1.05],
-                        color_data1="gray",
-                        y_label1="RMSE (cm)",
-                        y_label2="Corr.",
-                        ylabel_size=15,
-                        suptitle=f"{cfg.station} 해일고 예측",
-                        suptitle_size=20,
-                        save_path=save_path,
-                    )
-
-                for flag in ["typhoon", "meteo", "riverHeight", "TOHT", "ordinary"]:
-                    if not os.path.exists(f"{cfg.save_dir}/timeSeriesPlot/{flag}"):
-                        os.makedirs(f"{cfg.save_dir}/timeSeriesPlot/{flag}")
-
-                indices_typhoon = get_typhoon_indices_reading_file()
-                indices_meteo = get_meteoTsunami_indices()
-                indices_river = get_riverHeight_indices()
-                indices_TOHT = get_TOHT_indices()
-                indices_ordinary = get_ordinary_time_indices(
-                    "2013-01-01",
-                    "2023-01-01",
-                    exclude_events=[TYPHOON, METEO, TOHT, RIVER_HIGH],
-                )
-
-                itsct_typhoon_whole = df_whole.index.intersection(indices_typhoon)
-                itsct_meteo_whole = df_whole.index.intersection(indices_meteo)
-                itsct_river_whole = df_whole.index.intersection(indices_river)
-                itsct_TOHT_whole = df_whole.index.intersection(indices_TOHT)
-                itsct_ordinary_whole = df_whole.index.intersection(indices_ordinary)
-
-                # ===========================================================
-                # for each typhoon time, calc scores
-                # !!!! train, test set merged !!!!
-
-                # # draw autocorrelation plot
-                # if cfg.station == "Janghang":
-
-                #     obs = joblib.load(
-                #         f"/home/sdh/HTY/data/processed/{cfg.station}_lag6_predict_TyphoonV2.pkl"
-                #     )["y"]
-                #     obs_select = obs.filter(like="riverHeight2")
-
-                #     acf_plot(
-                #         # df_whole.filter(like="residual_gt").iloc[:, 0].dropna(),
-                #         obs_select.iloc[:, 0].dropna(),
-                #         save_path=(
-                #             f"results/step4_weightThresh30_typhoonV2/autocorrelation/"
-                #             + f"autocorrelation_{cfg.station}_riverHeight02.jpg"
-                #         ),
-                #     )
-
-                if (
-                    is_plot_max_residual_bargraph_of_each_typhoon
-                    and target == "residual"
+                for event_name, itsct_event in zip(
+                    ["typhoon", "meteo", "riverHeight", "TOHT", "ordinary"],
+                    [
+                        itsct_typhoon,
+                        itsct_meteo,
+                        itsct_river,
+                        itsct_TOHT,
+                        itsct_ordinary,
+                    ],
                 ):
-                    plot_max_residual_bargraph_each_typhoon(
-                        cfg,
-                        residual_gt_whole,
-                        residual_infer_whole,
-                        TYPHOON,
-                        TYPHOON_NAMES,
-                    )
+                    if event_name == "RIVER_HIGH" and cfg.station != "Janghang":
+                        continue
 
-                if is_plot_score_per_prediciton_4barGraph and target == "residual":
-                    # 이건 residual (해일고) 랑 비교하는게 맞음. TWH는 성능 다 똑같아보이거든.
-                    step4_plot_score_per_prediciton_3or4barGraph(
-                        cfg,
-                        target,
-                        y_mohid_future,
-                        TWH_gt_whole,
-                        residual_gt_whole,
-                        residual_infer_whole,
-                        y_kma_future,
-                        TYPHOON,
-                        METEO,
-                        TOHT,
-                        RIVER_HIGH,
-                        ORDINARY,
-                        TYPHOON_NAMES,
-                    )
+                    # 동시간대 관측자료 같이 그리기 ...
+                    obs = joblib.load(
+                        f"/home/sdh/HTY/data/processed/{cfg.station}_lag6_predict_TyphoonV2.pkl"
+                    )["y"]
 
-                # draw 24h prediction instances
-                # ===========================================================
-                if step4_draw_24h_prediction_instances:
-                    timeSeries_tideAstro.rename(
-                        columns={
-                            item: item.replace("TWH", "tideAstro")
-                            for item in TWH_gt.columns
-                        },
-                        inplace=True,
-                    )
-
+                    # 보고서용 그림 그리기.
                     if target == "residual":
-                        timeSeries_gt = residual_gt.copy()
-                        timeSeries_infer = residual_infer.copy()
-                    else:
-                        timeSeries_gt = TWH_gt.copy()
-                        timeSeries_infer = residual_infer.copy()
-                        timeSeries_infer[:] = (
-                            timeSeries_infer.values + timeSeries_tideAstro.values
+                        TWH_infer = residual_infer.copy()
+                        TWH_infer[:] = (
+                            TWH_infer.values + timeSeries_tideAstro.values
                         )
+                    else:
+                        TWH_infer = timeSeries_infer.copy()
 
-                    itsct_typhoon = timeSeries_gt.index.intersection(indices_typhoon)
-                    itsct_meteo = timeSeries_gt.index.intersection(indices_meteo)
-                    itsct_river = timeSeries_gt.index.intersection(indices_river)
-                    itsct_TOHT = timeSeries_gt.index.intersection(indices_TOHT)
-                    itsct_ordinary = timeSeries_gt.index.intersection(indices_ordinary)
+                    # draw_time_indices_obs_pred_and_others_reportVersion(
+                    #     cfg,
+                    #     event_name,
+                    #     residual_gt.loc[itsct_event],
+                    #     residual_infer.loc[itsct_event],
+                    #     TWH_gt.loc[itsct_event],
+                    #     TWH_infer.loc[itsct_event],
+                    #     target,
+                    #     dataSet,
+                    #     obs=obs,
+                    #     tide_astronomical=timeSeries_tideAstro,
+                    #     # y_mohid_future=y_mohid_future,
+                    #     # timeSeries_kma=timeSeries_kma_whole,
+                    # )
 
-                    x = np.arange(24)
-                    x_ticks = x[::4]
-                    x_ticks = np.append(x_ticks, 23)
-                    xticklabels = [f"{i + 1}h" for i in x_ticks]
-                    for event_name, itsct_event in zip(
-                        ["typhoon", "meteo", "riverHeight", "TOHT", "ordinary"],
-                        [
-                            itsct_typhoon,
-                            itsct_meteo,
-                            itsct_river,
-                            itsct_TOHT,
-                            itsct_ordinary,
-                        ],
-                    ):
-                        if event_name == "RIVER_HIGH" and cfg.station != "Janghang":
-                            continue
+                    # draw_time_indices_obs_pred_and_others_presentationVer(
+                    #     cfg,
+                    #     event_name,
+                    #     timeSeries_gt.loc[itsct_event],
+                    #     timeSeries_infer.loc[itsct_event],
+                    #     target,
+                    #     dataSet,
+                    #     time_idx,
+                    #     x,
+                    #     x_ticks,
+                    #     xticklabels,
+                    #     # y_mohid_future=y_mohid_future,
+                    #     tide_astronomical=timeSeries_tideAstro,
+                    #     # timeSeries_kma=timeSeries_kma_whole,
+                    #     obs=obs_select,
+                    # )
 
-                        # 동시간대 관측자료 같이 그리기 ...
-                        obs = joblib.load(
-                            f"/home/sdh/HTY/data/processed/{cfg.station}_lag6_predict_TyphoonV2.pkl"
-                        )["y"]
+        # 항 별로 전체 기간 (tr + val + te) 성능 추출
+        # train, test 각각 구할거 없음
+        # if dataSet == "trainSet" and not df_record_recored:
+        #     df_record = get_whole_time_scores(
+        #         cfg,
+        #         df_record,
+        #         residual_gt_whole,
+        #         residual_infer_whole,
+        #         TWH_gt_whole,
+        #         y_mohid_future,
+        #     )
+        #     df_record_recored = True
 
-                        # 보고서용 그림 그리기.
-                        if target == "residual":
-                            TWH_infer = residual_infer.copy()
-                            TWH_infer[:] = (
-                                TWH_infer.values + timeSeries_tideAstro.values
-                            )
-                        else:
-                            TWH_infer = timeSeries_infer.copy()
-
-                        # draw_time_indices_obs_pred_and_others_reportVersion(
-                        #     cfg,
-                        #     event_name,
-                        #     residual_gt.loc[itsct_event],
-                        #     residual_infer.loc[itsct_event],
-                        #     TWH_gt.loc[itsct_event],
-                        #     TWH_infer.loc[itsct_event],
-                        #     target,
-                        #     dataSet,
-                        #     obs=obs,
-                        #     tide_astronomical=timeSeries_tideAstro,
-                        #     # y_mohid_future=y_mohid_future,
-                        #     # timeSeries_kma=timeSeries_kma_whole,
-                        # )
-
-                        # draw_time_indices_obs_pred_and_others_presentationVer(
-                        #     cfg,
-                        #     event_name,
-                        #     timeSeries_gt.loc[itsct_event],
-                        #     timeSeries_infer.loc[itsct_event],
-                        #     target,
-                        #     dataSet,
-                        #     time_idx,
-                        #     x,
-                        #     x_ticks,
-                        #     xticklabels,
-                        #     # y_mohid_future=y_mohid_future,
-                        #     tide_astronomical=timeSeries_tideAstro,
-                        #     # timeSeries_kma=timeSeries_kma_whole,
-                        #     obs=obs_select,
-                        # )
-
-            # 항 별로 전체 기간 (tr + val + te) 성능 추출
-            # train, test 각각 구할거 없음
-            # if dataSet == "trainSet" and not df_record_recored:
-            #     df_record = get_whole_time_scores(
-            #         cfg,
-            #         df_record,
-            #         residual_gt_whole,
-            #         residual_infer_whole,
-            #         TWH_gt_whole,
-            #         y_mohid_future,
-            #     )
-            #     df_record_recored = True
-
-    df_record.to_csv(f"{cfg.save_dir}/whole_score_record.csv", encoding="euc-kr")
+df_record.to_csv(f"{cfg.save_dir}/whole_score_record.csv", encoding="euc-kr")

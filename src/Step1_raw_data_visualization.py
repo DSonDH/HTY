@@ -2,9 +2,6 @@ import os
 import argparse
 import pandas as pd
 import numpy as np
-import matplotlib.pyplot as plt
-
-
 from omegaconf import OmegaConf
 from Step1_data_analysis.Draw_histogram import draw_histogram_base
 

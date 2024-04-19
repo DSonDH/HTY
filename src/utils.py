@@ -21,6 +21,48 @@ from sklearn.preprocessing import (
 # miscellaneous util files
 
 
+def get_best_model_results(
+    cfg: OmegaConf, target_prefix: str = None, target_suffix: str = None
+):
+    """search all yaml speicified in target_path and return best results"""
+    assert target_prefix is not None, "specify metrics.yaml path!"
+    assert target_suffix is not None, "specify metrics.yaml path!"
+    assert cfg.site is not None, "specify site in config!"
+
+    best_value = np.inf if cfg.is_regressor else -np.inf
+    best_model_name = None
+    best_metrics = None
+
+    for model in cfg.models:
+        target = f"{target_prefix}/{model}{target_suffix}"
+        all_metric_yamls = list((Path(target)).glob(f"**/metrics_{cfg.site}.yaml"))
+
+        # TODO best model, best param 존재하면 그거 읽고 넘기기.
+
+        value_all_trials = []
+        for metric_file in all_metric_yamls:
+            value = OmegaConf.load(metric_file)[cfg.best_criteria]
+            value_all_trials.append(value)
+
+        assert len(value_all_trials) > 0, "no output metrics found!"
+
+        if cfg.is_regressor and np.min(value_all_trials) < best_value:
+            best_model_name = model
+            best_trial = np.argmin(value_all_trials)
+            best_value = np.min(value_all_trials)
+            best_metrics = OmegaConf.load(all_metric_yamls[best_trial])
+            study_path_to_date = str(all_metric_yamls[best_trial].parent.parent)
+        elif not cfg.is_regressor and np.max(value_all_trials) > best_value:
+            best_model_name = model
+            best_trial = np.argmax(value_all_trials)
+            best_value = np.max(value_all_trials)
+            best_metrics = OmegaConf.load(all_metric_yamls[best_trial])
+            study_path_to_date = str(all_metric_yamls[best_trial].parent.parent)
+
+    return best_model_name, best_trial, best_value, best_metrics, study_path_to_date
+
+
+
 def get_intersection_fill_nan(df: pd.DataFrame, toi: pd.DatetimeIndex) -> pd.DataFrame:
     """df에서 toi와 intersect하는 부분을 선택하고,
     나머지 부분은 nan으로 채워서 df와 동일한 크기의 df를 반환한다.
@@ -281,8 +323,7 @@ def get_transformer(fn_name: str) -> object:
     return transformer
 
 
-def apply_fn_each_feature_inverse(
-    cfg: OmegaConf,
+def apply_inverse_transform_each_feature(
     transformers: dict,
     data: np.ndarray,
     y_features: list,
@@ -292,9 +333,6 @@ def apply_fn_each_feature_inverse(
     scaling 대상의 어떤 인덱스가 어떤 특징인지 모르니까
     그걸 알기위해 y_feature를 함께 활용함
     """
-
-    assert data is not None, "invalid inverse target"
-
     y_features_unique = set([item.split("_")[0] for item in y_features])
 
     for feat_name in y_features_unique:
@@ -371,9 +409,7 @@ def apply_Scaler_timeSeries(
     all_scalers = {}
     processed_y_feat_names = []
     for feat_x in X_features_unique:
-        idices_column = [
-            i for i, item in enumerate(columns_X) if feat_x in item
-        ]
+        idices_column = [i for i, item in enumerate(columns_X) if feat_x in item]
 
         if given_scaler is not None and feat_x in given_scaler.keys():
             scaler_tmp = given_scaler[feat_x]
@@ -396,40 +432,32 @@ def apply_Scaler_timeSeries(
         if cfg.is_regressor and columns_y_or_None is not None:
             # multi-output y 면 output 종류별로 시간별로 transform 적용
             # 모든 lagging 다 가져와서 같이 처리
-            idxes_y = [
-                i for i, item in enumerate(columns_y_or_None) if feat_x in item
-            ]
-            if len(idxes_y) > 0:
+            idices_y = [i for i, item in enumerate(columns_y_or_None) if feat_x in item]
+            if len(idices_y) > 0:
                 scaler_out_ytr = _scale_one_feature_each_timePoint(
-                    
-
-                    !!!!! IndexError: index 77 is out of bounds for axis 1 with size 1
-
-                    scaler_tmp, y_or_None[:, idices_column]
+                    scaler_tmp, y_or_None[:, idices_y]
                 )
-                y_or_None[:, idxes_y] = scaler_out_ytr
+                y_or_None[:, idices_y] = scaler_out_ytr
                 processed_y_feat_names.append(feat_x)
 
     # transform 안된 y feature들 나중에 모아서 처리.
     if cfg.is_regressor and columns_y_or_None is not None:
         unprocessed_y_feat_names = y_features_unique - set(processed_y_feat_names)
-        for idx, feat_y in enumerate(list(unprocessed_y_feat_names)):
-            idxes_y = [
-                i for i, item in enumerate(columns_y_or_None) if feat_y in item
-            ]
+        for idx, feat_y in enumerate(unprocessed_y_feat_names):
+            idices_y = [i for i, item in enumerate(columns_y_or_None) if feat_y in item]
 
             if given_scaler is not None and feat_y in given_scaler.keys():
                 transformer_tmp_y = given_scaler[feat_y]
             else:
                 transformer_tmp_y = get_transformer(cfg.scaler_type)
-                transformer_tmp_y.fit(np.expand_dims(y_or_None[:, idxes_y[0]], axis=1))
+                transformer_tmp_y.fit(np.expand_dims(y_or_None[:, idices_y[0]], axis=1))
 
             all_scalers.update({feat_y: transformer_tmp_y})
 
             scaler_out_ytr = _scale_one_feature_each_timePoint(
-                scaler_tmp, y_or_None[:, idxes_y]
+                scaler_tmp, y_or_None[:, idices_y]
             )
-            y_or_None[:, idxes_y] = scaler_out_ytr
+            y_or_None[:, idices_y] = scaler_out_ytr
 
     # classifier면 y는 변형 안되고 그대로 반환.
     return all_scalers, X, y_or_None

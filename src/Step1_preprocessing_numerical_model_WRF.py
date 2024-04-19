@@ -6,7 +6,7 @@ import pandas as pd
 import numpy as np
 import netCDF4 as nc
 
-from utils_visualize_HTY import draw_time_series_data_and_save
+from utils_visualize import draw_time_series_data_and_save
 from utils_metrics import calculate_correlation
 
 sys.path.append("/home/sdh/HTY")

@@ -3,10 +3,9 @@ import numpy as np
 import argparse
 import pandas as pd
 from omegaconf import OmegaConf
-from Step1_preprocessing_utils import get_tide_pred_TWH
-from utils_visualize_HTY import (
-    draw_time_series_data_and_save,
-)
+from utils_preprocess import get_tide_pred_TWH
+from utils_visualize import draw_time_series_data_and_save
+
 
 parser = argparse.ArgumentParser(
     description="HTY reproduce by using model prediction output"
