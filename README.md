@@ -25,7 +25,6 @@ and performance csv files are here
 all python source codes are here
 
 # Steps
-
 step 0. Environment setting
 ```
 conda env create -f environment.yml
@@ -44,6 +43,26 @@ step 2. do trainig / tuning
 step 3. get final performance or visualize results
 
 ## TODOs
+  0. refactoring 완성하기
+  1. 학습, 검증기간 결측치 기록하기
+  2. 수치모델로 대체 활용하는 방안 5장에 작성
+  3. 수치모델로만 성능낸 거 bar graph그리기
+  4. 수치모델 final 예측 시계열 그려보기? : 시간되면?
+  extra: plt 그림에서 글자 겹치는거 어떻게 해결하는지 ... excel은 잘만 해주는데 대단한듯
+  처음 몇 시간은 인공지능 나중 몇시간은 수치모델 자료로 대체하기로 함.
+  -----
+  <!-- 6. row wise하게 : y_site 별로 모델 2개 따로 생성되도록 학습.
+  7. row wise하게 붙인거 + 가중치 잘못준거 가시화 -->
+  <!-- 9. 추후 columns wise vs row wise version 성능 비교 -->
+
+  * SARIMAX로 시계열 얼마나 잘되는지 벤치마크 정해보기
+  * metadata (시계열 아닌 데이터, typhoon인지 아닌지 boolean, 특정 조건일때만 나오는 값)
+  이들은 시계열이 아니므로, 시계열 window처리시 빠져야하고,  
+  처리 후에 따로 함께 합쳐져야 함. 이게 class안에 fit 메서드에 구현이 되야함.  
+  꽤 복잡하게 구현이 될듯 함.  
+  * 딥러닝이면 시계열 representation 학습하게도, augmentation기법 적용하기도 할텐데...
+
+
   ### raw data 처리할때 테스트 할 항목 정리
     - nan을 빈칸으로? -로? ""로 ?
     - 특징별로 0이나 다른 값으로 채우는게 상식적일 수 있음 !
@@ -170,31 +189,3 @@ step 3. get final performance or visualize results
   id/pw : ocean/ocean
   port : 1524
   SERVICE_NAME=EE.oracle.docker
-
-
-  # TODO: list 
-  1. 현업화를 위한 코드 정리
-  2. 현업화를 위해 db정리하는 방법, 기타 알아야 할 사항들 정리해야함
-
-  - 보고서 작성 시 -
-  4. 학습, 검증기간 결측치 기록하기
-  6. 수치모델로 대체 활용하는 방안 5장에 작성
-  2. 수치모델로만 성능낸 거 bar graph그리기
-  7. 수치모델 final 예측 시계열 그려보기? : 시간되면?
-  extra: plt 그림에서 글자 겹치는거 어떻게 해결하는지 ... excel은 잘만 해주는데 대단한듯
-  처음 몇 시간은 인공지능 나중 몇시간은 수치모델 자료로 대체하기로 함.
-  -----
-  <!-- 6. row wise하게 : y_site 별로 모델 2개 따로 생성되도록 학습.
-  7. row wise하게 붙인거 + 가중치 잘못준거 가시화 -->
-  <!-- 9. 추후 columns wise vs row wise version 성능 비교 -->
-
-  * SARIMAX로 시계열 얼마나 잘되는지 벤치마크 정해보기
-  * loss함수 건드리기
-
-  * metadata (시계열 아닌 데이터, typhoon인지 아닌지 boolean, 특정 조건일때만 나오는 값)
-  이들은 시계열이 아니므로, 시계열 window처리시 빠져야하고,  
-  처리 후에 따로 함께 합쳐져야 함. 이게 class안에 fit 메서드에 구현이 되야함.  
-  꽤 복잡하게 구현이 될듯 함.  
-  * 딥러닝이면 시계열 representation 학습하게도, augmentation기법 적용하기도 할텐데...
-  -------------------------------------
-  0. fogTotal과 합칠 여지 있는 부분 합치기.

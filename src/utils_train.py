@@ -11,17 +11,14 @@ import torch.optim as optim
 
 from omegaconf import OmegaConf
 from lightgbm import log_evaluation
-
-
 from utils import (
     DotDict,
     edit_params_to_optuna_style,
     apply_Scaler_timeSeries,
     apply_inverse_transform_each_feature,
 )
-
+from utils_load_data import load_obs_data
 from utils_train import (
-    load_obs_data,
     Custom_kfold_CV,
     is_improved_score,
     record_one_cv_score,
@@ -30,10 +27,8 @@ from utils_train import (
     load_chain_ML,
     load_multioutput_ML,
 )
-
 from model.load_model import get_estimator
 from utils_metrics import (
-    calculate_metrics_classification,
     calculate_metrics_regression,
     record_one_cv_score,
     merge_all_cv_score,
@@ -48,18 +43,16 @@ def save_model(epoch: int, lr: float, model: object, save_path: str) -> None:
 
 def load_model(model, file_name):
     if not os.path.exists(file_name):
-        print(f'{file_name} do not exist!!! We cannot load that model\n\n')
+        print(f"{file_name} do not exist!!! We cannot load that model\n\n")
         return
-        
-    with open(file_name, 'rb') as f:
+
+    with open(file_name, "rb") as f:
         checkpoint = torch.load(f, map_location=lambda storage, loc: storage)
-        print('This model was trained for {} epochs'.format(
-            checkpoint['epoch']))
-        model.load_state_dict(checkpoint['model'])
-        epoch = checkpoint['epoch']
-        lr = checkpoint['lr']
-        print('loaded the model...', file_name,
-              'now lr:', lr, 'now epoch:', epoch)
+        print("This model was trained for {} epochs".format(checkpoint["epoch"]))
+        model.load_state_dict(checkpoint["model"])
+        epoch = checkpoint["epoch"]
+        lr = checkpoint["lr"]
+        print("loaded the model...", file_name, "now lr:", lr, "now epoch:", epoch)
     return model, lr, epoch
 
 
@@ -196,10 +189,10 @@ def get_evaluation_results(
     on_debug: bool = False,
     debug_N_trial: int = 5,
 ) -> torch.tensor:
-    
+
     # number of total instances
     if on_debug:
-        output_num_instances = debug_N_trial * data_loader.batch_size 
+        output_num_instances = debug_N_trial * data_loader.batch_size
     else:
         output_num_instances = len(data_loader.dataset)
 
@@ -211,7 +204,7 @@ def get_evaluation_results(
         for batch_x_obs, batch_x_img, batch_y, accessories in data_loader:
             if on_debug and idx == debug_N_trial:
                 break
-            
+
             pred = feedforward_one_batch(
                 model_name,
                 model,
@@ -226,7 +219,8 @@ def get_evaluation_results(
             # (output크기가 크면 메모리 부족해서 다른 방안 마련해야 함)
             if output_cat is None:
                 output_cat_size = [
-                    output_num_instances, *list(pred.size()[1:]),
+                    output_num_instances,
+                    *list(pred.size()[1:]),
                 ]
                 output_cat = torch.empty(
                     *output_cat_size, dtype=pred.dtype, device=pred.device
@@ -458,9 +452,6 @@ def pipeline_ML_kfoldCV(
     if X_obs is not None:
         assert X_obs.dtypes.value_counts().size > 0, "No any feature is remained !"
 
-        if not cfg.is_regressor:
-            y_obs = y_obs.astype(int)
-
         try:
             assert ~np.isnan(X_obs).any(), "nan wasn't removed in X_obs!"
             assert ~np.isnan(y_obs).any(), "nan wasn't removed in y_obs!"
@@ -610,18 +601,7 @@ def pipeline_ML_kfoldCV(
 
         # fit 과정에 사용할 값들 적용
         fit_params["sample_weight"] = class_weight[train_idx]
-        if cfg.is_regressor:
-            fit_params["eval_set"] = [(X_val, y_val)]
-        else:
-            # classifier
-            if cfg.model_name in ["lgb", "rf"]:
-                fit_params["eval_set"] = [
-                    (X_tr, y_tr),
-                    (X_val, y_val),
-                ]
-            else:
-                fit_params["eval_set"] = [(X_val, y_val)]
-
+        fit_params["eval_set"] = [(X_val, y_val)]
         if not cfg.watch_validation_log_ml:
             if cfg.model_name == "lgb":
                 fit_params["callbacks"] = [log_evaluation(-1)]
@@ -688,14 +668,7 @@ def pipeline_ML_kfoldCV(
                 # raise LightGBMError(_LIB.LGBM_GetLastError().decode('utf-8'))
                 # lightgbm.basic.LightGBMError: Check failed: (best_split_info.left_count) > (0) at /__w/1/s/lightgbm-python/src/treelearner/serial_tree_learner.cpp, line 845 .
                 print("ML learning got error! skip this case")
-                if cfg.is_regressor:
-                    return (
-                        df_debug,
-                        {cfg.best_criteria: np.inf},
-                        obs_infer_allCV,
-                        model,
-                    )
-                return df_debug, {cfg.best_criteria: 0}, obs_infer_allCV, model
+                return df_debug, {cfg.best_criteria: np.inf}, obs_infer_allCV, model
 
         if cfg.check_feature_importance:
             record_feature_importance(cfg, X_obs, model, typhoon_cols)
@@ -727,17 +700,16 @@ def pipeline_ML_kfoldCV(
             infer_test_cumsum = np.cumsum(infer_test_dummy, axis=1)
             infer_test = infer_test_cumsum + base_te
 
-        if cfg.is_regressor:
-            # inverse transform scaler 먼저, dist_transform 나중에 하도록 구현하기
-            for _ in range(len(transformer_stack)):
-                # y 가 single feature이고, X안에 있는 특징이라는 가정.
-                # FIXME y_obs라는 dataFrame을 가지고 있어서 망정이지,
-                # 원래는 y_te를 inverse_scaling해서 써야함.
-                # 그리고, 현재 y_te는 스케일링된 상태임. 다시 돌려놔야함
-                infer_test = apply_inverse_transform_each_feature(
-                    transformer_stack.pop(-1), infer_test, y_obs.columns
-                )
-            obs = y_te_dummy.values
+        # inverse transform scaler 먼저, dist_transform 나중에 하도록 구현하기
+        for _ in range(len(transformer_stack)):
+            # y 가 single feature이고, X안에 있는 특징이라는 가정.
+            # FIXME y_obs라는 dataFrame을 가지고 있어서 망정이지,
+            # 원래는 y_te를 inverse_scaling해서 써야함.
+            # 그리고, 현재 y_te는 스케일링된 상태임. 다시 돌려놔야함
+            infer_test = apply_inverse_transform_each_feature(
+                transformer_stack.pop(-1), infer_test, y_obs.columns
+            )
+        obs = y_te_dummy.values
 
         if "predict" in cfg.exp_name and (
             "obsNMresidual" in cfg.exp_name and cfg.infer_feature in ["ap", "ws", "wh"]
@@ -756,15 +728,7 @@ def pipeline_ML_kfoldCV(
             obs = obs + nm_data_future.values
 
         # calculate metrics !!
-        if cfg.is_regressor:
-            scores = calculate_metrics_regression(obs=obs, infer=infer_test)
-        else:
-            scores = calculate_metrics_classification(
-                obs=y_te,
-                infer=infer_test,
-                num_class=cfg.num_class,
-            )
-
+        scores = calculate_metrics_regression(obs=obs, infer=infer_test)
         df_debug, scores_cv_list, obs_infer_allCV = record_one_cv_score(
             cfg,
             f"{cfg.station}_{cfg.infer_hour}H_cv{cv_idx}",
@@ -776,11 +740,11 @@ def pipeline_ML_kfoldCV(
             obs_infer_allCV,
         )
 
-        if cfg.is_regressor and (scores["mae"] >= 0.99):
+        if scores["mae"] >= 0.99:
             print("performance not good !! do ML early stop !!")
             return df_debug, scores, obs_infer_allCV, model
 
-        elif not cfg.is_regressor and (scores["F1_macro"] <= (1 / cfg.num_class) * 100):
+        elif not (scores["F1_macro"] <= (1 / cfg.num_class) * 100):
             # early stop when f1-macro <= (100 / num_class)%
             print("performance not good !! do ML early stop !!")
             return df_debug, scores, obs_infer_allCV, model
