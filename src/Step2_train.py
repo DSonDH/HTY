@@ -122,7 +122,7 @@ if "obsNMresidual" in cfg_base.exp_name:
     cfg_base.weight_style = "noWeight"
 
 # 2024년도에는 딥러닝도 포함해서 돌릴것임
-if "DL" in cfg_base.exp_name:
+if "DL" in cfg_base.exp_name: 
     cfg_base.is_deeplearning = True
     if "predict" not in cfg.exp_name:
         cfg_base.exp_name = "predict_" + cfg_base.exp_name
@@ -197,7 +197,11 @@ for station in cfg_base.stations:
         cfg.infer_feature = i_var.infer_feature
         cfg.model_name = i_var.model
         cfg.infer_hour = i_var.infer_hour
-        cfg.processed_obs_Xy_path = f"data/processed/{station}_{cfg.data_obs_suffix}_removeit.pkl"  # FIXME:!!!!!!!
+        cfg.processed_obs_Xy_path = (
+            f"data/processed/{station}_{cfg.data_obs_suffix}"
+            + f"_removeit.pkl"  # FIXME:!!!!!!!
+        )
+
         cfg.run_mode = run_mode
         # processed_img = f"data/processed/${station}_${cfg.data_img_suffix}.pkl"
 

@@ -124,7 +124,7 @@ for dataSet in [
                 for infer_hour_idx, infer_hour in enumerate(infer_hours):
                     cfg.infer_hour = infer_hour
                     cfg.infer_hour_decoded = cfg.infer_hours_decoded[infer_hour_idx]
-                    # if cfg.pred_feature == "residual":
+                    # if cfg.infer_feature == "residual":
                     #     cfg.infer_hour = 0
                     #     cfg.infer_hour_decoded = [0]
                     df_record = visualize_using_log(cfg, roc, df_record)
@@ -132,7 +132,7 @@ for dataSet in [
     # Janghang riverHeight 예외처리
     if "predict" in cfg_base.exp_name and "Janghang" in cfg_base.stations:
         cfg = cfg_base.copy()
-        cfg.pred_feature = "riverHeight"
+        cfg.infer_feature = "riverHeight"
         cfg.station = "Janghang"
         cfg.processed_obs_Xy_path = (
             f"{cfg.processed_obs_Xy_path}/" + f"{cfg.station}_{cfg.data_obs_suffix}.pkl"

@@ -1,15 +1,8 @@
 import numpy as np
 import pandas as pd
-
 from typing import Union, Tuple
 from omegaconf import OmegaConf
 from sklearn.metrics import r2_score
-
-""" TODO list
-    1. weighted score calculation?
-        각 인자별로 weight 주기
-    2. 잘못된 개념 / 잘못된 구현 찾아주세용 ...
-"""
 
 
 def calculate_correlation(obs: np.ndarray, infer: np.ndarray) -> float:
@@ -213,8 +206,8 @@ def merge_all_cv_score(
         if "cm" in metric:  # integer values
             scores_dict[metric] = int(sum(values))
         elif metric in cfg.metrics["rgrs"]:
-            # 원래 None이면 and 뒤에 조건 판별하면서 에러 뜨지만,
-            # short circuit 적용되어 앞에 조건식이 false면 바로 넘어가서 에러 안남.
+
+            
             scores_dict[metric] = float(
                 np.mean(values).round(cfg.metrics.rgrs_decimal_limit)
             )  # hard coding 하긴 함...
@@ -224,3 +217,13 @@ def merge_all_cv_score(
             )  # hard coding 하긴 함...
 
     return scores_dict
+
+
+def is_improved_score(
+    direction: str = "maximize", before: float = None, after: float = None
+) -> bool:
+    assert (before is not None) and (after is not None)
+
+    return (direction == "maximize" and after > before) or (
+        (direction == "minimize" and after < before)
+    )

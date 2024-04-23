@@ -103,7 +103,7 @@ for dataSet in [
         cfg_base.station = station
 
         # KMA 24h future information extract
-        df_KMA_TWH = df_KMA_TWH_original.filter(like=cfg_base.station) / 100.0
+        df_KMA_TWH = df_KMA_TWH_original.filter(like=cfg_base.station)
 
         # future 정보 추가
         y_kma_future = pd.concat(
@@ -136,7 +136,7 @@ for dataSet in [
         # bar graph drawing
         cfg.exp_name = base_exp_name
         cfg.site = "allSite"
-        cfg.pred_feature = "residual"
+        cfg.infer_feature = "residual"
 
         df = pd.read_csv(
             f"{cfg.meta_save_path}/df_TWHbyPredAIModel_{cfg.station}_{dataSet}.csv",
@@ -166,9 +166,7 @@ for dataSet in [
             ],
             axis=1,  # column이 늘어남
         )
-        itsct_mohid_future = y_mohid_future.index.intersection(
-            timeSeries_mohid.index
-        )
+        itsct_mohid_future = y_mohid_future.index.intersection(timeSeries_mohid.index)
         y_mohid_future = y_mohid_future.loc[itsct_mohid_future]
 
         # get tr,val,te merged dataset
@@ -299,10 +297,7 @@ for dataSet in [
             #         ),
             #     )
 
-            if (
-                is_plot_max_residual_bargraph_of_each_typhoon
-                and target == "residual"
-            ):
+            if is_plot_max_residual_bargraph_of_each_typhoon and target == "residual":
                 plot_max_residual_bargraph_each_typhoon(
                     cfg,
                     residual_gt_whole,
@@ -381,9 +376,7 @@ for dataSet in [
                     # 보고서용 그림 그리기.
                     if target == "residual":
                         TWH_infer = residual_infer.copy()
-                        TWH_infer[:] = (
-                            TWH_infer.values + timeSeries_tideAstro.values
-                        )
+                        TWH_infer[:] = TWH_infer.values + timeSeries_tideAstro.values
                     else:
                         TWH_infer = timeSeries_infer.copy()
 

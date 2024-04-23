@@ -43,6 +43,10 @@ step 2. do trainig / tuning
 step 3. get final performance or visualize results
 
 ## TODOs
+  predict가 모든지점 모든 특징예측하는지 확인. 통영 무슨 특징 전에 빼먹었던거 같은데 확인
+
+  0. 파고, 해수위 다 cm단위로! 
+  
   0. refactoring 완성하기
     - 전처리 코드 수정
     - ML training (predict, reproduce), Step4 재현되는지 확인
@@ -58,6 +62,8 @@ step 3. get final performance or visualize results
     - target인 residual의 qc: residual 절댓값이 2넘는것 날림: 태풍기간도 날리는건 
     아닌지? 거의 없었던거 같긴한데, 다시 확인해볼 필요는 있음
     - 학습용 태풍정보 추출하는게 파고기준인데, residual 높은거 기준으로하는게 조금더 연결설이 좋은듯? 결과 해석을 residual기준으로 많이하니까
+    - riverHeight 없으면 모든시간 1로 채움
+    - 강수량은 fillna 0해놓고 일사량은 fillna 안했네 둘다 비우던지 둘다 채우던지하지
   2. 학습 방안 수정 : loss, optimizer 등등 수정에 의한 성능 변화 관찰
   3. 3개소 성능 향상 확인
   4. 10개소 학습

@@ -1,24 +1,28 @@
 from typing import Tuple, Union, Optional, List, Generator
 import os
+import sys
 import joblib
 import pandas as pd
 import numpy as np
 
+sys.path.append("/home/sdh/HTY")
 from pathlib import Path
 from omegaconf import OmegaConf
 from typing import List, Union
 from sklearn.model_selection import StratifiedGroupKFold
 from sklearn.preprocessing import StandardScaler
 from torch.utils.data import Dataset, DataLoader, WeightedRandomSampler
-from data.recorded_dates_24hRange import TYPHOON
 from data.recorded_latlon import LAT_LON_DICT_tideObservatory
-from data.recorded_dates import TYPHOON, METEO, TOHT, RIVER_HIGH, DATES_QC_RESIDUAL
+from data.recorded_dates import DATES_QC_RESIDUAL
+from utils_load_data import load_and_filter_y
 from utils import (
     is_df_column_sorted_in_timeOrder,
     get_intersect_df_of_timeIndexSiteBoundary,
     is_equivalent_time_interval,
     get_multiColName_from_sinlgeCol,
+    get_singleColName_from_multiCol,
 )
+
 
 RENAMER_KMA = {
     "일시": "datetime",
@@ -35,6 +39,208 @@ RENAMER_KHOA = {
     "유의파고(MOSE.HF)(m)": "wh",
     "유의파주기(MOSE.HF)(sec)": "wp",
 }
+
+
+def preprocess_obs_data(
+    cfg: OmegaConf, X_replace: pd.DataFrame = None, y_replace: pd.DataFrame = None
+) -> tuple:
+    """load preprocessed observation data, remove nan instances and return cv object"""
+    if cfg.is_timeseries_forecast and cfg.num_outputs > 1:
+        assert False, "Write your elegant code here!"
+
+    if cfg.model_name in cfg.model_using_3d_obs and not cfg.is_lag_used:
+        assert 0, (
+            "model and input processing description does not match !!! \n "
+            "Example : time series 3D data 뽑아야 하는데 lagging 날리는 옵션 넣는 경우"
+        )
+
+    if not os.path.exists(cfg.processed_obs_Xy_path):
+        print("Dataset do not exist. Preprocess first!")
+        preprocess_pipeline_HTY_columnWise_and_save(cfg)
+
+    if X_replace is not None:
+        X = X_replace
+    else:
+        X = joblib.load(cfg.processed_obs_Xy_path)["x"]
+
+    # 이중 column 처리
+    if not (cfg.is_step4 and "reproduce" in cfg.exp_name):
+        names = get_singleColName_from_multiCol(X.columns)
+        X = X.set_axis(names, axis=1)
+
+    # predict결과 합쳐서 reproduce할때 meta없어서 못돌리면 안되니 추가 처리함
+    if cfg.is_step4 and len(X.filter(like="typhoon").columns) == 0:
+        X_for_typhoon = joblib.load(cfg.processed_obs_Xy_path)["x"]
+
+        names = get_singleColName_from_multiCol(X_for_typhoon.columns)
+        X_for_typhoon = X_for_typhoon.set_axis(names, axis=1)
+        X_for_typhoon = X_for_typhoon.filter(like="typhoon")
+
+        itsct = X.index.intersection(X_for_typhoon.index)
+        X_for_typhoon = X_for_typhoon.loc[itsct]
+        assert sum(X_for_typhoon.index != X.index) == 0
+        X = pd.concat([X, X_for_typhoon], axis=1)
+
+    #     # multi-index를 쓰는 경우 어떻게 활용하는지 테스트 잠깐 ...
+    #     # test1 = X.loc["2013-01-01 02:00:00" : "2013-01-01 04:00:00"]
+    #     # test1 = X.xs("2013-01-01 02:00:00", level=1)
+    #     # test2 = X.xs("외연도", level=0)
+
+    #     for site_idx in range(len(site_boundary) - 1):
+    #         X_tmp = X.iloc[
+    #             :, site_boundary[0 + site_idx] : site_boundary[1 + site_idx]
+    #         ]
+    #         if X_tmp.site[0] == cfg.site:
+    #             break
+
+    if y_replace is not None:
+        y = y_replace
+    else:
+        y = load_and_filter_y(cfg=cfg)
+
+    if cfg.is_timeseries_forecast and not is_df_column_sorted_in_timeOrder(
+        cfg, y, is_future=True
+    ):
+        y = y.iloc[:, ::-1]
+
+    # accessory informations for miscellaneous processing
+    meta = {}  # datetime, is_typhoon
+    for item in cfg.meta_types:
+        if "typhoon" in item:
+            for item_tmp in X.filter(like=item).columns:
+                meta[item_tmp] = X[item_tmp]
+        elif not cfg.is_step4:
+            meta[item] = X[item]
+
+    # remove meta from X
+    if not cfg.is_step4:
+        X = X.drop(columns=list(meta.keys()))
+
+    if "obsNMresidual" in cfg.exp_name and cfg.infer_feature in ["ap", "ws", "wh"]:
+        # load Numerical Model data and make it as residual
+        # 각 residual을 예측하는데 그 자료만 수치모델이면 또 말이 안되는게
+        # 대체할거면 싹 대체해야지 ... 안그러면 어차피 관측자료 모두 필요해서 결측생기면 모델 못돌리게 됨
+        # ap, ws, wh모두 수치모델로 대체하되, 예측하려는 특징의 입력특징도 residual인걸로 하자.
+        X_nm, y_nm, nm_data_lag, nm_data_future = replace_Xy_with_numerical_model(
+            cfg, X.copy(), y.copy()
+        )
+
+        for key in meta.keys():
+            meta[key] = meta[key].loc[X_nm.index]
+        meta["nm_data_lag"] = nm_data_lag
+        meta["nm_data_future"] = nm_data_future
+
+        X = X_nm.copy()
+        y = y_nm.copy()
+
+    # remove nan for X and y
+    if "obsNMresidual" in cfg.exp_name and cfg.infer_feature in ["ap", "ws", "wh"]:
+        bool1 = X.isna().any(axis=1) if X.ndim > 1 else X.isna()
+        bool2 = y.isna().any(axis=1) if y.ndim > 1 else y.isna()
+        bool3 = meta["nm_data_lag"].isna().any(axis=1) if y.ndim > 1 else y.isna()
+        bool4 = meta["nm_data_future"].isna().any(axis=1) if y.ndim > 1 else y.isna()
+        drop_mask = bool1 | bool2 | bool3 | bool4
+    else:
+        bool1 = X.isna().any(axis=1) if X.ndim > 1 else X.isna()
+        bool2 = y.isna().any(axis=1) if y.ndim > 1 else y.isna()
+        drop_mask = bool1 | bool2
+
+    X_nonan = X.iloc[np.flatnonzero(~drop_mask)]
+    y_nonan = y.iloc[np.flatnonzero(~drop_mask)]
+
+    # apply to meta informations
+    for key in meta.keys():
+        meta[key] = meta[key].loc[~drop_mask]
+
+    if cfg.check_obs_missing_ratio:
+        print(f"missing ratio of X : {sum(drop_mask) / len(X) * 100 :.2f}")
+        for col in X.columns:
+            feat_tmp = X[col]
+            missing_one_feat = sum(feat_tmp.isna()) / len(feat_tmp) * 100
+            print(f"missing ratio of {col} : {missing_one_feat :.2f}")
+        print()
+
+    if y_nonan.ndim == 1:
+        y_nonan = pd.DataFrame(y_nonan)
+
+    assert not X_nonan.isna().sum().sum()
+
+    cv = Custom_kfold_CV(cfg)
+
+    return X_nonan, y_nonan, cv, meta
+
+
+def preprocess_pipeline_HTY_columnWise_and_save(cfg: OmegaConf) -> None:
+    """preprocessing whole procedures.
+    각각의 특징용 y는 여기서 pred_feature 필터하지 않고, step2 과정에서 뽑으니
+    여기서는 전체를 저장하고 반환하기만 하면 됨
+    """
+    # 재료 준비
+    x_lag_from_raw, x_future = get_Xlag_Xfuture_after_reading_obs(cfg)
+    x_lag, TWH_future, res_future = get_TWHfuture_and_RESfuture(cfg, x_lag_from_raw)
+    x_future = x_future.loc[x_lag.index]
+
+    # 재료들로 후처리
+    if "reproduce" in cfg.exp_name:
+        res_lag = get_RESlag(res_future, cfg.lagging_duration, is_lag0_included=False)
+        new_col_name = [item.replace("_future00", "") for item in res_lag.columns]
+        res_lag = res_lag.set_axis(new_col_name, axis=1)
+
+        names = get_multiColName_from_sinlgeCol(res_lag.columns)
+        res_lag = res_lag.set_axis(names, axis=1)
+        x_lag = pd.concat([x_lag, res_lag], axis=1)
+        y_TWH = TWH_future
+        y_residual = res_future
+    else:  # predict과정, 딥러닝을 활용하는 과정
+        if "residual" in cfg.input_features:
+            target = res_future.filter(like="00")
+            target = target.rename(columns={target.columns[0]: "residual"})
+            res_lag = get_RESlag(target, cfg.lagging_duration, is_lag0_included=True)
+
+            names = get_multiColName_from_sinlgeCol(res_lag.columns)
+            res_lag = res_lag.set_axis(names, axis=1)
+            x_lag = pd.concat([x_lag, res_lag], axis=1)
+        y = pd.concat([x_future, res_future], axis=1)
+
+    # additional meta information processing block
+    x_lag["datetime"] = x_lag.index
+
+    if "typhoon" in cfg.meta_types:
+        df_typhoon = get_typhoon_information(cfg, x_lag)
+
+        assert (
+            len(df_typhoon.index.difference(x_lag.index)) == 0
+        ), "x_lag에는 없는 태풍정보 기간이 있으므로 추가처리 필요"
+
+        # update x_lag with typhoon information
+        for col in df_typhoon.columns:
+            x_lag[col] = df_typhoon[col]
+            mask = x_lag.index[x_lag[col].isna()]
+            x_lag.loc[mask, col] = 0
+            assert x_lag[col].isna().sum() == 0
+
+        print(f"{len(df_typhoon)} hours of typhoon informations updated !")
+
+    # save
+    if not cfg.processed_obs_Xy_path.endswith(".pkl"):
+        save_fullPath = (
+            f"{cfg.processed_obs_Xy_path}/{cfg.station}_{cfg.data_obs_suffix}.pkl"
+        )
+    else:
+        save_fullPath = cfg.processed_obs_Xy_path
+
+    # save preprocessing results
+    if "reproduce" in cfg.exp_name:
+        joblib.dump(
+            {
+                "x": x_lag,
+                "y_TWH": y_TWH,
+                "y_residual": y_residual,
+            },
+            save_fullPath,
+        )
+    else:
+        joblib.dump({"x": x_lag, "y": y}, save_fullPath)
 
 
 def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
@@ -491,7 +697,7 @@ def calc_typhoon_dist(latlon: tuple, lat: pd.Series, lon: pd.Series) -> list:
     return dist
 
 
-def get_interpolated_csv(
+def interpolate_csv(
     csv: pd.DataFrame,
     criteria_time_index_str: str,
     items: list = ["typhoon_dist", "중심기압", "최대풍속"],
@@ -520,16 +726,6 @@ def get_interpolated_csv(
     )
 
     return df_typhoon_pred_interped
-
-
-def get_typhoon_indices_reading_file():
-    typhoon_indices = None
-    for t1, t2 in TYPHOON:
-        indices = pd.date_range(t1, t2, freq="60T")
-        if typhoon_indices is None:
-            typhoon_indices = indices
-        typhoon_indices = typhoon_indices.append(indices)
-    return typhoon_indices
 
 
 def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
@@ -762,37 +958,6 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
     # print(records)
 
 
-# TOHT: Time of High Tide
-def get_TOHT_indices() -> list:  # code 일반화 가능
-    indices = []
-    for i in range(len(TOHT)):
-        start, end = TOHT[i]
-        time_indices_ver2 = pd.date_range(start, end, freq="60T")
-        indices.extend(time_indices_ver2)
-
-    return indices
-
-
-def get_riverHeight_indices() -> list:  # code 일반화 가능
-    indices = []
-    for i in range(len(RIVER_HIGH)):
-        start, end = RIVER_HIGH[i]
-        time_indices_ver2 = pd.date_range(start, end, freq="60T")
-        indices.extend(time_indices_ver2)
-
-    return indices
-
-
-def get_meteoTsunami_indices() -> list:  # code 일반화 가능
-    indices = []
-    for i in range(len(METEO)):
-        start, end = METEO[i]
-        time_indices_ver2 = pd.date_range(start, end, freq="60T")
-        indices.extend(time_indices_ver2)
-
-    return indices
-
-
 def get_x_from_AImodel_pred_output(cfg: OmegaConf) -> pd.DataFrame:
     df_all_features = []
     for feature in cfg.input_features:
@@ -852,7 +1017,7 @@ def get_tide_pred(cfg: OmegaConf) -> pd.DataFrame:
 
     df_merged = pd.concat(items, axis=0)
     df_merged = df_merged.sort_index()
-    df_merged.tide_level = df_merged.tide_level / 100
+    df_merged.tide_level = df_merged.tide_level
 
     return df_merged
 
@@ -876,15 +1041,14 @@ def get_tide_pred_TWH(cfg: OmegaConf) -> pd.DataFrame:
 
     df_merged = pd.concat(items, axis=0)
     df_merged = df_merged.sort_index()
-    # df_merged.tide_level = df_merged.tide_level / 100
 
     assert is_equivalent_time_interval(
         df_merged.index, pd.Timedelta("60T")
     ), "Invalid time interval!"
 
     df_merged.rename(columns={"조위(cm)": "TWH"}, inplace=True)
-    df_merged.TWH = df_merged.TWH / 100
-    df_merged.prd_tide = df_merged.prd_tide / 100
+    df_merged.TWH = df_merged.TWH
+    df_merged.prd_tide = df_merged.prd_tide
 
     return df_merged
 
@@ -1112,7 +1276,6 @@ def get_TWHfuture_and_RESfuture(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
     df_TWH_filtered = df_TWH.iloc[idx_for_df_TWH]
 
     # TWH 후처리
-    df_TWH_filtered.TWH = df_TWH_filtered.TWH / 100  # 단위 변환
     # TODO
     # A value is trying to be set on a copy of a slice from a DataFrame.
     # Try using .loc[row_indexer,col_indexer] = value instead
@@ -1206,7 +1369,7 @@ def replace_Xy_with_numerical_model(
 
             # 덮어쓸 칼럼 이름 미리 뽑기
             cols_X = X_nm.filter(like=f"{feat}-{cfg.y_keyword}{site_idx}").columns
-            if feat == cfg.pred_feature:
+            if feat == cfg.infer_feature:
                 # TODO rename을 하지.. 말자... 나중에 괜히 혼선 생기기 쉬울거 같음.
                 # 이미 exp_name에 명시되어있으니까 그거에 의존해보자.
                 # new_X_columns = {

@@ -1,6 +1,5 @@
 from omegaconf import DictConfig
 from typing import Optional, Dict, Callable
-import optuna
 import lightgbm
 import xgboost as xgb
 from sklearn.pipeline import make_pipeline

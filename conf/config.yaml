@@ -1,5 +1,5 @@
 is_singlerun: false
-exp_name: reproduce_refactoring  # predict / reproduce / obsNMresidual
+exp_name: predict_refactoring  # predict / reproduce / obsNMresidual
 # exp_name: step4_weightThresh30_removeit  # predict / reproduce / obsNMresidual / obsNM
 # exp_name: step4_weightThresh30_replaceObs2NM  # predict / reproduce / obsNMresidual / obsNM
 
@@ -120,7 +120,7 @@ processed_obs_Xy_path: ./data/processed
 # ==============
 
 dl_or_ml: # 모델 타입별로 어떤 함수를 call할지 결정하기위해 만듦
-  dl: [dnn, lstm, xbnet, vision_backbone, multimodal, Xception, swin]
+  dl: [dnn, lstm, swin]
   ml: [cb, lgb, rf, xgb]
   t_ml: [xarimax]
 model_using_3d_obs: [lstm, multimodal]
@@ -160,9 +160,6 @@ metrics:
   
 best_criteria:
   clsf: F1_macro
-  rgrs: mae
+  rgrs: rmse
 save_dir: ./results/${exp_name}
-summary_columns: [
-  acc_1, acc_3, acc_6, 
-  f1_macro_1, f1_macro_3, f1_macro_6
-  ]
+# -------------------------------------------------

@@ -4,80 +4,26 @@ import pandas as pd
 import numpy as np
 
 from typing import Union
-from omegaconf import DictConfig
-from omegaconf import OmegaConf
+from omegaconf import DictConfig, OmegaConf
 from sklearn import linear_model
-from utils_analysis import (
-    get_best_model_results,
-    get_class_weight,
+from utils_preprocess import replace_Xy_with_numerical_model
+from utils import is_df_column_sorted_in_timeOrder, get_best_model_results
+from utils_load_data import (
+    load_and_filter_y,
     get_meteoTsunami_indices,
     get_riverHeight_indices,
     get_TOHT_indices,
-    calculate_metrics_regression,
-    replace_Xy_with_numerical_model,
+)
+from utils_visualize import (
+    draw_time_series_input_and_save,
     plot_score_per_prediciton_time_2barGraph,
     plot_score_per_prediciton_time_1barGraph,
     plot_3bar_graph_and_save,
     plot_hist2d_and_save,
     draw_time_series_data_and_save,
 )
-from utils import is_df_column_sorted_in_timeOrder
-from utils_load_data import load_and_filter_y
-from utils_infer import get_train_result
-from utils_visualize import draw_time_series_input_and_save
-
-
-def record_feature_importance(
-    cfg: OmegaConf, X_obs: pd.DataFrame, model: object, typhoon_cols: list
-):
-    """
-    with X_obs and a given model, get feature importance and save it as csv file
-    """
-    # fi_dict = {k: v for k, v in zip(X_obs.columns, model.feature_importances_)}
-    df_fi = pd.DataFrame.from_dict(
-        {
-            "feature_name": X_obs.columns,
-            "importance": model.feature_importances_,
-        },
-    )
-    df_fi.importance = df_fi.importance / df_fi.importance.sum() * 100
-    df_fi.sort_values(by="importance", ascending=False, inplace=True)
-    df_fi.to_csv(
-        f"results/feature_importance/feature_importance_{cfg.station}_{cfg.exp_name}.csv"
-    )
-
-    dict_sum = {}
-    _sum = 0
-    items = []
-    cols = list(X_obs.filter(like="01").columns)
-    cols.extend(typhoon_cols)
-    for col_name in cols:
-        if "lag" in col_name.split("_")[-1]:
-            col = col_name.split("_")[0]
-        elif "lag" in col_name.split("_")[0]:
-            col = col_name.split("_")[2]
-        else:
-            col = col_name
-
-        indices = [i for i, name in enumerate(df_fi.feature_name) if col in name]
-        dict_sum.update({col: df_fi.iloc[indices].importance.sum()})
-        items.extend(df_fi.iloc[indices].feature_name.values)
-        _sum += df_fi.iloc[indices].importance.sum()
-
-    df_fi_sum = pd.DataFrame.from_dict(
-        {
-            "feature_name": dict_sum.keys(),
-            "importance": dict_sum.values(),
-        },
-    )
-    df_fi_sum.sort_values(by="importance", ascending=False, inplace=True)
-
-    if df_fi_sum.importance.sum() < 100:
-        print(set(X_obs.columns) - set(items))
-
-    df_fi_sum.to_csv(
-        f"results/feature_importance/feature_importance_sum_{cfg.station}_{cfg.exp_name}.csv"
-    )
+from utils_metrics import calculate_metrics_regression
+from utils_train import get_class_weight, get_train_result
 
 
 def record_postive_label_duration_time(df: pd.DataFrame) -> list:
@@ -120,7 +66,7 @@ def check_y_by_drawing(cfg: OmegaConf, y: pd.DataFrame, y_nonan: pd.DataFrame):
     if not os.path.exists(f"results/input_residual_visualization_{cfg.station}"):
         os.makedirs(f"results/input_residual_visualization_{cfg.station}")
 
-    for col in y_nonan.filter(like=cfg.pred_feature).columns:
+    for col in y_nonan.filter(like=cfg.infer_feature).columns:
         y_tmp = y_nonan[col]
 
         indices = y_tmp.index[:: 24 * 30].to_list()
@@ -226,14 +172,14 @@ def select_targets_and_draw_various_plots(
 
         dataset = "trainSet" if cfg.analyze_trainSet else "testSet"
 
-        if cfg.pred_feature in ["ws", "ap", "wh"]:
+        if cfg.infer_feature in ["ws", "ap", "wh"]:
             X_nm, y_nm, nm_data_lag, nm_data_future = replace_Xy_with_numerical_model(
                 cfg, X_input.copy(), y_input.copy()
             )
 
             intersection_nm = X_nm.index.intersection(best_csv.index)
             df_one_feature = best_csv.loc[intersection_nm].filter(
-                like=f"{cfg.pred_feature}"
+                like=f"{cfg.infer_feature}"
             )
 
             # 비교할 3가지 정보 추출
@@ -242,7 +188,7 @@ def select_targets_and_draw_various_plots(
             pred_nm = y_nm.loc[intersection_nm] + obs.values
 
             # m to cm
-            if cfg.pred_feature == "wh":  # riverHeight는 아래 다른 if블록에서 처리됨
+            if cfg.infer_feature == "wh":  # riverHeight는 아래 다른 if블록에서 처리됨
                 obs *= 100
                 pred_ai *= 100
                 pred_nm *= 100
@@ -291,7 +237,7 @@ def select_targets_and_draw_various_plots(
 
             save_path = (
                 f"{cfg.save_dir}/metrics_timeSeries_{cfg.station}-{cfg.site}_"
-                + f"{cfg.pred_feature}_pred[{cfg.infer_hour}]_{dataset}.jpg"
+                + f"{cfg.infer_feature}_pred[{cfg.infer_hour}]_{dataset}.jpg"
             )
             plot_score_per_prediciton_time_2barGraph(
                 x,
@@ -312,27 +258,27 @@ def select_targets_and_draw_various_plots(
                 legend_fontsize=12,
                 x_ticks=x_ticks,
                 xticklabels=xticklabels,
-                y_range1=Y_RANGE[cfg.pred_feature],
+                y_range1=Y_RANGE[cfg.infer_feature],
                 y_range2=[0.0, 1.05],
                 color_data1="navajowhite",
                 color_data2="gray",
                 ylabel_size=15,
-                suptitle=f"{cfg.station}-{cfg.site} {feature_name_fullname[cfg.pred_feature]}",
+                suptitle=f"{cfg.station}-{cfg.site} {feature_name_fullname[cfg.infer_feature]}",
                 suptitle_size=20,
                 save_path=save_path,
             )
 
         # residual은 수치모델자료가 없으므로 따로 그림
-        elif cfg.pred_feature in ["residual", "riverHeight"]:
+        elif cfg.infer_feature in ["residual", "riverHeight"]:
             # FIXME? 얘는 위에 수치모델 자료 쓴 기간보다 더 김. 수치모델 자료 기간이 짧으니까
 
             # 비교할 3가지 정보 추출
-            df_one_feature = best_csv.filter(like=f"{cfg.pred_feature}")
+            df_one_feature = best_csv.filter(like=f"{cfg.infer_feature}")
             obs = df_one_feature.filter(like="obs")
             pred_ai = df_one_feature.filter(like="infer")
 
             # m to cm
-            if cfg.pred_feature == "riverHeight":
+            if cfg.infer_feature == "riverHeight":
                 obs *= 100
                 pred_ai *= 100
 
@@ -373,7 +319,7 @@ def select_targets_and_draw_various_plots(
             xticklabels = [f"{i + 1}h" for i in x_ticks]
             save_path = (
                 f"{cfg.save_dir}/metrics_timeSeries_{cfg.station}-{cfg.site}_"
-                + f"{cfg.pred_feature}_pred[{cfg.infer_hour}]_{dataset}.jpg"
+                + f"{cfg.infer_feature}_pred[{cfg.infer_hour}]_{dataset}.jpg"
             )
 
             plot_score_per_prediciton_time_1barGraph(
@@ -393,21 +339,19 @@ def select_targets_and_draw_various_plots(
                 y_range1=[0.0, 30],
                 color_data1="gray",
                 ylabel_size=15,
-                suptitle=f"{cfg.station}-{cfg.site} {feature_name_fullname[cfg.pred_feature]}",
+                suptitle=f"{cfg.station}-{cfg.site} {feature_name_fullname[cfg.infer_feature]}",
                 suptitle_size=20,
                 save_path=save_path,
             )
 
     # is_typhoon는 딱히 지점별로 중복이랄 것 없이 태풍 정보 가져옴.
     is_typhoon = meta["typhoonAP-00"] > 0
-    weight = get_class_weight(cfg, y_input)
     # meta["is_typhoon"],
-    # meta[f"weight_by_{cfg.pred_feature}"],
+    # meta[f"weight_by_{cfg.infer_feature}"],
 
     typhoon_indices = is_typhoon[is_typhoon > 0].index
     meteo_indices = get_meteoTsunami_indices()
     riverHeight_indices = get_riverHeight_indices()
-    idx_weighted_time = X_input[weight > 1].index
     TOHT_indices = get_TOHT_indices()
 
     intersection_typhoon = best_csv.index.intersection(typhoon_indices)
@@ -473,13 +417,13 @@ def select_targets_and_draw_various_plots(
     if cfg.analyze_trainSet:
         dir_path = (
             # f"results/{cfg.exp_name}/Timeseries_TWH_"
-            f"results/{cfg.exp_name}/Timeseries_{cfg.pred_feature}_"
+            f"results/{cfg.exp_name}/Timeseries_{cfg.infer_feature}_"
             + f"{cfg.station}_{cfg.site}_trainset"
         )
     else:
         dir_path = (
             # f"results/{cfg.exp_name}/Timeseries_TWH_"
-            f"results/{cfg.exp_name}/Timeseries_{cfg.pred_feature}_"
+            f"results/{cfg.exp_name}/Timeseries_{cfg.infer_feature}_"
             + f"{cfg.station}_{cfg.site}_testset"
         )
 
@@ -532,13 +476,13 @@ def select_targets_and_draw_various_plots(
 
             time_indices = best_csv_tmp.index
 
-            if cfg.pred_feature != "residual":
+            if cfg.infer_feature != "residual":
                 site_idx = cfg.sites.index(cfg.site) + 1
-                input_ts = X_input.filter(like=cfg.pred_feature).filter(
+                input_ts = X_input.filter(like=cfg.infer_feature).filter(
                     like=f"{cfg.y_keyword}{site_idx}"
                 )
             else:
-                input_ts = X_input.filter(like=cfg.pred_feature)
+                input_ts = X_input.filter(like=cfg.infer_feature)
 
             obs_ts = best_csv_tmp.filter(like="obs")
             infer_ts = best_csv_tmp.filter(like="infer")
@@ -548,7 +492,7 @@ def select_targets_and_draw_various_plots(
             data_obs = pd.concat([input_ts, obs_ts], axis=1)
             data_infer = pd.concat([dummy_ts, infer_ts], axis=1)
 
-            if cfg.pred_feature in ["residual", "wh", "riverHeight"]:
+            if cfg.infer_feature in ["residual", "wh", "riverHeight"]:
                 data_obs *= 100
                 data_infer *= 100
 
@@ -568,14 +512,14 @@ def select_targets_and_draw_various_plots(
                 save_path = f"{dir_path}/{keyword}_{time_idx}.jpg"
                 suptitle = (
                     f"{cfg.station}({cfg.site}) "
-                    + f"{y_label_kor_dict[cfg.pred_feature]}\n{time_idx}_{flag_kor}"
+                    + f"{y_label_kor_dict[cfg.infer_feature]}\n{time_idx}_{flag_kor}"
                 )
 
                 draw_time_series_data_and_save(
                     data_obs.loc[time_idx],
                     data_infer.loc[time_idx],
                     x=x,
-                    y_label_name=y_label_dict[cfg.pred_feature],
+                    y_label_name=y_label_dict[cfg.infer_feature],
                     label_name2=f"AImodel result",
                     label_name1=f"observation",
                     figsize=(10, 4),
@@ -591,7 +535,7 @@ def select_targets_and_draw_various_plots(
                     suptitle_size=15,
                     dpi=100,
                     dot_size=10,
-                    # y_range=Y_RANGE[cfg.pred_feature],
+                    # y_range=Y_RANGE[cfg.infer_feature],
                     # legend_loc = "upper center"
                     # fontsize = 12
                 )
@@ -765,7 +709,7 @@ def visualize_using_log(
     # best model 추려서 결과 확인
     target_prefix = (
         f"./outputs/log_{cfg.exp_name}/{cfg.station}/{cfg.site}/{cfg.infer_hour}/"
-        + f"{cfg.pred_feature}/"
+        + f"{cfg.infer_feature}/"
     )
     target_suffix = f"_{roc}"
     (
@@ -784,12 +728,12 @@ def visualize_using_log(
     # if "reproduce" in cfg.exp_name:
     #     shutil.copy(
     #         f"{study_path_to_date}/model_{cfg.site}.h5",
-    #         f"data/processed/step2_meta/models/reproduce_{cfg.station}_{cfg.site}_{cfg.pred_feature}.h5"
+    #         f"data/processed/step2_meta/models/reproduce_{cfg.station}_{cfg.site}_{cfg.infer_feature}.h5"
     #         )
     # else:
     #     shutil.copy(
     #         f"{study_path_to_date}/model_{cfg.site}.h5",
-    #         f"data/processed/step2_meta/models/predict_{cfg.station}_{cfg.site}_{cfg.pred_feature}.h5"
+    #         f"data/processed/step2_meta/models/predict_{cfg.station}_{cfg.site}_{cfg.infer_feature}.h5"
     #         )
     # return
 
@@ -866,15 +810,15 @@ def visualize_using_log(
         _y = joblib.load(cfg.processed_obs_Xy_path)["y"]
         _y = _y[_y.columns.drop(list(_y.filter(regex="00")))]
 
-        if cfg.pred_feature != "residual":
-            if cfg.pred_feature == "riverHeight":
-                y = _y.filter(like=f"{cfg.pred_feature}{site_idx}")
+        if cfg.infer_feature != "residual":
+            if cfg.infer_feature == "riverHeight":
+                y = _y.filter(like=f"{cfg.infer_feature}{site_idx}")
             else:
-                y = _y.filter(like=cfg.pred_feature).filter(
+                y = _y.filter(like=cfg.infer_feature).filter(
                     like=f"{cfg.y_keyword}{site_idx}"
                 )
         else:
-            y = _y.filter(like=cfg.pred_feature)
+            y = _y.filter(like=cfg.infer_feature)
 
         if cfg.is_timeseries_forecast:
             if not is_df_column_sorted_in_timeOrder(cfg, y, is_future=True):
@@ -895,14 +839,14 @@ def visualize_using_log(
 
     # add additional meta
     if "reproduce" in cfg.exp_name:
-        meta[f"weight_by_{cfg.pred_feature}"] = get_class_weight(cfg, y_residual)
+        meta[f"weight_by_{cfg.infer_feature}"] = get_class_weight(cfg, y_residual)
     else:
-        meta[f"weight_by_{cfg.pred_feature}"] = get_class_weight(cfg, y)
+        meta[f"weight_by_{cfg.infer_feature}"] = get_class_weight(cfg, y)
     meta["site"] = cfg.site
 
     if cfg.each_input_feature:
         # target과 동일한 feature만 입력으로 사용
-        X_input = X_input.filter(like=cfg.pred_feature)
+        X_input = X_input.filter(like=cfg.infer_feature)
 
     assert len(X_input.columns) > 0, "no features remained !"
 
@@ -937,12 +881,13 @@ def visualize_using_log(
     recalc_selected_metrics = [recalc_metrics[item] for item in metrics]
 
     df_record.loc[len(df_record), :] = (
-        [f"{cfg.station}-{cfg.site}-{cfg.pred_feature}", cfg.infer_hour, dataset]
+        [f"{cfg.station}-{cfg.site}-{cfg.infer_feature}", cfg.infer_hour, dataset]
         + recalc_selected_metrics
         + [best_model_name]
     )
 
     # FIXME: model output residual이 아니라 총수위로 계산하기!!
+    # TODO: 왜?
     metrics_tidePred = calculate_metrics_regression(
         obs=gt_TWH.loc[best_csv.index], infer=tide_pred.loc[best_csv.index]
     )
@@ -954,13 +899,13 @@ def visualize_using_log(
     # show result
     print(
         f"\n----{dataset} {cfg.station}-{cfg.site}-"
-        + f"{cfg.pred_feature} ----\n{df_record.iloc[len(df_record) - 1]}"
+        + f"{cfg.infer_feature} ----\n{df_record.iloc[len(df_record) - 1]}"
     )
 
     # plot many things
     bargraph_path = (
         f"{cfg.save_dir}/metrics_timeSeries_{cfg.station}-{cfg.site}_"
-        + f"{cfg.pred_feature}_pred[{cfg.infer_hour}]_{dataset}.jpg"
+        + f"{cfg.infer_feature}_pred[{cfg.infer_hour}]_{dataset}.jpg"
     )
 
     if os.path.exists(bargraph_path):

@@ -689,14 +689,14 @@ def draw_timeseries_one_instance_and_save(
                 axs.scatter(x, obs, label=f"{feature_name}_obs", c="k")
                 axs.plot(x, pred, label=f"{feature_name}_pred", c="b")
             else:
-                axs.scatter(x, obs, label=f"{cfg.pred_feature}_obs", c="k")
-                axs.plot(x, pred, label=f"{cfg.pred_feature}_pred", c="b")
+                axs.scatter(x, obs, label=f"{cfg.infer_feature}_obs", c="k")
+                axs.plot(x, pred, label=f"{cfg.infer_feature}_pred", c="b")
 
             axs.set_ylabel(feature_name)
             if "reproduce" in cfg.exp_name:
-                axs.set_ylim(Y_RANGE[cfg.pred_feature])
+                axs.set_ylim(Y_RANGE[cfg.infer_feature])
             else:
-                axs.set_ylim(Y_RANGE[cfg.pred_feature])
+                axs.set_ylim(Y_RANGE[cfg.infer_feature])
             axs.set_xticks(x_ticks)
             axs.set_xticklabels(xticklabels_pred)  # fontsize=12
             axs.legend(loc=legend_loc)
@@ -717,14 +717,14 @@ def draw_timeseries_one_instance_and_save(
                 axs[idx_main].scatter(x, obs, label=f"{feature_name}_obs", c="k")
                 axs[idx_main].plot(x, pred, label=f"{feature_name}_pred", c="b")
             else:
-                axs[idx_main].scatter(x, obs, label=f"{cfg.pred_feature}_obs", c="k")
-                axs[idx_main].plot(x, pred, label=f"{cfg.pred_feature}_pred", c="b")
+                axs[idx_main].scatter(x, obs, label=f"{cfg.infer_feature}_obs", c="k")
+                axs[idx_main].plot(x, pred, label=f"{cfg.infer_feature}_pred", c="b")
 
             axs[idx_main].set_ylabel(feature_name)
             if "reproduce" in cfg.exp_name:
-                axs[idx_main].set_ylim(Y_RANGE[cfg.pred_feature][idx_main])
+                axs[idx_main].set_ylim(Y_RANGE[cfg.infer_feature][idx_main])
             else:
-                axs[idx_main].set_ylim(Y_RANGE[cfg.pred_feature])
+                axs[idx_main].set_ylim(Y_RANGE[cfg.infer_feature])
             axs[idx_main].set_xticks(x_ticks)
             axs[idx_main].set_xticklabels(xticklabels_pred)  # fontsize=12
             axs[idx_main].legend(loc=legend_loc)
@@ -742,7 +742,7 @@ def draw_timeseries_one_instance_and_save(
     # draw x input features each
     if cfg.each_input_feature:
         idx_sub = 0
-        x_input_feat = x_input.filter(like=cfg.pred_feature)
+        x_input_feat = x_input.filter(like=cfg.infer_feature)
 
         if not is_df_column_sorted_in_timeOrder(cfg, x_input):
             x_input = x_input[::-1]
@@ -753,10 +753,10 @@ def draw_timeseries_one_instance_and_save(
             x_to_draw = x_input_feat[1:]
 
         axs[idx_sub + num_main_subplot].scatter(
-            x, x_to_draw, label=f"{cfg.pred_feature}_input", c="k"
+            x, x_to_draw, label=f"{cfg.infer_feature}_input", c="k"
         )
-        axs[idx_sub + num_main_subplot].set_ylabel(cfg.pred_feature)
-        axs[idx_sub + num_main_subplot].set_ylim(Y_RANGE[cfg.pred_feature])
+        axs[idx_sub + num_main_subplot].set_ylabel(cfg.infer_feature)
+        axs[idx_sub + num_main_subplot].set_ylim(Y_RANGE[cfg.infer_feature])
         axs[idx_sub + num_main_subplot].set_xticks(x_ticks)
         axs[idx_sub + num_main_subplot].set_xticklabels(xticklabels_lag)  # fontsize=12
         axs[idx_sub + num_main_subplot].legend(loc="lower left")
@@ -1644,7 +1644,7 @@ def draw_time_series_input_and_save(
     axs.set_title(f"{cfg.station}")
     axs.set_ylabel(label_name)
     axs.scatter(x, data, label=f"{label_name}_input", c="k", s=dot_size)
-    # axs.set_ylim(Y_RANGE[cfg.pred_feature])
+    # axs.set_ylim(Y_RANGE[cfg.infer_feature])
     axs.set_xticks(x_ticks)
     axs.set_xticklabels(xticklabels)  # fontsize=12
 
@@ -1816,7 +1816,7 @@ def draw_ourlier_check_time_series_input_and_save(
     axs.scatter(x, data2, label=f"{data2.name}", c="b", s=dot_size)
     axs.scatter(x, data3, label=f"{data3.name}", c="g", s=dot_size)
 
-    # axs.set_ylim(Y_RANGE[cfg.pred_feature])
+    # axs.set_ylim(Y_RANGE[cfg.infer_feature])
     axs.set_xticks(x_ticks)
     axs.set_xticklabels(xticklabels)  # fontsize=12
 

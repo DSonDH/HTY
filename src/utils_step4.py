@@ -17,7 +17,7 @@ from utils_visualize import (
 )
 from utils import get_intersection_fill_nan
 
-from utils_load_data import load_obs_data
+from utils_load_data import preprocess_obs_data
 from utils_train import pipeline_ML_kfoldCV
 from utils_preprocess import (
     get_typhoon_indices_reading_file,
@@ -79,8 +79,8 @@ def reproduce_using_prediction_readingLog(
     if not os.path.exists(f"{cfg.meta_save_path}/{pickle_fileName}"):
         X_predict_dict = {}
         for feature in pred_feature_list:
-            cfg.pred_feature = feature
-            cfg.pred_features = feature
+            cfg.infer_feature = feature
+            cfg.infer_features = feature
 
             if feature == "residual":
                 sites = ["allSite"]
@@ -119,7 +119,7 @@ def reproduce_using_prediction_readingLog(
                 cfg.scaler_save_path = scaler_predict_path.parent
 
                 # data load
-                X_obs, y_obs, cv, meta = load_obs_data(cfg)
+                X_obs, y_obs, cv, meta = preprocess_obs_data(cfg)
                 (
                     df_debug,
                     scores_dict,
@@ -190,12 +190,12 @@ def reproduce_using_prediction_readingLog(
     sites = ["allSite"]
     cfg.sites = sites
     cfg.site = sites[0]
-    cfg.pred_feature = "residual"
+    cfg.infer_feature = "residual"
     cfg.infer_hour = 0
 
     target_predict = (
         f"./outputs/log_{cfg.step4.exp_name_reproduce}/{cfg.station}/{cfg.site}/"
-        + f"{cfg.infer_hour}/{cfg.pred_feature}/"
+        + f"{cfg.infer_hour}/{cfg.infer_feature}/"
     )
     target_predict += f"{cfg.models[0]}_{roc}"
 
@@ -373,7 +373,7 @@ def reproduce_using_prediction_readingLog(
         step4_gt_shifted = step4_gt_shifted.loc[intersection_y]
         gt_TWH_lag_tmp = gt_TWH_lag.loc[intersection_y]
 
-        X_edit, y_edit, cv, meta = load_obs_data(
+        X_edit, y_edit, cv, meta = preprocess_obs_data(
             cfg,
             X_replace=X_reproduce_tmp.loc[intersection_y],
             y_replace=step4_gt_shifted,
@@ -1641,7 +1641,7 @@ def step4_plot_score_per_prediciton_3or4barGraph(
                 obs=gt[~mask], infer=infer[~mask]
             )
             score_gt_mohid = calculate_metrics_regression(
-                obs=TWH_gt_whole.loc[itsct][~mask], infer=mohid[~mask] / 100
+                obs=TWH_gt_whole.loc[itsct][~mask], infer=mohid[~mask]
             )
             score_gt_astro = calculate_metrics_regression(
                 obs=TWH_gt_whole.loc[itsct][~mask],

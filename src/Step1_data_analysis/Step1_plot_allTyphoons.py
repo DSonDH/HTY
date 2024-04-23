@@ -61,11 +61,11 @@ def plot_timeseries(df_merge: pd.DataFrame,
                     ) -> None:
     x = df_merge.index
     
-    tideH_obs = df_merge['tide_level'].astype(float) / 100 # prediction tide level
+    tideH_obs = df_merge['tide_level'].astype(float)  # prediction tide level
     if not 'tide_level_pred' in df_merge.columns:
         print('tide_level_pred feature is not exist!!!')
         return
-    tideH_pred = df_merge['tide_level_pred'] / 100  # observed tide level
+    tideH_pred = df_merge['tide_level_pred']  # observed tide level
 
     # tide height observation outlier 제거
     tideH_obs[(tideH_obs < -50)] = np.nan

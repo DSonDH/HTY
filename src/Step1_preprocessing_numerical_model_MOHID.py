@@ -89,6 +89,8 @@ intersection = df_a0Total.index.intersection(df_zeta.index)
 df_a0Total = df_a0Total.loc[intersection]
 df_zeta = df_zeta.loc[intersection]
 
+# FIXME: 미터단위 말고 cm단위로 변경했으니까 아래 코드 수정해야될지도?
+ㅇㄹㄴㅇㄹㄴㄹ
 df_merged = df_a0Total / 100 + df_zeta  # column 알아서 매칭해서 더해줌
 # df_merged = df_merged
 df_merged.to_csv("data/수치모델/processed_NM.csv")

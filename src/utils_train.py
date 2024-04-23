@@ -8,7 +8,6 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 
-
 from omegaconf import OmegaConf
 from lightgbm import log_evaluation
 from utils import (
@@ -17,23 +16,138 @@ from utils import (
     apply_Scaler_timeSeries,
     apply_inverse_transform_each_feature,
 )
-from utils_load_data import load_obs_data
-from utils_train import (
-    Custom_kfold_CV,
-    is_improved_score,
-    record_one_cv_score,
-    merge_all_cv_score,
+from utils_preprocess import preprocess_obs_data, Custom_kfold_CV
+from model.load_model import (
+    get_estimator,
     load_iterative_ML,
     load_chain_ML,
     load_multioutput_ML,
 )
-from model.load_model import get_estimator
 from utils_metrics import (
     calculate_metrics_regression,
     record_one_cv_score,
     merge_all_cv_score,
+    is_improved_score,
 )
-from utils_analysis import record_feature_importance
+
+
+def record_feature_importance(
+    cfg: OmegaConf, X_obs: pd.DataFrame, model: object, typhoon_cols: list
+):
+    """
+    with X_obs and a given model, get feature importance and save it as csv file
+    """
+    # fi_dict = {k: v for k, v in zip(X_obs.columns, model.feature_importances_)}
+    df_fi = pd.DataFrame.from_dict(
+        {
+            "feature_name": X_obs.columns,
+            "importance": model.feature_importances_,
+        },
+    )
+    df_fi.importance = df_fi.importance / df_fi.importance.sum() * 100
+    df_fi.sort_values(by="importance", ascending=False, inplace=True)
+    df_fi.to_csv(
+        f"results/feature_importance/feature_importance_{cfg.station}_{cfg.exp_name}.csv"
+    )
+
+    dict_sum = {}
+    _sum = 0
+    items = []
+    cols = list(X_obs.filter(like="01").columns)
+    cols.extend(typhoon_cols)
+    for col_name in cols:
+        if "lag" in col_name.split("_")[-1]:
+            col = col_name.split("_")[0]
+        elif "lag" in col_name.split("_")[0]:
+            col = col_name.split("_")[2]
+        else:
+            col = col_name
+
+        indices = [i for i, name in enumerate(df_fi.feature_name) if col in name]
+        dict_sum.update({col: df_fi.iloc[indices].importance.sum()})
+        items.extend(df_fi.iloc[indices].feature_name.values)
+        _sum += df_fi.iloc[indices].importance.sum()
+
+    df_fi_sum = pd.DataFrame.from_dict(
+        {
+            "feature_name": dict_sum.keys(),
+            "importance": dict_sum.values(),
+        },
+    )
+    df_fi_sum.sort_values(by="importance", ascending=False, inplace=True)
+
+    if df_fi_sum.importance.sum() < 100:
+        print(set(X_obs.columns) - set(items))
+
+    df_fi_sum.to_csv(
+        f"results/feature_importance/feature_importance_sum_{cfg.station}_{cfg.exp_name}.csv"
+    )
+
+
+def get_train_result(cfg: OmegaConf, study_path_to_date: str):
+    X_obs, y_obs, cv, meta = preprocess_obs_data(cfg)
+    df_debug = pd.DataFrame()
+
+    if cfg.scaler_save_path is None:
+        cfg.scaler_save_path = f"{study_path_to_date}"
+
+    if cfg.refit:
+        """FIXME 재학습을 위한 코드. split이 랜덤하므로, 이걸로 성능이 살짝 달라질 수 있음.
+        이 외에 성능이 달라질 요인이 있나 ... ?
+        """
+        cfg_model = OmegaConf.load(f"./conf/model/{cfg.model_name}.yaml")
+        cfg = OmegaConf.merge(cfg, cfg_model)
+
+        best_params_str = f"{study_path_to_date}/best_params.yaml"
+        best_params = OmegaConf.load(best_params_str)
+
+        cfg.is_singlerun = True
+        cfg.default_params = best_params
+
+        # do training - test pipeline
+        _, scores_refit, obs_pred_allCV, _ = pipeline_ML_kfoldCV(
+            cfg, 0, X_obs, y_obs, meta, cv, df_debug
+        )
+        print(f"refit result: {scores_refit}")
+
+    else:
+        model_load = joblib.load(f"{study_path_to_date}/model_{cfg.site}.h5")
+
+        # check feature importance
+        # each feature 로 계산하는거라 ... 어느 시간이 중요한지정도만 알 수 있음.
+        # for model_tmp in model_load.estimators_:
+        #     print(model_tmp.n_features_in_)
+        #     print(model_tmp.feature_importances_)
+        #     print()
+
+        # do training -test(via trainset) pipeline
+
+        """
+        Traceback (most recent call last):
+        File "/home/sdh/HTY/src/Step3_2_draw_rgrs_output_reading_log.py", line 367, in <module>
+            visualize_timeSeries_using_log(cfg, roc, df_record)
+        File "/home/sdh/HTY/src/Step3_2_draw_rgrs_output_reading_log.py", line 246, in visualize_timeSeries_using_log
+            best_csv = get_train_result(cfg, best_metric_yaml)
+        File "/home/sdh/HTY/src/Step3_3_get_train_results.py", line 59, in get_train_result
+            _, _, obs_pred_allCV, _ = evaluate_kfoldCV_ML(
+        File "/home/sdh/HTY/src/Step2_kfold_cross_validation.py", line 411, in evaluate_kfoldCV_ML
+            df_debug, scores_cv_list, obs_pred_allCV = record_one_cv_score(
+        File "/home/sdh/HTY/src/utils_metrics.py", line 353, in record_one_cv_score
+            ] = test_outputs[:, i]
+        IndexError: index 24 is out of bounds for axis 1 with size 24
+        """
+        _, _, obs_pred_allCV, _ = pipeline_ML_kfoldCV(
+            cfg,
+            0,
+            X_obs,
+            y_obs,
+            meta,
+            cv,
+            df_debug,
+            trained_model=model_load,
+        )
+
+    return obs_pred_allCV
 
 
 def save_model(epoch: int, lr: float, model: object, save_path: str) -> None:
@@ -278,7 +392,7 @@ def _main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     # load preprocessed(step1) data
     print(f"[trial #{trial_number}] \nstep1 data loading start")
 
-    X_obs, y_obs, cv, meta = load_obs_data(cfg)
+    X_obs, y_obs, cv, meta = preprocess_obs_data(cfg)
 
     assert (
         X_obs is not None and y_obs is not None and cv is not None
@@ -451,7 +565,6 @@ def pipeline_ML_kfoldCV(
     """
     if X_obs is not None:
         assert X_obs.dtypes.value_counts().size > 0, "No any feature is remained !"
-
         try:
             assert ~np.isnan(X_obs).any(), "nan wasn't removed in X_obs!"
             assert ~np.isnan(y_obs).any(), "nan wasn't removed in y_obs!"
@@ -740,14 +853,9 @@ def pipeline_ML_kfoldCV(
             obs_infer_allCV,
         )
 
-        if scores["mae"] >= 0.99:
+        if scores["mae"] >= 5.0:
             print("performance not good !! do ML early stop !!")
-            return df_debug, scores, obs_infer_allCV, model
-
-        elif not (scores["F1_macro"] <= (1 / cfg.num_class) * 100):
-            # early stop when f1-macro <= (100 / num_class)%
-            print("performance not good !! do ML early stop !!")
-            return df_debug, scores, obs_infer_allCV, model
+            break
 
     # k fold evaluation done. merge cross validation results.
     scores_dict = merge_all_cv_score(list(scores.keys()), scores_cv_list, cfg)

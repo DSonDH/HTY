@@ -199,7 +199,7 @@ def preprocess(cfg: OmegaConf) -> None:
     x.columns = [col1, col2]  # 2중 column
 
     foi_for_histogram = {}
-    for feature_name in cfg.pred_features:
+    for feature_name in cfg.infer_features:
         foi_for_histogram[f"{feature_name}_all"] = []
         foi_for_histogram[f"{feature_name}_typhoon"] = []
     typhoon_csv_path = "./data/typhoon_10year_forecast"
@@ -257,7 +257,7 @@ def preprocess(cfg: OmegaConf) -> None:
         y_nonan = y[~drop_mask]
 
         x_for_histogram = x_nonan.loc[time_indices_v2_nonan]
-        for feature_name in cfg.pred_features:
+        for feature_name in cfg.infer_features:
             foi_for_histogram[f"{feature_name}_typhoon"].extend(
                 list(x_for_histogram[f"{feature_name}"]["lag00"].values)
             )
@@ -268,7 +268,7 @@ def preprocess(cfg: OmegaConf) -> None:
     test = x_nonan[f"{feature_name}"]["lag00"]
     x_nonan.iloc[test.argmax()]
 
-    for feature_name in cfg.pred_features:
+    for feature_name in cfg.infer_features:
         draw_histogram(
             feature_name,
             foi_for_histogram,
