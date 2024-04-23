@@ -12,14 +12,13 @@ from sklearn.preprocessing import StandardScaler
 from torch.utils.data import Dataset, DataLoader, WeightedRandomSampler
 from data.recorded_dates_24hRange import TYPHOON
 from data.recorded_latlon import LAT_LON_DICT_tideObservatory
-from data.recorded_dates import TYPHOON, METEO, TOHT, RIVER_HIGH
+from data.recorded_dates import TYPHOON, METEO, TOHT, RIVER_HIGH, DATES_QC_RESIDUAL
 from utils import (
     is_df_column_sorted_in_timeOrder,
     get_intersect_df_of_timeIndexSiteBoundary,
     is_equivalent_time_interval,
     get_multiColName_from_sinlgeCol,
 )
-
 
 RENAMER_KMA = {
     "일시": "datetime",
@@ -39,17 +38,21 @@ RENAMER_KHOA = {
 
 
 def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
-    """KMA, ASOS, KHOA, 홍수통제소 순서대로 자료 합치고, qc"""
+    """KMA, ASOS, KHOA, 홍수통제소 순서대로 자료 합치고, qc
+    그냥 모든 폴더를 recursive하게 읽도록 하면 구현은 깔끔해지지만,
+    각 자료별로 예외처리 등이 달라서 각 자료별로, 각 항 별로 다르게 구현함
+    """
 
-    # laod buoyKMA
+    # main csv
     csv = pd.DataFrame(
         index=pd.date_range(
-            "2013-01-01 00:00",
-            "2023-01-01 00:00",
+            cfg.experiment_start_date,
+            cfg.experiment_end_date,
             freq="60T",
             inclusive="left",
         )
     )
+    # laod buoyKMA
     csv_buoyKMA_dirs = os.listdir(f"{cfg.data_path}/{cfg.station}/해양기상부이")
     for i, csv_buoyKMA in enumerate(csv_buoyKMA_dirs):
         csv_buoyKMA_tmp = pd.read_csv(
@@ -114,7 +117,6 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
             encoding="euc_kr",
             low_memory=False,
         )
-
         csv_buoyKHOA.관측시간 = pd.to_datetime(csv_buoyKHOA.관측시간)
         csv_buoyKHOA = csv_buoyKHOA.set_index("관측시간")
         csv_buoyKHOA.index = csv_buoyKHOA.index.rename("datetime")
@@ -431,7 +433,9 @@ class Custom_kfold_CV:
         # the percentage of samples for each class as much as possible
         # given the constraint of non-overlapping groups between splits.
 
-    def split(self, X: Union[np.ndarray, dict], y: pd.DataFrame) -> Generator[Tuple]:
+    def split(
+        self, X: Union[np.ndarray, dict], y: pd.DataFrame
+    ) -> Generator[np.ndarray, np.ndarray, np.ndarray]:
         """Drop nan values and get index of each split
         X, y가 같은 길이 가진다는 가정 하에 y의 datetime index가지고 split
         Args:
@@ -450,7 +454,7 @@ class Custom_kfold_CV:
             X_train = X[~test_mask]
             y_train = y[~test_mask]
 
-            test_idx = np.flatnonzero(test_mask)
+            indices_test = np.flatnonzero(test_mask)
             trVal_idx = np.flatnonzero(~test_mask)
 
             if (
@@ -458,28 +462,28 @@ class Custom_kfold_CV:
                 and not self.cfg.is_step4_predictStep
                 and not self.cfg.analyze_trainSet
             ):
-                train_idx = np.array([0, 1])
-                valid_idx = np.array([0, 1])
+                idices_train = np.array([0, 1])
+                idices_valid = np.array([0, 1])
             else:
                 # FIXME 그룹설정은 하고싶고, 클래스 비율은 따질 게 없으니까 .. dummy y만들어서 줌.
                 y_dummy = np.random.randint(0, 4, len(y_train))
                 groups = y_train.index.year * 366 + y_train.index.dayofyear
 
-                train_idx, valid_idx = list(
+                idices_train, idices_valid = list(
                     self.SGKFold.split(X_train, y_dummy, groups=groups)
                 )[0]
 
-                train_idx = trVal_idx[train_idx]
-                valid_idx = trVal_idx[valid_idx]
+                idices_train = trVal_idx[idices_train]
+                idices_valid = trVal_idx[idices_valid]
 
-                assert len(set(train_idx) & set(valid_idx)) == 0
-                assert len(set(train_idx) & set(test_idx)) == 0
-                assert len(set(valid_idx) & set(test_idx)) == 0
-                assert len(test_mask) == len(set(valid_idx)) + len(
-                    set(train_idx)
-                ) + len(set(test_idx))
+                assert len(set(idices_train) & set(idices_valid)) == 0
+                assert len(set(idices_train) & set(indices_test)) == 0
+                assert len(set(idices_valid) & set(indices_test)) == 0
+                assert len(test_mask) == len(set(idices_valid)) + len(
+                    set(idices_train)
+                ) + len(set(indices_test))
 
-            yield train_idx, valid_idx, test_idx
+            yield idices_train, idices_valid, indices_test
 
 
 def calc_typhoon_dist(latlon: tuple, lat: pd.Series, lon: pd.Series) -> list:
@@ -569,14 +573,7 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
 
             csv_processed = pd.DataFrame(
                 index=pd.to_datetime(csv_obs["분석시간"]),
-                columns=[
-                    "typhoonAP-00",
-                    "typhoonAP-12",
-                    "typhoonAP-24",
-                    "typhoonWS-00",
-                    "typhoonWS-12",
-                    "typhoonWS-24",
-                ],
+                columns=cfg.typhoon_info_to_use,
             )
             time_indices_interpolated = pd.date_range(
                 csv_processed.index.min(), csv_processed.index.max(), freq="60T"
@@ -605,8 +602,8 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
 
                 assert len(delta_12h) < 2 and len(delta_24h) < 2
 
-                idx_12h = None if len(delta_12h) == 0 else idx + delta_12h[0]
-                idx_24h = None if len(delta_24h) == 0 else idx + delta_24h[0]
+                idx_12h_or_None = None if len(delta_12h) == 0 else idx + delta_12h[0]
+                idx_24h_or_None = None if len(delta_24h) == 0 else idx + delta_24h[0]
 
                 tmp_time_index = pd.to_datetime(csv.loc[idx, "분석시간"])
 
@@ -620,15 +617,15 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
 
                 # record 12h data
                 if (
-                    idx_12h is not None
-                    and csv.loc[idx_12h, "분석예측"] == 1
-                    and csv.loc[idx_12h, "예측간격"] == 12
+                    idx_12h_or_None is not None
+                    and csv.loc[idx_12h_or_None, "분석예측"] == 1
+                    and csv.loc[idx_12h_or_None, "예측간격"] == 12
                 ):
                     csv_processed.loc[tmp_time_index, "typhoonAP-12"] = csv.loc[
-                        idx_12h, "중심기압"
+                        idx_12h_or_None, "중심기압"
                     ]
                     csv_processed.loc[tmp_time_index, "typhoonWS-12"] = csv.loc[
-                        idx_12h, "최대풍속"
+                        idx_12h_or_None, "최대풍속"
                     ]
                 else:
                     csv_processed.loc[tmp_time_index, "typhoonAP-12"] = 0  # 결측값
@@ -636,21 +633,21 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
 
                 # record 24h data
                 if (
-                    idx_24h is not None
-                    and csv.loc[idx_24h, "분석예측"] == 1
-                    and csv.loc[idx_24h, "예측간격"] == 24
+                    idx_24h_or_None is not None
+                    and csv.loc[idx_24h_or_None, "분석예측"] == 1
+                    and csv.loc[idx_24h_or_None, "예측간격"] == 24
                 ):
                     csv_processed.loc[tmp_time_index, "typhoonAP-24"] = csv.loc[
-                        idx_24h, "중심기압"
+                        idx_24h_or_None, "중심기압"
                     ]
                     csv_processed.loc[tmp_time_index, "typhoonWS-24"] = csv.loc[
-                        idx_24h, "최대풍속"
+                        idx_24h_or_None, "최대풍속"
                     ]
                 else:
                     csv_processed.loc[tmp_time_index, "typhoonAP-24"] = 0  # 결측값
                     csv_processed.loc[tmp_time_index, "typhoonWS-24"] = 0  # 결측값
 
-            # WS는 나누고 AP는 곱하기 (크고 작음에 따른 의미가 반대이므로)
+            # WS와 AP는 크고 작음에 따른 물리적 의미가 반대이므로 다르게 처리
             APs = csv_processed.filter(like="AP").columns
             WSs = csv_processed.filter(like="WS").columns
 
@@ -658,15 +655,11 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
                 # 1050 기준으로 얼마나 떨어지는지 보기
                 ap_delta = 1050 - csv_processed.loc[idx, APs]
                 ap_delta[ap_delta == 1050] = 0
-
                 assert sum(ap_delta < 0) == 0, "ap over 1050 is exist !!!!"
 
-                csv_processed.loc[idx, APs] = ap_delta * (
-                    1 + np.exp(-typhoon_dist[idx] / 20)
-                )  # 값 변화를 좀 주기위해 20으로 나눔
-                csv_processed.loc[idx, WSs] = csv_processed.loc[idx, WSs] * (
-                    1 + np.exp(-typhoon_dist[idx] / 20)
-                )  # 값 변화를 좀 주기위해 20으로 나눔
+                multiplier = 1 + np.exp(-typhoon_dist[idx] / 20)
+                csv_processed.loc[idx, APs] = ap_delta * multiplier
+                csv_processed.loc[idx, WSs] = csv_processed.loc[idx, WSs] * multiplier
 
             # linear interpolation for one typhoon
             df_one_typhoon_interpolated[csv_processed.columns] = csv_processed
@@ -675,7 +668,6 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
                 "linear", axis=0, limit=6, inplace=True
             )
             assert sum(df_one_typhoon_interpolated.isna().any(axis=1)) == 0
-
             assert is_equivalent_time_interval(
                 df_one_typhoon_interpolated.index, pd.Timedelta("60T")
             )
@@ -715,7 +707,7 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
 
     output = pd.concat(records, axis=0).sort_index()
     # index 중복인거 제거하려면 boolean으로 접근해야한다.
-    # unique index뽑아 봤자 index사용하려고하면 중복된거 다 뽑아버리므로.
+    # unique index뽑아 봤자 index사용하려고하면 중복된것들 모두 선택해버리므로.
     bool_unique = ~output.index.duplicated(keep="first")
     output = output[bool_unique]
     return output
@@ -902,7 +894,7 @@ def get_Xlag_Xfuture_after_reading_obs(cfg: OmegaConf) -> tuple:
 
     df = merge_observatories_and_qc(cfg)
 
-    # TODO: 수치모델로 대체하는 qc는 안해도 되나? 전후 3시간 선형보간
+    # 전후 3시간 선형보간
     df = df.interpolate(method="linear", limit_direction="both", axis=0, limit=3)
 
     if cfg.preprocess_ws_window_in_hour is not None:
@@ -934,11 +926,11 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
         [
             df.shift(periods=lag, freq="60T").add_suffix(f"_lag{lag:02d}")
             for lag in range(cfg.lagging_duration, -1, -1)
-        ],
+        ],  # 양수 shift는 현재 자료를 미래로 보냄 (미래 입장에서 과거 자료를 가지게 되므로 lagging임)
         axis=1,  # column이 늘어남
     ).loc[idx_original]
 
-    if isinstance(cfg.infer_hour, str):
+    if isinstance(cfg.infer_hour, str):  # "range(1_6_1) -> [1, 2, 3, 4, 5, 6]"
         values = cfg.infer_hour[6:-1]
         from_ = int(values.split("_")[0])
         to_ = int(values.split("_")[1])
@@ -947,7 +939,7 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
     else:
         infer_hours = cfg.infer_hours
 
-    # 미래 자료는 낮은 index부터 높은 index가 시간순서에 맞음
+    # 미래 자료는 양수에, 낮은 index부터 높은 index가 시간순서에 맞음
     y_dummy = pd.concat(
         [
             df.shift(periods=-pred, freq="60T").add_suffix(f"_future{pred:02d}")
@@ -959,7 +951,7 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
     if 0 not in infer_hours:
         y_dummy.loc[idx_original[-1]] = (
             np.nan
-        )  # 현재 정보가 없으면, 마지막 인덱스 자료는 사라지게 되므로. 따로 처리해야함.
+        )  # 현재 정보가 없으면, 마지막 인덱스 자료는 따로 처리해야함.
     # 마지막 인덱스 외에도, lagging시간보다 더 길게 결측이 연속되면 새로만들어진 y_dummy
     # 에 자료가 없게된다. 이럴경우는 미리 이런 인덱스 찾아서 예외처리 해도되고,
     # 그냥 나중에 결과적으로 나오는 인덱스를 예외처리해도 됨.
@@ -989,8 +981,7 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
 def get_TWHfuture_and_RESfuture(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
     df_tide_pred_TWH = get_tide_pred_TWH(cfg)
 
-    # TWH - 예측천문조 = 잔차(해일고)
-    y_residual = pd.DataFrame(
+    y_residual = pd.DataFrame(  # TWH - 예측천문조 = 잔차(해일고)
         index=df_tide_pred_TWH.index,
         data=(df_tide_pred_TWH.TWH - df_tide_pred_TWH.prd_tide),
         columns=["residual"],
@@ -1056,55 +1047,8 @@ def get_TWHfuture_and_RESfuture(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
         "tide residual outlier check : ", y_res[np.abs(y_res.diff().values) > 1].index
     )
     mask = list(y_res[np.abs(y_res.diff().values) > 1].index)
-
-    if cfg.station == "Tongyeong":
-        mask2 = [
-            "2013-01-17 07:00",
-            "2013-01-17 08:00",
-            "2013-01-17 09:00",
-            "2013-03-02 10:00",
-            "2013-03-02 11:00",
-            "2013-03-02 12:00",
-            "2020-10-16 08:00",
-            "2020-10-16 09:00",
-            "2020-10-16 10:00",
-        ]
-    elif cfg.station == "Incheon":
-        mask2 = [
-            "2015-02-10 12:00:00",
-            "2015-02-10 13:00:00",
-            "2015-02-10 14:00:00",
-            "2015-02-10 15:00:00",
-            "2015-02-10 16:00:00",
-            "2018-01-03 21:00:00",
-            "2018-01-03 22:00:00",
-            "2018-01-03 23:00:00",
-            "2018-01-04 00:00:00",
-            "2018-01-04 01:00:00",
-            "2018-01-12 14:00:00",
-            "2018-01-12 15:00:00",
-            "2018-01-15 16:00:00",
-            "2018-01-15 17:00:00",
-            "2018-05-18 08:00:00",
-            "2018-08-05 21:00:00",
-            "2018-08-06 08:00:00",
-            "2018-08-06 09:00:00",
-            "2018-08-06 10:00:00",
-            "2018-08-06 12:00:00",
-            "2020-08-25 16:00:00",
-            "2020-08-25 17:00:00",
-            "2020-08-26 15:00:00",
-            "2020-08-26 16:00:00",
-            "2020-08-26 17:00:00",
-            "2020-08-26 18:00:00",
-        ]
-    elif cfg.station == "Janghang":
-        mask2 = ["2022-12-21 04:00"]
-    else:
-        mask2 = []
-
+    mask2 = DATES_QC_RESIDUAL[cfg.station]
     mask.extend(pd.to_datetime(mask2))
-
     x.loc[mask] = np.nan
     y_TWH.loc[mask] = np.nan
     y_res.loc[mask] = np.nan
@@ -1212,14 +1156,14 @@ def get_RESlag(
     dummy = pd.concat(
         [
             df.shift(lag, freq=freq).add_suffix(f"_lag{lag:02d}")
-            for lag in range(lagging_duration, final_idx, -1)  # 현재는 제외
+            for lag in range(lagging_duration, final_idx, -1)
         ],
         axis=1,  # column이 늘어남
         # join="inner",
     )
     res_lag = pd.DataFrame(index=df.index, columns=dummy.columns)
     res_lag[dummy.columns] = dummy
-    res_lag.fillna(0, inplace=True)
+    # res_lag.fillna(0, inplace=True)  # FIXME 이거 왜있는거지 ?!?!
 
     return res_lag
 
