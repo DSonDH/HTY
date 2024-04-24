@@ -256,7 +256,7 @@ for station in cfg_base.stations:
             run_and_save_result(cfg, study_name)
 
 # 예외처리 : 장항 강수위
-if "inferict" in cfg_base.exp_name and "Janghang" in cfg_base.stations:
+if "infer" in cfg_base.exp_name and "Janghang" in cfg_base.stations:
     # run riverheight trainnig.
     # site의 정의가 KMA가 아니라 river관측소 2군데로 바뀜
     # FIXME 아래는 아직은 고정값으므로 하드코딩

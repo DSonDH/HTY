@@ -89,7 +89,7 @@ def visualize_TWH_with_each_elements(cfg: OmegaConf):
     sites = df_x.site.unique()
     nrows = 1
     FIG_SIZE = (15, nrows * 4)
-    all_features = ["tide_pred", "ap", "ws", "wh", "wp", "riverHeight", "is_typhoon"]
+    all_features = ["tidePred", "ap", "ws", "wh", "wp", "riverHeight", "is_typhoon"]
 
     for site in sites:
         df_y_tmp = df_y[df_x.site == site]
@@ -118,7 +118,7 @@ def visualize_TWH_with_each_elements(cfg: OmegaConf):
 
             pred_features = []
             for feature_name in all_features:
-                if feature_name == "tide_pred":
+                if feature_name == "tidePred":
                     pred = (
                         df_TWH_tmp.loc[time_idx].values
                         - df_res_tmp.loc[time_idx].values

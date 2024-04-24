@@ -3,7 +3,7 @@ import numpy as np
 import argparse
 import pandas as pd
 from omegaconf import OmegaConf
-from utils_preprocess import get_tide_pred_TWH
+from utils_preprocess import get_tidePred_TWH
 from utils_visualize import draw_time_series_data_and_save
 
 
@@ -23,7 +23,7 @@ cfg = OmegaConf.load(f"./conf/{args.config_name}")
 for station in cfg.stations:
     cfg.station = station
 
-    df = get_tide_pred_TWH(cfg)
+    df = get_tidePred_TWH(cfg)
 
     twh = df["TWH"]
     tideA = df["prd_tide"]

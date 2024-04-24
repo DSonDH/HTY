@@ -1,4 +1,4 @@
-from typing import Union, Dict, List
+from typing import Union
 import os
 import pandas as pd
 import numpy as np
@@ -16,21 +16,11 @@ from utils_visualize import (
     plot_model_out_with_obs_paper_version_janghang_riverHeight,
 )
 from utils import get_intersection_fill_nan
-
-from utils_load_data import preprocess_obs_data
 from utils_train import pipeline_ML_kfoldCV
-from utils_preprocess import (
-    get_typhoon_indices_reading_file,
-    get_meteoTsunami_indices,
-    get_riverHeight_indices,
-    get_TOHT_indices,
-)
+from utils_preprocess import preprocess_obs_data
 
 
-def reproduce_using_prediction_readingLog(
-    cfg: Union[DictConfig, OmegaConf],
-    roc: str,
-) -> None:
+def reproduce_using_prediction_readingLog(cfg: Union[DictConfig, OmegaConf]) -> None:
     """
     reproduce best 모델 불러오기
     TWH 정답자료 가지고 있기
@@ -104,7 +94,7 @@ def reproduce_using_prediction_readingLog(
                     f"./outputs/log_{cfg.step4.exp_name_predict}/{cfg.station}/{site}/"
                     + f"{cfg.infer_hour}/{feature}/"
                 )
-                target_predict += f"{cfg.models[0]}_{roc}"
+                target_predict += f"{cfg.models[0]}_{cfg.roc}"
 
                 # model
                 model_predict_path = list(
@@ -120,43 +110,36 @@ def reproduce_using_prediction_readingLog(
 
                 # data load
                 X_obs, y_obs, cv, meta = preprocess_obs_data(cfg)
+
+                # get inference output: FIXME: Step3_test.py를 써서 구현해야할듯!
+                # training 단계의 함수에서는 step4를 고려하는 조건 모두 없앰!!!
+                
                 (
                     df_debug,
                     scores_dict,
-                    obs_pred_allCV,
+                    obs_infer_allCV,
                     best_model,
                     X_obs_one_feature_predict,
-                ) = pipeline_ML_kfoldCV(
-                    cfg,
-                    0,
-                    X_obs,
-                    y_obs,
-                    None,
-                    None,
-                    meta,
-                    cv,
-                    pd.DataFrame(),
-                    trained_model=model_predict,
-                )
+                ) = pipeline_ML_kfoldCV(cfg, 0, X_obs, y_obs, meta, cv, df_debug)
 
                 if feature == "residual":
                     X_obs_one_feature_predict_select = X_obs_one_feature_predict.filter(
                         like=feature
-                    ).loc[obs_pred_allCV.index]
+                    ).loc[obs_infer_allCV.index]
 
                 elif cfg.station == "Janghang" and feature == "riverHeight":
                     X_obs_one_feature_predict_select = (
                         X_obs_one_feature_predict.filter(like=feature)
                         .filter(like=f"riverHeight{site_idx + 1}")
-                        .loc[obs_pred_allCV.index]
+                        .loc[obs_infer_allCV.index]
                     )
                 else:
                     X_obs_one_feature_predict_select = (
                         X_obs_one_feature_predict.filter(like=feature)
                         .filter(like=f"{cfg.y_keyword}{site_idx + 1}")
-                        .loc[obs_pred_allCV.index]
+                        .loc[obs_infer_allCV.index]
                     )
-                model_predict_out = obs_pred_allCV.filter(like="infer")
+                model_predict_out = obs_infer_allCV.filter(like="infer")
 
                 oneFeat_oneSite = pd.concat(
                     [X_obs_one_feature_predict_select, model_predict_out], axis=1
@@ -197,7 +180,7 @@ def reproduce_using_prediction_readingLog(
         f"./outputs/log_{cfg.step4.exp_name_reproduce}/{cfg.station}/{cfg.site}/"
         + f"{cfg.infer_hour}/{cfg.infer_feature}/"
     )
-    target_predict += f"{cfg.models[0]}_{roc}"
+    target_predict += f"{cfg.models[0]}_{cfg.roc}"
 
     # model
     model_predict_path = list((Path(target_predict)).glob(f"**/model_{cfg.site}.h5"))[0]
@@ -340,7 +323,7 @@ def reproduce_using_prediction_readingLog(
     # best reproduce model불러와서 결과 확인
     target_reproduce = (
         f"./outputs/log_{cfg.step4.exp_name_reproduce}/{cfg.station}/allSite/0/"
-        + f"residual/{cfg.models[0]}_{roc}"
+        + f"residual/{cfg.models[0]}_{cfg.roc}"
     )
     model_reproduce_path = list((Path(target_reproduce)).glob("**/model_allSite.h5"))[0]
     model_reproduce = joblib.load(model_reproduce_path)

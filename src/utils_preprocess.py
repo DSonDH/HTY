@@ -191,7 +191,7 @@ def preprocess_pipeline_HTY_columnWise_and_save(cfg: OmegaConf) -> None:
         x_lag = pd.concat([x_lag, res_lag], axis=1)
         y_TWH = TWH_future
         y_residual = res_future
-    else:  # predict과정, 딥러닝을 활용하는 과정
+    else:  # predict과정, 딥러닝 과정
         if "residual" in cfg.input_features:
             target = res_future.filter(like="00")
             target = target.rename(columns={target.columns[0]: "residual"})
@@ -965,7 +965,7 @@ def get_x_from_AImodel_pred_output(cfg: OmegaConf) -> pd.DataFrame:
             f"./outputs/log_{cfg.reproduce.csv_as_input_exp_name}/{cfg.station}/"
             + f"{cfg.infer_hour}/{feature}/{cfg.model_name}_{cfg.roc}"
         )
-        csv_path = list((Path(target)).glob("**/obs_pred_allCV_best.csv"))[0]
+        csv_path = list((Path(target)).glob("**/obs_infer_allCV_best.csv"))[0]
         csv = pd.read_csv(str(csv_path))
         assert len(csv) > 0, "recorded csv has no informations !"
 
@@ -993,7 +993,7 @@ def get_x_from_AImodel_pred_output(cfg: OmegaConf) -> pd.DataFrame:
     return merged_df
 
 
-def get_tide_pred(cfg: OmegaConf) -> pd.DataFrame:
+def get_tidePred(cfg: OmegaConf) -> pd.DataFrame:
     csvs = os.listdir(f"{cfg.data_path}/{cfg.station}/조위관측소")
     csvs = [item for item in csvs if cfg.station in item]
 
@@ -1003,7 +1003,7 @@ def get_tide_pred(cfg: OmegaConf) -> pd.DataFrame:
 
     items = []
     for csv in csvs:
-        csv_path = f"{cfg.reproduce.tide_pred_path}/{csv}"
+        csv_path = f"{cfg.reproduce.tidePred_path}/{csv}"
 
         df = pd.read_csv(csv_path)
         df = df.set_index("record_time")
@@ -1022,7 +1022,7 @@ def get_tide_pred(cfg: OmegaConf) -> pd.DataFrame:
     return df_merged
 
 
-def get_tide_pred_TWH(cfg: OmegaConf) -> pd.DataFrame:
+def get_tidePred_TWH(cfg: OmegaConf) -> pd.DataFrame:
     csvs = os.listdir(f"{cfg.data_path}/{cfg.station}/조위관측소")
 
     assert len(csvs) > 0, "no csv available !"
@@ -1143,11 +1143,11 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
 
 
 def get_TWHfuture_and_RESfuture(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
-    df_tide_pred_TWH = get_tide_pred_TWH(cfg)
+    df_tidePred_TWH = get_tidePred_TWH(cfg)
 
     y_residual = pd.DataFrame(  # TWH - 예측천문조 = 잔차(해일고)
-        index=df_tide_pred_TWH.index,
-        data=(df_tide_pred_TWH.TWH - df_tide_pred_TWH.prd_tide),
+        index=df_tidePred_TWH.index,
+        data=(df_tidePred_TWH.TWH - df_tidePred_TWH.prd_tide),
         columns=["residual"],
     )
 
@@ -1165,7 +1165,7 @@ def get_TWHfuture_and_RESfuture(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
 
     # shift연산 전에 규칙적인 시간간격인지 반드시 check!
     assert is_equivalent_time_interval(
-        df_tide_pred_TWH.index, pd.Timedelta("60T")
+        df_tidePred_TWH.index, pd.Timedelta("60T")
     ), "There is missing timepoint. shift method will lead to nonsensical value!"
 
     assert is_equivalent_time_interval(
@@ -1175,7 +1175,7 @@ def get_TWHfuture_and_RESfuture(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
     idx_original = y_residual.index.copy()
     y_TWH = pd.concat(
         [
-            df_tide_pred_TWH.TWH.to_frame()
+            df_tidePred_TWH.TWH.to_frame()
             .shift(periods=-pred, freq="60T")
             .add_suffix(f"_future{pred:02d}")
             for pred in infer_hours
@@ -1219,7 +1219,7 @@ def get_TWHfuture_and_RESfuture(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
 
     return x, y_TWH, y_res
     """
-    df_tide_pred = get_tide_pred(cfg)
+    df_tidePred = get_tidePred(cfg)
 
     df_TWH = pd.read_csv(f"{cfg.reproduce.TWH_path}/TWH_{cfg.station}.csv")
 
@@ -1284,16 +1284,16 @@ def get_TWHfuture_and_RESfuture(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
     idx_for_x2 = []
     idx_for_df_tidePred = []
     for i, idx in enumerate(x_filtered.index):
-        if idx in df_tide_pred.index:
+        if idx in df_tidePred.index:
             idx_for_x2.append(i)
-            idx_for_df_tidePred.append(df_tide_pred.index.get_loc(idx))
+            idx_for_df_tidePred.append(df_tidePred.index.get_loc(idx))
 
-    df_tide_pred_filtered = df_tide_pred.iloc[idx_for_df_tidePred]
+    df_tidePred_filtered = df_tidePred.iloc[idx_for_df_tidePred]
     x_filtered2 = x_filtered.iloc[idx_for_x2]
     df_TWH_filtered2 = df_TWH_filtered.iloc[idx_for_x2]
 
     assert (
-        sum(df_TWH_filtered2.index != df_tide_pred_filtered.index) == 0
+        sum(df_TWH_filtered2.index != df_tidePred_filtered.index) == 0
     ), "index filtering is nonsensical !"
     assert (
         sum(x_filtered2.index != df_TWH_filtered2.index) == 0

@@ -1,4 +1,5 @@
 from typing import List, Union
+import joblib
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
@@ -12,7 +13,6 @@ from utils import is_df_column_sorted_in_timeOrder
 from folium import utilities
 from pyppeteer import launch
 from mpl_toolkits.basemap import Basemap
-from mpl_toolkits.axes_grid1 import make_axes_locatable
 
 
 FONT_NAME = "Time_New_Roman"
@@ -24,6 +24,53 @@ fe = matplotlib.font_manager.FontEntry(
 matplotlib.font_manager.fontManager.ttflist.insert(0, fe)
 plt.rcParams["axes.unicode_minus"] = False
 plt.rcParams["font.family"] = FONT_NAME
+
+
+def autocorrelation_plot(cfg: OmegaConf):
+    def acf_plot(
+        data: pd.Series,
+        NUM_LAGS: int = 24,
+        P_VALUE: float = 0.05,
+        save_path: str = "./default_image_name.jpg",
+    ):
+        from statsmodels.graphics.tsaplots import plot_acf
+
+        series = pd.Series(data.values)
+        for i in range(0, NUM_LAGS):
+            print(f"lag at {i}'s autocorrelation = ", round(series.autocorr(lag=i), 2))
+            scatter = pd.DataFrame()
+            scatter["lags"] = [i for i in range(1, NUM_LAGS + 1)]
+            scatter["autocorrelation"] = [
+                series.autocorr(lag=i) for i in range(1, NUM_LAGS + 1)
+            ]
+
+        fig = plot_acf(data, lags=NUM_LAGS, alpha=P_VALUE)
+        plt.xlabel(f"Lag at k (0 to {NUM_LAGS})")
+        plt.ylabel("lag at k's autocorrelation")
+        plt.scatter(
+            x=scatter["lags"],
+            y=scatter["autocorrelation"],
+            edgecolors="red",
+            linewidth=1,
+            s=200,
+            alpha=0.5,
+        )
+        plt.savefig(save_path, dpi=100)
+        plt.close()
+
+    obs = joblib.load(
+        f"/home/sdh/HTY/data/processed/{cfg.station}_lag6_predict_TyphoonV2.pkl"
+    )["y"]
+    obs_select = obs.filter(like="riverHeight2")
+
+    acf_plot(
+        # df_whole.filter(like="residual_gt").iloc[:, 0].dropna(),
+        obs_select.iloc[:, 0].dropna(),
+        save_path=(
+            f"results/step4_weightThresh30_typhoonV2/autocorrelation/"
+            + f"autocorrelation_{cfg.station}_riverHeight02.jpg"
+        ),
+    )
 
 
 def plot_model_out_with_obs_paper_version_janghang_riverHeight(
@@ -364,38 +411,6 @@ def draw_time_series_data_as_twinX_and_save(
     plt.close()
 
 
-def acf_plot(
-    data: pd.Series,
-    NUM_LAGS: int = 24,
-    P_VALUE: float = 0.05,
-    save_path: str = "./default_image_name.jpg",
-):
-    from statsmodels.graphics.tsaplots import plot_acf
-
-    series = pd.Series(data.values)
-    for i in range(0, NUM_LAGS):
-        print(f"lag at {i}'s autocorrelation = ", round(series.autocorr(lag=i), 2))
-        scatter = pd.DataFrame()
-        scatter["lags"] = [i for i in range(1, NUM_LAGS + 1)]
-        scatter["autocorrelation"] = [
-            series.autocorr(lag=i) for i in range(1, NUM_LAGS + 1)
-        ]
-
-    fig = plot_acf(data, lags=NUM_LAGS, alpha=P_VALUE)
-    plt.xlabel(f"Lag at k (0 to {NUM_LAGS})")
-    plt.ylabel("lag at k's autocorrelation")
-    plt.scatter(
-        x=scatter["lags"],
-        y=scatter["autocorrelation"],
-        edgecolors="red",
-        linewidth=1,
-        s=200,
-        alpha=0.5,
-    )
-    plt.savefig(save_path, dpi=100)
-    plt.close()
-
-
 def plot_and_save_scatterPlot(
     data1,
     data2,
@@ -587,7 +602,7 @@ def get_obs_pred(
     time_idx: int,
     idx_main: int,
     idx_instance: int,
-    tide_pred: pd.DataFrame = None,
+    tidePred: pd.DataFrame = None,
     gt_TWH: pd.DataFrame = None,
 ) -> tuple:
     """
@@ -600,7 +615,7 @@ def get_obs_pred(
             # 밑에서 여러 시간 뽑힌거 하나씩 인덱싱해서 추리니까 일단 다뽑기
             # read TWH prediction result
             obs = gt_TWH.loc[time_idx]  # TWH_gt
-            pred_ = df.loc[time_idx].values + tide_pred.loc[time_idx].values  # TWH_pred
+            pred_ = df.loc[time_idx].values + tidePred.loc[time_idx].values  # TWH_pred
             idx = [f"pred_{i:02d}_" for i in range(len(obs))]
 
             pred = pd.DataFrame(data=pred_, columns=idx)
@@ -609,7 +624,7 @@ def get_obs_pred(
             # read residual prediction result
             obs_ = (
                 gt_TWH.loc[time_idx].values[idx_instance]
-                - tide_pred.loc[time_idx].values[idx_instance]
+                - tidePred.loc[time_idx].values[idx_instance]
             )  # residual_obs
 
             if is_df_column_sorted_in_timeOrder(cfg, gt_TWH, is_future=True):
@@ -659,7 +674,7 @@ def draw_timeseries_one_instance_and_save(
     legend_loc: str,
     X_input: pd.DataFrame,
     xticklabels_lag: list,
-    tide_pred: pd.DataFrame = None,
+    tidePred: pd.DataFrame = None,
     gt_TWH: pd.DataFrame = None,
 ) -> None:
     fig, axs = plt.subplots(nrows=nrows, figsize=FIG_SIZE)  # , sharex=True
@@ -671,7 +686,7 @@ def draw_timeseries_one_instance_and_save(
             time_idx,
             idx_main,
             idx_instance,
-            tide_pred,
+            tidePred,
             gt_TWH,
         )
 
@@ -682,8 +697,8 @@ def draw_timeseries_one_instance_and_save(
             if "reproduce" in cfg.exp_name and idx_main == 0:
                 axs.scatter(
                     x,
-                    tide_pred.loc[time_idx].iloc[idx_instance],
-                    label=f"tide_pred",
+                    tidePred.loc[time_idx].iloc[idx_instance],
+                    label=f"tidePred",
                     c="r",
                 )
                 axs.scatter(x, obs, label=f"{feature_name}_obs", c="k")
@@ -710,8 +725,8 @@ def draw_timeseries_one_instance_and_save(
             if "reproduce" in cfg.exp_name and idx_main == 0:
                 axs[idx_main].scatter(
                     x,
-                    tide_pred.loc[time_idx].iloc[idx_instance],
-                    label=f"tide_pred",
+                    tidePred.loc[time_idx].iloc[idx_instance],
+                    label=f"tidePred",
                     c="r",
                 )
                 axs[idx_main].scatter(x, obs, label=f"{feature_name}_obs", c="k")

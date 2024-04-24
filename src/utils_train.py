@@ -105,7 +105,7 @@ def get_train_result(cfg: OmegaConf, study_path_to_date: str):
         cfg.default_params = best_params
 
         # do training - test pipeline
-        _, scores_refit, obs_pred_allCV, _ = pipeline_ML_kfoldCV(
+        _, scores_refit, obs_infer_allCV, _ = pipeline_ML_kfoldCV(
             cfg, 0, X_obs, y_obs, meta, cv, df_debug
         )
         print(f"refit result: {scores_refit}")
@@ -129,14 +129,14 @@ def get_train_result(cfg: OmegaConf, study_path_to_date: str):
         File "/home/sdh/HTY/src/Step3_2_draw_rgrs_output_reading_log.py", line 246, in visualize_timeSeries_using_log
             best_csv = get_train_result(cfg, best_metric_yaml)
         File "/home/sdh/HTY/src/Step3_3_get_train_results.py", line 59, in get_train_result
-            _, _, obs_pred_allCV, _ = evaluate_kfoldCV_ML(
+            _, _, obs_infer_allCV, _ = evaluate_kfoldCV_ML(
         File "/home/sdh/HTY/src/Step2_kfold_cross_validation.py", line 411, in evaluate_kfoldCV_ML
-            df_debug, scores_cv_list, obs_pred_allCV = record_one_cv_score(
+            df_debug, scores_cv_list, obs_infer_allCV = record_one_cv_score(
         File "/home/sdh/HTY/src/utils_metrics.py", line 353, in record_one_cv_score
             ] = test_outputs[:, i]
         IndexError: index 24 is out of bounds for axis 1 with size 24
         """
-        _, _, obs_pred_allCV, _ = pipeline_ML_kfoldCV(
+        _, _, obs_infer_allCV, _ = pipeline_ML_kfoldCV(
             cfg,
             0,
             X_obs,
@@ -147,7 +147,7 @@ def get_train_result(cfg: OmegaConf, study_path_to_date: str):
             trained_model=model_load,
         )
 
-    return obs_pred_allCV
+    return obs_infer_allCV
 
 
 def save_model(epoch: int, lr: float, model: object, save_path: str) -> None:
@@ -253,44 +253,17 @@ def select_loss(loss_fn_name: str, class_weight: list):
 
 
 def feedforward_one_batch(
-    model_name: str,
     model: callable,
-    modality_to_use: str,
-    batch_x_obs: torch.tensor,
-    batch_x_img: torch.tensor,
-    batch_y: torch.tensor,
-    accessories: dict,
+    batch_x: torch.tensor,
 ) -> List[torch.tensor]:
-    """get result of each batch and inverse scale
+    """get result of each batch
 
     model 입력자료로 x만 들어가는지 / x, y 둘 다 들어가는지
     model 입력자료로 obs, img 하나씩 들어가는지 / 둘 다 들어가는지 조합이 다양함
 
     코드 확인 포인트: scaler 적용 순서가 맞는지, X, y, pred shape이 맞는지
     """
-
-    batch_x_obs = batch_x_obs.cuda()
-    batch_x_img = batch_x_img.cuda()
-
-    if modality_to_use == "both":
-        # multimodal
-        pred = model(batch_x_obs, batch_x_img, accessories)
-        return pred
-
-    # data type 에 따른 처리
-    if modality_to_use == "obs":
-        batch_x = batch_x_obs
-
-    elif modality_to_use == "img":
-        batch_x = batch_x_img
-
-    # 모델 별 처리
-    # if model_name == 'MLPvanilla':
-    #     batch_x = batch_x.reshape((-1, batch_x.shape[1] * batch_x.shape[2]))
-    if model_name == "xbnet":
-        pred = model(batch_x, batch_y)
-    else:
-        pred = model(batch_x)
+    pred = model(batch_x)
 
     return pred  # pred.detach().cpu().numpy()
 
@@ -721,67 +694,62 @@ def pipeline_ML_kfoldCV(
             elif cfg.model_name == "xgb":
                 fit_params[f"verbose"] = False
 
-        # loop안에서 모델 빌드해야 model cv독립적으로 생성됨
-        if cfg.analyze_trainSet or cfg.is_step4:
-            # use trained model!
-            model = trained_model
+        # load model and try training from scratch!
+        if cfg.head_mechanism == "iterative":
+            model = load_iterative_ML(cfg.model_name, edited_params)
+
+        elif cfg.head_mechanism == "chain":
+            model = load_chain_ML(cfg.model_name, edited_params)
+
+        elif (
+            cfg.num_outputs > 1 or isinstance(cfg.infer_hour, str)
+        ) and cfg.head_mechanism == "once":
+            model = load_multioutput_ML(cfg.model_name, edited_params)
+
         else:
-            # load model and try training from scratch!
-            if cfg.head_mechanism == "iterative":
-                model = load_iterative_ML(cfg.model_name, edited_params)
+            model = get_estimator(cfg.model_name, edited_params)
+            # model = load_pipe(cfg.model_name, edited_params)
 
-            elif cfg.head_mechanism == "chain":
-                model = load_chain_ML(cfg.model_name, edited_params)
+        # multi-output은 단순히 output별로 모델 만들어 한번에 가지고 있다가 병렬처리하는 개념임
+        try:
+            # """ TODO 민기씨 자료전달 코드
+            # X_trVal = np.concatenate([X_tr, X_val], axis=0)
+            # y_trVal = y_obs.iloc[np.concatenate([train_idx, valid_idx])]
 
-            elif (
-                cfg.num_outputs > 1 or isinstance(cfg.infer_hour, str)
-            ) and cfg.head_mechanism == "once":
-                model = load_multioutput_ML(cfg.model_name, edited_params)
+            # for tc in typhoon_cols:
+            #     cols = X_obs.columns[:-1].append(pd.Index([tc]))
 
-            else:
-                model = get_estimator(cfg.model_name, edited_params)
-                # model = load_pipe(cfg.model_name, edited_params)
+            # df_XtrVal = pd.DataFrame(index=y_trVal.index, columns=cols)
+            # df_XtrVal[:] = X_trVal
+            # mode = "predict" if "predict" in cfg.exp_name else "reproduce"
+            # joblib.dump(
+            #     {
+            #         "x": df_XtrVal,
+            #         "y": y_trVal,
+            #     },
+            #     f"data/processed/step2_meta/{mode}_{cfg.station}_{cfg.site}_XYTrainVal.pkl",
+            # )
 
-            # multi-output은 단순히 output별로 모델 만들어 한번에 가지고 있다가 병렬처리하는 개념임
-            try:
-                # """ TODO 민기씨 자료전달 코드
-                # X_trVal = np.concatenate([X_tr, X_val], axis=0)
-                # y_trVal = y_obs.iloc[np.concatenate([train_idx, valid_idx])]
+            # df_Xte = pd.DataFrame(index=y_te_dummy.index, columns=cols)
+            # df_Xte[:] = X_te
 
-                # for tc in typhoon_cols:
-                #     cols = X_obs.columns[:-1].append(pd.Index([tc]))
-
-                # df_XtrVal = pd.DataFrame(index=y_trVal.index, columns=cols)
-                # df_XtrVal[:] = X_trVal
-                # mode = "predict" if "predict" in cfg.exp_name else "reproduce"
-                # joblib.dump(
-                #     {
-                #         "x": df_XtrVal,
-                #         "y": y_trVal,
-                #     },
-                #     f"data/processed/step2_meta/{mode}_{cfg.station}_{cfg.site}_XYTrainVal.pkl",
-                # )
-
-                # df_Xte = pd.DataFrame(index=y_te_dummy.index, columns=cols)
-                # df_Xte[:] = X_te
-
-                # joblib.dump(
-                #     {
-                #         "x": df_Xte,
-                #         "y": y_te_dummy,
-                #     },
-                #     f"data/processed/step2_meta/{mode}_{cfg.station}_{cfg.site}_XYTest.pkl",
-                # )
-                # return df_debug, {cfg.best_criteria: 0}, obs_infer_allCV, model
-                # """
-                model.fit(X_tr, y_tr, **fit_params)
-            except:
-                # error message
-                # File "/home/sdh/miniconda3/envs/hty/lib/python3.9/site-packages/lightgbm/basic.py", line 237, in _safe_call
-                # raise LightGBMError(_LIB.LGBM_GetLastError().decode('utf-8'))
-                # lightgbm.basic.LightGBMError: Check failed: (best_split_info.left_count) > (0) at /__w/1/s/lightgbm-python/src/treelearner/serial_tree_learner.cpp, line 845 .
-                print("ML learning got error! skip this case")
-                return df_debug, {cfg.best_criteria: np.inf}, obs_infer_allCV, model
+            # joblib.dump(
+            #     {
+            #         "x": df_Xte,
+            #         "y": y_te_dummy,
+            #     },
+            #     f"data/processed/step2_meta/{mode}_{cfg.station}_{cfg.site}_XYTest.pkl",
+            # )
+            # return df_debug, {cfg.best_criteria: 0}, obs_infer_allCV, model
+            # """
+            model.fit(X_tr, y_tr, **fit_params)
+        except:
+            # error message
+            # File "/home/sdh/miniconda3/envs/hty/lib/python3.9/site-packages/lightgbm/basic.py", line 237, in _safe_call
+            # raise LightGBMError(_LIB.LGBM_GetLastError().decode('utf-8'))
+            # lightgbm.basic.LightGBMError: Check failed: (best_split_info.left_count) > (0) at /__w/1/s/lightgbm-python/src/treelearner/serial_tree_learner.cpp, line 845 .
+            print("ML learning got error! skip this case")
+            return df_debug, {cfg.best_criteria: np.inf}, obs_infer_allCV, model
 
         if cfg.check_feature_importance:
             record_feature_importance(cfg, X_obs, model, typhoon_cols)
@@ -861,7 +829,4 @@ def pipeline_ML_kfoldCV(
     scores_dict = merge_all_cv_score(list(scores.keys()), scores_cv_list, cfg)
 
     # 조금 지저분하긴한데, 이렇게 쓰는게 함수 재활용 측면에서 좋음
-    if cfg.is_step4:
-        return df_debug, scores_dict, obs_infer_allCV, model, X_obs
-    else:
-        return df_debug, scores_dict, obs_infer_allCV, model
+    return df_debug, scores_dict, obs_infer_allCV, model

@@ -7,14 +7,9 @@ import pandas as pd
 import numpy as np
 import argparse
 
-from omegaconf import DictConfig, OmegaConf
-
-from utils import (
-    convert_infer_hours,
-    get_ordinary_time_indices,
-)
-
 sys.path.append("/home/sdh/HTY")
+from omegaconf import DictConfig, OmegaConf
+from utils import convert_infer_hours, get_ordinary_time_indices
 from data.recorded_dates import (
     METEO,
     RIVER_HIGH,
@@ -22,25 +17,20 @@ from data.recorded_dates import (
     TOHT,
     TYPHOON_NAMES,
     ORDINARY,
-    when_NM_replace_AIpred,
 )
-from Step1_preprocessing_utils import (
-    get_typhoon_indices_reading_file,
-    get_meteoTsunami_indices,
-    get_riverHeight_indices,
-    get_TOHT_indices,
-)
-from utils_visualize import (
-    plot_score_per_prediciton_time_1barGraph,
-)
-from Step4_reproduce_via_predictionModelOutput import (
-    reproduce_using_prediction_readingLog,
-)
+from utils_visualize import plot_score_per_prediciton_time_1barGraph
 from utils_step4 import (
+    reproduce_using_prediction_readingLog,
     record_scores_with_obs_infer_mohid_kma,
     read_KMA_TWH_outputs,
     step4_plot_score_per_prediciton_3or4barGraph,
     plot_max_residual_bargraph_each_typhoon,
+)
+from utils_load_data import (
+    get_typhoon_indices_reading_file,
+    get_meteoTsunami_indices,
+    get_riverHeight_indices,
+    get_TOHT_indices,
 )
 
 
@@ -128,7 +118,7 @@ for dataSet in [
         if not os.path.exists(
             f"{cfg.meta_save_path}/df_TWHbyPredAIModel_{cfg.station}_{dataSet}.csv"
         ):
-            reproduce_using_prediction_readingLog(cfg, roc)
+            reproduce_using_prediction_readingLog(cfg)
 
         # continue
         # ==============================================================
@@ -279,24 +269,6 @@ for dataSet in [
             # ===========================================================
             # for each typhoon time, calc scores
             # !!!! train, test set merged !!!!
-
-            # # draw autocorrelation plot
-            # if cfg.station == "Janghang":
-
-            #     obs = joblib.load(
-            #         f"/home/sdh/HTY/data/processed/{cfg.station}_lag6_predict_TyphoonV2.pkl"
-            #     )["y"]
-            #     obs_select = obs.filter(like="riverHeight2")
-
-            #     acf_plot(
-            #         # df_whole.filter(like="residual_gt").iloc[:, 0].dropna(),
-            #         obs_select.iloc[:, 0].dropna(),
-            #         save_path=(
-            #             f"results/step4_weightThresh30_typhoonV2/autocorrelation/"
-            #             + f"autocorrelation_{cfg.station}_riverHeight02.jpg"
-            #         ),
-            #     )
-
             if is_plot_max_residual_bargraph_of_each_typhoon and target == "residual":
                 plot_max_residual_bargraph_each_typhoon(
                     cfg,

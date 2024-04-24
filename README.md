@@ -44,9 +44,18 @@ step 3. get final performance or visualize results
 
 ## TODOs
   predict가 모든지점 모든 특징예측하는지 확인. 통영 무슨 특징 전에 빼먹었던거 같은데 확인
-
-  0. 파고, 해수위 다 cm단위로! 
+  강수, 일사량 예측은 안하고 있음 
   
+  Step3 테스트 수정후, step4과정 고치고, ML모델 잘 나오는지 확인하고
+  Step5: 결과 가시화 / 분석용 코드도 돌아가는지 확인, refactoring
+  -> DL모델 디자인하기
+
+  * 파고, 해수위 다 cm단위로!
+  * 모델결과를 나타내는 pred -> infer로
+  * 예측조위 tide_pred -> tidePred
+  * 성능이 낮다 낫다는 말 금기! better하가는건지 low하단건지 모르겠음. low해서 better하다는건지 worse하다는건지도 모르니 매우 나쁜 표현임.
+  * 학습데이터 성능확인하는 것에 대한 고찰: 태풍 사례 분석할 때는 학습데이터도 끼고, 나머지 성능평가하는 기간은 2022년만 사용해야함!
+
   0. refactoring 완성하기
     - 전처리 코드 수정
     - ML training (predict, reproduce), Step4 재현되는지 확인
@@ -65,6 +74,7 @@ step 3. get final performance or visualize results
     - riverHeight 없으면 모든시간 1로 채움
     - 강수량은 fillna 0해놓고 일사량은 fillna 안했네 둘다 비우던지 둘다 채우던지하지
   2. 학습 방안 수정 : loss, optimizer 등등 수정에 의한 성능 변화 관찰
+    - Weather데이터셋 학습한 딥러닝 pre-trained모델 사용하면 성능좋지 않을까?
   3. 3개소 성능 향상 확인
   4. 10개소 학습
   5. 비교군과 성능 비교

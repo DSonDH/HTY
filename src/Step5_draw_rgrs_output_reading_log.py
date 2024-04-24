@@ -27,13 +27,6 @@ if "reproduce" in cfg_base.exp_name:
     cfg_base.do_diff_input = False
     cfg_base.y_keyword = "residual"
 
-    if "typhoonV1" in cfg_base.exp_name:
-        cfg_base.data_obs_suffix += "_reproduce_TyphoonV1"
-    elif "typhoonV2" in cfg_base.exp_name:
-        cfg_base.data_obs_suffix += "_reproduce_TyphoonV2"
-    elif "typhoonV3" in cfg_base.exp_name:
-        cfg_base.data_obs_suffix += "_reproduce_TyphoonV3"
-
 elif "predict" in cfg_base.exp_name:
     infer_hours = ["range(1_24_1)"]
     cfg_base.pred_features = ["ap", "wh", "ws", "residual"]
@@ -44,24 +37,13 @@ elif "predict" in cfg_base.exp_name:
         cfg_base.do_diff_input = True
     cfg_base.y_keyword = "buoyKMA"
 
-    if "typhoonV1" in cfg_base.exp_name:
-        cfg_base.data_obs_suffix += "_predict_TyphoonV1"
-    elif "typhoonV2" in cfg_base.exp_name:
-        cfg_base.data_obs_suffix += "_predict_TyphoonV2"
-    elif "typhoonV3" in cfg_base.exp_name:
-        cfg_base.data_obs_suffix += "_predict_TyphoonV3"
-
 else:
     raise ValueError()
 
 cfg_base.infer_hours_decoded = convert_infer_hours(infer_hours)
 
 # meta_types 이름 수정 (Omegaconfig 문법으로 안되는 부분이 있더라 ...)
-if cfg_base.is_regressor:
-    roc = "rgrs"
-else:
-    roc = "clsf"
-cfg_base.roc = roc
+roc = "rgrs"
 
 df_record = pd.DataFrame(
     columns=cfg_base.metrics[roc] + ["model"],

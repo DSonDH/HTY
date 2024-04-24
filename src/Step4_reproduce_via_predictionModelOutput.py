@@ -1,29 +1,8 @@
-from typing import Union
-
 import os
-import sys
-import joblib
-import pandas as pd
-import numpy as np
 import argparse
-
-from pathlib import Path
-from omegaconf import DictConfig, OmegaConf
-
-from utils import (
-    convert_infer_hours,
-    get_singleColName_from_multiCol,
-)
-
-sys.path.append("/home/sdh/HTY")
-from data.recorded_dates import (
-    when_NM_replace_AIpred,
-)
-from Step2_pre_train_ml import load_obs_data, Custom_kfold_CV
-from utils_train import pipeline_ML_kfoldCV
-from utils_step4 import (
-    replace_yhat_with_NM,
-)
+from omegaconf import OmegaConf
+from utils import convert_infer_hours
+from utils_step4 import reproduce_using_prediction_readingLog
 
 
 parser = argparse.ArgumentParser(
@@ -61,8 +40,8 @@ if not os.path.exists(cfg_base.save_dir):
 
 # =================
 for dataSet in [
-    "trainSet",
     "testSet",
+    "trainSet",
 ]:
     if dataSet == "trainSet":
         cfg_base.analyze_trainSet = True
@@ -82,4 +61,4 @@ for dataSet in [
         if not os.path.exists(
             f"{cfg.meta_save_path}/df_TWHbyPredAIModel_{cfg.station}_{dataSet}.csv"
         ):
-            reproduce_using_prediction_readingLog(cfg, roc)
+            reproduce_using_prediction_readingLog(cfg)

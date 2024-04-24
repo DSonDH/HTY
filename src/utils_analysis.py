@@ -147,7 +147,7 @@ def select_targets_and_draw_various_plots(
     meta: dict,
     X_input: pd.DataFrame,
     y_input: pd.DataFrame,
-    tide_pred: pd.DataFrame = None,
+    tidePred: pd.DataFrame = None,
     gt_TWH: pd.DataFrame = None,
 ) -> None:
     # 예측시간 별 성능지표 시계열
@@ -184,24 +184,28 @@ def select_targets_and_draw_various_plots(
 
             # 비교할 3가지 정보 추출
             obs = df_one_feature.filter(like="obs")
-            pred_ai = df_one_feature.filter(like="infer")
-            pred_nm = y_nm.loc[intersection_nm] + obs.values
+            infer_ai = df_one_feature.filter(like="infer")
+            infer_nm = y_nm.loc[intersection_nm] + obs.values
 
-            # m to cm
-            if cfg.infer_feature == "wh":  # riverHeight는 아래 다른 if블록에서 처리됨
-                obs *= 100
-                pred_ai *= 100
-                pred_nm *= 100
+            # # m to cm
+            # if cfg.infer_feature == "wh":  # riverHeight는 아래 다른 if블록에서 처리됨
+            #     obs *= 100
+            #     infer_ai *= 100
+            #     infer_nm *= 100
 
             # nan제거
             bool1 = obs.isna().any(axis=1) if obs.ndim > 1 else obs.isna()
-            bool2 = pred_ai.isna().any(axis=1) if pred_ai.ndim > 1 else pred_ai.isna()
-            bool3 = pred_nm.isna().any(axis=1) if pred_nm.ndim > 1 else pred_nm.isna()
+            bool2 = (
+                infer_ai.isna().any(axis=1) if infer_ai.ndim > 1 else infer_ai.isna()
+            )
+            bool3 = (
+                infer_nm.isna().any(axis=1) if infer_nm.ndim > 1 else infer_nm.isna()
+            )
             drop_mask = bool1 | bool2 | bool3
 
             obs = obs.iloc[np.flatnonzero(~drop_mask)]
-            pred_ai = pred_ai.iloc[np.flatnonzero(~drop_mask)]
-            pred_nm = pred_nm.iloc[np.flatnonzero(~drop_mask)]
+            infer_ai = infer_ai.iloc[np.flatnonzero(~drop_mask)]
+            infer_nm = infer_nm.iloc[np.flatnonzero(~drop_mask)]
 
             # 24시간별로 성능 기록해서 그리기
             corr_list_ai = []
@@ -215,14 +219,14 @@ def select_targets_and_draw_various_plots(
                 )
             for i in range(len(cfg.infer_hour_decoded)):
                 obs_one_time = obs.filter(like=f"{i + 1:02d}")
-                pred_ai_one_time = pred_ai.filter(like=f"{i + 1:02d}")
-                pred_nm_one_time = pred_nm.filter(like=f"{i + 1:02d}")
+                infer_ai_one_time = infer_ai.filter(like=f"{i + 1:02d}")
+                infer_nm_one_time = infer_nm.filter(like=f"{i + 1:02d}")
 
                 score_ai = calculate_metrics_regression(
-                    obs=obs_one_time, infer=pred_ai_one_time
+                    obs=obs_one_time, infer=infer_ai_one_time
                 )
                 score_nm = calculate_metrics_regression(
-                    obs=obs_one_time, infer=pred_nm_one_time
+                    obs=obs_one_time, infer=infer_nm_one_time
                 )
 
                 corr_list_ai.append(score_ai["corr"])
@@ -230,7 +234,7 @@ def select_targets_and_draw_various_plots(
                 corr_list_nm.append(score_nm["corr"])
                 rmse_list_nm.append(score_nm["rmse"])
 
-            x = np.arange(len(pred_ai.columns))
+            x = np.arange(len(infer_ai.columns))
             x_ticks = x[::4]
             x_ticks = np.append(x_ticks, 23)
             xticklabels = [f"{i + 1}h" for i in x_ticks]
@@ -275,20 +279,22 @@ def select_targets_and_draw_various_plots(
             # 비교할 3가지 정보 추출
             df_one_feature = best_csv.filter(like=f"{cfg.infer_feature}")
             obs = df_one_feature.filter(like="obs")
-            pred_ai = df_one_feature.filter(like="infer")
+            infer_ai = df_one_feature.filter(like="infer")
 
-            # m to cm
-            if cfg.infer_feature == "riverHeight":
-                obs *= 100
-                pred_ai *= 100
+            # # m to cm
+            # if cfg.infer_feature == "riverHeight":
+            #     obs *= 100
+            #     infer_ai *= 100
 
             # nan제거
             bool1 = obs.isna().any(axis=1) if obs.ndim > 1 else obs.isna()
-            bool2 = pred_ai.isna().any(axis=1) if pred_ai.ndim > 1 else pred_ai.isna()
+            bool2 = (
+                infer_ai.isna().any(axis=1) if infer_ai.ndim > 1 else infer_ai.isna()
+            )
             drop_mask = bool1 | bool2
 
             obs = obs.iloc[np.flatnonzero(~drop_mask)]
-            pred_ai = pred_ai.iloc[np.flatnonzero(~drop_mask)]
+            infer_ai = infer_ai.iloc[np.flatnonzero(~drop_mask)]
 
             # 24시간별로 성능 기록해서 그리기
             corr_list_ai = []
@@ -301,19 +307,19 @@ def select_targets_and_draw_various_plots(
             for i in range(len(cfg.infer_hour_decoded)):
                 if "predict" in cfg.exp_name:
                     obs_one_time = obs.filter(like=f"{i + 1:02d}")
-                    pred_ai_one_time = pred_ai.filter(like=f"{i + 1:02d}")
+                    infer_ai_one_time = infer_ai.filter(like=f"{i + 1:02d}")
                 else:
                     obs_one_time = obs.filter(like=f"{i:02d}")
-                    pred_ai_one_time = pred_ai.filter(like=f"{i:02d}")
+                    infer_ai_one_time = infer_ai.filter(like=f"{i:02d}")
 
                 score_ai = calculate_metrics_regression(
-                    obs=obs_one_time, infer=pred_ai_one_time
+                    obs=obs_one_time, infer=infer_ai_one_time
                 )
 
                 corr_list_ai.append(score_ai["r2"])
                 rmse_list_ai.append(score_ai["rmse"])
 
-            x = np.arange(len(pred_ai.columns))
+            x = np.arange(len(infer_ai.columns))
             x_ticks = x[::4]
             x_ticks = np.append(x_ticks, 23)
             xticklabels = [f"{i + 1}h" for i in x_ticks]
@@ -372,22 +378,22 @@ def select_targets_and_draw_various_plots(
         best_csv_TOHT_to_plot,
     ]
 
-    if tide_pred is not None:
-        tide_pred_typhoon_to_plot = tide_pred.loc[intersection_typhoon, :]
-        tide_pred_meteo_to_plot = tide_pred.loc[intersection_meteo, :]
-        tide_pred_riverHeight_to_plot = tide_pred.loc[intersection_riverHeight, :]
-        tide_pred_TOHT_to_plot = tide_pred.loc[intersection_TOHT, :]
+    if tidePred is not None:
+        tidePred_typhoon_to_plot = tidePred.loc[intersection_typhoon, :]
+        tidePred_meteo_to_plot = tidePred.loc[intersection_meteo, :]
+        tidePred_riverHeight_to_plot = tidePred.loc[intersection_riverHeight, :]
+        tidePred_TOHT_to_plot = tidePred.loc[intersection_TOHT, :]
     else:
-        tide_pred_typhoon_to_plot = None
-        tide_pred_meteo_to_plot = None
-        tide_pred_riverHeight_to_plot = None
-        tide_pred_TOHT_to_plot = None
+        tidePred_typhoon_to_plot = None
+        tidePred_meteo_to_plot = None
+        tidePred_riverHeight_to_plot = None
+        tidePred_TOHT_to_plot = None
 
-    tide_preds = [
-        tide_pred_typhoon_to_plot,
-        tide_pred_meteo_to_plot,
-        tide_pred_riverHeight_to_plot,
-        tide_pred_TOHT_to_plot,
+    tidePreds = [
+        tidePred_typhoon_to_plot,
+        tidePred_meteo_to_plot,
+        tidePred_riverHeight_to_plot,
+        tidePred_TOHT_to_plot,
     ]
 
     if gt_TWH is not None:
@@ -467,7 +473,7 @@ def select_targets_and_draw_various_plots(
         #             )
 
         for best_csv_tmp, tidePred_tmp, gt_TWH_tmp, keyword in zip(
-            best_csvs, tide_preds, gt_TWHs, cfg.draw_target_keywords
+            best_csvs, tidePreds, gt_TWHs, cfg.draw_target_keywords
         ):
             if keyword == "riverHeight" and cfg.station != "Janghang":
                 continue
@@ -492,9 +498,9 @@ def select_targets_and_draw_various_plots(
             data_obs = pd.concat([input_ts, obs_ts], axis=1)
             data_infer = pd.concat([dummy_ts, infer_ts], axis=1)
 
-            if cfg.infer_feature in ["residual", "wh", "riverHeight"]:
-                data_obs *= 100
-                data_infer *= 100
+            # if cfg.infer_feature in ["residual", "wh", "riverHeight"]:
+            #     data_obs *= 100
+            #     data_infer *= 100
 
             x = np.arange(len(data_infer.columns))
             x_ticks = x[::3]
@@ -548,10 +554,10 @@ def select_targets_and_draw_various_plots(
 
         itsct1 = typhoon_pred.index.intersection(df_residual.index)
         gt_TWH_typhoon = gt_TWH_typhoon_to_plot.loc[itsct1]
-        residual_typhoon = tide_pred_typhoon_to_plot.loc[itsct1]
+        residual_typhoon = tidePred_typhoon_to_plot.loc[itsct1]
         TWHmodel_typhoon = (
             typhoon_pred.loc[itsct1].values
-            + tide_pred_typhoon_to_plot.loc[itsct1].values
+            + tidePred_typhoon_to_plot.loc[itsct1].values
         )
         TWH_MOHID_typhoon = df_residual.loc[itsct1, cfg.station]
 
@@ -561,9 +567,9 @@ def select_targets_and_draw_various_plots(
 
         itsct2 = meteo_pred.index.intersection(df_residual.index)
         gt_TWH_meteo = gt_TWH_meteo_to_plot.loc[itsct2]
-        residual_meteo = tide_pred_meteo_to_plot.loc[itsct2]
+        residual_meteo = tidePred_meteo_to_plot.loc[itsct2]
         TWHmodel_meteo = (
-            meteo_pred.loc[itsct2].values + tide_pred_meteo_to_plot.loc[itsct2].values
+            meteo_pred.loc[itsct2].values + tidePred_meteo_to_plot.loc[itsct2].values
         )
         TWH_MOHID_meteo = df_residual.loc[itsct2, cfg.station]
 
@@ -573,61 +579,46 @@ def select_targets_and_draw_various_plots(
 
         itsct3 = best_csv.index.intersection(df_residual.index)
         gt_TWH_all = gt_TWH.loc[itsct3]
-        residual_all = tide_pred.loc[itsct3]
-        TWHmodel_all = data_pred.loc[itsct3].values + tide_pred.loc[itsct3].values
+        residual_all = tidePred.loc[itsct3]
+        TWHmodel_all = data_pred.loc[itsct3].values + tidePred.loc[itsct3].values
         TWH_MOHID_all = df_residual.loc[itsct3, cfg.station]
 
         def get_rmse(obs=any, infer=any):
             return np.sqrt(np.mean((obs - infer) ** 2))
 
-        values1 = (
-            np.round(
-                [
-                    get_rmse(
-                        gt_TWH_typhoon.values.squeeze(),
-                        residual_typhoon.values.squeeze(),
-                    ),
-                    get_rmse(
-                        gt_TWH_meteo.values.squeeze(), residual_meteo.values.squeeze()
-                    ),
-                    get_rmse(
-                        gt_TWH_all.values.squeeze(), residual_all.values.squeeze()
-                    ),
-                ],
-                4,
-            )
-            * 100
+        values1 = np.round(
+            [
+                get_rmse(
+                    gt_TWH_typhoon.values.squeeze(),
+                    residual_typhoon.values.squeeze(),
+                ),
+                get_rmse(
+                    gt_TWH_meteo.values.squeeze(), residual_meteo.values.squeeze()
+                ),
+                get_rmse(gt_TWH_all.values.squeeze(), residual_all.values.squeeze()),
+            ],
+            4,
         )
-        values2 = (
-            np.round(
-                [
-                    get_rmse(
-                        gt_TWH_typhoon.values.squeeze(), TWHmodel_typhoon.squeeze()
-                    ),
-                    get_rmse(gt_TWH_meteo.values.squeeze(), TWHmodel_meteo.squeeze()),
-                    get_rmse(gt_TWH_all.values.squeeze(), TWHmodel_all.squeeze()),
-                ],
-                4,
-            )
-            * 100
+        values2 = np.round(
+            [
+                get_rmse(gt_TWH_typhoon.values.squeeze(), TWHmodel_typhoon.squeeze()),
+                get_rmse(gt_TWH_meteo.values.squeeze(), TWHmodel_meteo.squeeze()),
+                get_rmse(gt_TWH_all.values.squeeze(), TWHmodel_all.squeeze()),
+            ],
+            4,
         )
-        values3 = (
-            np.round(
-                [
-                    get_rmse(
-                        gt_TWH_typhoon.values.squeeze(),
-                        TWH_MOHID_typhoon.values.squeeze(),
-                    ),
-                    get_rmse(
-                        gt_TWH_meteo.values.squeeze(), TWH_MOHID_meteo.values.squeeze()
-                    ),
-                    get_rmse(
-                        gt_TWH_all.values.squeeze(), TWH_MOHID_all.values.squeeze()
-                    ),
-                ],
-                4,
-            )
-            * 100
+        values3 = np.round(
+            [
+                get_rmse(
+                    gt_TWH_typhoon.values.squeeze(),
+                    TWH_MOHID_typhoon.values.squeeze(),
+                ),
+                get_rmse(
+                    gt_TWH_meteo.values.squeeze(), TWH_MOHID_meteo.values.squeeze()
+                ),
+                get_rmse(gt_TWH_all.values.squeeze(), TWH_MOHID_all.values.squeeze()),
+            ],
+            4,
         )
 
         bar_graph_path = f"results/{cfg.exp_name}/metric_bargraph"
@@ -659,7 +650,7 @@ def select_targets_and_draw_various_plots(
         itsct = best_csv.index.intersection(gt_TWH.index)
         data_TWH_obs = gt_TWH.loc[itsct]
         data_TWH_pred = (
-            best_csv.loc[itsct].filter(like="infer") + tide_pred.loc[itsct].values
+            best_csv.loc[itsct].filter(like="infer") + tidePred.loc[itsct].values
         )
 
         itsct2 = data_TWH_obs.index.intersection(df_residual.index)
@@ -761,7 +752,7 @@ def visualize_using_log(
     # total wave height 정답값 (ground truth TWH) 같이 그려야하니 저장한 자료 불러오기
     # train 분석모드이건, test 분석모드이건, best_csv의 index에 해당하는 아이를 불러오면 됨.
     gt_TWH = None
-    tide_pred = None
+    tidePred = None
     if "reproduce" in cfg.exp_name:
         # reproduction task에서의 y 불러오기
         gt_TWH = joblib.load(cfg.processed_obs_Xy_path)["y_TWH"].reset_index()
@@ -794,15 +785,15 @@ def visualize_using_log(
         ), "같은 전처리 함수 결관데 인덱스가 다르다고 ?!"
 
         # 예측조위 인덱스 조정
-        tide_pred = pd.DataFrame(
+        tidePred = pd.DataFrame(
             index=y_residual.index,
             data=(gt_TWH.values - y_residual.values),
             columns=["tidePred_future00"],
         )
 
         if cfg.is_timeseries_forecast:
-            tide_pred = tide_pred[
-                tide_pred.columns.drop(list(tide_pred.filter(regex="00")))
+            tidePred = tidePred[
+                tidePred.columns.drop(list(tidePred.filter(regex="00")))
             ]
             gt_TWH = gt_TWH[gt_TWH.columns.drop(list(gt_TWH.filter(regex="00")))]
     else:
@@ -859,7 +850,7 @@ def visualize_using_log(
         # Model n_features_ is 98 and input n_features is 79
     else:
         # check test results of best model
-        best_csv_str = f"{study_path_to_date}/obs_pred_allCV_best_{cfg.site}.csv"
+        best_csv_str = f"{study_path_to_date}/obs_infer_allCV_best_{cfg.site}.csv"
         best_csv = pd.read_csv(best_csv_str)
 
         if best_csv.columns[0] == "Unnamed: 0":
@@ -889,7 +880,7 @@ def visualize_using_log(
     # FIXME: model output residual이 아니라 총수위로 계산하기!!
     # TODO: 왜?
     metrics_tidePred = calculate_metrics_regression(
-        obs=gt_TWH.loc[best_csv.index], infer=tide_pred.loc[best_csv.index]
+        obs=gt_TWH.loc[best_csv.index], infer=tidePred.loc[best_csv.index]
     )
 
     print(f"Metric of tide pred is {metrics_tidePred['rmse']: .4f}")
@@ -918,7 +909,7 @@ def visualize_using_log(
             meta,
             X_input,
             y_input,
-            tide_pred=tide_pred,
+            tidePred=tidePred,
             gt_TWH=gt_TWH,
         )
 
