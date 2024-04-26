@@ -516,6 +516,7 @@ def evaluate_DL_kfoldCV(
     # timeseries forecasting수행 transformer 실험해보면 될듯!
 
     # residual 과거자료랑, 다른 시계열관측자료를 covariate으로 넣는 시계열예측 모델 벤치마킹하기
+    torch.cuda.empty_cache()
 
     return None, None, None
 
@@ -572,7 +573,7 @@ def pipeline_ML_kfoldCV(
     scores_cv_list = []
     # iterate over split
     cv_idx = 0
-    for train_idx, valid_idx, test_idx in cv.split(X_obs, y_obs):
+    for train_idx, valid_idx, test_idx in cv.split_using_Xy(X_obs, y_obs):
         cv_idx += 1
 
         if cfg.is_regressor or ("xgb" in cfg.model_name):

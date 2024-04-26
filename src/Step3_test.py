@@ -8,7 +8,7 @@ import torch
 
 from pathlib import Path
 from omegaconf import OmegaConf
-from utils import DotDict, convert_infer_hours
+from utils import DotDict, apply_Scaler_timeSeries
 from utils_preprocess import (
     Custom_kfold_CV,
     preprocess_pipeline_HTY_columnWise_and_save,
@@ -39,7 +39,6 @@ def test_pipeline(cfg: OmegaConf) -> dict:
     training안하고 바로 inference하게 함.
     여기서는 일단 test
     """
-
     print(f"step3 data loading start")
     if cfg.test_with_GT:
         preprocess_pipeline_HTY_columnWise_and_save(cfg)
@@ -57,7 +56,7 @@ def test_pipeline(cfg: OmegaConf) -> dict:
     obs_infer_allCV = pd.DataFrame()
 
     if os.path.exists(cfg.processed_obs):
-        X, y = joblib.load(cfg.processed_obs)
+        X_obs, y_obs = joblib.load(cfg.processed_obs)
     else:
         preprocess_pipeline_HTY_columnWise_and_save(cfg)
 
@@ -66,35 +65,111 @@ def test_pipeline(cfg: OmegaConf) -> dict:
     for _, _, test_idx in cv.split_using_Xy(X, y):
         cv_idx += 1
 
-        transformer_stack = joblib.load(
-            f"{cfg.saved_train_path}/transformer_obs_cv{cv_idx}.h5",
-        )
-
-        _, _, test_loader, transformer_stack = get_dataLoader_and_obs_scaler(
-            options=options_dataloader,
-            X=X,
-            y=y,
-            num_workers=cfg.num_workers,
-            test_idx=test_idx,
-            is_train_mode=False,
-            transformer_before_or_None=transformer_stack,
-        )
-
-        cfg.default_params.update(cfg.fixed_params)
-        hparams = get_model_hparams(cfg.default_params, cfg, INPUT_NUM_FEAT)
-        model = get_estimator(cfg, hparams)
-
-        with open(f"{cfg.saved_train_path}/best_model.pt", "rb") as f:
-            checkpoint = torch.load(f, map_location=lambda storage, loc: storage)
-            model.load_state_dict(checkpoint["model"])
-        model = model.cuda()
-
-        if isinstance(y_df, pd.DataFrame):
-            y_te = y_df.iloc[test_idx]
+        if cfg.is_regressor or ("xgb" in cfg.model_name):
+            X_te = X_obs.iloc[test_idx].values
+            y_te = y_obs.iloc[test_idx].values
         else:
-            y_te = y_df[test_idx]
+            X_te = X_obs.iloc[test_idx]
+            y_te = y_obs.iloc[test_idx]
 
-        print(f"\n--------start evaluation of cv {cv_idx}--------")
+        # extra original test label with timestamp, label name informations
+        y_te_dummy = y_obs.iloc[test_idx]
+
+        # distribution conversion
+        # transform도 cv evaluation loop 안에서 진행해야 독립적으로 생성됨.
+        assert X_tr.ndim == 2, "only 2d obs data is considered for ml"
+
+        transformer_stack = []  # scaler, distribution transformer
+        if cfg.scaler_type is not None:
+            scaler_path = f"{cfg.scaler_save_path}/scaler_X_cv{cv_idx}.h5"
+            is_scaler_exist = os.path.exists(scaler_path)
+            assert is_scaler_exist, "scaler should be exist for test!"
+
+            fn_scale = joblib.load(scaler_path)
+
+            columns_X = list(X_obs.columns)
+            columns_y = list(y_obs.columns)
+
+            (fn_scale, X_te, y_te) = apply_Scaler_timeSeries(
+                cfg, X_te, columns_X, y_te, columns_y, given_scaler=fn_scale
+            )
+            transformer_stack.append(fn_scale)
+
+        # 전 step과의 차이를 입력/출력값으로 설정
+        if cfg.do_diff_input:
+            assert "reproduce" not in cfg.exp_name, "Non sensical experiment setting!"
+            idx = [
+                i
+                for i, item in enumerate(X_obs.filter(like="lag00").columns)
+                if cfg.infer_feature in item
+            ][0]
+
+            # y_tr_pad = np.pad(y_tr, ((0, 0), (1, 0)), constant_values=0)  # 위, 아래, 좌, 우
+            base_te = np.expand_dims(X_te[:, idx], axis=1)
+            y_te_pad = np.concatenate([base_te, y_te], axis=1)
+            y_te = np.diff(y_te_pad, axis=1)
+        else:
+            
+            ㅇㄴㅇㄹㄴ;ㅇ라ㅣㄴㅇㄹ;ㄴㅁㅇㄹ;ㄴㅇㄹㄴㅇ;ㅏㄴㅇㄹ
+            
+            ??? 여긴 왜 y_te를 고려ㅎ안한거지 ?
+
+
+
+            y_tr = y_tr.squeeze()
+            y_val = y_val.squeeze()
+
+        # typhoon 정보 나중에 합침. 시계열 처리 편할려고 빼놨으니
+        # 이 정보는 scaler적용이 안되야 하므로 scaler 작업 이후에 여기서 추가함.
+        typhoon_cols = [item for item in meta.keys() if "typhoon" in item]
+        for typhoon_col in typhoon_cols:
+            X_tr = np.append(
+                X_tr,
+                np.expand_dims(meta[typhoon_col].iloc[train_idx].values, axis=1),
+                axis=1,
+            )
+            X_val = np.append(
+                X_val,
+                np.expand_dims(meta[typhoon_col].iloc[valid_idx].values, axis=1),
+                axis=1,
+            )
+            X_te = np.append(
+                X_te,
+                np.expand_dims(meta[typhoon_col].iloc[test_idx].values, axis=1),
+                axis=1,
+            )
+
+            typhoon_info = pd.Series(
+                index=X_obs.index,
+                data=meta[typhoon_col].copy().values,
+                name=typhoon_col,
+            )  # returning-a-view-versus-a-copy warining없애려고 이짓 함...
+            X_obs = pd.concat([X_obs, typhoon_info], axis=1)
+
+        # fit 과정에 사용할 값들 적용
+        fit_params["sample_weight"] = class_weight[train_idx]
+        fit_params["eval_set"] = [(X_val, y_val)]
+        if not cfg.watch_validation_log_ml:
+            if cfg.model_name == "lgb":
+                fit_params["callbacks"] = [log_evaluation(-1)]
+            elif cfg.model_name == "xgb":
+                fit_params[f"verbose"] = False
+
+        # load model and try training from scratch!
+        if cfg.head_mechanism == "iterative":
+            model = load_iterative_ML(cfg.model_name, edited_params)
+
+        elif cfg.head_mechanism == "chain":
+            model = load_chain_ML(cfg.model_name, edited_params)
+
+        elif (
+            cfg.num_outputs > 1 or isinstance(cfg.infer_hour, str)
+        ) and cfg.head_mechanism == "once":
+            model = load_multioutput_ML(cfg.model_name, edited_params)
+
+        else:
+            model = get_estimator(cfg.model_name, edited_params)
+            # model = load_pipe(cfg.model_name, edited_params)
 
         if cfg.analyze_trainSet:
             # training이라도 제대로 됬는지 확인하기위해
@@ -150,17 +225,19 @@ def test_pipeline(cfg: OmegaConf) -> dict:
             infer_test = infer_test + nm_data_future.values
             obs = obs + nm_data_future.values
 
-        metrics_test = calculate_metrics_regression(y_te, infer_test_label)
+        # calculate metrics !!
+        scores = calculate_metrics_regression(obs=obs, infer=infer_test)
         df_debug, scores_cv_list, obs_infer_allCV = record_one_cv_score(
             cfg,
-            f"{cfg.station_code}_{cfg.infer_hour}H_cv{cv_idx}",
-            metrics_test,
-            pd.DataFrame(),
+            f"{cfg.station}_{cfg.infer_hour}H_cv{cv_idx}",
+            scores,
+            df_debug,
             scores_cv_list,
-            y_te,
-            infer_test_label,
+            y_te_dummy,
+            infer_test,
             obs_infer_allCV,
         )
+
 
     # k fold evaluation done. merge cross validation results.
     scores_dict = merge_all_cv_score(
@@ -204,7 +281,9 @@ if __name__ == "__main__":
             cfg_base.exp_name = "predict_" + cfg_base.exp_name
 
     if "reproduce" in cfg_base.exp_name:
-        assert not cfg_base.each_input_feature, "일단은 모든 4가지 input feature 쓰기로 함"
+        assert (
+            not cfg_base.each_input_feature
+        ), "일단은 모든 4가지 input feature 쓰기로 함"
         assert cfg_base.head_mechanism == "once", (
             "reproduce 과정은 N가지 특징으로 1가지 특징 예측하는건데, "
             + "iter / chain 방식으로는 불가능함 ! 즉 each model로 Nto1만 상식적인 구현"
@@ -258,7 +337,7 @@ if __name__ == "__main__":
             # FIXME: model index 찾아서 업데이트하기에는 test는 이미 모델 정해져있는걸 ?
             model_idx = cfg_base.models.index(i_var.model)
             cfg_model = model_cfgs_to_run[model_idx]
-            
+
             cfg = OmegaConf.merge(cfg, cfg_model)
             cfg.station_code = i_var.station
             cfg.infer_hour = i_var.infer_hour

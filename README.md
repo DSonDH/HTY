@@ -43,13 +43,19 @@ step 2. do trainig / tuning
 step 3. get final performance or visualize results
 
 ## TODOs
-  predict가 모든지점 모든 특징예측하는지 확인. 통영 무슨 특징 전에 빼먹었던거 같은데 확인
-  강수, 일사량 예측은 안하고 있음 
-  
+  * 논문들의 scaling 처리 방식에 대한 의문 : PatchTST 이슈에 질문 하나 남김
+    일단 PatchTST에서는 Standard scaler와 Instance Normalization (RevIN layer를 활용)을 모두 수행함. Standard scaling은 global한 특성을 조절하는 것 같고, instance norm은 지역적인 특성을 조절하는 것 같다는 의견이 있는데 .. 그게 맞는 설명인가? 
+    근데 loss 계산시에는 instance norm inverse적용은 되는데, standard scaler inverse scaling이 적용이 안되는 것 같음. 이건 맞는 상황같고,  
+    metric 계산할 때는 standard scaler inverse scaling해야하는 것 아닌가? output predict하는 것에도 standard scaler inverse scaling 안했길래 질문 남김!
+
+  * dataset size 관련 논문 조사
+    Are_Transformers_Effective_for_Time_Series_Forecasting, Ailing Zeng et al.에서 한 실험에 따르면, 데이터셋 규모가 작아으면 성능이 더 좋은 경우도 있다고 함! 무작정 데이터가 많을수록 좋은거는 아닌 듯 함.  
+ 
   Step3 테스트 수정후, step4과정 고치고, ML모델 잘 나오는지 확인하고
   Step5: 결과 가시화 / 분석용 코드도 돌아가는지 확인, refactoring
   -> DL모델 디자인하기
 
+  * 현재 강수, 일사량 예측은 안하고 있었는데, 올해는 만들자. 만들지 않는 논리가 빈약함.
   * 파고, 해수위 다 cm단위로!
   * 모델결과를 나타내는 pred -> infer로
   * 예측조위 tide_pred -> tidePred

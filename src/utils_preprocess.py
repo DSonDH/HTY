@@ -639,7 +639,7 @@ class Custom_kfold_CV:
         # the percentage of samples for each class as much as possible
         # given the constraint of non-overlapping groups between splits.
 
-    def split(
+    def split_using_Xy(
         self, X: Union[np.ndarray, dict], y: pd.DataFrame
     ) -> Generator[np.ndarray, np.ndarray, np.ndarray]:
         """Drop nan values and get index of each split
