@@ -74,9 +74,9 @@ for station in cfg.stations:
         # 항별로 예외가 있어서 itertool에서 빼냄
         cfg.station = station
         cfg.infer_hour = infer_hour
-        
+
         cfg.processed_obs_Xy_path = (
-            f"data/processed/{station}_{cfg.data_obs_suffix}_removeit.pkl"  # FIXME:!!!!!!!
+            f"data/processed/{station}_{cfg.data_obs_suffix}.pkl"
         )
 
         if "reproduce" in cfg.exp_name or cfg.infer_feature == "residual":

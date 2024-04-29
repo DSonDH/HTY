@@ -1113,9 +1113,8 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
     )
 
     if 0 not in infer_hours:
-        y_dummy.loc[idx_original[-1]] = (
-            np.nan
-        )  # 현재 정보가 없으면, 마지막 인덱스 자료는 따로 처리해야함.
+        y_dummy.loc[idx_original[-1]] = np.nan
+    # 현재 정보가 없으면, 마지막 인덱스 자료는 따로 처리해야함.
     # 마지막 인덱스 외에도, lagging시간보다 더 길게 결측이 연속되면 새로만들어진 y_dummy
     # 에 자료가 없게된다. 이럴경우는 미리 이런 인덱스 찾아서 예외처리 해도되고,
     # 그냥 나중에 결과적으로 나오는 인덱스를 예외처리해도 됨.
@@ -1201,16 +1200,21 @@ def get_TWHfuture_and_RESfuture(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
         y_res = y_res.iloc[:, ::-1]
 
     # outlier qc
-    outlier_value_based = y_residual[y_residual.residual > 2].index
+    outlier_value_based = y_residual[
+        y_residual.residual > 2 * cfg.residual_outlier_threshold
+    ].index
     x.loc[outlier_value_based] = np.nan
     y_TWH.loc[outlier_value_based] = np.nan
     y_res.loc[outlier_value_based] = np.nan
 
     # diff 연산도 시간 빈거 있으면 엉뚱한 시간끼리 연산한 값 나옴 !!
     print(
-        "tide residual outlier check : ", y_res[np.abs(y_res.diff().values) > 1].index
+        "tide residual outlier check : ",
+        y_res[np.abs(y_res.diff().values) > cfg.residual_outlier_threshold].index,
     )
-    mask = list(y_res[np.abs(y_res.diff().values) > 1].index)
+    mask = list(
+        y_res[np.abs(y_res.diff().values) > cfg.residual_outlier_threshold].index
+    )
     mask2 = DATES_QC_RESIDUAL[cfg.station]
     mask.extend(pd.to_datetime(mask2))
     x.loc[mask] = np.nan

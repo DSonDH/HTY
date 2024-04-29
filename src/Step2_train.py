@@ -82,6 +82,9 @@ def run_and_save_result(
     # 클래스로 만들던, lambda를 쓰던 해야함. 난 람다함수 씀.
 
     # save best params and best metrics
+    
+    # 실제 실험 당시 configure 저장
+    OmegaConf.save(cfg, f"{cfg.log_path}/used_params.yaml")
     OmegaConf.save(
         study.best_params,
         f"{cfg.log_path}/best_params_{cfg.site}.yaml",
@@ -97,7 +100,6 @@ def run_and_save_result(
             f"{cfg.log_path}/{study.best_trial.number}/best_model_{cfg.site}.pt",
             f"{cfg.log_path}/best_model_{cfg.site}.pt",
         )
-
 
 """HTY training code for prediction and reproduction using Optuna.
 
@@ -198,8 +200,7 @@ for station in cfg_base.stations:
         cfg.model_name = i_var.model
         cfg.infer_hour = i_var.infer_hour
         cfg.processed_obs_Xy_path = (
-            f"data/processed/{station}_{cfg.data_obs_suffix}"
-            + f"_removeit.pkl"  # FIXME:!!!!!!!
+            cfg.processed_obs_Xy_path + f"/{station}_{cfg.data_obs_suffix}.pkl"
         )
 
         cfg.run_mode = run_mode
@@ -270,7 +271,7 @@ if "infer" in cfg_base.exp_name and "Janghang" in cfg_base.stations:
     cfg.station = "Janghang"
     cfg.infer_feature = "riverHeight"
     cfg.processed_obs_Xy_path = (
-        f"data/processed/{cfg.station}_{cfg.data_obs_suffix}.pkl"
+        cfg.processed_obs_Xy_path + f"/{cfg.station}_{cfg.data_obs_suffix}.pkl"
     )
     run_mode = "singlerun" if cfg.is_singlerun else "multirun"
     if cfg_base.on_debug:

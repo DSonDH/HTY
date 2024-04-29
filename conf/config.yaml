@@ -1,6 +1,6 @@
 is_singlerun: false
-# exp_name: predict_refactoring  # predict / reproduce / obsNMresidual
-exp_name: step4_weightThresh30_removeit  # predict / reproduce / obsNMresidual / obsNM
+exp_name: predict_HeadOnce_noWP_weightThresh30  # predict / reproduce / obsNMresidual
+# exp_name: step4_weightThresh30_removeit  # predict / reproduce / obsNMresidual / obsNM
 # exp_name: step4_weightThresh30_replaceObs2NM  # predict / reproduce / obsNMresidual / obsNM
 
 # FIXME: experiment name
@@ -35,7 +35,7 @@ check_feature_importance: false
 # ============== iteration lists
 # 항별로 infer_features에 예외가 생겨서 station는 따로 for loop 돌림
 for_loop_items: [infer_features, models, infer_hours]
-stations: [Incheon, Tongyeong, Janghang, ]  # FIXME:
+stations: [Tongyeong, Janghang, Incheon, ]  # FIXME:
 infer_features: [ap, ws, wh , residual, ] # ap, ws, wh , residual  # wp, 
 input_features: [ap, ws, wh , residual, rain, solarRadiation, riverHeight]
 input_feature_kor: [기압, 풍속, 파고, 조위잔차, 강수량, 일사량, 강수위]
@@ -51,6 +51,7 @@ infer_hours: [range(1_24_1)] # 0 / range(1_24_1)  # main에서 고치도록 함
 # 그리고 어차피 range에서 1,3,6뽑아 쓸수 있으니까 !
 # [0, 1, 3, 6], 0 for classification
 # ============== 
+residual_outlier_threshold: 100 (100cm 이상은 outlier로 처리)
 is_regressor: true
 num_class: 1 
 num_outputs: 1 # chain, iter모드에서 multi-output이면 1초과
