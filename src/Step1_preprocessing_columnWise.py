@@ -1,18 +1,10 @@
 import os
 import sys
-import joblib
 import argparse
 import pandas as pd
 
-sys.path.append("/home/sdh/HTY")
 from omegaconf import OmegaConf
-from utils import get_multiColName_from_sinlgeCol
-from utils_preprocess import (
-    get_typhoon_information,
-    get_Xlag_Xfuture_after_reading_obs,
-    get_TWHfuture_and_RESfuture,
-    get_RESlag,
-)
+
 
 """read all related raw csvs -> qc -> save the pd.DataFrame
 일단은 방법1으로 과업 진행함 .. 방법2는 index중복처리가 헬이더라

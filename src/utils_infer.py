@@ -27,17 +27,28 @@ def pipeline_test_kfoldCV(
     model: object = None,
 ) -> tuple:
     """ """
-    print(f"step3 data loading start")
-    if cfg.test_with_GT:
-        preprocess_pipeline_HTY_columnWise_and_save(cfg)
-    else:
-        assert False, "Write your elegant code here!"
-
     assert (
         X_obs is not None and y_obs is not None and cv is not None and model is not None
     ), "data X & y, cv object and a trained model should not be None!"
 
-    """kfold cv evaluation start"""
+    assert X_obs.dtypes.value_counts().size > 0, "No any feature is remained !"
+    try:
+        assert ~np.isnan(X_obs).any(), "nan wasn't removed in X_obs!"
+        assert ~np.isnan(y_obs).any(), "nan wasn't removed in y_obs!"
+    except:
+        assert pd.isnull(X_obs).any().sum() == 0, "nan wasn't removed in X_obs!"
+        assert pd.isnull(y_obs).any().sum() == 0, "nan wasn't removed in y_obs!"
+
+    # filter X_obs
+    column_select = []
+    for col in X_obs.columns:
+        for item in cfg.input_features:
+            if item in col:
+                column_select.append(col)
+                break
+    X_obs = X_obs[column_select]
+
+    # kfold cv evaluation start
     scores_cv_list = []
     obs_infer_allCV = pd.DataFrame()
     cv_idx = 0
@@ -77,9 +88,16 @@ def pipeline_test_kfoldCV(
             columns_X = list(X_obs.columns)
             columns_y = list(y_obs.columns)
 
-            (fn_scale, X_te, y_te) = apply_Scaler_timeSeries(
-                cfg, X_te, columns_X, y_te, columns_y, given_scaler=fn_scale
+            (fn_scale, X_tr, y_tr) = apply_Scaler_timeSeries(
+                cfg, X_tr, columns_X, y_tr, columns_y, given_scaler=fn_scale
             )
+            (fn_scale, X_val, y_val) = apply_Scaler_timeSeries(
+                cfg, X_val, columns_X, y_val, columns_y, given_scaler=fn_scale
+            )
+            if not cfg.analyze_trainSet:
+                (fn_scale, X_te, y_te) = apply_Scaler_timeSeries(
+                    cfg, X_te, columns_X, y_te, columns_y, given_scaler=fn_scale
+                )
             transformer_stack.append(fn_scale)
 
         # 전 step과의 차이를 입력/출력값으로 설정
@@ -139,12 +157,6 @@ def pipeline_test_kfoldCV(
             if cfg.do_diff_input:
                 base_te = np.concatenate([base_tr, base_val], axis=0)
         else:
-
-            FIXME:TODO:``
-            feature 13개가 차이난다는 것은 lagging 변수들 통째로 하나가 빈다는 얘긴거 같은데
-            그게 맞나 ... ?? 아니면 모델이 잘못된건가 전처리가 잘못된건가 ... ??
-
-
             infer_test = model.predict(X_te)
 
         # test result sanity check

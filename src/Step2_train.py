@@ -126,7 +126,7 @@ if "obsNMresidual" in cfg_base.exp_name:
 # 2024년도에는 딥러닝도 포함해서 돌릴것임
 if "DL" in cfg_base.exp_name: 
     cfg_base.is_deeplearning = True
-    if "predict" not in cfg.exp_name:
+    if "predict" not in cfg_base.exp_name:
         cfg_base.exp_name = "predict_" + cfg_base.exp_name
 
 if "reproduce" in cfg_base.exp_name:
@@ -242,7 +242,6 @@ for station in cfg_base.stations:
                 + f"{cfg.run_mode}/{str_YMD}/{str_HMS}"
             )
             cfg.log_path = log_path
-            cfg.scaler_save_path = f"{cfg.log_path}"
 
             study_name = (
                 f"./outputs/log_{cfg_base.exp_name}/"
@@ -257,7 +256,7 @@ for station in cfg_base.stations:
             run_and_save_result(cfg, study_name)
 
 # 예외처리 : 장항 강수위
-if "infer" in cfg_base.exp_name and "Janghang" in cfg_base.stations:
+if "predict" in cfg_base.exp_name and "Janghang" in cfg_base.stations:
     # run riverheight trainnig.
     # site의 정의가 KMA가 아니라 river관측소 2군데로 바뀜
     # FIXME 아래는 아직은 고정값으므로 하드코딩
@@ -308,7 +307,6 @@ if "infer" in cfg_base.exp_name and "Janghang" in cfg_base.stations:
             + f"{cfg.run_mode}/{str_YMD}/{str_HMS}"
         )
         cfg.log_path = log_path
-        cfg.scaler_save_path = f"{cfg.log_path}"
 
         study_name = (
             f"./outputs/log_{cfg.exp_name}/" f"study_{cfg.exp_name}_{cfg.run_mode}.db"

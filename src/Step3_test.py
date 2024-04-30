@@ -137,21 +137,27 @@ if __name__ == "__main__":
 
                 print(f"\n\n{'=' * 20} Step3: Test {'=' * 20}")
                 print(f"exp_name : {cfg.exp_name}")
+                print(f"station : {cfg.station}")
                 for k, v in i_var.items():
                     print(f"{k} : {v}")
+                print(f"site : {site}")
                 print(f"{'=' * 54}")
 
                 log_path = f"{str(best_params_yaml[0].parent)}"
                 cfg.log_path = log_path
 
                 # load datasets
-                X_obs, y_obs, cv, meta = preprocess_obs_data(cfg)
+                # TODO 추후 정답 없이 예측하는 코드도 작성하면 좋을듯!
+                if not cfg.test_with_GT:
+                    assert False, "Write your elegant code here!"
+                else:
+                    X_obs, y_obs, cv, meta = preprocess_obs_data(cfg)
 
                 # load trained model
                 model = joblib.load(f"{cfg.log_path}/model_{cfg.site}.h5")
 
                 df_debug = pd.DataFrame()
-                scores_dict = pipeline_test_kfoldCV(
+                df_debug, scores_dict, obs_infer_allCV, model = pipeline_test_kfoldCV(
                     cfg, X_obs, y_obs, meta, cv, df_debug, model
                 )
 

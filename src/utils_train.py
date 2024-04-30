@@ -88,8 +88,8 @@ def get_train_result(cfg: OmegaConf, study_path_to_date: str):
     X_obs, y_obs, cv, meta = preprocess_obs_data(cfg)
     df_debug = pd.DataFrame()
 
-    if cfg.scaler_save_path is None:
-        cfg.scaler_save_path = f"{study_path_to_date}"
+    if cfg.log_path is None:
+        cfg.log_path = f"{study_path_to_date}"
 
     if cfg.refit:
         """FIXME 재학습을 위한 코드. split이 랜덤하므로, 이걸로 성능이 살짝 달라질 수 있음.
@@ -603,7 +603,7 @@ def pipeline_ML_kfoldCV(
 
         transformer_stack = []  # scaler, distribution transformer
         if cfg.scaler_type is not None:
-            scaler_path = f"{cfg.scaler_save_path}/scaler_X_cv{cv_idx}.h5"
+            scaler_path = f"{cfg.log_path}/scaler_X_cv{cv_idx}.h5"
             is_scaler_exist = os.path.exists(scaler_path)
 
             if is_scaler_exist:
@@ -822,7 +822,8 @@ def pipeline_ML_kfoldCV(
             obs_infer_allCV,
         )
 
-        if scores["mae"] >= 5.0:
+        # kfold를 중단할 뿐, 1fold였으면 큰 상관없음
+        if scores["mae"] >= 100.0:
             print("performance not good !! do ML early stop !!")
             break
 
