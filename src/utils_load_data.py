@@ -39,13 +39,6 @@ def record_nan_duration_time(df: pd.DataFrame) -> list:
     return result
 
 
-def get_linear_regression_model(X: list, y: list) -> object:
-    """get linear regression fitted model"""
-    regressor = linear_model.LinearRegression()
-    regressor.fit(X, y)
-    return regressor
-
-
 def load_and_filter_y(cfg: OmegaConf):
     if "reproduce" in cfg.exp_name:
         _y = joblib.load(cfg.processed_obs_Xy_path)["y_residual"]

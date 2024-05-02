@@ -133,12 +133,8 @@ def calculate_metrics_regression(
     return result_dict
 
 
-def record_one_cv_score(
+def record_obs_infer_allCV(
     cfg: OmegaConf,
-    name: str,
-    scores: dict,
-    df_debug: pd.DataFrame,
-    scores_cv_list: list,
     y_te: Union[pd.Series, pd.DataFrame],
     test_infer_outputs: np.ndarray,
     obs_infer_allCV: pd.DataFrame,
@@ -146,15 +142,6 @@ def record_one_cv_score(
     """k-fold cv evaluation cv별 성능 기록 함수. 성능, obs-infer pair 기록
     debug 정보 station_{infer_hour}H_cv{cv_idx}" 이름 뒤에 기록함
     """
-    for_debug_record = {"name": name}
-    for_debug_record.update(scores)
-
-    df_debug = pd.concat(
-        [df_debug, pd.DataFrame([for_debug_record])], ignore_index=True
-    )
-
-    # cv 별 성능 모아서 나중에 합침
-    scores_cv_list.append(scores)
 
     # 실제 정답, 예측 라벨 기록
     if y_te.ndim > 1:
@@ -189,10 +176,10 @@ def record_one_cv_score(
         y_te.columns
     ), "obs, infer information was not recorded !"
 
-    return df_debug, scores_cv_list, obs_infer_allCV
+    return obs_infer_allCV
 
 
-def merge_all_cv_score(
+def merge_scores_allCV(
     metric_names: list, scores_3cv_list: list, cfg: OmegaConf
 ) -> dict:
     """k-fold cv evaluation 마무리 함수. 모든 cv별 성능 합침
@@ -207,7 +194,6 @@ def merge_all_cv_score(
             scores_dict[metric] = int(sum(values))
         elif metric in cfg.metrics["rgrs"]:
 
-            
             scores_dict[metric] = float(
                 np.mean(values).round(cfg.metrics.rgrs_decimal_limit)
             )  # hard coding 하긴 함...

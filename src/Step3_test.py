@@ -9,6 +9,11 @@ from pathlib import Path
 from omegaconf import OmegaConf
 from utils_infer import pipeline_test_kfoldCV
 from utils_preprocess import preprocess_obs_data
+from utils_metrics import (
+    merge_scores_allCV,
+    record_obs_infer_allCV,
+    calculate_metrics_regression,
+)
 
 
 if __name__ == "__main__":
@@ -157,8 +162,30 @@ if __name__ == "__main__":
                 model = joblib.load(f"{cfg.log_path}/model_{cfg.site}.h5")
 
                 df_debug = pd.DataFrame()
-                df_debug, scores_dict, obs_infer_allCV, model = pipeline_test_kfoldCV(
+                obs_infer_allCV = pipeline_test_kfoldCV(
                     cfg, X_obs, y_obs, meta, cv, df_debug, model
                 )
 
-                print(scores_dict)
+                # TODO: if test with GT: calculate scores
+                scores_cv_list = []
+                for cv_idx in range(1, cfg.n_splits + 1):
+                    
+                    #FIXME: GT가 있는 과정이라는 가정하에만!! 아니면 어떤 행동을 할까?
+
+                    # update obs_infer_allCV
+                    obs = obs_infer_allCV.fileter(like="obs")
+                    infer_test = obs_infer_allCV.filter(like="infer")
+                    scores = calculate_metrics_regression(obs=obs, infer=infer_test)
+
+                    # update df_debug
+                    for_debug_record = {"name": f"{cfg.station}_{cfg.infer_hour}H_cv{cv_idx}"}
+                    for_debug_record.update(scores)
+                    df_debug = pd.concat(
+                        [df_debug, pd.DataFrame([for_debug_record])], ignore_index=True
+                    )
+
+                    # cv 별 성능 모아서 나중에 합침
+                    scores_cv_list.append(scores)
+                    print(scores)
+
+                # FIXME: scores_cv_list, df_debug, obs_infer_allCV 저장

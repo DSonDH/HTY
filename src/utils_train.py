@@ -25,8 +25,8 @@ from model.load_model import (
 )
 from utils_metrics import (
     calculate_metrics_regression,
-    record_one_cv_score,
-    merge_all_cv_score,
+    record_obs_infer_allCV,
+    merge_scores_allCV,
     is_improved_score,
 )
 
@@ -390,15 +390,14 @@ def _main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
         cfg.params_save_dir = f"{cfg.log_path}/{trial_number}"
 
     # run 3fold training, evaluation code
-    df_debug = pd.DataFrame()
     print("custom cv start")
     if cfg.model_name in cfg.dl_or_ml["ml"]:
         df_debug, scores_dict, obs_infer_allCV, best_model = pipeline_ML_kfoldCV(
-            cfg, trial, X_obs, y_obs, meta, cv, df_debug
+            cfg, trial, X_obs, y_obs, meta, cv, pd.DataFrame()
         )
     elif cfg.model_name in cfg.dl_or_ml["dl"]:
-        df_debug, scores_dict, obs_infer_allCV = evaluate_DL_kfoldCV(
-            cfg, trial, X_obs, y_obs, meta, cv, df_debug
+        df_debug, scores_dict, obs_infer_allCV = pipeline_DL_kfoldCV(
+            cfg, trial, X_obs, y_obs, meta, cv, pd.DataFrame()
         )
     else:
         assert False, (
@@ -490,7 +489,7 @@ def get_class_weight(cfg: OmegaConf, y_obs: pd.DataFrame) -> np.ndarray:
     return class_weight
 
 
-def evaluate_DL_kfoldCV(
+def pipeline_DL_kfoldCV(
     cfg: OmegaConf,
     trial: optuna.trial._trial.Trial,
     X_obs: Union[pd.DataFrame, None],
@@ -532,19 +531,29 @@ def pipeline_ML_kfoldCV(
     trained_model: object = None,
 ) -> tuple:
     """
+    Kfold cross validation을 수행하는 함수
+    * Supervised learning으로, train set, validation set, test set 모두 
+    * X와 y가 있다는 가정하에 구현한 코드임
+
     외부에서 불러온 X_obs, y_obs, cv를 이용해 kfold cross validation을 수행하고,
     성능을 평가하여 kfold cv를 수행하는 함수
     ML모델은 2차원 입력자료를 받는 것으로 가정함
     DL모델은 2차원 또는 3차원인데, HTY에서는 3차원을 가정함
     """
-    if X_obs is not None:
-        assert X_obs.dtypes.value_counts().size > 0, "No any feature is remained !"
-        try:
-            assert ~np.isnan(X_obs).any(), "nan wasn't removed in X_obs!"
-            assert ~np.isnan(y_obs).any(), "nan wasn't removed in y_obs!"
-        except:
-            assert pd.isnull(X_obs).any().sum() == 0, "nan wasn't removed in X_obs!"
-            assert pd.isnull(y_obs).any().sum() == 0, "nan wasn't removed in y_obs!"
+    assert (
+        X_obs is not None
+        and y_obs is not None
+        and cv is not None
+        and model is not None
+    ), "data X & y, cv object and a trained model should not be None!"
+
+    assert X_obs.dtypes.value_counts().size > 0, "No any feature is remained !"
+    try:
+        assert ~np.isnan(X_obs).any(), "nan wasn't removed in X_obs!"
+        assert ~np.isnan(y_obs).any(), "nan wasn't removed in y_obs!"
+    except:
+        assert pd.isnull(X_obs).any().sum() == 0, "nan wasn't removed in X_obs!"
+        assert pd.isnull(y_obs).any().sum() == 0, "nan wasn't removed in y_obs!"
 
     # filter X_obs
     column_select = []
@@ -713,36 +722,6 @@ def pipeline_ML_kfoldCV(
 
         # multi-output은 단순히 output별로 모델 만들어 한번에 가지고 있다가 병렬처리하는 개념임
         try:
-            # """ TODO 민기씨 자료전달 코드
-            # X_trVal = np.concatenate([X_tr, X_val], axis=0)
-            # y_trVal = y_obs.iloc[np.concatenate([train_idx, valid_idx])]
-
-            # for tc in typhoon_cols:
-            #     cols = X_obs.columns[:-1].append(pd.Index([tc]))
-
-            # df_XtrVal = pd.DataFrame(index=y_trVal.index, columns=cols)
-            # df_XtrVal[:] = X_trVal
-            # mode = "predict" if "predict" in cfg.exp_name else "reproduce"
-            # joblib.dump(
-            #     {
-            #         "x": df_XtrVal,
-            #         "y": y_trVal,
-            #     },
-            #     f"data/processed/step2_meta/{mode}_{cfg.station}_{cfg.site}_XYTrainVal.pkl",
-            # )
-
-            # df_Xte = pd.DataFrame(index=y_te_dummy.index, columns=cols)
-            # df_Xte[:] = X_te
-
-            # joblib.dump(
-            #     {
-            #         "x": df_Xte,
-            #         "y": y_te_dummy,
-            #     },
-            #     f"data/processed/step2_meta/{mode}_{cfg.station}_{cfg.site}_XYTest.pkl",
-            # )
-            # return df_debug, {cfg.best_criteria: 0}, obs_infer_allCV, model
-            # """
             model.fit(X_tr, y_tr, **fit_params)
         except:
             # error message
@@ -754,6 +733,9 @@ def pipeline_ML_kfoldCV(
 
         if cfg.check_feature_importance:
             record_feature_importance(cfg, X_obs, model, typhoon_cols)
+
+        # TODO:FIXME: 이 아래를 아예 Step3에서 구현한걸 가져와서 쓸..까?
+        # 코드는 간단해지겠지만, 성능이 좀 이상할 수 있음. 일단 검토해보기!
 
         if cfg.analyze_trainSet:
             # training이라도 제대로 됬는지 확인하기위해
@@ -809,17 +791,20 @@ def pipeline_ML_kfoldCV(
             infer_test = infer_test + nm_data_future.values
             obs = obs + nm_data_future.values
 
-        # calculate metrics !!
+        # calculate metrics of one CV
+        # 학습과정에서는 GT가 있는 학습이라는 가정하에 돌아감!
         scores = calculate_metrics_regression(obs=obs, infer=infer_test)
-        df_debug, scores_cv_list, obs_infer_allCV = record_one_cv_score(
-            cfg,
-            f"{cfg.station}_{cfg.infer_hour}H_cv{cv_idx}",
-            scores,
-            df_debug,
-            scores_cv_list,
-            y_te_dummy,
-            infer_test,
-            obs_infer_allCV,
+        scores_cv_list.append(scores)
+
+        # update df_debug of one CV
+        for_debug_record = {"name": f"{cfg.station}_{cfg.infer_hour}H_cv{cv_idx}"}
+        for_debug_record.update(scores)
+        df_debug = pd.concat(
+            [df_debug, pd.DataFrame([for_debug_record])], ignore_index=True
+        )
+
+        obs_infer_allCV = record_obs_infer_allCV(
+            cfg, y_te_dummy, infer_test, obs_infer_allCV
         )
 
         # kfold를 중단할 뿐, 1fold였으면 큰 상관없음
@@ -828,7 +813,7 @@ def pipeline_ML_kfoldCV(
             break
 
     # k fold evaluation done. merge cross validation results.
-    scores_dict = merge_all_cv_score(list(scores.keys()), scores_cv_list, cfg)
+    scores_allCV_dict = merge_scores_allCV(list(scores.keys()), scores_cv_list, cfg)
 
     # 조금 지저분하긴한데, 이렇게 쓰는게 함수 재활용 측면에서 좋음
-    return df_debug, scores_dict, obs_infer_allCV, model
+    return df_debug, scores_allCV_dict, obs_infer_allCV, model

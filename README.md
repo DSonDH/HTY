@@ -43,10 +43,9 @@ step 2. do trainig / tuning
 step 3. get final performance or visualize results
 
 ## TODOs
-  * 논문들의 scaling 처리 방식에 대한 의문 : PatchTST 이슈에 질문 하나 남김
-    일단 PatchTST에서는 Standard scaler와 Instance Normalization (RevIN layer를 활용)을 모두 수행함. Standard scaling은 global한 특성을 조절하는 것 같고, instance norm은 지역적인 특성을 조절하는 것 같다는 의견이 있는데 .. 그게 맞는 설명인가? 
-    근데 loss 계산시에는 instance norm inverse적용은 되는데, standard scaler inverse scaling이 적용이 안되는 것 같음. 이건 맞는 상황같고,  
-    metric 계산할 때는 standard scaler inverse scaling해야하는 것 아닌가? output predict하는 것에도 standard scaler inverse scaling 안했길래 질문 남김!
+  * kfold_cv_train, kfold_cv_tset코드를 비교해서 비슷한 부분을 묶을 수 있는지 검토
+  * Step2, Step3, Step4까지의 과정에서 관련 코드부분을 수정해야함
+  * 
 
   * dataset size 관련 논문 조사
     Are_Transformers_Effective_for_Time_Series_Forecasting, Ailing Zeng et al.에서 한 실험에 따르면, 데이터셋 규모가 작아으면 성능이 더 좋은 경우도 있다고 함! 무작정 데이터가 많을수록 좋은거는 아닌 듯 함.  

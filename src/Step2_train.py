@@ -82,7 +82,7 @@ def run_and_save_result(
     # 클래스로 만들던, lambda를 쓰던 해야함. 난 람다함수 씀.
 
     # save best params and best metrics
-    
+
     # 실제 실험 당시 configure 저장
     OmegaConf.save(cfg, f"{cfg.log_path}/used_params.yaml")
     OmegaConf.save(
@@ -100,6 +100,7 @@ def run_and_save_result(
             f"{cfg.log_path}/{study.best_trial.number}/best_model_{cfg.site}.pt",
             f"{cfg.log_path}/best_model_{cfg.site}.pt",
         )
+
 
 """HTY training code for prediction and reproduction using Optuna.
 
@@ -123,13 +124,12 @@ if "obsNMresidual" in cfg_base.exp_name:
     assert "predict" in cfg_base.exp_name, "obsNMresidual is only for predict task!"
     cfg_base.weight_style = "noWeight"
 
-# 2024년도에는 딥러닝도 포함해서 돌릴것임
-if "DL" in cfg_base.exp_name: 
+# 2024년도에는 딥러닝도 포함해서 돌릴것임: pred + reproduce하지 않고 바로 총해수위 예측할것임
+if "DL" in cfg_base.exp_name:
     cfg_base.is_deeplearning = True
-    if "predict" not in cfg_base.exp_name:
-        cfg_base.exp_name = "predict_" + cfg_base.exp_name
+    # modify here if additional default config setting is needed
 
-if "reproduce" in cfg_base.exp_name:
+elif "reproduce" in cfg_base.exp_name:
     assert not cfg_base.each_input_feature, "일단은 모든 4가지 input feature 쓰기로 함"
     assert cfg_base.head_mechanism == "once", (
         "reproduce 과정은 N가지 특징으로 1가지 특징 예측하는건데, "
@@ -141,7 +141,6 @@ if "reproduce" in cfg_base.exp_name:
     cfg_base.do_diff_input = False
     cfg_base.y_keyword = "residual"
     cfg_base.data_obs_suffix += "_reproduce"
-
 else:  # prediction
     cfg_base.infer_hours = ["range(1_24_1)"]
     cfg_base.infer_features = ["ap", "wh", "ws", "residual"]

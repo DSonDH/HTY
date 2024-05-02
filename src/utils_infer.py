@@ -6,38 +6,42 @@ import numpy as np
 from omegaconf import OmegaConf
 from sklearn import linear_model
 from utils import apply_Scaler_timeSeries, apply_inverse_transform_each_feature
-from utils_preprocess import (
-    Custom_kfold_CV,
-    preprocess_pipeline_HTY_columnWise_and_save,
-)
-from utils_metrics import (
-    merge_all_cv_score,
-    record_one_cv_score,
-    calculate_metrics_regression,
-)
+from utils_preprocess import Custom_kfold_CV
 
 
 def pipeline_test_kfoldCV(
     cfg: OmegaConf,
     X_obs: pd.DataFrame,
-    y_obs: pd.DataFrame,
+    y_obs_or_None: pd.DataFrame,
     meta: dict,
     cv: Custom_kfold_CV,
     df_debug: pd.DataFrame,
     model: object = None,
 ) -> tuple:
-    """ """
+    """
+    input: test inputs (original scale), and a trained model
+    split train, validation, test set
+    apply scaler
+    more pre-process is do_diff_input
+    with trained model, do inference!
+    rescale infered results
+    return infered results
+    """
+
     assert (
-        X_obs is not None and y_obs is not None and cv is not None and model is not None
+        X_obs is not None
+        and y_obs_or_None is not None
+        and cv is not None
+        and model is not None
     ), "data X & y, cv object and a trained model should not be None!"
 
     assert X_obs.dtypes.value_counts().size > 0, "No any feature is remained !"
     try:
         assert ~np.isnan(X_obs).any(), "nan wasn't removed in X_obs!"
-        assert ~np.isnan(y_obs).any(), "nan wasn't removed in y_obs!"
+        assert ~np.isnan(y_obs_or_None).any(), "nan wasn't removed in y_obs!"
     except:
         assert pd.isnull(X_obs).any().sum() == 0, "nan wasn't removed in X_obs!"
-        assert pd.isnull(y_obs).any().sum() == 0, "nan wasn't removed in y_obs!"
+        assert pd.isnull(y_obs_or_None).any().sum() == 0, "nan wasn't removed in y_obs!"
 
     # filter X_obs
     column_select = []
@@ -46,32 +50,31 @@ def pipeline_test_kfoldCV(
             if item in col:
                 column_select.append(col)
                 break
-    X_obs = X_obs[column_select]
+    X_obs = X_obs[column_select]  # FIXME: 이걸 하게되면 외부 X_obs가 바뀔까?
 
     # kfold cv evaluation start
-    scores_cv_list = []
     obs_infer_allCV = pd.DataFrame()
     cv_idx = 0
-    for train_idx, valid_idx, test_idx in cv.split_using_Xy(X_obs, y_obs):
+    for train_idx, valid_idx, test_idx in cv.split_using_Xy(X_obs, y_obs_or_None):
         cv_idx += 1
 
         if cfg.is_regressor or ("xgb" in cfg.model_name):
             X_tr = X_obs.iloc[train_idx].values
-            y_tr = y_obs.iloc[train_idx].values
+            y_tr = y_obs_or_None.iloc[train_idx].values
             X_val = X_obs.iloc[valid_idx].values
-            y_val = y_obs.iloc[valid_idx].values
+            y_val = y_obs_or_None.iloc[valid_idx].values
             X_te = X_obs.iloc[test_idx].values
-            y_te = y_obs.iloc[test_idx].values
+            y_te = y_obs_or_None.iloc[test_idx].values
         else:
             X_tr = X_obs.iloc[train_idx]
-            y_tr = y_obs.iloc[train_idx]
+            y_tr = y_obs_or_None.iloc[train_idx]
             X_val = X_obs.iloc[valid_idx]
-            y_val = y_obs.iloc[valid_idx]
+            y_val = y_obs_or_None.iloc[valid_idx]
             X_te = X_obs.iloc[test_idx]
-            y_te = y_obs.iloc[test_idx]
+            y_te = y_obs_or_None.iloc[test_idx]
 
         # extra original test label with timestamp, label name informations
-        y_te_dummy = y_obs.iloc[test_idx]
+        y_te_dummy = y_obs_or_None.iloc[test_idx]
 
         # distribution conversion
         # transform도 cv evaluation loop 안에서 진행해야 독립적으로 생성됨.
@@ -86,7 +89,7 @@ def pipeline_test_kfoldCV(
             fn_scale = joblib.load(scaler_path)
 
             columns_X = list(X_obs.columns)
-            columns_y = list(y_obs.columns)
+            columns_y = list(y_obs_or_None.columns)
 
             (fn_scale, X_tr, y_tr) = apply_Scaler_timeSeries(
                 cfg, X_tr, columns_X, y_tr, columns_y, given_scaler=fn_scale
@@ -145,13 +148,13 @@ def pipeline_test_kfoldCV(
                 data=meta[typhoon_col].copy().values,
                 name=typhoon_col,
             )  # returning-a-view-versus-a-copy warining없애려고 이짓 함...
-            X_obs = pd.concat([X_obs, typhoon_info], axis=1)
+            X_obs_with_meta = pd.concat([X_obs, typhoon_info], axis=1)
 
         if cfg.analyze_trainSet:
             # training이라도 제대로 됬는지 확인하기위해
             infer_test = model.predict(np.concatenate([X_tr, X_val], axis=0))
             y_te = np.concatenate([y_tr, y_val], axis=0)
-            y_te_dummy = y_obs.iloc[np.concatenate([train_idx, valid_idx])]
+            y_te_dummy = y_obs_or_None.iloc[np.concatenate([train_idx, valid_idx])]
             # !! 이거 train, valid 합치면서 instance의 시간순서는 꼬이게 됨.
             # 그래서 나중에 시간 순서 조심해야함
             if cfg.do_diff_input:
@@ -181,7 +184,7 @@ def pipeline_test_kfoldCV(
             # 원래는 y_te를 inverse_scaling해서 써야함.
             # 그리고, 현재 y_te는 스케일링된 상태임. 다시 돌려놔야함
             infer_test = apply_inverse_transform_each_feature(
-                transformer_stack.pop(-1), infer_test, y_obs.columns
+                transformer_stack.pop(-1), infer_test, y_obs_or_None.columns
             )
         obs = y_te_dummy.values
 
@@ -201,60 +204,8 @@ def pipeline_test_kfoldCV(
             infer_test = infer_test + nm_data_future.values
             obs = obs + nm_data_future.values
 
-        # calculate metrics !!
-        scores = calculate_metrics_regression(obs=obs, infer=infer_test)
-        df_debug, scores_cv_list, obs_infer_allCV = record_one_cv_score(
-            cfg,
-            f"{cfg.station}_{cfg.infer_hour}H_cv{cv_idx}",
-            scores,
-            df_debug,
-            scores_cv_list,
-            y_te_dummy,
-            infer_test,
-            obs_infer_allCV,
-        )
-
-    # k fold evaluation done. merge cross validation results.
-    scores_dict = merge_all_cv_score(list(scores.keys()), scores_cv_list, cfg)
-
-    # 조금 지저분하긴한데, 이렇게 쓰는게 함수 재활용 측면에서 좋음
     if cfg.is_step4:
-        return df_debug, scores_dict, obs_infer_allCV, model, X_obs
+        # 입력 X_obs가 아니라, 수정된 X_obs를 Step_4에서 사용하고자 하는 것임.
+        return obs_infer_allCV, X_obs_with_meta
     else:
-        return df_debug, scores_dict, obs_infer_allCV, model
-
-
-def record_postive_label_duration_time(df: pd.DataFrame) -> list:
-    result = []
-    count = 0
-    for i in range(len(df)):
-        if df[i] > 0:
-            count += 1
-        elif count > 0:
-            result.append(count)
-            count = 0
-            # date.append(df['시간'][i])
-    if count > 0:
-        result.append(count)
-    return result
-
-
-def record_nan_duration_time(df: pd.DataFrame) -> list:
-    result = []
-    count = 0
-    for i in range(len(df)):
-        if np.isnan(df[i]):
-            count += 1
-        elif count > 0:
-            result.append(count)
-            count = 0
-    if count > 0:
-        result.append(count)
-    return result
-
-
-def get_linear_regression_model(X: list, y: list) -> object:
-    """get linear regression fitted model"""
-    regressor = linear_model.LinearRegression()
-    regressor.fit(X, y)
-    return regressor
+        return obs_infer_allCV

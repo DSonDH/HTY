@@ -61,13 +61,6 @@ def record_nan_duration_time(df: pd.DataFrame) -> list:
     return result
 
 
-def get_linear_regression_model(X: list, y: list) -> object:
-    """get linear regression fitted model"""
-    regressor = linear_model.LinearRegression()
-    regressor.fit(X, y)
-    return regressor
-
-
 def check_y_by_drawing(cfg: OmegaConf, y: pd.DataFrame, y_nonan: pd.DataFrame):
     if not os.path.exists(f"results/input_residual_visualization_{cfg.station}"):
         os.makedirs(f"results/input_residual_visualization_{cfg.station}")

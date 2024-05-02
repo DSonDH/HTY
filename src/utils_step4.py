@@ -349,6 +349,10 @@ def reproduce_using_prediction_readingLog(cfg: Union[DictConfig, OmegaConf]) -> 
             pd.DataFrame(),
             model=model_reproduce,
         )
+
+        # FIXME: get score_step4
+        asdfslflsdfls
+
         print(f"pred hour {pred_idx + 1} : {scores_step4}")
 
         # residual_gt, residual_infer, TWH_gt 저장
