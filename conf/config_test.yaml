@@ -1,7 +1,7 @@
 is_singlerun: false
-# exp_name: reproduce_HeadOnce_weightThresh30  # predict / reproduce / obsNMresidual
-exp_name: step4_HeadOnce_weightThresh30  # predict / reproduce / obsNMresidual / obsNM
-# exp_name: step4_weightThresh30_replaceObs2NM  # predict / reproduce / obsNMresidual / obsNM
+exp_name: reproduce_HeadOnce_weightThresh30  # predict / reproduce
+# exp_name: step4_HeadOnce_weightThresh30  # predict / reproduce
+# exp_name: step4_weightThresh30_replaceObs2NM  # predict / reproduce
 
 # FIXME: experiment name
 gpu_index: 2 #FIXME:
@@ -13,7 +13,7 @@ test_with_GT: true
 is_deeplearning: false
 is_step4: false
 step4:
-  exp_name_predict: predict_HeadOnce_weightThresh30  #FIXME: _obsNMresidual
+  exp_name_predict: predict_HeadOnce_weightThresh30  #FIXME: 
   exp_name_reproduce: reproduce_HeadOnce_weightThresh30
 
 give_weight_by:

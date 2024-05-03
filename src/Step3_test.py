@@ -8,12 +8,8 @@ from utils import DotDict
 from pathlib import Path
 from omegaconf import OmegaConf
 from utils_infer import pipeline_test_kfoldCV
-from utils_preprocess import preprocess_obs_data
-from utils_metrics import (
-    merge_scores_allCV,
-    record_obs_infer_allCV,
-    calculate_metrics_regression,
-)
+from utils_preprocess import prepare_XyCVmeta, prepare_XCVmeta
+from utils_metrics import calculate_metrics_regression
 
 
 if __name__ == "__main__":
@@ -32,10 +28,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     cfg_base = OmegaConf.load(f"./conf/{args.config_name}")
-
-    if "obsNMresidual" in cfg_base.exp_name:
-        assert "predict" in cfg_base.exp_name, "obsNMresidual is only for predict task!"
-        cfg_base.weight_style = "noWeight"
 
     # 2024년도에는 딥러닝도 포함해서 돌릴것임
     if "DL" in cfg_base.exp_name:
@@ -62,10 +54,7 @@ if __name__ == "__main__":
         cfg_base.infer_hours = ["range(1_24_1)"]
         cfg_base.infer_features = ["ap", "wh", "ws", "residual"]
         cfg_base.is_timeseries_forecast = True
-        if "obsNMresidual" in cfg_base.exp_name:
-            cfg_base.do_diff_input = False
-        else:
-            cfg_base.do_diff_input = True
+        cfg_base.do_diff_input = True
         cfg_base.y_keyword = "buoyKMA"
         cfg_base.data_obs_suffix += "_predict"
 
@@ -154,31 +143,34 @@ if __name__ == "__main__":
                 # load datasets
                 # TODO 추후 정답 없이 예측하는 코드도 작성하면 좋을듯!
                 if not cfg.test_with_GT:
-                    assert False, "Write your elegant code here!"
+                    X_obs, cv, meta = prepare_XCVmeta(cfg)
+                    y_obs = None
                 else:
-                    X_obs, y_obs, cv, meta = preprocess_obs_data(cfg)
+                    X_obs, y_obs, cv, meta = prepare_XyCVmeta(cfg)
 
                 # load trained model
                 model = joblib.load(f"{cfg.log_path}/model_{cfg.site}.h5")
 
-                df_debug = pd.DataFrame()
-                obs_infer_allCV = pipeline_test_kfoldCV(
-                    cfg, X_obs, y_obs, meta, cv, df_debug, model
+                testOutputs_allCV = pipeline_test_kfoldCV(
+                    cfg, X_obs, y_obs, meta, cv, model
                 )
 
-                # TODO: if test with GT: calculate scores
-                scores_cv_list = []
-                for cv_idx in range(1, cfg.n_splits + 1):
-                    
-                    #FIXME: GT가 있는 과정이라는 가정하에만!! 아니면 어떤 행동을 할까?
+                print(testOutputs_allCV)
+                if not cfg.test_with_GT:
+                    continue
 
-                    # update obs_infer_allCV
-                    obs = obs_infer_allCV.fileter(like="obs")
-                    infer_test = obs_infer_allCV.filter(like="infer")
+                scores_cv_list = []
+                df_debug = pd.DataFrame()
+                for cv_idx in range(1, len(cfg.cv_periods) + 1):
+                    # GT가 있는 과정이라는 가정하에만!
+                    obs = testOutputs_allCV.filter(like="obs")
+                    infer_test = testOutputs_allCV.filter(like="infer")
                     scores = calculate_metrics_regression(obs=obs, infer=infer_test)
 
                     # update df_debug
-                    for_debug_record = {"name": f"{cfg.station}_{cfg.infer_hour}H_cv{cv_idx}"}
+                    for_debug_record = {
+                        "name": f"{cfg.station}_{cfg.infer_hour}H_cv{cv_idx}"
+                    }
                     for_debug_record.update(scores)
                     df_debug = pd.concat(
                         [df_debug, pd.DataFrame([for_debug_record])], ignore_index=True
@@ -186,6 +178,7 @@ if __name__ == "__main__":
 
                     # cv 별 성능 모아서 나중에 합침
                     scores_cv_list.append(scores)
-                    print(scores)
 
-                # FIXME: scores_cv_list, df_debug, obs_infer_allCV 저장
+                print(scores_cv_list)
+                print(df_debug)
+                print(testOutputs_allCV)

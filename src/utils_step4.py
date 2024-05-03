@@ -11,7 +11,8 @@ from omegaconf import DictConfig, OmegaConf
 from data.recorded_dates import when_NM_replace_AIpred
 from utils import get_singleColName_from_multiCol
 from utils_infer import pipeline_test_kfoldCV
-from utils_preprocess import preprocess_obs_data
+from utils_preprocess import prepare_XyCVmeta
+from utils_metrics import calculate_metrics_regression
 
 
 def reproduce_using_prediction_readingLog(cfg: Union[DictConfig, OmegaConf]) -> None:
@@ -45,23 +46,19 @@ def reproduce_using_prediction_readingLog(cfg: Union[DictConfig, OmegaConf]) -> 
     if cfg.station == "Janghang":
         pred_feature_list.append("riverHeight")
 
+    cfg.infer_features = pred_feature_list
     cfg.is_timeseries_forecast = True
     cfg.processed_obs_Xy_path = (
         f"{processed_obs_Xy_path}/{cfg.station}_" + f"{cfg.data_obs_suffix}_predict.pkl"
     )
     cfg.exp_name = cfg.step4.exp_name_predict
-    if "obsNMresidual" in cfg.exp_name:
-        cfg.do_diff_input = False
-        pickle_fileName = f"X_predict_dict_{cfg.station}_{train_or_test}_obsNM.pkl"
-    else:
-        cfg.do_diff_input = True
-        pickle_fileName = f"X_predict_dict_{cfg.station}_{train_or_test}.pkl"
+    cfg.do_diff_input = True
+    pickle_fileName = f"X_predict_dict_{cfg.station}_{train_or_test}.pkl"
 
     if not os.path.exists(f"{cfg.meta_save_path}/{pickle_fileName}"):
         X_predict_dict = {}
         for feature in pred_feature_list:
             cfg.infer_feature = feature
-            cfg.infer_features = feature
 
             if feature == "residual":
                 sites = ["allSite"]
@@ -92,21 +89,10 @@ def reproduce_using_prediction_readingLog(cfg: Union[DictConfig, OmegaConf]) -> 
                 cfg.log_path = model_predict_path.parent
 
                 # data load
-                X_obs, y_obs, cv, meta = preprocess_obs_data(cfg)
-                (
-                    df_debug,
-                    scores_dict,
-                    obs_infer_allCV,
-                    best_model,
-                    X_obs_one_feature_predict,
-                ) = pipeline_test_kfoldCV(
-                    cfg,
-                    X_obs,
-                    y_obs,
-                    meta,
-                    cv,
-                    pd.DataFrame(),
-                    model=model_predict,
+                X_obs, y_obs, cv, meta = prepare_XyCVmeta(cfg)
+
+                obs_infer_allCV, X_obs_one_feature_predict = pipeline_test_kfoldCV(
+                    cfg, X_obs, y_obs, meta, cv, trainedModel=model_predict
                 )
 
                 # record test outputs
@@ -329,29 +315,33 @@ def reproduce_using_prediction_readingLog(cfg: Union[DictConfig, OmegaConf]) -> 
         step4_gt_shifted = step4_gt_shifted.loc[intersection_y]
         gt_TWH_lag_tmp = gt_TWH_lag.loc[intersection_y]
 
-        X_edit, y_edit, cv, meta = preprocess_obs_data(
+        X_edit, y_edit, cv, meta = prepare_XyCVmeta(
             cfg,
             X_replace=X_reproduce_tmp.loc[intersection_y],
             y_replace=step4_gt_shifted,
         )
-        (
-            df_debug,
-            scores_step4,
-            obs_infer_step4,
-            best_model,
-            X_obs_step4,
-        ) = pipeline_test_kfoldCV(
-            cfg,
-            X_edit,
-            y_edit,
-            meta,
-            cv,
-            pd.DataFrame(),
-            model=model_reproduce,
+
+        obs_infer_step4, _ = pipeline_test_kfoldCV(
+            cfg, X_edit, y_edit, meta, cv, trainedModel=model_reproduce
         )
 
-        # FIXME: get score_step4
-        asdfslflsdfls
+        scores_step4 = []
+        df_debug = pd.DataFrame()
+        for cv_idx in range(1, len(cfg.cv_periods) + 1):
+            # GT가 있는 과정이라는 가정하에만!
+            obs = obs_infer_step4.filter(like="obs")
+            infer_test = obs_infer_step4.filter(like="infer")
+            scores = calculate_metrics_regression(obs=obs, infer=infer_test)
+
+            # update df_debug
+            for_debug_record = {"name": f"{cfg.station}_{cfg.infer_hour}H_cv{cv_idx}"}
+            for_debug_record.update(scores)
+            df_debug = pd.concat(
+                [df_debug, pd.DataFrame([for_debug_record])], ignore_index=True
+            )
+
+            # cv 별 성능 모아서 나중에 합침
+            scores_step4.append(scores)
 
         print(f"pred hour {pred_idx + 1} : {scores_step4}")
 

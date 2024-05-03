@@ -16,7 +16,7 @@ from utils import (
     apply_Scaler_timeSeries,
     apply_inverse_transform_each_feature,
 )
-from utils_preprocess import preprocess_obs_data, Custom_kfold_CV
+from utils_preprocess import prepare_XyCVmeta, Custom_kfold_CV
 from model.load_model import (
     get_estimator,
     load_iterative_ML,
@@ -85,7 +85,7 @@ def record_feature_importance(
 
 
 def get_train_result(cfg: OmegaConf, study_path_to_date: str):
-    X_obs, y_obs, cv, meta = preprocess_obs_data(cfg)
+    X_obs, y_obs, cv, meta = prepare_XyCVmeta(cfg)
     df_debug = pd.DataFrame()
 
     if cfg.log_path is None:
@@ -348,7 +348,7 @@ def custom_learning_rate(
             lr = param_group["lr"]
 
 
-def _main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
+def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     """tuning pipeline specificatoin"""
 
     if cfg.on_debug:  # trial number는 0아니라 1부터 시작함.
@@ -365,7 +365,7 @@ def _main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     # load preprocessed(step1) data
     print(f"[trial #{trial_number}] \nstep1 data loading start")
 
-    X_obs, y_obs, cv, meta = preprocess_obs_data(cfg)
+    X_obs, y_obs, cv, meta = prepare_XyCVmeta(cfg)
 
     assert (
         X_obs is not None and y_obs is not None and cv is not None
@@ -456,10 +456,7 @@ def get_class_weight(cfg: OmegaConf, y_obs: pd.DataFrame) -> np.ndarray:
     if cfg.infer_feature == "residual":
         target_value = np.abs(target_value)
 
-    if "obsNMresidual" in cfg.exp_name and cfg.infer_feature in ["ap", "ws", "wh"]:
-        threshold = cfg.give_weight_by.thresh_NMresidual_dict[cfg.infer_feature]
-    else:
-        threshold = cfg.give_weight_by.thresh_dict[cfg.infer_feature]
+    threshold = cfg.give_weight_by.thresh_dict[cfg.infer_feature]
 
     if cfg.give_weight_by.weight_style == "function":
         if cfg.infer_feature == "ap":
@@ -532,7 +529,7 @@ def pipeline_ML_kfoldCV(
 ) -> tuple:
     """
     Kfold cross validation을 수행하는 함수
-    * Supervised learning으로, train set, validation set, test set 모두 
+    * Supervised learning으로, train set, validation set, test set 모두
     * X와 y가 있다는 가정하에 구현한 코드임
 
     외부에서 불러온 X_obs, y_obs, cv를 이용해 kfold cross validation을 수행하고,
@@ -541,11 +538,8 @@ def pipeline_ML_kfoldCV(
     DL모델은 2차원 또는 3차원인데, HTY에서는 3차원을 가정함
     """
     assert (
-        X_obs is not None
-        and y_obs is not None
-        and cv is not None
-        and model is not None
-    ), "data X & y, cv object and a trained model should not be None!"
+        X_obs is not None and y_obs is not None and cv is not None
+    ), "data X, y and cv object should not be None!"
 
     assert X_obs.dtypes.value_counts().size > 0, "No any feature is remained !"
     try:
@@ -773,24 +767,8 @@ def pipeline_ML_kfoldCV(
             infer_test = apply_inverse_transform_each_feature(
                 transformer_stack.pop(-1), infer_test, y_obs.columns
             )
+
         obs = y_te_dummy.values
-
-        if "predict" in cfg.exp_name and (
-            "obsNMresidual" in cfg.exp_name and cfg.infer_feature in ["ap", "ws", "wh"]
-        ):
-            if cfg.analyze_trainSet:
-                nm_data_future = meta["nm_data_future"].iloc[
-                    np.concatenate([train_idx, valid_idx])
-                ]
-            else:
-                nm_data_future = meta["nm_data_future"].iloc[test_idx]
-
-            assert (
-                meta["nm_data_future"].iloc[train_idx].isna().any(axis=1).sum() == 0
-            ), "nan ......"
-            infer_test = infer_test + nm_data_future.values
-            obs = obs + nm_data_future.values
-
         # calculate metrics of one CV
         # 학습과정에서는 GT가 있는 학습이라는 가정하에 돌아감!
         scores = calculate_metrics_regression(obs=obs, infer=infer_test)
@@ -804,10 +782,10 @@ def pipeline_ML_kfoldCV(
         )
 
         obs_infer_allCV = record_obs_infer_allCV(
-            cfg, y_te_dummy, infer_test, obs_infer_allCV
+            cfg, y_te_dummy, infer_test, obs_infer_allCV, cv_idx
         )
 
-        # kfold를 중단할 뿐, 1fold였으면 큰 상관없음
+        # kfold를 더 이상 돌지 않음. 1fold 돌기로 되어있으면 달라지는건 없음.
         if scores["mae"] >= 100.0:
             print("performance not good !! do ML early stop !!")
             break

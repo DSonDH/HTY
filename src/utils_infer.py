@@ -4,19 +4,18 @@ import pandas as pd
 import numpy as np
 
 from omegaconf import OmegaConf
-from sklearn import linear_model
 from utils import apply_Scaler_timeSeries, apply_inverse_transform_each_feature
 from utils_preprocess import Custom_kfold_CV
+from utils_metrics import record_obs_infer_allCV
 
 
 def pipeline_test_kfoldCV(
     cfg: OmegaConf,
-    X_obs: pd.DataFrame,
-    y_obs_or_None: pd.DataFrame,
+    XObs: pd.DataFrame,
+    yObs_or_None: pd.DataFrame,
     meta: dict,
     cv: Custom_kfold_CV,
-    df_debug: pd.DataFrame,
-    model: object = None,
+    trainedModel: object = None,
 ) -> tuple:
     """
     input: test inputs (original scale), and a trained model
@@ -29,52 +28,59 @@ def pipeline_test_kfoldCV(
     """
 
     assert (
-        X_obs is not None
-        and y_obs_or_None is not None
-        and cv is not None
-        and model is not None
-    ), "data X & y, cv object and a trained model should not be None!"
+        XObs is not None and cv is not None and trainedModel is not None
+    ), "data X, cv object and a trained model should not be None!"
 
-    assert X_obs.dtypes.value_counts().size > 0, "No any feature is remained !"
+    assert XObs.dtypes.value_counts().size > 0, "No any feature is remained !"
     try:
-        assert ~np.isnan(X_obs).any(), "nan wasn't removed in X_obs!"
-        assert ~np.isnan(y_obs_or_None).any(), "nan wasn't removed in y_obs!"
+        assert ~np.isnan(XObs).any(), "nan wasn't removed in X_obs!"
+        if yObs_or_None is not None:
+            assert ~np.isnan(yObs_or_None).any(), "nan wasn't removed in y_obs!"
     except:
-        assert pd.isnull(X_obs).any().sum() == 0, "nan wasn't removed in X_obs!"
-        assert pd.isnull(y_obs_or_None).any().sum() == 0, "nan wasn't removed in y_obs!"
+        assert pd.isnull(XObs).any().sum() == 0, "nan wasn't removed in X_obs!"
+        if yObs_or_None is not None:
+            assert (
+                pd.isnull(yObs_or_None).any().sum() == 0
+            ), "nan wasn't removed in y_obs!"
 
     # filter X_obs
     column_select = []
-    for col in X_obs.columns:
+    for col in XObs.columns:
         for item in cfg.input_features:
             if item in col:
                 column_select.append(col)
                 break
-    X_obs = X_obs[column_select]  # FIXME: 이걸 하게되면 외부 X_obs가 바뀔까?
+    XObs = XObs[column_select]
+    # 이걸 하게되면 외부 X_obs가.. 안바뀜!
+    # 새로운 짤린게 값복사처럼 내부 스코프에 생기고 이걸 할당하니까 외부는 안바뀌는듯
 
     # kfold cv evaluation start
-    obs_infer_allCV = pd.DataFrame()
+    testOutputs_allCV = pd.DataFrame()
     cv_idx = 0
-    for train_idx, valid_idx, test_idx in cv.split_using_Xy(X_obs, y_obs_or_None):
+    # Step4에서는 meta에 datetime이 없이 세팅됨. 그래서 예외로 아래처럼 하드코딩함
+    for trainVal_idx, _, test_idx in cv.split_using_X(XObs, meta["typhoonAP-00"]):
         cv_idx += 1
 
-        if cfg.is_regressor or ("xgb" in cfg.model_name):
-            X_tr = X_obs.iloc[train_idx].values
-            y_tr = y_obs_or_None.iloc[train_idx].values
-            X_val = X_obs.iloc[valid_idx].values
-            y_val = y_obs_or_None.iloc[valid_idx].values
-            X_te = X_obs.iloc[test_idx].values
-            y_te = y_obs_or_None.iloc[test_idx].values
+        # test과정에서는 validation 뽑는게 이상함
+        X_trval = XObs.iloc[trainVal_idx]
+        X_te = XObs.iloc[test_idx]
+        if yObs_or_None is not None:
+            y_trVal = yObs_or_None.iloc[trainVal_idx]
+            y_te = yObs_or_None.iloc[test_idx]
         else:
-            X_tr = X_obs.iloc[train_idx]
-            y_tr = y_obs_or_None.iloc[train_idx]
-            X_val = X_obs.iloc[valid_idx]
-            y_val = y_obs_or_None.iloc[valid_idx]
-            X_te = X_obs.iloc[test_idx]
-            y_te = y_obs_or_None.iloc[test_idx]
+            y_trVal = None
+            y_te = None
 
-        # extra original test label with timestamp, label name informations
-        y_te_dummy = y_obs_or_None.iloc[test_idx]
+        if cfg.is_regressor or ("xgb" in cfg.model_name):
+            X_trval = X_trval.values
+            X_te = X_te.values
+            if yObs_or_None is not None:
+                y_trVal = y_trVal.values
+                y_te = y_te.values
+
+        if yObs_or_None is not None:
+            # extra original test label with timestamp, label name informations
+            y_te_dummy = yObs_or_None.iloc[test_idx]
 
         # distribution conversion
         # transform도 cv evaluation loop 안에서 진행해야 독립적으로 생성됨.
@@ -88,14 +94,11 @@ def pipeline_test_kfoldCV(
 
             fn_scale = joblib.load(scaler_path)
 
-            columns_X = list(X_obs.columns)
-            columns_y = list(y_obs_or_None.columns)
+            columns_X = list(XObs.columns)
+            columns_y = list(yObs_or_None.columns) if yObs_or_None is not None else None
 
-            (fn_scale, X_tr, y_tr) = apply_Scaler_timeSeries(
-                cfg, X_tr, columns_X, y_tr, columns_y, given_scaler=fn_scale
-            )
-            (fn_scale, X_val, y_val) = apply_Scaler_timeSeries(
-                cfg, X_val, columns_X, y_val, columns_y, given_scaler=fn_scale
+            (fn_scale, X_trval, y_trVal) = apply_Scaler_timeSeries(
+                cfg, X_trval, columns_X, y_trVal, columns_y, given_scaler=fn_scale
             )
             if not cfg.analyze_trainSet:
                 (fn_scale, X_te, y_te) = apply_Scaler_timeSeries(
@@ -108,33 +111,28 @@ def pipeline_test_kfoldCV(
             assert "reproduce" not in cfg.exp_name, "Non sensical experiment setting!"
             idx = [
                 i
-                for i, item in enumerate(X_obs.filter(like="lag00").columns)
+                for i, item in enumerate(XObs.filter(like="lag00").columns)
                 if cfg.infer_feature in item
             ][0]
 
             # y_tr_pad = np.pad(y_tr, ((0, 0), (1, 0)), constant_values=0)  # 위, 아래, 좌, 우
-            base_tr = np.expand_dims(X_tr[:, idx], axis=1)
-            base_val = np.expand_dims(X_val[:, idx], axis=1)
+            base_tr = np.expand_dims(X_trval[:, idx], axis=1)
             base_te = np.expand_dims(X_te[:, idx], axis=1)
-            y_te_pad = np.concatenate([base_te, y_te], axis=1)
-            y_te = np.diff(y_te_pad, axis=1)
+            if y_te is not None:
+                _y_te_pad = np.concatenate([base_te, y_te], axis=1)
+                y_te = np.diff(_y_te_pad, axis=1)
         else:
-            y_tr = y_tr.squeeze()
-            y_val = y_val.squeeze()
-            y_te = y_te.squeeze()
+            if y_te is not None:
+                y_trVal = y_trVal.squeeze()
+                y_te = y_te.squeeze()
 
         # typhoon 정보 나중에 합침. 시계열 처리 편할려고 빼놨으니
         # 이 정보는 scaler적용이 안되야 하므로 scaler 작업 이후에 여기서 추가함.
         typhoon_cols = [item for item in meta.keys() if "typhoon" in item]
         for typhoon_col in typhoon_cols:
-            X_tr = np.append(
-                X_tr,
-                np.expand_dims(meta[typhoon_col].iloc[train_idx].values, axis=1),
-                axis=1,
-            )
-            X_val = np.append(
-                X_val,
-                np.expand_dims(meta[typhoon_col].iloc[valid_idx].values, axis=1),
+            X_trval = np.append(
+                X_trval,
+                np.expand_dims(meta[typhoon_col].iloc[trainVal_idx].values, axis=1),
                 axis=1,
             )
             X_te = np.append(
@@ -144,23 +142,23 @@ def pipeline_test_kfoldCV(
             )
 
             typhoon_info = pd.Series(
-                index=X_obs.index,
+                index=XObs.index,
                 data=meta[typhoon_col].copy().values,
                 name=typhoon_col,
             )  # returning-a-view-versus-a-copy warining없애려고 이짓 함...
-            X_obs_with_meta = pd.concat([X_obs, typhoon_info], axis=1)
+            X_obs_with_meta = pd.concat([XObs, typhoon_info], axis=1)
 
         if cfg.analyze_trainSet:
             # training이라도 제대로 됬는지 확인하기위해
-            infer_test = model.predict(np.concatenate([X_tr, X_val], axis=0))
-            y_te = np.concatenate([y_tr, y_val], axis=0)
-            y_te_dummy = y_obs_or_None.iloc[np.concatenate([train_idx, valid_idx])]
-            # !! 이거 train, valid 합치면서 instance의 시간순서는 꼬이게 됨.
-            # 그래서 나중에 시간 순서 조심해야함
+            assert (
+                yObs_or_None is not None
+            ), "yObs_or_None should not be None in the training set!"
+            infer_test = trainedModel.predict(X_trval)
+            y_te_dummy = yObs_or_None.iloc[trainVal_idx]
             if cfg.do_diff_input:
-                base_te = np.concatenate([base_tr, base_val], axis=0)
+                base_te = base_tr
         else:
-            infer_test = model.predict(X_te)
+            infer_test = trainedModel.predict(X_te)
 
         # test result sanity check
         if cfg.is_timeseries_forecast:
@@ -184,28 +182,20 @@ def pipeline_test_kfoldCV(
             # 원래는 y_te를 inverse_scaling해서 써야함.
             # 그리고, 현재 y_te는 스케일링된 상태임. 다시 돌려놔야함
             infer_test = apply_inverse_transform_each_feature(
-                transformer_stack.pop(-1), infer_test, y_obs_or_None.columns
+                transformer_stack.pop(-1), infer_test, yObs_or_None.columns
             )
-        obs = y_te_dummy.values
 
-        if "predict" in cfg.exp_name and (
-            "obsNMresidual" in cfg.exp_name and cfg.infer_feature in ["ap", "ws", "wh"]
-        ):
-            if cfg.analyze_trainSet:
-                nm_data_future = meta["nm_data_future"].iloc[
-                    np.concatenate([train_idx, valid_idx])
-                ]
-            else:
-                nm_data_future = meta["nm_data_future"].iloc[test_idx]
-
-            assert (
-                meta["nm_data_future"].iloc[train_idx].isna().any(axis=1).sum() == 0
-            ), "nan ......"
-            infer_test = infer_test + nm_data_future.values
-            obs = obs + nm_data_future.values
+        # record all prediction results (and Obs)
+        testOutputs_allCV = record_obs_infer_allCV(
+            cfg,
+            y_te_dummy if cfg.test_with_GT else None,
+            infer_test,
+            testOutputs_allCV,
+            cv_idx,
+        )
 
     if cfg.is_step4:
         # 입력 X_obs가 아니라, 수정된 X_obs를 Step_4에서 사용하고자 하는 것임.
-        return obs_infer_allCV, X_obs_with_meta
+        return testOutputs_allCV, X_obs_with_meta
     else:
-        return obs_infer_allCV
+        return testOutputs_allCV

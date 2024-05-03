@@ -7,7 +7,7 @@ import itertools
 from datetime import datetime
 from omegaconf import OmegaConf
 from utils import logging_callback, DotDict
-from utils_train import _main_for_optuna
+from utils_train import main_for_optuna
 
 
 def manage_folders(
@@ -62,14 +62,14 @@ def run_and_save_result(
     OmegaConf.save(cfg, f"{cfg.log_path}/config_params.yaml")
 
     if cfg.is_singlerun:
-        _main_for_optuna(0, cfg)
+        main_for_optuna(0, cfg)
         return
 
     # suppress message printed after each trial finished.
     optuna.logging.set_verbosity(optuna.logging.WARN)
 
     study.optimize(
-        lambda trial: _main_for_optuna(trial, cfg),
+        lambda trial: main_for_optuna(trial, cfg),
         n_trials=cfg.n_trials,
         n_jobs=1,
         gc_after_trial=True,
@@ -120,10 +120,6 @@ args = parser.parse_args()
 
 cfg_base = OmegaConf.load(f"./conf/{args.config_name}")
 
-if "obsNMresidual" in cfg_base.exp_name:
-    assert "predict" in cfg_base.exp_name, "obsNMresidual is only for predict task!"
-    cfg_base.weight_style = "noWeight"
-
 # 2024년도에는 딥러닝도 포함해서 돌릴것임: pred + reproduce하지 않고 바로 총해수위 예측할것임
 if "DL" in cfg_base.exp_name:
     cfg_base.is_deeplearning = True
@@ -145,10 +141,7 @@ else:  # prediction
     cfg_base.infer_hours = ["range(1_24_1)"]
     cfg_base.infer_features = ["ap", "wh", "ws", "residual"]
     cfg_base.is_timeseries_forecast = True
-    if "obsNMresidual" in cfg_base.exp_name:
-        cfg_base.do_diff_input = False
-    else:
-        cfg_base.do_diff_input = True
+    cfg_base.do_diff_input = True
     cfg_base.y_keyword = "buoyKMA"
     cfg_base.data_obs_suffix += "_predict"
 

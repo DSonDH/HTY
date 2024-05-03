@@ -1,10 +1,8 @@
 import os
-import sys
 import argparse
-import pandas as pd
 
 from omegaconf import OmegaConf
-
+from utils_preprocess import preprocess_pipeline_HTY_columnWise_and_save
 
 """read all related raw csvs -> qc -> save the pd.DataFrame
 일단은 방법1으로 과업 진행함 .. 방법2는 index중복처리가 헬이더라
@@ -54,10 +52,7 @@ else:  # prediction
     cfg.infer_hours = ["range(1_24_1)"]
     cfg.infer_features = ["ap", "wh", "ws", "residual"]
     cfg.is_timeseries_forecast = True
-    if "obsNMresidual" in cfg.exp_name:
-        cfg.do_diff_input = False
-    else:
-        cfg.do_diff_input = True
+    cfg.do_diff_input = True
     cfg.y_keyword = "buoyKMA"
     cfg.data_obs_suffix += "_predict"
 

@@ -135,46 +135,62 @@ def calculate_metrics_regression(
 
 def record_obs_infer_allCV(
     cfg: OmegaConf,
-    y_te: Union[pd.Series, pd.DataFrame],
+    yTe_or_None: Union[pd.Series, pd.DataFrame, None],
     test_infer_outputs: np.ndarray,
     obs_infer_allCV: pd.DataFrame,
+    cv_idx: int,
 ) -> Tuple[pd.DataFrame, list, list]:
     """k-fold cv evaluation cv별 성능 기록 함수. 성능, obs-infer pair 기록
     debug 정보 station_{infer_hour}H_cv{cv_idx}" 이름 뒤에 기록함
     """
+    # y_te이 None일때 코딩
+    if yTe_or_None is None:
+        obs_infer = pd.DataFrame(test_infer_outputs, columns=[f"infer_CV{cv_idx}"])
+        obs_infer_allCV = pd.concat([obs_infer_allCV, obs_infer], axis=1)
+        return obs_infer_allCV
 
     # 실제 정답, 예측 라벨 기록
-    if y_te.ndim > 1:
-        for i in range(y_te.shape[1]):
+    if yTe_or_None.ndim > 1:
+        for i in range(yTe_or_None.shape[1]):
             # pretiction name
-            column_name = y_te.columns[i]
+            column_name = yTe_or_None.columns[i]
 
             # recorde obs
             if "reproduce" in cfg.exp_name:
-                obs_infer = y_te[column_name].copy().to_frame(name=column_name + "_obs")
+                obs_infer = (
+                    yTe_or_None[column_name]
+                    .copy()
+                    .to_frame(name=column_name + f"_obs_CV{cv_idx}")
+                )
                 # record inference result
-                obs_infer.loc[y_te.index, f'{column_name + "_infer"}'] = (
+                obs_infer.loc[yTe_or_None.index, f"{column_name}_infer_CV{cv_idx}"] = (
                     test_infer_outputs[:, i]
                 )
             else:
-                obs_infer = y_te[column_name].copy().to_frame(name=column_name + "_obs")
+                obs_infer = (
+                    yTe_or_None[column_name]
+                    .copy()
+                    .to_frame(name=column_name + f"_obs_CV{cv_idx}")
+                )
                 # record inference result
                 # 중복 timestamp에도 작동하려면
                 # timestamp 일일이 지정하지말고, :로 일괄처리.
                 # obs_infer는 y_te복사본이라 어차피 shape과 time순서는 같을테니까.
-                obs_infer.loc[:, column_name + "_infer"] = test_infer_outputs[:, i]
+                obs_infer.loc[:, column_name + f"_infer_CV{cv_idx}"] = (
+                    test_infer_outputs[:, i]
+                )
 
             obs_infer_allCV = pd.concat([obs_infer_allCV, obs_infer], axis=1)
     else:
         # classification or one point prediction
-        obs_infer = y_te.copy().to_frame(name="obs")
-        obs_infer.loc[y_te.index, "infer"] = test_infer_outputs
+        obs_infer = yTe_or_None.copy().to_frame(name=f"obs_CV{cv_idx}")
+        obs_infer.loc[yTe_or_None.index, f"infer_CV{cv_idx}"] = test_infer_outputs
 
         obs_infer_allCV = pd.concat([obs_infer_allCV, obs_infer], axis=1)
 
-    assert len(obs_infer_allCV.columns) == 2 * len(
-        y_te.columns
-    ), "obs, infer information was not recorded !"
+    assert len(obs_infer_allCV.columns) == 2 * len(yTe_or_None.columns) * (
+        cv_idx
+    ), "obs, infer # column do not match!"
 
     return obs_infer_allCV
 

@@ -31,10 +31,7 @@ elif "predict" in cfg_base.exp_name:
     infer_hours = ["range(1_24_1)"]
     cfg_base.pred_features = ["ap", "wh", "ws", "residual"]
     cfg_base.is_timeseries_forecast = True
-    if "obsNMresidual" in cfg_base.exp_name:
-        cfg_base.do_diff_input = False
-    else:
-        cfg_base.do_diff_input = True
+    cfg_base.do_diff_input = True
     cfg_base.y_keyword = "buoyKMA"
 
 else:

@@ -1,7 +1,8 @@
 is_singlerun: false
-exp_name: end2end_DL_patchTST  # predict / reproduce / obsNMresidual
-# exp_name: step4_weightThresh30_removeit  # predict / reproduce / obsNMresidual / obsNM
-# exp_name: step4_weightThresh30_replaceObs2NM  # predict / reproduce / obsNMresidual / obsNM
+# exp_name: predict_weightThresh30_removeit  # predict / reproduce / 
+# exp_name: end2end_DL_patchTST  # predict / reproduce / 
+exp_name: step4_weightThresh30_removeit  # predict / reproduce / 
+# exp_name: step4_weightThresh30_replaceObs2NM  # predict / reproduce / 
 
 # FIXME: experiment name
 gpu_index: 1 #FIXME:
@@ -13,7 +14,7 @@ test_with_GT: true
 is_deeplearning: false
 is_step4: false
 step4:
-  exp_name_predict: predict_HeadOnce_weightThresh30  #FIXME: _obsNMresidual
+  exp_name_predict: predict_HeadOnce_weightThresh30  #FIXME: 
   exp_name_reproduce: reproduce_HeadOnce_weightThresh30
 
 n_trials: 5  # FIXME 나중에 성능 좀 나온다 싶으면 올리기.
@@ -43,7 +44,7 @@ input_feature_kor: [기압, 풍속, 파고, 조위잔차, 강수량, 일사량, 
 meta_types: [typhoon, datetime]  # site는 TWH - column 방향 stack에선 의미없음
 # weight_by_... 는 전처리에서 수행하지 않고 step2_kfoldCV에서 수행하기로 함
 
-models: [patchtst] #[lgb]
+models: [lgb] #[lgb]
 # model_versions: [both_version, typhoon_version, non_typhoon_version]
 infer_hours: [range(1_24_1)] # 0 / range(1_24_1)  # main에서 고치도록 함
 # !!! range와 1, 3, 6처럼 각각 있는건 같이 못쓰도록 제한
