@@ -38,8 +38,7 @@ def manage_folders(
     # 디버깅중이면 코드 자주 반복해서 돌릴거니깐...
     os.makedirs(cfg.log_path)
     if os.path.exists(study_name):
-        # FIXME 디버깅 모드에서 폴더만 지우고 db안지우면
-        # 다음 디버깅에 0아니라 1부터 trial 폴더 생김
+        # 디버깅 모드에서 폴더만 지우고 db안지우면 다음 디버깅에 0아니라 1부터 trial 폴더 생김
         os.remove(study_name)
     return "directory_generated"
 
@@ -119,41 +118,19 @@ parser.add_argument(
 args = parser.parse_args()
 
 cfg_base = OmegaConf.load(f"./conf/{args.config_name}")
-
-# 2024년도에는 딥러닝도 포함해서 돌릴것임: pred + reproduce하지 않고 바로 총해수위 예측할것임
-if "DL" in cfg_base.exp_name:
-    cfg_base.is_deeplearning = True
-    # modify here if additional default config setting is needed
-
-elif "reproduce" in cfg_base.exp_name:
-    assert not cfg_base.each_input_feature, "일단은 모든 4가지 input feature 쓰기로 함"
-    assert cfg_base.head_mechanism == "once", (
-        "reproduce 과정은 N가지 특징으로 1가지 특징 예측하는건데, "
-        + "iter / chain 방식으로는 불가능함 ! 즉 each model로 Nto1만 상식적인 구현"
-    )
-    cfg_base.infer_hours = [0]
-    cfg_base.infer_features = ["residual"]
-    cfg_base.is_timeseries_forecast = False
-    cfg_base.do_diff_input = False
-    cfg_base.y_keyword = "residual"
-    cfg_base.data_obs_suffix += "_reproduce"
-else:  # prediction
-    cfg_base.infer_hours = ["range(1_24_1)"]
-    cfg_base.infer_features = ["ap", "wh", "ws", "residual"]
-    cfg_base.is_timeseries_forecast = True
-    cfg_base.do_diff_input = True
-    cfg_base.y_keyword = "buoyKMA"
-    cfg_base.data_obs_suffix += "_predict"
-
 # os.system(f'export CUDA_VISIBLE_DEVICES="{cfg_base.gpu_index}"')
 os.environ["CUDA_VISIBLE_DEVICES"] = f"{cfg_base.gpu_index}"
 
-""" model configure pre-loading
-    불러올 cfg들 미리 불러와서 iterable 개체에 넣어두면, 
-    나중에 남이 cfg수정해도 내꺼는 유지됨!
-"""
+# caching model configures
 model_cfgs_to_run = []
 for model_name in cfg_base.models:
+
+    # FIXME: patchtst 모델 configure 살펴보고, 
+    argument 쓰는거를 조사해서, 거기서 어떤식으로 데이터 처리하는지, 모델 불러오는지 
+    코드 본 다음에 벤치마킹할 수 있는거 있는지 확인해보기
+    (여러 데이터셋, 여러 모델, 여러 하이퍼파라미터 조합이 가능한데 이를 어떻게 추상화하고
+     어떻게 구현했는지가 궁금함)
+    
     _cfg_model = OmegaConf.load(f"./conf/model/{model_name}.yaml")
     model_cfgs_to_run.append(_cfg_model)
 
@@ -162,7 +139,7 @@ roc = "rgrs" if cfg_base.is_regressor else "clsf"
 cfg_base.roc = roc
 cfg_base.best_criteria = cfg_base.best_criteria[roc]
 
-if cfg_base.best_criteria in ["mae", "mse", "rmse"]:  # FIXME hardcoding?
+if cfg_base.best_criteria in ["mae", "mse", "rmse"]:
     cfg_base.direction = "minimize"
 else:
     cfg_base.direction = "maximize"
@@ -190,6 +167,47 @@ for station in cfg_base.stations:
         cfg.station = station
         cfg.infer_feature = i_var.infer_feature
         cfg.model_name = i_var.model
+
+        # model에 따른 configure 자동 설정
+        assert (
+            cfg.model_name in cfg.model_ai_type["DL"]
+            or cfg.model_name in cfg.model_ai_type["ML"]
+        ), "model name should be in the ML or DL list!"
+
+        # DL model
+        if cfg.model_name in cfg.model_ai_type["DL"]:
+            cfg.is_deeplearning = True
+            # modify here if additional default config setting is needed
+            cfg.infer_hours = ["range(1_24_1)"]
+            cfg.infer_features = ["residual"]
+            cfg.is_timeseries_forecast = True
+            cfg.do_diff_input = True
+            cfg.y_keyword = "residual"
+            cfg.data_obs_suffix += "_end2end"
+
+        # ML model
+        elif "reproduce" in cfg.exp_name:
+            assert (
+                not cfg.each_input_feature
+            ), "일단은 모든 4가지 input feature 쓰기로 함"
+            assert cfg.head_mechanism == "once", (
+                "reproduce 과정은 N가지 특징으로 1가지 특징 예측하는건데, "
+                + "iter / chain 방식으로는 불가능함 ! 즉 each model로 Nto1만 상식적인 구현"
+            )
+            cfg.infer_hours = [0]
+            cfg.infer_features = ["residual"]
+            cfg.is_timeseries_forecast = False
+            cfg.do_diff_input = False
+            cfg.y_keyword = "residual"
+            cfg.data_obs_suffix += "_reproduce"
+        else:  # prediction
+            cfg.infer_hours = ["range(1_24_1)"]
+            cfg.infer_features = ["ap", "wh", "ws", "residual"]
+            cfg.is_timeseries_forecast = True
+            cfg.do_diff_input = True
+            cfg.y_keyword = "buoyKMA"
+            cfg.data_obs_suffix += "_predict"
+
         cfg.infer_hour = i_var.infer_hour
         cfg.processed_obs_Xy_path = (
             cfg.processed_obs_Xy_path + f"/{station}_{cfg.data_obs_suffix}.pkl"
@@ -248,10 +266,9 @@ for station in cfg_base.stations:
             run_and_save_result(cfg, study_name)
 
 # 예외처리 : 장항 강수위
-if "predict" in cfg_base.exp_name and "Janghang" in cfg_base.stations:
+if (not cfg.is_deeplearning) and "predict" in cfg_base.exp_name and "Janghang" in cfg_base.stations:
     # run riverheight trainnig.
     # site의 정의가 KMA가 아니라 river관측소 2군데로 바뀜
-    # FIXME 아래는 아직은 고정값으므로 하드코딩
     model_idx = cfg_base.models.index("lgb")
     cfg_model = model_cfgs_to_run[model_idx]
 

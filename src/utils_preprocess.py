@@ -239,30 +239,36 @@ def preprocess_pipeline_HTY_columnWise_and_save(cfg: OmegaConf) -> None:
     """
     # 재료 준비
     x_lag_from_raw, x_future = get_Xlag_Xfuture_after_reading_obs(cfg)
-    x_lag, TWH_future, res_future = get_TWHfuture_and_RESfuture(cfg, x_lag_from_raw)
+    x_lag, TWH_future, tideRes_future = get_TWHfuture_and_TideResfuture(
+        cfg, x_lag_from_raw
+    )
     x_future = x_future.loc[x_lag.index]
 
     # 재료들로 후처리
     if "reproduce" in cfg.exp_name:
-        res_lag = get_RESlag(res_future, cfg.lagging_duration, is_lag0_included=False)
-        new_col_name = [item.replace("_future00", "") for item in res_lag.columns]
-        res_lag = res_lag.set_axis(new_col_name, axis=1)
+        tideRes_lag = get_tideRes_lag(
+            tideRes_future, cfg.lagging_duration, is_lag0_included=False
+        )
+        new_col_name = [item.replace("_future00", "") for item in tideRes_lag.columns]
+        tideRes_lag = tideRes_lag.set_axis(new_col_name, axis=1)
 
-        names = get_multiColName_from_sinlgeCol(res_lag.columns)
-        res_lag = res_lag.set_axis(names, axis=1)
-        x_lag = pd.concat([x_lag, res_lag], axis=1)
+        names = get_multiColName_from_sinlgeCol(tideRes_lag.columns)
+        tideRes_lag = tideRes_lag.set_axis(names, axis=1)
+        x_lag = pd.concat([x_lag, tideRes_lag], axis=1)
         y_TWH = TWH_future
-        y_residual = res_future
+        y_residual = tideRes_future
     else:  # predict과정, 딥러닝 과정
         if "residual" in cfg.input_features:
-            target = res_future.filter(like="00")
+            target = tideRes_future.filter(like="00")
             target = target.rename(columns={target.columns[0]: "residual"})
-            res_lag = get_RESlag(target, cfg.lagging_duration, is_lag0_included=True)
+            tideRes_lag = get_tideRes_lag(
+                target, cfg.lagging_duration, is_lag0_included=True
+            )
 
-            names = get_multiColName_from_sinlgeCol(res_lag.columns)
-            res_lag = res_lag.set_axis(names, axis=1)
-            x_lag = pd.concat([x_lag, res_lag], axis=1)
-        y = pd.concat([x_future, res_future], axis=1)
+            names = get_multiColName_from_sinlgeCol(tideRes_lag.columns)
+            tideRes_lag = tideRes_lag.set_axis(names, axis=1)
+            x_lag = pd.concat([x_lag, tideRes_lag], axis=1)
+        y = pd.concat([x_future, tideRes_future], axis=1)
 
     # additional meta information processing block
     x_lag["datetime"] = x_lag.index
@@ -619,9 +625,6 @@ def getDataLoader_and_obs_scaler(
     else:
         raise Exception(f"Unexpected X_tr_obs dimension : {X_tr_obs.ndim}")
 
-    # FIXME: regressor의 경우에는 y도 scaler 적용해야함.
-    # scaler2d, scaler3d 함수로 구현해서 ml에 scaler2d적용하기
-
     # dataset preparation
     train_ds = Dataset_multimodal(X_tr_obs, y_tr)
     val_ds = Dataset_multimodal(X_val_obs, y_val)
@@ -762,7 +765,7 @@ class Custom_kfold_CV:
                 idices_train = np.array([0, 1])
                 idices_valid = np.array([0, 1])
             else:
-                # FIXME 그룹설정은 하고싶고, 클래스 비율은 따질 게 없으니까 .. dummy y만들어서 줌.
+                # class없는 regression task에서 그룹설정 하기위한 꼼수
                 y_dummy = np.random.randint(0, 4, len(y_train))
                 groups = y_train.index.year * 366 + y_train.index.dayofyear
 
@@ -966,10 +969,6 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
             assert len(intersect) > 0
 
             # 태풍시기 가장 높은 파고 기준
-            # FIXME
-            # 이거 수정할 수 도 있는데, 중요한건 이런게 모델 성능을 다이나믹하게 올려주지는 않았음
-            # 시계열 패턴을 학습할 수 있는 다른 모델 또는 모듈 /
-            # 주요 시기에 대한 가중치를 확실하게 주는게 더 유효한 방법일듯
             x_tmp = x.loc[intersect].filter(like="wh").filter(like="lag00")
 
             toi_highWH_all = []
@@ -1232,7 +1231,7 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
     return x, y
 
 
-def get_TWHfuture_and_RESfuture(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
+def get_TWHfuture_and_TideResfuture(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
     df_tidePred_TWH = get_tidePred_TWH(cfg)
 
     y_residual = pd.DataFrame(  # TWH - 예측천문조 = 잔차(해일고)
@@ -1397,15 +1396,13 @@ def get_TWHfuture_and_RESfuture(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
     """
 
 
-def get_RESlag(
+def get_tideRes_lag(
     df: pd.DataFrame,
     lagging_duration: int,
     freq: str = "60T",
     is_lag0_included: bool = False,
 ) -> pd.DataFrame:
     # 미래 1시간 부터 미래 k시간 까지 residual 정보 추가하기. 0은 정답이니까 넣으면 안됨
-    # FIXME scaling 적용해야하지만, 일단은 once방식에 값의 범위가 그리 크진 않아서 그냥 넣음
-
     if is_lag0_included:
         final_idx = -1
     else:
@@ -1421,7 +1418,6 @@ def get_RESlag(
     )
     res_lag = pd.DataFrame(index=df.index, columns=dummy.columns)
     res_lag[dummy.columns] = dummy
-    # res_lag.fillna(0, inplace=True)  # FIXME 이거 왜있는거지 ?!?!
 
     return res_lag
 

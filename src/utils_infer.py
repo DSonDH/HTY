@@ -178,9 +178,7 @@ def pipeline_test_kfoldCV(
         # inverse transform scaler 먼저, dist_transform 나중에 하도록 구현하기
         for _ in range(len(transformer_stack)):
             # y 가 single feature이고, X안에 있는 특징이라는 가정.
-            # FIXME y_obs라는 dataFrame을 가지고 있어서 망정이지,
-            # 원래는 y_te를 inverse_scaling해서 써야함.
-            # 그리고, 현재 y_te는 스케일링된 상태임. 다시 돌려놔야함
+            # 현재 y_te는 스케일링된 상태임. infer_test를 다시 돌려놔야함
             infer_test = apply_inverse_transform_each_feature(
                 transformer_stack.pop(-1), infer_test, yObs_or_None.columns
             )

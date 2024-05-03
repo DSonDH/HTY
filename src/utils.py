@@ -369,7 +369,7 @@ def get_transformer(fn_name: str) -> object:
 def apply_inverse_transform_each_feature(
     transformers: dict,
     data: np.ndarray,
-    y_features: list,
+    y_featureNames: list,
 ) -> tuple:
     """Apply inverse transform for each feature only for test y set
     # TODO: 세번째 인자로 들어가는 값이 참조형으로 들어가서 원본까지 변경된다
@@ -377,7 +377,7 @@ def apply_inverse_transform_each_feature(
     그걸 알기위해 y_feature를 함께 활용함
     y_features ['ap-buoyKMA1-future01', ..., 'ap-buoyKMA1-future24']
     """
-    y_features_unique = set([item.split("_")[0] for item in y_features])
+    y_features_unique = set([item.split("_")[0] for item in y_featureNames])
 
     for feat_name in y_features_unique:
         transformer_tmp = transformers[feat_name]
@@ -385,7 +385,7 @@ def apply_inverse_transform_each_feature(
         if data.ndim == 1:
             data = transformer_tmp.inverse_transform(np.expand_dims(data, axis=1))
         else:
-            idxes_y = [i for i, item in enumerate(y_features) if feat_name in item]
+            idxes_y = [i for i, item in enumerate(y_featureNames) if feat_name in item]
             for tmp_idx in idxes_y:
                 data[:, tmp_idx] = transformer_tmp.inverse_transform(
                     np.expand_dims(data[:, tmp_idx], axis=1)
@@ -528,8 +528,7 @@ def is_df_column_sorted_in_timeOrder(
         raise ValueError("data should be pd.DataFrame or pd.Series !")
 
     # drop lagging-unrelated informations
-    # FIXME hardcodiing !!
-    warnings.simplefilter(action="ignore", category=pd.errors.PerformanceWarning)
+    # warnings.simplefilter(action="ignore", category=pd.errors.PerformanceWarning)
 
     # warning에 맞춰서 sorting하는 순간, 시간순서가 의미없이 바뀔 수 있음
     # 시간순서 관계없는 meta 제거

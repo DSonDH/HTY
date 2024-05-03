@@ -62,8 +62,11 @@ step 3. get final performance or visualize results
   * 학습데이터 성능확인하는 것에 대한 고찰: 태풍 사례 분석할 때는 학습데이터도 끼고, 나머지 성능평가하는 기간은 2022년만 사용해야함!
 
   0. refactoring 완성하기
-    - 전처리 코드 수정
-    - ML training (predict, reproduce), Step4 재현되는지 확인
+    FIXME : 실수로 통영 KHOA3개 특징 이지만 ws는 거지같아서 -1로 넣기로 했고
+    다른 특징의 KHOA예측모델을 만들었어야하는데 빼먹었엇네 ...
+    일단 0으로 해도 성능상에 문제는 없다는게 보고서 만들면서 알게됬으니
+    일단은 KHOA값 0으로 넣고 현업화 하자 ...
+    
     - 3d shape에 맞게 딥러닝 전처리 추가 + 기타 2d 추가하는 방안도 고안
     - 딥러닝 코드 fogTotal 유사하게 구현
     - !!! timeSeries forecasting !!!

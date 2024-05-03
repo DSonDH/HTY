@@ -166,7 +166,6 @@ def preprocess(cfg: OmegaConf) -> None:
         ).mean()
 
     # instance extraction
-    # FIXME: test3 = test.shift(periods=2, freq="60T")
     x = pd.concat(
         [
             df.shift(lag).add_prefix(f"lag_{lag:02d}_")
@@ -184,7 +183,6 @@ def preprocess(cfg: OmegaConf) -> None:
     else:
         infer_hours = cfg.infer_hours
 
-    # FIXME: test3 = test.shift(periods=2, freq="60T")
     y = pd.concat(
         [df.shift(-1 * pred).add_prefix(f"pred_{pred:02d}_") for pred in infer_hours],
         axis=1,  # column이 늘어남

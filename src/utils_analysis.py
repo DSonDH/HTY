@@ -273,7 +273,7 @@ def select_targets_and_draw_various_plots(
 
         # residual은 수치모델자료가 없으므로 따로 그림
         elif cfg.infer_feature in ["residual", "riverHeight"]:
-            # FIXME? 얘는 위에 수치모델 자료 쓴 기간보다 더 김. 수치모델 자료 기간이 짧으니까
+            # 얘는 위에 수치모델 자료 쓴 기간보다 더 김. 수치모델 자료 기간이 짧으니까
 
             # 비교할 3가지 정보 추출
             df_one_feature = best_csv.filter(like=f"{cfg.infer_feature}")
@@ -364,7 +364,6 @@ def select_targets_and_draw_various_plots(
     intersection_riverHeight = best_csv.index.intersection(riverHeight_indices)
     intersection_TOHT = best_csv.index.intersection(TOHT_indices)
 
-    # FIXME 그리고자 하는 것 최종 선택 !
     best_csv_typhoon_to_plot = best_csv.loc[intersection_typhoon, :]
     best_csv_meteo_to_plot = best_csv.loc[intersection_meteo, :]
     best_csv_riverHeight_to_plot = best_csv.loc[intersection_riverHeight, :]
@@ -876,8 +875,6 @@ def visualize_using_log(
         + [best_model_name]
     )
 
-    # FIXME: model output residual이 아니라 총수위로 계산하기!!
-    # TODO: 왜?
     metrics_tidePred = calculate_metrics_regression(
         obs=gt_TWH.loc[best_csv.index], infer=tidePred.loc[best_csv.index]
     )
@@ -1238,7 +1235,6 @@ def draw_time_indices_obs_pred_and_others_reportVersion(
         x_ticks = x[::itv]
         if x[-1] - x_ticks[-1] > itv // 2:  # tick 너무 가까이 잡으면 글씨 곂침
             x_ticks = np.append(x_ticks, x[-2])
-        # FIXME 하드코딩 : 1시간 뒤부터 예측했므로, 시간 맞추기 위해서 하드코딩함
         xticklabels = toi_merged[x_ticks] + pd.Timedelta("1h")
 
         # convert m to cm

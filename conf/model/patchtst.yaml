@@ -1,111 +1,24 @@
-# 모델 별 tuning setting파일.
-# direction: maximize # clsf인지 rgrs인지 따라 자동 결정됨
-# metric이 낮은게 좋은 성능인지 나쁜 성능인지에 따라 minimize or maximize 설정.
-
-# ==== model options ====
-# https://lightgbm.readthedocs.io/en/stable/Parameters.html
-
 fixed_params:
   model: patchtst
-  n_jobs: 15
-  patience: 20
-  random_seed: 2021
-  device: gpu
-  batch_first: true
+
+  # GPU
+  use_gpu: true # use gpu
+  gpu: 0 # gpu
+  use_multi_gpu: false # use multiple gpus
+  devices: 0 # device ids of multile gpus
+  test_flop: false # See utils/tools for usage
 
 # hyper-parameters for multirun
 tuning_params: {
-  # 파라미터 쓰는 문법: 따옴표를 쓰지 않는다, key string은 snake 표기법을 따른다.
-  # optuna_trial_method_name에 어떤게 있는지 guide를 참고한다.
-  # ============================================================
-  # 파라미터_이름: {
-  #   optuna_trial_method_name: {key1: val1, key2: val2, ...}
-  #   또는, optuna_trial_method_name: [val1, val2, ...]
-  # }
-  # ============================================================
   pred_len: {
-    suggest_float: {low: 0.0001, high: 0.001}
-  },
-  seq_len: {
-    suggest_float: {low: 0.0001, high: 0.001}
-  },
-  enc_in: {
-    suggest_float: {low: 0.0001, high: 0.001}
-  },
-  e_layers: {
-    suggest_float: {low: 0.0001, high: 0.001}
-  },
-  n_heads: {
-    suggest_float: {low: 0.0001, high: 0.001}
-  },
-  d_model: {
-    suggest_float: {low: 0.0001, high: 0.001}
-  },
-  d_ff: {
-    suggest_float: {low: 0.0001, high: 0.001}
-  },
-  dropout: {
-    suggest_float: {low: 0.0001, high: 0.001}
-  },
-  fc_dropout: {
-    suggest_float: {low: 0.0001, high: 0.001}
-  },
-  head_dropout: {
-    suggest_float: {low: 0.0001, high: 0.001}
-  },
-  patch_len: {
-    suggest_float: {low: 0.0001, high: 0.001}
-  },
-  stride: {
-    suggest_float: {low: 0.0001, high: 0.001}
-  },
-  des: {
-    suggest_float: {low: 0.0001, high: 0.001}
-  },
-  train_epochs: {
-    suggest_float: {low: 0.0001, high: 0.001}
-  },
-  itr: {
-    suggest_float: {low: 0.0001, high: 0.001}
-  },
-  batch_size: {
-    suggest_float: {low: 0.0001, high: 0.001}
-  },
-  learning_rate: {
     suggest_float: {low: 0.0001, high: 0.001}
   },
 }
 
 # hyper-parameters for singlerun
 default_params:
-  pred_len: 24  # 96 192 336 720
-  seq_len: 336
-  enc_in: 21
-  e_layers: 3
-  n_heads: 16
-  d_model: 128
-  d_ff: 256
-  dropout: 0.
-  fc_dropout: 0.
-  head_dropout: 0.
-  patch_len: 1
-  stride: 8
-  des: 'Exp'
-  train_epochs: 100
-  itr: 1 
-  batch_size: 128
-  learning_rate: 0.0001
 
-
-
-
-
-
-
-
-
-
-    # random seed
+     # random seed
     random_seed: 2021 # random seed
 
     # data loader
@@ -114,8 +27,10 @@ default_params:
     data_path: ETTh1.csv # data file
     features: M # forecasting task, options:[M, S, MS]; M:multivariate predict multivariate, S:univariate predict univariate, MS:multivariate predict univariate
     target: OT # target feature in S or MS task
-    freq: h # freq for time features encoding, options:[s:secondly, t:minutely, h:hourly, d:daily, b:business days, w:weekly, m:monthly], you can also use more detailed freq like 15min or 3h
-    checkpoints: ./checkpoints/' # location of model checkpoints
+    freq: h 
+    # freq for time features encoding, 
+    # options:[s:secondly, t:minutely, h:hourly, d:daily, b:business days, 
+    # w:weekly, m:monthly], you can also use more detailed freq like 15min or 3h
 
     # forecasting task
     seq_len: 96 # input sequence length
@@ -139,7 +54,11 @@ default_params:
     individual: 0 # individual head; True 1 False 0
 
     # Formers 
-    embed_type: 0 # 0: default 1: value embedding + temporal embedding + positional embedding 2: value embedding + temporal embedding 3: value embedding + positional embedding 4: value embedding
+    embed_type: 0
+    # 0: default 
+    # 1: value embedding + temporal embedding + positional embedding
+    # 2: value embedding + temporal embedding
+    # 3: value embedding + positional embedding 4: value embedding
     enc_in: 7 # encoder input size # DLinear with --individual, use this hyperparameter as the number of channels
     dec_in: 7 # decoder input size
     c_out: 7 # output size
@@ -168,9 +87,3 @@ default_params:
     pct_start: 0.3 # pct_start
     use_amp: false # use automatic mixed precision training
 
-    # GPU
-    use_gpu: true # use gpu
-    gpu: 0 # gpu
-    use_multi_gpu: false # use multiple gpus
-    devices: 0 # device ids of multile gpus
-    test_flop: false # See utils/tools for usage

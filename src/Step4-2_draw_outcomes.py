@@ -34,9 +34,9 @@ from utils_load_data import (
 )
 
 
-is_plot_max_residual_bargraph_of_each_typhoon = False  # FIXME:
-is_plot_score_per_prediciton_4barGraph = True  # FIXME:
-step4_draw_24h_prediction_instances = True  # FIXME:
+is_plot_max_residual_bargraph_of_each_typhoon = False
+is_plot_score_per_prediciton_4barGraph = True 
+step4_draw_24h_prediction_instances = True
 # TODO:이건 residual이나 twh일때나 동일한 그림이라 중복임.
 # 따라서 한번 그리면 False로 바꿔놓기
 
@@ -76,8 +76,8 @@ if not os.path.exists(cfg_base.save_dir):
 df_record = pd.DataFrame(columns=["name", "rmse", "corr"])
 # =================
 for dataSet in [
-    "testSet",  # FIXME:
-    "trainSet",  # FIXME:
+    "testSet",  # 
+    "trainSet",  # 
 ]:
     if dataSet == "trainSet":
         cfg_base.analyze_trainSet = True
@@ -176,8 +176,8 @@ for dataSet in [
         TWH_gt_whole = df_whole.filter(like="TWH_gt")
 
         for target in [
-            "residual",  # FIXME:
-            # "TWH",  # FIXME:
+            "residual",  # 
+            # "TWH",  # 
         ]:
             print(f"\n\n{'=' * 60}")
             print(f"!! {cfg.exp_name} !!")

@@ -203,10 +203,6 @@ class MyIterativeML(BaseEstimator):
 
             # X에 여러 feature 들어가게 하려면, feature reshape해서
             # 여러 output 생기게 코드를 짜야함.
-
-            # FIXME: 그리고 시계열 아닌 메타정보 추가하고프면, 시계열 인덱싱,
-            # FIXME: reshape 이후에 따로 추가해야함. 이는 for loop 안에서 이뤄져야
-            # 할거같은데 ?
             if self.model_name == "LGB":
                 self.base_estimator.fit(
                     x,

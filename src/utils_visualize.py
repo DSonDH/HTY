@@ -1573,7 +1573,6 @@ def plot_score_per_prediciton_time_scatter(
     corr_list = []
     rmse_list = []
 
-    # FIXME 일단은 단일 특징 예측임을 알고 있으니깐 ...
     # for i in range(cfg.num_outputs):
     df_one_feature = best_csv.filter(like=f"{feature_name}")
     obs = df_one_feature.filter(like="obs")

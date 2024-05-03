@@ -92,9 +92,6 @@ def get_train_result(cfg: OmegaConf, study_path_to_date: str):
         cfg.log_path = f"{study_path_to_date}"
 
     if cfg.refit:
-        """FIXME 재학습을 위한 코드. split이 랜덤하므로, 이걸로 성능이 살짝 달라질 수 있음.
-        이 외에 성능이 달라질 요인이 있나 ... ?
-        """
         cfg_model = OmegaConf.load(f"./conf/model/{cfg.model_name}.yaml")
         cfg = OmegaConf.merge(cfg, cfg_model)
 
@@ -587,9 +584,7 @@ def pipeline_ML_kfoldCV(
             X_te = X_obs.iloc[test_idx].values
             y_te = y_obs.iloc[test_idx].values
         else:
-            X_tr = X_obs.iloc[
-                train_idx
-            ]  # FIXME load_obs_data에서 cfg.input_features에 맞게 필터링 안한걸 받아야 함
+            X_tr = X_obs.iloc[train_idx]
             y_tr = y_obs.iloc[train_idx]
             X_val = X_obs.iloc[valid_idx]
             y_val = y_obs.iloc[valid_idx]
@@ -727,9 +722,6 @@ def pipeline_ML_kfoldCV(
 
         if cfg.check_feature_importance:
             record_feature_importance(cfg, X_obs, model, typhoon_cols)
-
-        # TODO:FIXME: 이 아래를 아예 Step3에서 구현한걸 가져와서 쓸..까?
-        # 코드는 간단해지겠지만, 성능이 좀 이상할 수 있음. 일단 검토해보기!
 
         if cfg.analyze_trainSet:
             # training이라도 제대로 됬는지 확인하기위해

@@ -40,7 +40,7 @@ if not os.path.exists(cfg_base.save_dir):
 
 # =================
 """
-FIXME train set에 대해서 성능 확인하면 2시간 이후부터 굉장히 이상한 성능이 나옴
+Memo of 240501: train set에 대해서 성능 확인하면 2시간 이후부터 굉장히 이상한 성능이 나옴
 prediction결과 rescaling한 값이 꽤 크게 나오는 것 같은데, 왜 그런건지는 모르겠음
 """
 for dataSet in [
