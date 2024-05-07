@@ -48,18 +48,6 @@ infer_hours: [range(1_24_1)] # 0 / range(1_24_1)  # main에서 고치도록 함
 # 그리고 어차피 range에서 1,3,6뽑아 쓸수 있으니까 !
 # [0, 1, 3, 6], 0 for classification
 # ============== 
-residual_outlier_threshold: 100  # (100cm 이상은 outlier로 처리)
-is_regressor: true
-num_class: 1 
-num_outputs: 1 # chain, iter모드에서 multi-output이면 1초과
-
-# output sequence 반환 스타일
-# is_timeseries_forecast: true
-head_mechanism: once  # 기본은 once
-# [once, chain, iterative]
-each_input_feature: false  # true: target과 동일한 feature만 입력으로 사용
-
-data_obs_suffix: lag${lagging_duration}
 
 # step3 drawing related options!
 draw_input: true
@@ -72,50 +60,7 @@ draw_target_keywords: [typhoon, meteo, riverHeight, TOHT]
 analyze_trainSet: false
 refit: false
 
-# ============== pre-procesisng setting
-data_types: [조위관측소, 종관기상관측, 해양기상부이, 홍수통제소]
-data_path: data/model_input
-
-experiment_start_date: 2013-01-01 00:00
-experiment_end_date: 2023-01-01 00:00  # FIXME: 2024로 업데이트 해야함
-
-merging_each_site_fashion: column  # row, column 둘 중 하나.
-# obs는 sequence 자체를 예측하는 task인 경우임.
-is_lag_used: true  # dl모델로 time series 3D 데이터 쓸거면 반드시 true로 해야함.
-
-lagging_duration: 6 #FIXME 48 hour lagging
-
-add_typhoon_info: true
-typhoon_by: KMA  # KMA or RSMC
-typhoon_period_by: waveheight  # distance
-typhoon_csv_path: ./data/typhoon_10year_forecast
-typhoon_info_to_use: [
-  typhoonAP-00,
-  typhoonAP-12,
-  typhoonAP-24,
-  typhoonWS-00,
-  typhoonWS-12,
-  typhoonWS-24,
-]
-
-# input distribution changing / normalizing
-dist_transform_fn: quantile  # box-cox, yeo-johnson, quantile 중 하나
-scaler_type: minmax  # minmax, standard, distribution_transformers ...
-scaler: standard  # standard, minmax 중 하나
-# do_diff_input: predict : true, reproduce: false로 main에서 자동 세팅함
-
-val_split_ratio: 5 # 1/N 의 N을 뜻함. default: 5 (20%)
-
-cv_periods: [
-  [2022-01-01, 2022-12-31],
-  ]
-
-preprocess_ws_window_in_hour: 6
-min_periods: 1
-processed_obs_Xy_path: ./data/processed
-
 # ==============
-
 dl_or_ml: # 모델 타입별로 어떤 함수를 call할지 결정하기위해 만듦
   dl: [dnn, lstm, swin]
   ml: [cb, lgb, rf, xgb]
@@ -128,25 +73,11 @@ model_using_3d_img: []
 # new_obsfeature: # sstMEAN
 watch_validation_log_ml: false
 
-# -----------------------  deep learning setting
-# deep learning augmentation setting
-batch_size: 64 # 256  # 2048 for obs only
-
-num_workers: 20
-train_epochs: 100
-print_per_iter: 50 # TODO 이것도 나중에 적당한 값으로 ...
-early_stop_rounds: 5  # ml에 적용안됨.
-earlyStopVerbose: false
-use_amp: true # automatic mixed precision training.
-
-lrAdjOpt: 1 # learning rate adjust two option (1st: ratio, 2nd: designated value)
-loss_fn: cross_entropy # BCE
-optimizer: AdamW # SGD
-
 # -------------------------------------------------
-# step2 3fold cv output return setting
+# step2 kfold cv output return setting
 save_obs_infer: true
 save_model: true
+
 # -------------------------------------------------
 # step3 result check options
 metrics: 

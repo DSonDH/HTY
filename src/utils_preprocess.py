@@ -134,12 +134,6 @@ def prepare_XyCVmeta(
     if cfg.is_timeseries_forecast and cfg.num_outputs > 1:
         assert False, "Write your elegant code here!"
 
-    if cfg.model_name in cfg.model_using_3d_obs and not cfg.is_lag_used:
-        assert 0, (
-            "model and input processing description does not match !!! \n "
-            "Example : time series 3D data 뽑아야 하는데 lagging 날리는 옵션 넣는 경우"
-        )
-
     if not os.path.exists(cfg.processed_obs_Xy_path):
         print("Dataset do not exist. Preprocess first!")
         preprocess_pipeline_HTY_columnWise_and_save(cfg)
@@ -225,7 +219,7 @@ def prepare_XyCVmeta(
     if y_nonan.ndim == 1:
         y_nonan = pd.DataFrame(y_nonan)
 
-    assert not X_nonan.isna().sum().sum()
+    assert X_nonan.isna().sum().sum() == 0, "X has nan!"
 
     cv = Custom_kfold_CV(cfg)
 
@@ -247,7 +241,7 @@ def preprocess_pipeline_HTY_columnWise_and_save(cfg: OmegaConf) -> None:
     # 재료들로 후처리
     if "reproduce" in cfg.exp_name:
         tideRes_lag = get_tideRes_lag(
-            tideRes_future, cfg.lagging_duration, is_lag0_included=False
+            tideRes_future, cfg.seq_len, is_lag0_included=False
         )
         new_col_name = [item.replace("_future00", "") for item in tideRes_lag.columns]
         tideRes_lag = tideRes_lag.set_axis(new_col_name, axis=1)
@@ -261,9 +255,7 @@ def preprocess_pipeline_HTY_columnWise_and_save(cfg: OmegaConf) -> None:
         if "residual" in cfg.input_features:
             target = tideRes_future.filter(like="00")
             target = target.rename(columns={target.columns[0]: "residual"})
-            tideRes_lag = get_tideRes_lag(
-                target, cfg.lagging_duration, is_lag0_included=True
-            )
+            tideRes_lag = get_tideRes_lag(target, cfg.seq_len, is_lag0_included=True)
 
             names = get_multiColName_from_sinlgeCol(tideRes_lag.columns)
             tideRes_lag = tideRes_lag.set_axis(names, axis=1)
@@ -375,13 +367,18 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
                 csv[f"rain{i + 1}"] = csv_asos_tmp["강수량(mm)"]
                 csv[f"rain{i + 1}"].fillna(0.0, inplace=True)
             else:
-                csv[f"rain{i + 1}"] = 0
+                assert False, "Another string format is shown!"
+            csv[f"rain{i + 1}"].fillna(0.0, inplace=True)
 
             if "일사량" in csv_asos_tmp.columns:
                 csv[f"solarRadiation{i + 1}"] = csv_asos_tmp["일사량"]
                 # matching index에만 강수량 추가되는거 확인함
+            elif "일사(MJ/m2)" in csv_asos_tmp.columns:
+                csv[f"solarRadiation{i + 1}"] = csv_asos_tmp["일사(MJ/m2)"]
+                # matching index에만 강수량 추가되는거 확인함
             else:
-                csv[f"solarRadiation{i + 1}"] = 0
+                assert False, "Another string format is shown!"
+            csv[f"solarRadiation{i + 1}"].fillna(0.0, inplace=True)
 
     # load buoyKHOA
     if cfg.station == "Tongyeong":
@@ -686,7 +683,7 @@ def getDataLoader_and_obs_scaler(
 
 
 class Custom_kfold_CV:
-    """Define 3fold evaluation split points using StratifiedGroupKFold
+    """Define kfold evaluation split points using StratifiedGroupKFold
 
     Args:
         ? (dtype, Optional): Number of splits.
@@ -1179,7 +1176,7 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
     x = pd.concat(
         [
             df.shift(periods=lag, freq="60T").add_suffix(f"_lag{lag:02d}")
-            for lag in range(cfg.lagging_duration, -1, -1)
+            for lag in range(cfg.seq_len, -1, -1)
         ],  # 양수 shift는 현재 자료를 미래로 보냄 (미래 입장에서 과거 자료를 가지게 되므로 lagging임)
         axis=1,  # column이 늘어남
     ).loc[idx_original]
@@ -1398,7 +1395,7 @@ def get_TWHfuture_and_TideResfuture(cfg: OmegaConf, x: pd.DataFrame) -> tuple:
 
 def get_tideRes_lag(
     df: pd.DataFrame,
-    lagging_duration: int,
+    seq_len: int,
     freq: str = "60T",
     is_lag0_included: bool = False,
 ) -> pd.DataFrame:
@@ -1411,7 +1408,7 @@ def get_tideRes_lag(
     dummy = pd.concat(
         [
             df.shift(lag, freq=freq).add_suffix(f"_lag{lag:02d}")
-            for lag in range(lagging_duration, final_idx, -1)
+            for lag in range(seq_len, final_idx, -1)
         ],
         axis=1,  # column이 늘어남
         # join="inner",

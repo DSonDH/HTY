@@ -31,10 +31,8 @@ args = parser.parse_args()
 cfg = OmegaConf.load(f"./conf/{args.config_name}")
 
 # 2024년도에는 딥러닝도 포함해서 돌림
-if "DL" in cfg.exp_name:
-    cfg.is_deeplearning = True
-    if "predict" not in cfg.exp_name:
-        cfg.exp_name = "predict_" + cfg.exp_name
+if cfg.is_deeplearning and "predict" not in cfg.exp_name:
+    cfg.exp_name = "predict_" + cfg.exp_name
 
 if "reproduce" in cfg.exp_name:
     assert not cfg.each_input_feature, "일단은 모든 4가지 input feature 쓰기로 함"

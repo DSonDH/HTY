@@ -1,0 +1,145 @@
+import os
+import argparse
+import itertools
+
+from datetime import datetime
+from omegaconf import OmegaConf
+from utils import DotDict
+from utils_train import manage_folders, run_and_save_result
+
+
+"""HTY training code for prediction and reproduction using Optuna.
+
+1. read / select config to read
+    The config file contains all parameters needed for an experiments.
+    Additionally read another config for each model.
+2. using values in the config, the training logic changes
+"""
+parser = argparse.ArgumentParser(description="HTY tuning code")
+parser.add_argument(
+    "--config_name",
+    type=str,
+    default=f"config_DL.yaml",
+    help="config for an experiment",
+)
+args = parser.parse_args()
+
+cfg_base = OmegaConf.load(f"./conf/{args.config_name}")
+
+assert (
+    "predict" in cfg_base.exp_name
+), "In DL experiment, exp_name should contain 'predict'"
+
+# os.system(f'export CUDA_VISIBLE_DEVICES="{cfg_base.gpu_index}"')
+os.environ["CUDA_VISIBLE_DEVICES"] = f"{cfg_base.gpu_index}"
+
+# caching model configures
+model_cfgs_to_run = []
+for model_name in cfg_base.models:
+    # FIXME: patchtst 모델 configure 살펴보고,
+    # argument 쓰는거를 조사해서,
+    # 거기서 어떤식으로 데이터 처리하는지,
+    # 모델 불러오는지 ,
+    # 코드 본 다음에 벤치마킹할 수 있는거 있는지 확인!
+    # (여러 데이터셋, 여러 모델, 여러 하이퍼파라미터 조합이 가능한데 이를 어떻게 추상화하고
+    #  어떻게 구현했는지가 궁금함)
+
+    _cfg_model = OmegaConf.load(f"./conf/model/{model_name}.yaml")
+    model_cfgs_to_run.append(_cfg_model)
+
+
+roc = "rgrs" if cfg_base.is_regressor else "clsf"
+cfg_base.roc = roc
+cfg_base.best_criteria = cfg_base.best_criteria[roc]
+cfg_base.is_lagging_used = True if cfg_base.seq_len > 0 else False
+cfg_base.is_deeplearning = True
+cfg_base.is_step4 = False
+
+if cfg_base.best_criteria in ["mae", "mse", "rmse"]:
+    cfg_base.direction = "minimize"
+else:
+    cfg_base.direction = "maximize"
+
+if cfg_base.on_debug:
+    cfg_base.n_trials = cfg_base.debug_N_trial
+
+var_names = [item[:-1] for item in cfg_base.for_loop_items]
+
+for station in cfg_base.stations:
+    # 항별로 예외가 있어서 itertool에서 빼냄
+
+    iteration_items = [cfg_base[item] for item in cfg_base.for_loop_items]
+    for item in itertools.product(*iteration_items):
+        # iteration variable setting
+        i_var = DotDict(dict(zip(var_names, item)))
+
+        run_mode = "singlerun" if cfg_base.is_singlerun else "multirun"
+        if cfg_base.on_debug:
+            run_mode += "_debug"
+
+        model_idx = cfg_base.models.index(i_var.model)
+        cfg_model = model_cfgs_to_run[model_idx]
+        cfg = OmegaConf.merge(cfg_base, cfg_model)
+        cfg.station = station
+        cfg.infer_feature = i_var.infer_feature
+        cfg.model_name = i_var.model
+
+        # model에 따른 configure 자동 설정
+        assert (
+            cfg.model_name in cfg.model_ai_type["DL"]
+        ), "model name should be in the DL list!"
+
+        # DL model
+        cfg.infer_hours = ["range(1_24_1)"]
+        cfg.infer_features = ["residual"]
+        cfg.is_timeseries_forecast = True
+        cfg.do_diff_input = True
+        cfg.y_keyword = "residual"
+        cfg.data_obs_suffix += "predict_end2end"
+        cfg.infer_hour = i_var.infer_hour
+        cfg.processed_obs_Xy_path += f"/{station}_{cfg.data_obs_suffix}.pkl"
+        cfg.run_mode = run_mode
+        sites = ["allSite"]
+        cfg.sites = sites
+
+        # =================
+        for site in sites:
+            print(f"\n\n{'=' * 20} now experimenting {'=' * 20}")
+            print(f"exp_name : {cfg.exp_name}")
+            print(f"station : {cfg.station}")
+            for k, v in i_var.items():
+                print(f"{k} : {v}")
+            print(f"site : {site}")
+            print(f"{'=' * 60}")
+
+            cfg.sites = sites
+            cfg.site = site
+
+            # log path도 추가로 파고 그 아래에 저장하도록 설계해야함 !!
+            log_prefix = (
+                f"./outputs/log_{cfg.exp_name}/{cfg.station}/{cfg.site}/"
+                + f"{cfg.infer_hour}"
+            )
+
+            # 학습의 시간 흐름을 보기 위해서 for loop 안에서 시간 측정 !
+            criteria_time = datetime.today()
+            str_YMD = criteria_time.strftime("%Y-%m-%d")
+            str_HMS = criteria_time.strftime("%H-%M-%S")
+
+            log_path = (
+                f"{log_prefix}/{cfg.infer_feature}/{cfg.model_name}_{cfg.roc}/"
+                + f"{cfg.run_mode}/{str_YMD}/{str_HMS}"
+            )
+            cfg.log_path = log_path
+
+            study_name = (
+                f"./outputs/log_{cfg_base.exp_name}/"
+                f"study_{cfg_base.exp_name}_{cfg.run_mode}.db"
+            )
+
+            flag = manage_folders(cfg, log_prefix, study_name)
+            if flag == "skip_loop":
+                continue
+
+            # run core function
+            run_and_save_result(cfg, study_name)

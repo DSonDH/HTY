@@ -169,7 +169,7 @@ def preprocess(cfg: OmegaConf) -> None:
     x = pd.concat(
         [
             df.shift(lag).add_prefix(f"lag_{lag:02d}_")
-            for lag in range(0, cfg.lagging_duration + 1)
+            for lag in range(0, cfg.seq_len + 1)
         ],
         axis=1,  # column이 늘어남
     )
