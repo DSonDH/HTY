@@ -1,4 +1,3 @@
-from omegaconf import DictConfig
 from typing import Optional, Dict, Callable
 import lightgbm
 import xgboost as xgb
@@ -12,11 +11,11 @@ from utils_ml import (
 )
 from model import (
     dnn,
-    XBNet,
     lstm,
     multimodal_fusion,
     ImageNetwork_using_torch_vision_backbone,
     Xception,
+    patchTST,
 )
 from utils import DotDict
 
@@ -78,19 +77,13 @@ def get_estimator(model_name: str, model_params: Dict = None) -> Callable:
 
     elif model_name == "dnn":
         if model_params["is_regressor"]:
-            ...
+            assert False, "Write your elegant code here!"
         else:
             return dnn.DNN_Model(model_params)
 
-    elif model_name == "xbnet":
-        if model_params["is_regressor"]:
-            ...
-        else:
-            return XBNet.XBNETClassifier(model_params)
-
     elif model_name == "vision_backbone":
         if model_params["is_regressor"]:
-            ...
+            assert False, "Write your elegant code here!"
         else:
             return ImageNetwork_using_torch_vision_backbone.ImageNetwork(
                 model_params, is_multimodal=False
@@ -98,28 +91,41 @@ def get_estimator(model_name: str, model_params: Dict = None) -> Callable:
 
     elif model_name == "Xception":
         if model_params["is_regressor"]:
-            ...
+            assert False, "Write your elegant code here!"
         else:
             return Xception.Xception(model_params, init_weights=True)
 
     elif model_name == "multimodal":
-        param_lstm = model_params.copy()
-        param_lstm.pop("fusion")
-        param_lstm.pop("image")
-        param_lstm.update({**param_lstm["time_series"]})
-        param_lstm = DotDict(param_lstm)
+        if model_params["is_regressor"]:
+            assert False, "Write your elegant code here!"
+        else:
+            param_lstm = model_params.copy()
+            param_lstm.pop("fusion")
+            param_lstm.pop("image")
+            param_lstm.update({**param_lstm["time_series"]})
+            param_lstm = DotDict(param_lstm)
 
-        param_img = model_params.copy()
-        param_img.pop("fusion")
-        param_img.pop("time_series")
-        param_img.update({**param_img["image"]})
-        param_img = DotDict(param_img)
+            param_img = model_params.copy()
+            param_img.pop("fusion")
+            param_img.pop("time_series")
+            param_img.update({**param_img["image"]})
+            param_img = DotDict(param_img)
 
-        lstm_model = lstm.LSTM(param_lstm, is_multimodal=True)
-        image_backbone_model = ImageNetwork_using_torch_vision_backbone.ImageNetwork(
-            param_img, is_multimodal=True
-        )
-        return multimodal_fusion.Fusion(model_params, lstm_model, image_backbone_model)
+            lstm_model = lstm.LSTM(param_lstm, is_multimodal=True)
+            image_backbone_model = (
+                ImageNetwork_using_torch_vision_backbone.ImageNetwork(
+                    param_img, is_multimodal=True
+                )
+            )
+            return multimodal_fusion.Fusion(
+                model_params, lstm_model, image_backbone_model
+            )
+        
+    elif model_name == "patchtst":
+        # FIXME: patchTST 세부구현
+        # FIXME: patchTST class parameters 조사하고 init 방식 세팅
+        assert model_params["is_regressor"], "This model is only for regression task!"
+        return patchTST(model_params)
 
     else:
         assert 0, "Error in model.load_model.py: no such model name !"

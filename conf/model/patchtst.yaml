@@ -6,6 +6,10 @@ tuning_params: {
   },
 }
 
+# hyper-parameters for singlerun
+default_params:
+  learning_rate: 0.0001 # optimizer learning rate
+
 fixed_params:
   # PatchTST
   fc_dropout: 0.05 # fully connected dropout
@@ -43,7 +47,3 @@ fixed_params:
   dropout: 0.05 # dropout
   embed: timeF # time features encoding, options:[timeF, fixed, learned]
   activation: gelu # activation
-
-# hyper-parameters for singlerun
-default_params:
-  learning_rate: 0.0001 # optimizer learning rate

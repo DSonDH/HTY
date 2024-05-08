@@ -287,7 +287,7 @@ def edit_params_to_optuna_style(
         else:
             assert (
                 False
-            ), "Only parameter suggesting function must be in model-config file !"
+            ), "Only parameter suggesting function must be in model-config file!"
 
         # item = {key: eval(f'trial.{method_str}("{key}", {string})')}
         # eval 함수 사용은 어딜가서든 욕먹으므로, getattr로 바꿈.
@@ -404,7 +404,7 @@ def _scale_one_feature_each_timePoint(
     return df
 
 
-def apply_Scaler_timeSeries(
+def apply_Scaler_timeSeries_2D(
     cfg: OmegaConf,
     X: np.ndarray = None,
     columns_X: List[str] = None,
@@ -413,9 +413,11 @@ def apply_Scaler_timeSeries(
     given_scaler: dict = None,
 ) -> tuple:
     """Apply scaler
-    TODO: dl에서 3차원 시계열 자료 transformer 적용
     # 가장 과거의 특징(lag6)으로 현재, 미래를 스케일링 함.
-
+    2D에 여러 lagging정보가 펼쳐져 있고, 이 중에서 같은 feature들을 column이름을 
+    바탕으로 index추려서 scaling하는 로직임. 
+    3D는 인덱싱이 다르게 들어가므로 함수 따로 만듦.
+        나중에 2D, 3D 합칠려면 합치기 (복잡해질듯)
     Usage Case:
         classifier : X 만 변형, y는 라벨이니까 안건드림
         regressor : X, y 둘 다 바꾸는데, y를 X의 transformer로 바꿈.
@@ -428,10 +430,18 @@ def apply_Scaler_timeSeries(
             y 특징이 X에 없는 특수한 경우라면 y 학습자료로 자체 scaling
     """
     assert X is not None and columns_X is not None, "Invalid X for scaling!"
+    assert X.ndim == 2, "X should be 2D array!"
+
     if y_or_None is not None:
+        assert y_or_None.ndim <= 2, "y should be 1D or 2D array!"
         assert (
-            y_or_None is not None and columns_y_or_None is not None
-        ), "Invalid y for scaling!"
+            columns_y_or_None is not None
+        ), "column information should be exist for proper indexing!"
+        if isinstance(y_or_None, pd.DataFrame):
+            assert (
+                columns_y_or_None == y_or_None.columns
+            ).all(), "y column information is not matched!!"
+            y_or_None = y_or_None.values
 
     # HTY사업 전용 선조건 검사
     assert (
@@ -462,7 +472,111 @@ def apply_Scaler_timeSeries(
             # 현재 시간 (lag0)을 기준으로하는게 제일 일반적인거 같지만,
             # 이 hty과제의 reproduce의 residual입력은 lag00를 안쓰므로
             scaler_tmp = get_transformer(cfg.scaler_type)
-            scaler_tmp.fit(np.expand_dims(X[:, idices_column[0]], axis=1))
+            scaler_tmp.fit(np.expand_dims(X[:, idices_column[0]], axis=1))  # inplace하게 바뀜
+
+        all_scalers.update({feat_x: scaler_tmp})
+
+        # scale X
+        scaler_out_Xtr = _scale_one_feature_each_timePoint(
+            scaler_tmp, X[:, idices_column]
+        )
+        X[:, idices_column] = scaler_out_Xtr
+
+        # scale y if it is regression task
+        if cfg.is_regressor and columns_y_or_None is not None:
+            # multi-output y 면 output 종류별로 시간별로 transform 적용
+            # 모든 lagging 다 가져와서 같이 처리
+            idices_y = [i for i, item in enumerate(columns_y_or_None) if feat_x in item]
+            if len(idices_y) > 0:
+                scaler_out_ytr = _scale_one_feature_each_timePoint(
+                    scaler_tmp, y_or_None[:, idices_y]
+                )
+                y_or_None[:, idices_y] = scaler_out_ytr
+                processed_y_feat_names.append(feat_x)
+
+    # transform 안된 y feature들 나중에 모아서 처리.
+    if cfg.is_regressor and columns_y_or_None is not None:
+        unprocessed_y_feat_names = y_features_unique - set(processed_y_feat_names)
+        for idx, feat_y in enumerate(unprocessed_y_feat_names):
+            idices_y = [i for i, item in enumerate(columns_y_or_None) if feat_y in item]
+
+            if given_scaler is not None and feat_y in given_scaler.keys():
+                transformer_tmp_y = given_scaler[feat_y]
+            else:
+                transformer_tmp_y = get_transformer(cfg.scaler_type)
+                transformer_tmp_y.fit(np.expand_dims(y_or_None[:, idices_y[0]], axis=1))
+
+            all_scalers.update({feat_y: transformer_tmp_y})
+
+            scaler_out_ytr = _scale_one_feature_each_timePoint(
+                scaler_tmp, y_or_None[:, idices_y]
+            )
+            y_or_None[:, idices_y] = scaler_out_ytr
+
+    # classifier면 y는 변형 안되고 그대로 반환.
+    return all_scalers, X, y_or_None
+
+
+def deprecated_apply_Scaler_timeSeries_3D(
+    cfg: OmegaConf,
+    X: np.ndarray = None,
+    columns_X: List[str] = None,
+    y_or_None: np.ndarray = None,
+    columns_y_or_None: List[str] = None,
+    given_scaler: dict = None,
+) -> tuple:
+    """Apply scaler
+    # deprecated라고 한 이유: 일반적인 DL에서 전혀 이렇게 처리하지 않음.
+    # 일반적인 DL과제에서는 이렇게 전처리 복잡하게 안함.
+    # 왜냐하면 Batch items들을 미리 뽑아서 3차원으로 만들어놓질 않거든.
+    # 그냥 dataloader로 2D에서 즉석으로 뽑아서 사용하는게 일반적임
+    # 나는 2D ML방식을 응용하느라 복잡하게 하고있는데, 애초에 ML방식을 많이 수용할 필요가 없음.
+    # 그러면 아래와 같은 조금은 어색한 방식 (lag6으로 현재, 미래를 scaling 한다는 ..)
+        을 피할 수 있음.    
+    # 다만, 모든 y가 X안에 포함된 feature라는 것은 같이 가져가서 복잡도를 줄이기로 함.
+    # 애초에 같은 design matrix에서 X랑 y랑 인덱스만 다르게 해서 뽑은거니깐, 
+    # y에 다른 feature가 끼어들어갈 수 없음.
+    # 시간정보 같은경우는 positional encoding, 위경도를 encoding해서 넣는
+    # transformer 응용연구사례들으 참고해서 넣는게 딥러닝스러운 방법인 것 같다.
+    """
+    assert X is not None and columns_X is not None, "Invalid X for scaling!"
+    assert X.ndim == 3, "X should be 3D array!"
+    if y_or_None is not None:
+        assert y_or_None.ndim >= 2, "y should be 2D or 3D array!"
+        assert columns_y_or_None is not None, "column information should be exist for proper indexing!"
+        if isinstance(y_or_None, pd.DataFrame):
+            y_or_None = y_or_None.values
+
+    # HTY사업 전용 선조건 검사
+    assert (
+        "reproduce" in cfg.exp_name or "predict" in cfg.exp_name
+    ), "Invalid experiment name!"
+    filter_x = "01" if "reproduce" in cfg.exp_name else "00"
+    filter_y = "00" if "reproduce" in cfg.exp_name else "01"
+
+    # reproduce : 각 특징별 lag00로 scaling, residual은 lag01로 scaling
+    X_features_unique = set(
+        [item.split("_")[0] for item in columns_X if filter_x in item]
+    )
+
+    if columns_y_or_None is not None:
+        y_features_unique = set(
+            [item.split("_")[0] for item in columns_y_or_None if filter_y in item]
+        )
+
+    all_scalers = {}
+    processed_y_feat_names = []
+    for feat_x in X_features_unique:
+        idices_column = [i for i, item in enumerate(columns_X) if feat_x in item]
+
+        if given_scaler is not None and feat_x in given_scaler.keys():
+            scaler_tmp = given_scaler[feat_x]
+        else:
+            # 가장 과거의 특징(lag6)으로 현재, 미래를 스케일링 함.
+            # 현재 시간 (lag0)을 기준으로하는게 제일 일반적인거 같지만,
+            # 이 hty과제의 reproduce의 residual입력은 lag00를 안쓰므로
+            scaler_tmp = get_transformer(cfg.scaler_type)
+            scaler_tmp.fit(np.expand_dims(X[:, idices_column[0]], axis=1))  # inplace하게 바뀜
 
         all_scalers.update({feat_x: scaler_tmp})
 

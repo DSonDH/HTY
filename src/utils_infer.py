@@ -4,7 +4,7 @@ import pandas as pd
 import numpy as np
 
 from omegaconf import OmegaConf
-from utils import apply_Scaler_timeSeries, apply_inverse_transform_each_feature
+from utils import apply_Scaler_timeSeries_2D, apply_inverse_transform_each_feature
 from utils_preprocess import Custom_kfold_CV
 from utils_metrics import record_obs_infer_allCV
 
@@ -97,11 +97,11 @@ def pipeline_test_kfoldCV(
             columns_X = list(XObs.columns)
             columns_y = list(yObs_or_None.columns) if yObs_or_None is not None else None
 
-            (fn_scale, X_trval, y_trVal) = apply_Scaler_timeSeries(
+            (fn_scale, X_trval, y_trVal) = apply_Scaler_timeSeries_2D(
                 cfg, X_trval, columns_X, y_trVal, columns_y, given_scaler=fn_scale
             )
             if not cfg.analyze_trainSet:
-                (fn_scale, X_te, y_te) = apply_Scaler_timeSeries(
+                (fn_scale, X_te, y_te) = apply_Scaler_timeSeries_2D(
                     cfg, X_te, columns_X, y_te, columns_y, given_scaler=fn_scale
                 )
             transformer_stack.append(fn_scale)

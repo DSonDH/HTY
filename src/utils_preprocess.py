@@ -16,6 +16,8 @@ from data.recorded_latlon import LAT_LON_DICT_tideObservatory
 from data.recorded_dates import DATES_QC_RESIDUAL
 from utils_load_data import load_and_filter_y
 from utils import (
+    deprecated_apply_Scaler_timeSeries_3D,
+    apply_inverse_transform_each_feature,
     is_df_column_sorted_in_timeOrder,
     get_intersect_df_of_timeIndexSiteBoundary,
     is_equivalent_time_interval,
@@ -493,65 +495,45 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
     return csv
 
 
-def process_obs_3Dreshape(
-    is_using_3d_obs: bool,
+def reshape_obs_into_3D(
     X_obs: pd.DataFrame,
-    y_obs: pd.Series,
-) -> Tuple[Union[np.ndarray, dict], pd.Series]:
-    """3D format 처리, img와 obs각각 혹은 합쳐서 최종 X, y 만들어서 반환"""
-
+    y_obs: Union[pd.Series, pd.DataFrame],
+) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    """
+    시계열 관측자료 2D를 3D로 바꿈. X_obs가 이중칼럼을 가진다는 가정하에 작동함!
+    y_obs는 2차원 시계열 결과라고 가정한 상태임.
+    X_obs만 reshape한 다음
+    nan check하고 반환함
+    """
     # Caution: ==, !=는 값 자체 비교, is, is not 은 개체 비교.
     # a is None 을 쓰고, a == None 를 쓰지 말것!
-    X = None
-    y = None
 
-    # extract observation data 2D and 3D
-    if is_using_3d_obs:
-        # transpose 2d obs -> 3d obs
-        X_obs_time = X_obs.filter(like="time_")  # 22년과 다름: 쓸모없어보여서 안씀
-        X_obs_except_time = X_obs[X_obs.columns.drop(list(X_obs.filter(regex="time_")))]
-        columns1 = [item.split("_")[0] for item in X_obs_except_time.columns]
-        columns2 = [item.split("_")[1] for item in X_obs_except_time.columns]
-        # 다시 multi-index로 만들어서 xarray가 3차원으로 인식하도록 함
-        X_obs_except_time.columns = [columns1, columns2]
+    assert (
+        len(X_obs.filter(like="residual_lag00").columns) != 0
+    ), "딥러닝에서는 residual lag00 없으면 안됨!"
 
-        X_obs_3d = np.transpose(
-            X_obs_except_time.stack(dropna=False).to_xarray().to_array().values,
-            [1, 2, 0],
-        ).astype(np.float32)
-        X_obs_3d = X_obs_3d[:, ::-1, :]  # 뒤집어야지 과거->현재 순서 됨
-        # 완성된 3d 값 : 인덱스0이 가장 과거, index12가 현재임
+    # transpose 2d obs -> 3d obs
+    X_obs_except_time = X_obs[X_obs.columns.drop(list(X_obs.filter(regex="time_")))]
+    columns1 = [item.split("_")[0] for item in X_obs_except_time.columns]
+    columns2 = [item.split("_")[1] for item in X_obs_except_time.columns]
+    # 다시 multi-index로 만들어서 xarray가 3차원으로 인식하도록 함
+    X_obs_except_time.columns = [columns1, columns2]
 
-        # error check
-        nan_mask = np.isnan(X_obs_3d).any(axis=(1, 2)) | y_obs.isna().values
-        assert (
-            sum(nan_mask) == 0
-        ), "이미 ml함수에서 nan제거했기 때문에, 또 nan 생기면 안됨."
+    X_obs_3d = np.transpose(
+        X_obs_except_time.stack(dropna=False).to_xarray().to_array().values,
+        [1, 2, 0],
+    ).astype(np.float32)
+    X_obs_3d = X_obs_3d[:, ::-1, :]  # 뒤집어야지 과거->현재 순서 됨
+    # 완성된 3d 값 : 인덱스0이 가장 과거, index12가 현재임
 
-        """ 작년과 다른 시간대 정보 처리
-        이 특징을 쓰는 이유는, 새벽에 해무가 잘 발생하므로 
-        그 시간대 정보를 주입하기 위함임
+    # error check
+    if isinstance(y_obs, pd.Series):
+        nan_mask = np.isnan(X_obs_3d).any(axis=(1, 2)) | y_obs.isna()
+    else:
+        nan_mask = np.isnan(X_obs_3d).any(axis=(1, 2)) | y_obs.isna().any(axis=1)
+    assert sum(nan_mask) == 0, "이미 ml함수에서 nan제거했기 때문에, 또 nan 생기면 안됨."
 
-        작년 : 
-            시간정보를 2d로 가지고 있어서, 특정 timepoint에 대해 
-            현재 시간의 scalar값만 가짐. 이로인해 3차원 입력자료로 못넣었음
-            다만 classifier로 가기 전 2d로 만드는 과정에서 concat해서 썻을 뿐,
-            시계열 처리 encoder에서는 전혀 시간대 정보를 알수 없었음.
-                        
-        올해 : 
-            다른 연구에서는 어떤 방식으로 주고 있을까? 찾아봤더니 잘 안쓰는 듯 함.
-            그래서 빼기로 함.
-            3D로 넣을려면  lagging 자료 만드는 함수 재활용 해야함.
-            (근데 이 방식을 다른 모든 관측자료에 적용하면, 전처리 완료 자료의 
-            용량이 1/13(lagging 길이) 만큼 줄겠는데 ..? 처리 시간은 몇초 늘지만)
-        """
-        X_obs = X_obs_3d
-        X = X_obs.values
-        y = y_obs
-
-    assert (X is not None) and (y is not None), "obs_reshape_merge failed !"
-
-    return X, y
+    return X_obs_3d, y_obs
 
 
 class Dataset_multimodal(Dataset):
@@ -571,64 +553,82 @@ class Dataset_multimodal(Dataset):
         return self.len
 
 
-def apply_3d_obs_scaler(X: np.ndarray, scaler: object) -> np.ndarray:
-    for i in range(X.shape[1]):
-        X[:, i, :] = scaler.transform(X[:, i, :])
-    return X
-
-
-def getDataLoader_and_obs_scaler(
-    options: OmegaConf,
-    X: Union[np.ndarray, dict],
-    y: pd.Series,
+def get_dataLoader_and_obs_scaler(
+    cfg: OmegaConf,
+    X: np.ndarray,
+    y: pd.DataFrame,
     train_idx: list,
     valid_idx: list,
     test_idx: list,
-    num_workers: int,
-    class_weight: list,
+    class_weights: list,
+    colXy_dict: dict,
+    transformer_before_or_None: object = None,
 ) -> tuple:
     """X_obs, y_obs dataloader setting."""
-    assert options != None
-    assert len(train_idx) > 0 and len(valid_idx) > 0 and len(test_idx) > 0
-    assert options.modality_to_use in [
-        "obs",
-        "img",
-        "both",
-    ], "configure modality_to_use should be one of ['obs', 'img', 'both']"
+    assert cfg != None
+    assert X.ndim == 2 or X.ndim == 3, f"Unexpected X_tr_obs dimension : {X.ndim}"
+    assert (
+        len(train_idx) > 0 and len(valid_idx) > 0 and len(test_idx) > 0
+    ), "There is error in index!"
+    X_tr = X[train_idx]
+    X_val = X[valid_idx]
+    X_te = X[test_idx]
 
-    X_tr_obs = X[train_idx]
-    X_val_obs = X[valid_idx]
-    X_te_obs = X[test_idx]
-    y_tr = y[train_idx]
-    y_val = y[valid_idx]
-    y_te = y[test_idx]
-
-    """train에서 구한 scaler를 val, test에 적용.
-    1. 22년 3d obs scaling 방식과 다름
-        올해는 2d면 그냥 scaling, 3d면 lag00 기준으로 scale 적용, 
-        나머지 lag에 대해 lag00의 scaler를 적용
-    2. 이미지는 image path string이므로 scaling 안함
-    """
-    scaler = StandardScaler()
-    if X_tr_obs.ndim == 2:
-        X_tr_obs = scaler.fit_transform(X_tr_obs)
-        X_val_obs = scaler.transform(X_val_obs)
-        X_te_obs = scaler.transform(X_te_obs)
-    elif X_tr_obs.ndim == 3:
-        scaler.fit_transform(X_tr_obs[:, -1, :])  # 0이 가장 과거
-        X_tr_obs = apply_3d_obs_scaler(X_tr_obs, scaler)
-        X_val_obs = apply_3d_obs_scaler(X_val_obs, scaler)
-        X_te_obs = apply_3d_obs_scaler(X_te_obs, scaler)
+    if isinstance(y, pd.DataFrame):
+        y_tr = y.iloc[train_idx]
+        y_val = y.iloc[valid_idx]
+        y_te = y.iloc[test_idx]
+    elif isinstance(y, np.ndarray):
+        y_tr = y[train_idx]
+        y_val = y[valid_idx]
+        y_te = y[test_idx]
     else:
-        raise Exception(f"Unexpected X_tr_obs dimension : {X_tr_obs.ndim}")
+        raise ValueError("Unexpected y type!")
+
+    if X_tr.ndim == 2:
+        if transformer_before_or_None is None:
+            assert False, "Write your elegant code here!"
+            # transformer = get_transformer(cfg.scaler_type)
+        else:
+            transformer = transformer_before_or_None
+        transformer.fit(X_tr)
+        X_tr = transformer.transform(X_tr)
+        X_val = transformer.transform(X_val)
+        X_te = transformer.transform(X_te)
+
+    elif X_tr.ndim == 3:
+        (fn_scale, X_tr, y_tr) = deprecated_apply_Scaler_timeSeries_3D(
+            cfg,
+            X_tr,
+            colXy_dict["col_x"],
+            y_tr,
+            colXy_dict["col_y"],
+            given_scaler=transformer_before_or_None,
+        )
+        (fn_scale, X_val, y_val) = deprecated_apply_Scaler_timeSeries_3D(
+            cfg,
+            X_val,
+            colXy_dict["col_x"],
+            y_val,
+            colXy_dict["col_y"],
+            given_scaler=fn_scale,
+        )
+        (fn_scale, X_te, y_te) = deprecated_apply_Scaler_timeSeries_3D(
+            cfg,
+            X_te,
+            colXy_dict["col_x"],
+            y_te,
+            colXy_dict["col_y"],
+            given_scaler=fn_scale,
+        )
 
     # dataset preparation
-    train_ds = Dataset_multimodal(X_tr_obs, y_tr)
-    val_ds = Dataset_multimodal(X_val_obs, y_val)
-    test_ds = Dataset_multimodal(X_te_obs, y_te)
+    train_ds = Dataset_multimodal(X_tr, y_tr)
+    val_ds = Dataset_multimodal(X_val, y_val)
+    test_ds = Dataset_multimodal(X_te, y_te)
 
     # multiclass weightedsampler
-    weight_for_sampler = np.array([class_weight[i] for i in y_tr], dtype=np.float32)
+    weight_for_sampler = np.array([class_weights[i] for i in y_tr], dtype=np.float32)
     """
     weight의 의미가 ml, dl 다름
         ml : tree 분기에 class weight를 주는 의미. label 0인 개체 weight 덜주기
@@ -647,30 +647,30 @@ def getDataLoader_and_obs_scaler(
             weight_for_sampler, len(weight_for_sampler), replacement=True
         ),
         # 두번째 인자만큼 sampling을 해서 뽑힌 아이의 index를반환.
-        batch_size=options.batch_size,
+        batch_size=cfg.batch_size,
         # shuffle=True,  # 위에 sampler가 알아서 shuffle 해줌.
         drop_last=True,
         persistent_workers=True,  # 켜놔야 좀더 빠름
         pin_memory=True,  # 켜놔야 좀더 빠름
-        num_workers=num_workers,
+        num_workers=cfg.num_workers,
     )
 
     val_loader = DataLoader(
         val_ds,
-        batch_size=options.batch_size,
+        batch_size=cfg.batch_size,
         shuffle=True,
         persistent_workers=True,
         pin_memory=True,
-        num_workers=num_workers,
+        num_workers=cfg.num_workers,
     )
 
     test_loader = DataLoader(
         test_ds,
-        batch_size=options.batch_size,
+        batch_size=cfg.batch_size,
         shuffle=False,
         persistent_workers=True,
         pin_memory=True,
-        num_workers=num_workers,
+        num_workers=cfg.num_workers,
     )
 
     assert (
@@ -679,7 +679,7 @@ def getDataLoader_and_obs_scaler(
         and (test_loader is not None)
     ), "deep learing preprocessing output have some problems !"
 
-    return train_loader, val_loader, test_loader, scaler
+    return train_loader, val_loader, test_loader, transformer
 
 
 class Custom_kfold_CV:

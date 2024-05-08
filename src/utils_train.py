@@ -15,10 +15,15 @@ from utils import (
     DotDict,
     logging_callback,
     edit_params_to_optuna_style,
-    apply_Scaler_timeSeries,
+    apply_Scaler_timeSeries_2D,
     apply_inverse_transform_each_feature,
 )
-from utils_preprocess import prepare_XyCVmeta, Custom_kfold_CV
+from utils_preprocess import (
+    prepare_XyCVmeta,
+    Custom_kfold_CV,
+    reshape_obs_into_3D,
+    get_dataLoader_and_obs_scaler,
+)
 from model.load_model import (
     get_estimator,
     load_iterative_ML,
@@ -349,7 +354,6 @@ def feedforward_one_batch(
     """get result of each batch
 
     model 입력자료로 x만 들어가는지 / x, y 둘 다 들어가는지
-    model 입력자료로 obs, img 하나씩 들어가는지 / 둘 다 들어가는지 조합이 다양함
 
     코드 확인 포인트: scaler 적용 순서가 맞는지, X, y, pred shape이 맞는지
     """
@@ -378,7 +382,7 @@ def get_evaluation_results(
     model.eval()
     with torch.no_grad():
         idx = 0
-        for batch_x_obs, batch_x_img, batch_y, accessories in data_loader:
+        for batch_x_obs, batch_y, accessories in data_loader:
             if on_debug and idx == debug_N_trial:
                 break
 
@@ -387,7 +391,6 @@ def get_evaluation_results(
                 model,
                 modality_to_use,
                 batch_x_obs,
-                batch_x_img,
                 batch_y,
                 accessories,
             )
@@ -569,95 +572,57 @@ def get_class_weight(cfg: OmegaConf, y_obs: pd.DataFrame) -> np.ndarray:
 def pipeline_DL_kfoldCV(
     cfg: OmegaConf,
     trial: optuna.trial._trial.Trial,
-    X_obs_2d: Union[pd.DataFrame, None],
-    y_obs: Union[pd.Series, None],
-    X_img: Union[pd.DataFrame, None],
-    y_img: Union[pd.DataFrame, None],
+    X_2d: Union[pd.DataFrame, None],
+    y: Union[pd.Series, None],
     meta: dict,
     cv: Custom_kfold_CV,
     df_debug: pd.DataFrame,
 ) -> tuple:
     """
-    # TODO: FIXME:
     assert X_obs.ndim == 3, "DL input of HTY project is 3d (B x T x C)!"
     assert y_obs.ndim == 2, "DL output of HTY project is 2d (B x T)!"
 
-    # FIXME: 3d deep learning input 만들려면
+    # 3d deep learning input 만들려면
     # lagging order가 제대로 정리되었는지 확인하는 코드 필요
     # 3d reshape하는 멀티모달 함수 가져다 쓰기
-
-    # multimodal dl 코드 가져다 쓰면 될듯?
-    # timeseries forecasting수행 transformer 실험해보면 될듯!
-
-    # residual 과거자료랑, 다른 시계열관측자료를 covariate으로 넣는 시계열예측 모델 벤치마킹하기
     """
     import time
 
-    if X_obs_2d is not None:
-        assert X_obs_2d.dtypes.value_counts().size > 0, "No any feature is remained !"
-
-    # 3D시계열로 만들기 혹은 obs, img 합쳐서 가져오거나 개별로 가져오는 작업
+    if X_2d is not None:
+        assert X_2d.dtypes.value_counts().size > 0, "No any feature is remained !"
     print("dl additional data processing start")
 
-    # 240402 2차원으로만 돌려고 해도 이 함수를 돌아야 하는거면 좀 어색한듯
-    # 2차원으로 DNN계열로 돌리는것! 그러나 지금까지는 이렇게 돌려본 적 없음
-    # 즉, 재사용성에 관한 수요가 없으므로 일단은 지금 이대로 두기로 함.
+    # extract columns for x, y
+    # X: extract from lagging00  (lag00를 사용한다는 가정이 들어감!)
+    # y: extract from future01
+    _col1 = [item.split("_")[0] for item in X_2d.columns]
+    _col2 = [item.split("_")[1] for item in X_2d.columns]
+    _col_x = [_col1[i] for i, item in enumerate(_col2) if item == "lag00"]
+    _col_y = [item.split("_")[0] for item in y.columns if "future01" in item]
+    colXy_dict = {"col_x": _col_x, "col_y": _col_y}
 
-    X_ndarray_or_dict, y_df, meta = process_obs_into3D_and_merge_with_img(
-        cfg, X_obs_2d, y_obs, X_img, y_img, meta
-    )
+    # reshape X_2d into 3D. y is used for nan checking
+    X_ndarray, y_df = reshape_obs_into_3D(X_2d, y)
 
-    # get otions for dataloader
-    # FIXME cfg에서 따로 떼낸 이득이 있는건가 ... 괜히 귀찮아짐
-    options_dataloader = DotDict({})
-    options_dataloader = cfg
-    options_dataloader.batch_size = cfg.batch_size
-    options_dataloader.is_regressor = cfg.is_regressor
-    options_dataloader.input_modality = cfg.input_modality
-    options_dataloader.preprocess_modality = cfg.preprocess_modality
-    if options_dataloader in ["img", "both"]:
-        for item in cfg.options_dataloader_img:
-            if "mean" in item or "std" in item:
-                options_dataloader.update(
-                    {f"{item}": tuple(cfg.options_dataloader_img[f"{item}"])}
-                )
-            else:
-                options_dataloader.update(
-                    {f"{item}": cfg.options_dataloader_img[f"{item}"]}
-                )
+    # get class weight by specified informations
+    class_weights = get_class_weight(cfg, y)
+    # TODO: weight가 대부분 20으로 놓게 잡혀있는데 너무 높아서 의미없는것 아닌가?
 
+    hparams = {}
     if cfg.is_singlerun:
-        edited_params = cfg.default_params
+        hparams = cfg.default_params
     else:
         # new suggested hparams는 cv밖에서 만들어서 cv별 동일하게 적용
-        edited_params = edit_params_to_optuna_style(trial, cfg.tuning_params.copy())
-    edited_params.update(cfg.fixed_params)
-
-    # 데이터 추리고 나서 class weight 계산. 원본 자료의 클래스 비율 고려한게 아님.
-    class_weight_regulator = edited_params.pop("class_weight_regulator")
-    class_weights, class_weights_each_sample = get_class_weights(
-        cfg, X_ndarray_or_dict, y_df, class_weight_regulator
-    )
-    print(
-        f"weight_regulator: {class_weight_regulator}, current class weight: {class_weights}"
-    )
-
-    if isinstance(X_ndarray_or_dict, dict):
-        input_num_feat = X_ndarray_or_dict["X_obs"].shape[-1]
-    else:
-        input_num_feat = X_ndarray_or_dict.shape[-1]
-
-    # 모델 별 tuning parameter 정해주는 함수. 직접 코드 수정해줘야 함.
-    hparams = get_model_hparams(edited_params, cfg, input_num_feat)
+        hparams = edit_params_to_optuna_style(trial, cfg.tuning_params.copy())
+    hparams.update(cfg.fixed_params)
+    hparams["device"] = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     """⭐ kfold cv evaluation start"""
     # iterate through cv k-split: test기간이 1년으로 잡히면 for loop 한번만 돈다.
     cv_idx = 0
     scores_cv_list = []
     obs_pred_allCV = pd.DataFrame()
-    for train_idx, valid_idx, test_idx in cv.split_using_Xy(
-        X_ndarray_or_dict["X_img"], y_df
-    ):
+    for train_idx, valid_idx, test_idx in cv.split_using_Xy(X_ndarray, y_df):
         cv_idx += 1
         (
             train_loader,
@@ -665,14 +630,14 @@ def pipeline_DL_kfoldCV(
             test_loader,
             transformer_stack,
         ) = get_dataLoader_and_obs_scaler(
-            options=options_dataloader,
-            X=X_ndarray_or_dict,
+            cfg=cfg,
+            X=X_ndarray,
             y=y_df,
-            num_workers=cfg.num_workers,
-            train_idx_or_None=train_idx,
-            valid_idx_or_None=valid_idx,
+            train_idx=train_idx,
+            valid_idx=valid_idx,
             test_idx=test_idx,
-            class_weights_each_tr_sample_or_None=class_weights_each_sample,
+            class_weights=class_weights,
+            colXy_dict=colXy_dict,
             transformer_before_or_None=None,
         )
 
@@ -741,7 +706,7 @@ def pipeline_DL_kfoldCV(
             epoch_time = time.time()
 
             print(f"********** start training an epoch of cv {cv_idx} **********")
-            for iter_idx, (batch_x_obs, batch_x_img, batch_y, accessories) in enumerate(
+            for iter_idx, (batch_x_obs, batch_y, accessories) in enumerate(
                 train_loader
             ):
                 if cfg.on_debug and iter_idx > cfg.debug_N_iter:
@@ -751,7 +716,6 @@ def pipeline_DL_kfoldCV(
                     cfg,
                     model,
                     batch_x_obs,
-                    batch_x_img,
                     batch_y,
                     accessories,
                 )
@@ -828,13 +792,6 @@ def pipeline_DL_kfoldCV(
                     따라서 모델 혹은 데이터를 디버깅하는게 우선임.
                 2. 그럼에도 안되면... 추후 다시 모델이 정상화 될 가능성 없고,
                     성능평가도 무의미하므로 조기 반환! 이 trial 무시.
-                batch normalization 쓰면 debug모드에서 training 조금만 돌리고 break
-                해서 validation set이랑 training set이랑 data mean/str분포가 달라서
-                validation normalization이 덜되는듯 했음. 근데 trainnig 과정동안
-                batch norm이 실제로 학습하는 파라미터 찍어보니깐 일정하게 커지거나
-                작아지거나 하지는 않네 ? 그냥 최근 어떤 데이터를 봤는지에 따라 다른듯.
-                그와중에 training 오래할수록 validaion output이 안정적으로 나온다는
-                말은 데이터셋이 많을수록 분포가 일반화가 잘되는 ..건가
                 """
                 print("This model returns nan :( What a waste !\n\n")
 
@@ -845,11 +802,9 @@ def pipeline_DL_kfoldCV(
 
                 return df_debug, trashScore_dict, obs_pred_allCV
 
-            if cfg.is_regressor:
-                infer_val, y_val = apply_inverseTransformer_dl(
-                    transformer_stack, infer_val, y_val
-                )
-            # classifier이면 결과 라벨 dtype / scaling 건들거 없음
+            infer_val, y_val = apply_inverseTransformer_dl(
+                transformer_stack, infer_val, y_val
+            )
 
             # calc validation loss
             if len(cfg.pred_hour_decoded) > 1:
@@ -898,10 +853,10 @@ def pipeline_DL_kfoldCV(
             metrics_val = get_metrics_and_print(
                 cfg,
                 y_val,  # batchSize x len_pred
-                np.argmax(infer_val, axis=-1),  # batchSize x len_pred
+                infer_val,
                 cv_idx=cv_idx,
                 mode="Valid",
-                transformer_stack=transformer_stack if cfg.is_regressor else None,
+                transformer_stack=transformer_stack,
             )
 
             # record loss, metrics of validation. (train metrics는 연산량 감소를 위해 생략함)
@@ -921,8 +876,6 @@ def pipeline_DL_kfoldCV(
             draw_tr_val_curve(cfg, record)
 
         # get 3fold cv test_score
-        # TODO: 최종 score계산을 성능의 평균이 아니라,
-        # 3cv concat한 instance들로 한번에 계산하는걸로 로직 바꿈 (231101). 근데 24년에는 다시 1년도 평가로 바꾸니깐 이 로직을 바꿀 필요는 없을듯함
         print(f"\n--------start evaluation of cv {cv_idx}--------")
         model = best_model  # best모델로 평가해야지, 마지막 모델로 하면 엉터리 결과임 !!
         infer_test = get_evaluation_results(
@@ -932,13 +885,9 @@ def pipeline_DL_kfoldCV(
         )
         # 음수가 없고, 클래스별 합이 100%가 되는지 assert 추가할까?
         infer_test = infer_test.detach().cpu().numpy()
-
-        if cfg.is_regressor:
-            infer_test, y_te = apply_inverseTransformer_dl(
-                transformer_stack, infer_test, y_te
-            )
-        else:
-            infer_test = np.argmax(infer_test, axis=-1)
+        infer_test, y_te = apply_inverseTransformer_dl(
+            transformer_stack, infer_test, y_te
+        )
 
         metrics_test = get_metrics_and_print(
             cfg,
@@ -946,7 +895,7 @@ def pipeline_DL_kfoldCV(
             infer_test,
             cv_idx=cv_idx,
             mode="Test",
-            transformer_stack=transformer_stack if cfg.is_regressor else None,
+            transformer_stack=transformer_stack,
         )
 
         df_debug, scores_cv_list, obs_pred_allCV = record_one_cv_score(
@@ -984,6 +933,46 @@ def pipeline_DL_kfoldCV(
 
     torch.cuda.empty_cache()
     return df_debug, scores_dict, obs_pred_allCV
+
+
+def select_DL_optimizer(optimizer_name: str, model: callable, lr: float):
+    """set deep learning optimizer"""
+    if optimizer_name == "AdamW":
+        model_optim = optim.AdamW(model.parameters(), lr=lr)
+    elif optimizer_name == "SGD":
+        model_optim = optim.SGD(model.parameters(), lr=lr)
+    else:
+        raise ValueError
+
+    return model_optim
+
+
+def select_DL_loss(loss_fn_name: str, class_weight: list):
+    """set deep learning loss functions"""
+    class_weight = torch.Tensor(class_weight).cuda()
+
+    if loss_fn_name == "cross_entropy":
+        criterion = nn.CrossEntropyLoss(weight=class_weight)
+
+    elif loss_fn_name == "nll_loss":
+        criterion = nn.NLLLoss(weight=class_weight)
+
+    elif loss_fn_name == "mae":
+        criterion = nn.L1Loss()  # TODO weight=class_weight ... ?
+
+    elif loss_fn_name == "mse":
+        criterion = nn.MSELoss()  # TODO weight=class_weight ... ?
+
+    elif loss_fn_name == "custum_loss":
+        loss = None
+        # TODO write your own loss code
+        # TODO weight=class_weight ... ?
+        assert loss is not None, "Write your own loss function somewhere"
+
+    else:
+        raise ValueError
+
+    return criterion
 
 
 def pipeline_ML_kfoldCV(
@@ -1081,7 +1070,7 @@ def pipeline_ML_kfoldCV(
 
             columns_X = list(X_obs.columns)
             columns_y = list(y_obs.columns)
-            (fn_scale, X_tr, y_tr) = apply_Scaler_timeSeries(
+            (fn_scale, X_tr, y_tr) = apply_Scaler_timeSeries_2D(
                 cfg,
                 X_tr,
                 columns_X,
@@ -1089,10 +1078,10 @@ def pipeline_ML_kfoldCV(
                 columns_y,
                 given_scaler=fn_scale if is_scaler_exist else None,
             )
-            (fn_scale, X_val, y_val) = apply_Scaler_timeSeries(
+            (fn_scale, X_val, y_val) = apply_Scaler_timeSeries_2D(
                 cfg, X_val, columns_X, y_val, columns_y, given_scaler=fn_scale
             )
-            (fn_scale, X_te, y_te) = apply_Scaler_timeSeries(
+            (fn_scale, X_te, y_te) = apply_Scaler_timeSeries_2D(
                 cfg, X_te, columns_X, y_te, columns_y, given_scaler=fn_scale
             )
             transformer_stack.append(fn_scale)

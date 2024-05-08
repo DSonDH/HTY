@@ -41,8 +41,8 @@ for model_name in cfg_base.models:
     # 거기서 어떤식으로 데이터 처리하는지,
     # 모델 불러오는지 ,
     # 코드 본 다음에 벤치마킹할 수 있는거 있는지 확인!
-    # (여러 데이터셋, 여러 모델, 여러 하이퍼파라미터 조합이 가능한데 이를 어떻게 추상화하고
-    #  어떻게 구현했는지가 궁금함)
+    # (여러 데이터셋, 여러 모델, 여러 하이퍼파라미터 조합이 가능한데 
+    # 이를 어떻게 추상화하고 어떻게 구현했는지가 궁금함)
 
     _cfg_model = OmegaConf.load(f"./conf/model/{model_name}.yaml")
     model_cfgs_to_run.append(_cfg_model)
