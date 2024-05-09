@@ -40,11 +40,12 @@ def record_nan_duration_time(df: pd.DataFrame) -> list:
 
 
 def load_and_filter_y(cfg: OmegaConf):
-    if "reproduce" in cfg.exp_name:
-        _y = joblib.load(cfg.processed_obs_Xy_path)["y_residual"]
-    else:
-        _y = joblib.load(cfg.processed_obs_Xy_path)["y"]
-        _y = _y[_y.columns.drop(list(_y.filter(regex="00")))]
+    # FIXME: 아래 5줄 살릴까 .. 아니면 merge된것만 불러와서 전처리하도록 프로젝트 전체적으로 수정할까 ... ?
+    # if "reproduce" in cfg.exp_name:
+    #     _y = joblib.load(cfg.processed_obs_Xy_path)["y_residual"]
+    # else:
+    #     _y = joblib.load(cfg.processed_obs_Xy_path)["y"]
+    #     _y = _y[_y.columns.drop(list(_y.filter(regex="00")))]
 
     site_idx = cfg.sites.index(cfg.site) + 1
 

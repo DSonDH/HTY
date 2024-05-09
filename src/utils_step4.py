@@ -11,7 +11,7 @@ from omegaconf import DictConfig, OmegaConf
 from data.recorded_dates import when_NM_replace_AIpred
 from utils import get_singleColName_from_multiCol
 from utils_infer import pipeline_test_kfoldCV
-from utils_preprocess import prepare_XyCVmeta
+from utils_preprocess import prepare_X_y_meta
 from utils_metrics import calculate_metrics_regression
 
 
@@ -89,7 +89,7 @@ def reproduce_using_prediction_readingLog(cfg: Union[DictConfig, OmegaConf]) -> 
                 cfg.log_path = model_predict_path.parent
 
                 # data load
-                X_obs, y_obs, cv, meta = prepare_XyCVmeta(cfg)
+                X_obs, y_obs, cv, meta = prepare_X_y_meta(cfg)
 
                 obs_infer_allCV, X_obs_one_feature_predict = pipeline_test_kfoldCV(
                     cfg, X_obs, y_obs, meta, cv, trainedModel=model_predict
@@ -315,7 +315,7 @@ def reproduce_using_prediction_readingLog(cfg: Union[DictConfig, OmegaConf]) -> 
         step4_gt_shifted = step4_gt_shifted.loc[intersection_y]
         gt_TWH_lag_tmp = gt_TWH_lag.loc[intersection_y]
 
-        X_edit, y_edit, cv, meta = prepare_XyCVmeta(
+        X_edit, y_edit, cv, meta = prepare_X_y_meta(
             cfg,
             X_replace=X_reproduce_tmp.loc[intersection_y],
             y_replace=step4_gt_shifted,

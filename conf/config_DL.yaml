@@ -34,7 +34,7 @@ experiment_start_date: 2013-01-01 00:00
 experiment_end_date: 2023-01-01 00:00  # FIXME: 2024로 업데이트 해야함
 val_split_ratio: 5 # 1/N 의 N을 뜻함. default: 5 (20%)
 cv_periods: [
-  [2022-01-01, 2022-12-31],
+  [2022-01-01 00:00, 2022-12-31 23:59],
 ]
 save_obs_infer: true
 save_model: true
@@ -63,7 +63,7 @@ typhoon_info_to_use: [
 ]
 merging_each_site_fashion: column  # row, column 둘 중 하나.
 
-scaler_type: minmax  # minmax, standard, distribution_transformers ...
+scaler_type: standard  # minmax, standard, distribution_transformers ...
 meta_types: [typhoon, datetime]  # site는 TWH - column 방향 stack에선 의미없음
 # weight_by_... 는 전처리에서 수행하지 않고 step2_kfoldCV에서 수행하기로 함
 give_weight_by:

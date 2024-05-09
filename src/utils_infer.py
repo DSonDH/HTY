@@ -58,7 +58,7 @@ def pipeline_test_kfoldCV(
     testOutputs_allCV = pd.DataFrame()
     cv_idx = 0
     # Step4에서는 meta에 datetime이 없이 세팅됨. 그래서 예외로 아래처럼 하드코딩함
-    for trainVal_idx, _, test_idx in cv.split_using_X(XObs, meta["typhoonAP-00"]):
+    for trainVal_idx, _, test_idx in cv.split_kfold(XObs, meta["typhoonAP-00"]):
         cv_idx += 1
 
         # test과정에서는 validation 뽑는게 이상함

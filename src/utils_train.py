@@ -15,14 +15,12 @@ from utils import (
     DotDict,
     logging_callback,
     edit_params_to_optuna_style,
-    apply_Scaler_timeSeries_2D,
-    apply_inverse_transform_each_feature,
 )
 from utils_preprocess import (
-    prepare_XyCVmeta,
+    prepare_X_y_meta,
     Custom_kfold_CV,
-    reshape_obs_into_3D,
-    get_dataLoader_and_obs_scaler,
+    get_dataLoader_dataset,
+    preprocess_pipeline_HTY_columnWise_and_save,
 )
 from model.load_model import (
     get_estimator,
@@ -38,544 +36,10 @@ from utils_metrics import (
 )
 
 
-def manage_folders(
-    cfg: OmegaConf,
-    log_prefix: str,
-    study_name: str,
-) -> str:
-    # log folder 관리
-    if cfg.is_singlerun:
-        os.makedirs(cfg.log_path)
-        return "it's singlerun"
-
-    # multirun: 시간 빼고 폴더 존재 확인함.
-    if not os.path.exists(
-        f"{log_prefix}/{cfg.infer_feature}/{cfg.model_name}_{cfg.roc}/{cfg.run_mode}"
-    ):
-        os.makedirs(cfg.log_path)
-        return "directory_generated"
-
-    # if folder exist already
-    if not cfg.on_debug:
-        print(
-            f"\n{log_prefix}/{cfg.infer_feature}/"
-            + f"/{cfg.model_name}_{cfg.roc} multirun already done !"
-        )
-        return "skip_loop"
-
-    # 디버깅중이면 코드 자주 반복해서 돌릴거니깐...
-    os.makedirs(cfg.log_path)
-    if os.path.exists(study_name):
-        # 디버깅 모드에서 폴더만 지우고 db안지우면 다음 디버깅에 0아니라 1부터 trial 폴더 생김
-        os.remove(study_name)
-    return "directory_generated"
-
-
-def run_and_save_result(
-    cfg: OmegaConf,
-    study_name: str,
-) -> None:
-    study = optuna.create_study(
-        study_name=(
-            f"{cfg.station}_{cfg.site}_{cfg.infer_hour}_{cfg.infer_feature}_"
-            + f"{cfg.model_name}_{cfg.roc}_{cfg.run_mode}"
-        ),
-        direction=cfg.direction,
-        storage=f"sqlite:///{study_name}",
-        load_if_exists=True,
-    )
-
-    # save current running config.
-    OmegaConf.save(cfg, f"{cfg.log_path}/config_params.yaml")
-
-    if cfg.is_singlerun:
-        main_for_optuna(0, cfg)
-        return
-
-    # suppress message printed after each trial finished.
-    optuna.logging.set_verbosity(optuna.logging.WARN)
-
-    study.optimize(
-        lambda trial: main_for_optuna(trial, cfg),
-        n_trials=cfg.n_trials,
-        n_jobs=1,
-        gc_after_trial=True,
-        timeout=cfg.timeout,
-        callbacks=[logging_callback],
-    )
-    # optuna 는 objective function을 넘겨줘야하는데,
-    # 사용자가 추가로 arg넘겨주려면 (나는 cfg 넘겨주고픔)
-    # 공식문서에 따르면, 이상한 짓을 해야함.
-    # 클래스로 만들던, lambda를 쓰던 해야함. 난 람다함수 씀.
-
-    # save best params and best metrics
-
-    # 실제 실험 당시 configure 저장
-    OmegaConf.save(cfg, f"{cfg.log_path}/used_params.yaml")
-    OmegaConf.save(
-        study.best_params,
-        f"{cfg.log_path}/best_params_{cfg.site}.yaml",
-    )
-    shutil.copy(
-        f"{cfg.log_path}/{study.best_trial.number}/metrics_{cfg.site}.yaml",
-        f"{cfg.log_path}/best_metrics_{cfg.site}.yaml",
-    )
-    if cfg.model_name in cfg.model_ai_type["DL"] and os.path.exists(
-        f"{cfg.log_path}/{study.best_trial.number}/best_model_{cfg.site}.pt"
-    ):
-        shutil.copy(
-            f"{cfg.log_path}/{study.best_trial.number}/best_model_{cfg.site}.pt",
-            f"{cfg.log_path}/best_model_{cfg.site}.pt",
-        )
-
-
-def record_feature_importance(
-    cfg: OmegaConf, X_obs: pd.DataFrame, model: object, typhoon_cols: list
-):
-    """
-    with X_obs and a given model, get feature importance and save it as csv file
-    """
-    # fi_dict = {k: v for k, v in zip(X_obs.columns, model.feature_importances_)}
-    df_fi = pd.DataFrame.from_dict(
-        {
-            "feature_name": X_obs.columns,
-            "importance": model.feature_importances_,
-        },
-    )
-    df_fi.importance = df_fi.importance / df_fi.importance.sum() * 100
-    df_fi.sort_values(by="importance", ascending=False, inplace=True)
-    df_fi.to_csv(
-        f"results/feature_importance/feature_importance_{cfg.station}_{cfg.exp_name}.csv"
-    )
-
-    dict_sum = {}
-    _sum = 0
-    items = []
-    cols = list(X_obs.filter(like="01").columns)
-    cols.extend(typhoon_cols)
-    for col_name in cols:
-        if "lag" in col_name.split("_")[-1]:
-            col = col_name.split("_")[0]
-        elif "lag" in col_name.split("_")[0]:
-            col = col_name.split("_")[2]
-        else:
-            col = col_name
-
-        indices = [i for i, name in enumerate(df_fi.feature_name) if col in name]
-        dict_sum.update({col: df_fi.iloc[indices].importance.sum()})
-        items.extend(df_fi.iloc[indices].feature_name.values)
-        _sum += df_fi.iloc[indices].importance.sum()
-
-    df_fi_sum = pd.DataFrame.from_dict(
-        {
-            "feature_name": dict_sum.keys(),
-            "importance": dict_sum.values(),
-        },
-    )
-    df_fi_sum.sort_values(by="importance", ascending=False, inplace=True)
-
-    if df_fi_sum.importance.sum() < 100:
-        print(set(X_obs.columns) - set(items))
-
-    df_fi_sum.to_csv(
-        f"results/feature_importance/feature_importance_sum_{cfg.station}_{cfg.exp_name}.csv"
-    )
-
-
-def get_train_result(cfg: OmegaConf, study_path_to_date: str):
-    X_obs, y_obs, cv, meta = prepare_XyCVmeta(cfg)
-    df_debug = pd.DataFrame()
-
-    if cfg.log_path is None:
-        cfg.log_path = f"{study_path_to_date}"
-
-    if cfg.refit:
-        cfg_model = OmegaConf.load(f"./conf/model/{cfg.model_name}.yaml")
-        cfg = OmegaConf.merge(cfg, cfg_model)
-
-        best_params_str = f"{study_path_to_date}/best_params.yaml"
-        best_params = OmegaConf.load(best_params_str)
-
-        cfg.is_singlerun = True
-        cfg.default_params = best_params
-
-        # do training - test pipeline
-        _, scores_refit, obs_infer_allCV, _ = pipeline_ML_kfoldCV(
-            cfg, 0, X_obs, y_obs, meta, cv, df_debug
-        )
-        print(f"refit result: {scores_refit}")
-
-    else:
-        model_load = joblib.load(f"{study_path_to_date}/model_{cfg.site}.h5")
-
-        # check feature importance
-        # each feature 로 계산하는거라 ... 어느 시간이 중요한지정도만 알 수 있음.
-        # for model_tmp in model_load.estimators_:
-        #     print(model_tmp.n_features_in_)
-        #     print(model_tmp.feature_importances_)
-        #     print()
-
-        # do training -test(via trainset) pipeline
-
-        """
-        Traceback (most recent call last):
-        File "/home/sdh/HTY/src/Step3_2_draw_rgrs_output_reading_log.py", line 367, in <module>
-            visualize_timeSeries_using_log(cfg, roc, df_record)
-        File "/home/sdh/HTY/src/Step3_2_draw_rgrs_output_reading_log.py", line 246, in visualize_timeSeries_using_log
-            best_csv = get_train_result(cfg, best_metric_yaml)
-        File "/home/sdh/HTY/src/Step3_3_get_train_results.py", line 59, in get_train_result
-            _, _, obs_infer_allCV, _ = evaluate_kfoldCV_ML(
-        File "/home/sdh/HTY/src/Step2_kfold_cross_validation.py", line 411, in evaluate_kfoldCV_ML
-            df_debug, scores_cv_list, obs_infer_allCV = record_one_cv_score(
-        File "/home/sdh/HTY/src/utils_metrics.py", line 353, in record_one_cv_score
-            ] = test_outputs[:, i]
-        IndexError: index 24 is out of bounds for axis 1 with size 24
-        """
-        _, _, obs_infer_allCV, _ = pipeline_ML_kfoldCV(
-            cfg,
-            0,
-            X_obs,
-            y_obs,
-            meta,
-            cv,
-            df_debug,
-            trained_model=model_load,
-        )
-
-    return obs_infer_allCV
-
-
-def save_model(epoch: int, lr: float, model: object, save_path: str) -> None:
-    torch.save({"epoch": epoch, "lr": lr, "model": model.state_dict()}, save_path)
-    print("saved model in ", save_path)
-
-
-def load_model(model, file_name):
-    if not os.path.exists(file_name):
-        print(f"{file_name} do not exist!!! We cannot load that model\n\n")
-        return
-
-    with open(file_name, "rb") as f:
-        checkpoint = torch.load(f, map_location=lambda storage, loc: storage)
-        print("This model was trained for {} epochs".format(checkpoint["epoch"]))
-        model.load_state_dict(checkpoint["model"])
-        epoch = checkpoint["epoch"]
-        lr = checkpoint["lr"]
-        print("loaded the model...", file_name, "now lr:", lr, "now epoch:", epoch)
-    return model, lr, epoch
-
-
-class EarlyStopping:
-    def __init__(
-        self,
-        patience: int = 7,
-        delta: float = 0.0,
-        checkLoss: bool = True,
-        verbose: bool = True,
-    ):
-        self.patience = patience
-        self.delta = delta
-        self.checkLoss = checkLoss  # is it loss to watch? acc or loss
-        self.verbose = verbose
-        self.counter = 0
-        self.early_stop = False
-        self.best_score = np.inf if checkLoss else 0.0
-
-    def __call__(self, score: float) -> None:
-        """inspect early stopping criteria then behave"""
-
-        if self.checkLoss:
-            is_improved = (score - self.best_score) < -self.delta
-        else:
-            is_improved = (score - self.best_score) > self.delta
-
-        if is_improved:  # good epoch
-            if self.verbose:
-                print(
-                    f"Validation improved!! "
-                    f"({self.best_score:.6f} --> {score:.6f})."
-                )
-            self.best_score = score
-            self.counter = 0
-
-        else:  # bad epoch
-            self.counter += 1
-            if self.verbose:
-                print(f"EarlyStopping counter: {self.counter} out of {self.patience}")
-
-            if self.counter >= self.patience:
-                self.early_stop = True
-
-
-def select_optimizer(optimizer_name: str, model: callable, lr: float):
-    """set deep learing optimizer"""
-    if optimizer_name == "AdamW":
-        model_optim = optim.AdamW(model.parameters(), lr=lr)
-    elif optimizer_name == "SGD":
-        model_optim = optim.SGD(model.parameters(), lr=lr)
-    else:
-        raise ValueError
-
-    return model_optim
-
-
-def select_loss(loss_fn_name: str, class_weight: list):
-    """set deep learning loss functions"""
-    class_weight = torch.Tensor(class_weight).cuda()
-
-    if loss_fn_name == "cross_entropy":
-        criterion = nn.CrossEntropyLoss(weight=class_weight)
-
-    elif loss_fn_name == "nll_loss":
-        criterion = nn.NLLLoss(weight=class_weight)
-
-    elif loss_fn_name == "mae":
-        criterion = nn.L1Loss()  # TODO weight=class_weight ... ?
-
-    elif loss_fn_name == "mse":
-        criterion = nn.MSELoss()  # TODO weight=class_weight ... ?
-
-    elif loss_fn_name == "custum_loss":
-        loss = None
-        # TODO write your own loss code
-        # TODO weight=class_weight ... ?
-        assert loss is not None, "Write your own loss function somewhere"
-
-    else:
-        raise ValueError
-
-    return criterion
-
-
-def feedforward_one_batch(
-    model: callable,
-    batch_x: torch.tensor,
-) -> List[torch.tensor]:
-    """get result of each batch
-
-    model 입력자료로 x만 들어가는지 / x, y 둘 다 들어가는지
-
-    코드 확인 포인트: scaler 적용 순서가 맞는지, X, y, pred shape이 맞는지
-    """
-    pred = model(batch_x)
-
-    return pred  # pred.detach().cpu().numpy()
-
-
-def get_evaluation_results(
-    model_name: str,
-    model: callable,
-    modality_to_use: str,
-    data_loader: callable,
-    on_debug: bool = False,
-    debug_N_trial: int = 5,
-) -> torch.tensor:
-
-    # number of total instances
-    if on_debug:
-        output_num_instances = debug_N_trial * data_loader.batch_size
-    else:
-        output_num_instances = len(data_loader.dataset)
-
-    output_cat = None
-
-    model.eval()
-    with torch.no_grad():
-        idx = 0
-        for batch_x_obs, batch_y, accessories in data_loader:
-            if on_debug and idx == debug_N_trial:
-                break
-
-            pred = feedforward_one_batch(
-                model_name,
-                model,
-                modality_to_use,
-                batch_x_obs,
-                batch_y,
-                accessories,
-            )
-            # iteration 마다 detach, cpu하는게 병목임.
-            # pre-allocation으로 한번에 가져오자
-            # (output크기가 크면 메모리 부족해서 다른 방안 마련해야 함)
-            if output_cat is None:
-                output_cat_size = [
-                    output_num_instances,
-                    *list(pred.size()[1:]),
-                ]
-                output_cat = torch.empty(
-                    *output_cat_size, dtype=pred.dtype, device=pred.device
-                )
-            # pred_results.extend(pred.detach().cpu().numpy())
-            # cpu로 변환하는게 병목임. 이를 수정하면 1/10로 시간 단축 가능!
-            output_cat[idx * pred.shape[0] : (idx + 1) * pred.shape[0], :] = pred
-            idx += 1
-
-    assert output_cat is not None, "no output extracted !"
-    return output_cat
-
-
-def custom_learning_rate(
-    optimizer: object, epoch: int, lrAdjOpt: int, model_params: DotDict
-) -> None:
-    if lrAdjOpt == 1:
-        lr_adjust = {epoch: model_params.lr * (0.95 ** (epoch // 1))}
-
-    elif lrAdjOpt == 2:  # 수동 lr 조정방법
-        lr_adjust = {
-            0: 0.0001,
-            5: 0.0005,
-            10: 0.001,
-            20: 0.0001,
-            30: 0.00005,
-            40: 0.00001,
-            70: 0.000001,
-        }
-
-    if epoch in lr_adjust.keys():
-        lr = lr_adjust[epoch]
-        for param_group in optimizer.param_groups:
-            param_group["lr"] = lr  # 참조형이라 실제 optimizer안에 값이 바뀜.
-        # print("Updating learning rate to {}".format(lr))
-    else:
-        for param_group in optimizer.param_groups:
-            lr = param_group["lr"]
-
-
-def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
-    """tuning pipeline specificatoin"""
-
-    if cfg.on_debug:  # trial number는 0아니라 1부터 시작함.
-        print("\n\n###### running on debug mode ! ###### \n\n")
-
-    if cfg.is_singlerun:
-        trial_number = trial
-    else:
-        trial_number = trial.number
-
-    if not os.path.exists(f"{cfg.log_path}/{trial_number}"):
-        os.makedirs(f"{cfg.log_path}/{trial_number}")
-
-    # load preprocessed(step1) data
-    print(f"[trial #{trial_number}] \nstep1 data loading start")
-
-    X_obs, y_obs, cv, meta = prepare_XyCVmeta(cfg)
-
-    unique_items = set([item.split("_")[0] for item in y_obs.columns])
-    real_num_class = len(unique_items)
-
-    assert cfg.num_class == real_num_class, (
-        "num_class in config.yaml does not match with actual num_classes. \n"
-        "fix config.yaml or recheck label data !"
-    )
-
-    suffix = f"_{cfg.site}"
-    # result save 저장 위치 설정
-    if cfg.is_singlerun:
-        metrics_save_path = f"{cfg.log_path}/metrics{suffix}.yaml"
-    else:  # multirun mode
-        metrics_save_path = f"{cfg.log_path}/{trial_number}/metrics{suffix}.yaml"
-        params_save_dir = f"{cfg.log_path}/{trial_number}/params{suffix}.yaml"
-        cfg.params_save_dir = f"{cfg.log_path}/{trial_number}"
-
-    # run kfold training, evaluation code
-    print("custom cv start")
-    if cfg.is_deeplearning:
-        df_debug, scores_dict, obs_infer_allCV = pipeline_DL_kfoldCV(
-            cfg, trial, X_obs, y_obs, meta, cv, pd.DataFrame()
-        )
-    else:
-        df_debug, scores_dict, obs_infer_allCV, best_model = pipeline_ML_kfoldCV(
-            cfg, trial, X_obs, y_obs, meta, cv, pd.DataFrame()
-        )
-
-    print(f"=========== all port/inferH/cv log of {cfg.infer_feature} =========== ")
-    print(f"{df_debug}")
-
-    # save results (metrics and updated params)
-    if not cfg.is_singlerun:
-        OmegaConf.save(trial.params, params_save_dir)
-    OmegaConf.save(OmegaConf.create(scores_dict), metrics_save_path)
-
-    # trial 0이거나,
-    # trial중 best보다 scores_dict[cfg.best_criteria] 가 더 높으면
-    # 기존꺼 삭제하고 내꺼 저장하고
-    if cfg.save_obs_infer:
-        if trial_number == 0:
-            obs_infer_allCV.to_csv(f"{cfg.log_path}/obs_infer_allCV_best{suffix}.csv")
-
-        elif is_improved_score(
-            direction=cfg.direction,
-            before=trial.study.best_value,
-            after=scores_dict[cfg.best_criteria],
-        ):
-            os.remove(f"{cfg.log_path}/obs_infer_allCV_best{suffix}.csv")
-            obs_infer_allCV.to_csv(f"{cfg.log_path}/obs_infer_allCV_best{suffix}.csv")
-
-    if cfg.save_model:
-        if trial_number == 0:
-            joblib.dump(best_model, f"{cfg.log_path}/model{suffix}.h5")
-        elif is_improved_score(
-            direction=cfg.direction,
-            before=trial.study.best_value,
-            after=scores_dict[cfg.best_criteria],
-        ):
-            joblib.dump(best_model, f"{cfg.log_path}/model{suffix}.h5")
-
-    return scores_dict[cfg.best_criteria]
-
-
-def get_class_weight(cfg: OmegaConf, y_obs: pd.DataFrame) -> np.ndarray:
-    # give less weight in y==0 samples
-    class_weight = np.ones_like(y_obs.iloc[:, 0])
-
-    if cfg.give_weight_by is None:
-        return class_weight
-
-    if len(y_obs.columns) > 0:
-        target_value = y_obs.values.max(axis=1)  # instance별로 계산
-    else:
-        target_value = y_obs.values
-
-    if cfg.infer_feature == "residual":
-        target_value = np.abs(target_value)
-
-    threshold = cfg.give_weight_by.thresh_dict[cfg.infer_feature]
-
-    if cfg.give_weight_by.weight_style == "function":
-        if cfg.infer_feature == "ap":
-            dummy = target_value - threshold
-            value = np.abs(dummy.clip(-1, 0))
-        else:
-            value = target_value - threshold
-
-        class_weight = (
-            (value).clip(0) + 1 / cfg.give_weight_by.weight
-        ) * cfg.give_weight_by.weight
-        class_weight = class_weight.clip(1, cfg.give_weight_by.weight).squeeze()
-
-    elif cfg.give_weight_by.weight_style == "constant":
-        if cfg.infer_feature == "ap":
-            mask = target_value < threshold
-        else:
-            mask = target_value > threshold
-        class_weight[mask] = cfg.give_weight_by.weight
-    elif cfg.give_weight_by.weight_style == "noWeight":
-        ...
-    else:
-        raise ValueError("weight option is given wrong !")
-
-    # is_weighted = class_weight > 1
-
-    return class_weight
-
-
 def pipeline_DL_kfoldCV(
     cfg: OmegaConf,
     trial: optuna.trial._trial.Trial,
-    X_2d: Union[pd.DataFrame, None],
-    y: Union[pd.Series, None],
-    meta: dict,
-    cv: Custom_kfold_CV,
+    data_df: pd.DataFrame,
     df_debug: pd.DataFrame,
 ) -> tuple:
     """
@@ -588,26 +52,11 @@ def pipeline_DL_kfoldCV(
     """
     import time
 
-    if X_2d is not None:
-        assert X_2d.dtypes.value_counts().size > 0, "No any feature is remained !"
+    if data_df is not None:
+        assert data_df.dtypes.value_counts().size > 0, "No any feature is remained !"
     print("dl additional data processing start")
 
-    # extract columns for x, y
-    # X: extract from lagging00  (lag00를 사용한다는 가정이 들어감!)
-    # y: extract from future01
-    _col1 = [item.split("_")[0] for item in X_2d.columns]
-    _col2 = [item.split("_")[1] for item in X_2d.columns]
-    _col_x = [_col1[i] for i, item in enumerate(_col2) if item == "lag00"]
-    _col_y = [item.split("_")[0] for item in y.columns if "future01" in item]
-    colXy_dict = {"col_x": _col_x, "col_y": _col_y}
-
-    # reshape X_2d into 3D. y is used for nan checking
-    X_ndarray, y_df = reshape_obs_into_3D(X_2d, y)
-
-    # get class weight by specified informations
-    class_weights = get_class_weight(cfg, y)
-    # TODO: weight가 대부분 20으로 놓게 잡혀있는데 너무 높아서 의미없는것 아닌가?
-
+    # deep learning model loading preparation
     hparams = {}
     if cfg.is_singlerun:
         hparams = cfg.default_params
@@ -622,30 +71,31 @@ def pipeline_DL_kfoldCV(
     cv_idx = 0
     scores_cv_list = []
     obs_pred_allCV = pd.DataFrame()
-    for train_idx, valid_idx, test_idx in cv.split_using_Xy(X_ndarray, y_df):
+    cv = Custom_kfold_CV(cfg)
+    for train_idx, valid_idx, test_idx in cv.split_kfold(indices=data_df.index):
         cv_idx += 1
         (
             train_loader,
             valid_loader,
             test_loader,
-            transformer_stack,
-        ) = get_dataLoader_and_obs_scaler(
+            dataset_train,
+        ) = get_dataLoader_dataset(
             cfg=cfg,
-            X=X_ndarray,
-            y=y_df,
+            data_df=data_df,
             train_idx=train_idx,
             valid_idx=valid_idx,
             test_idx=test_idx,
-            class_weights=class_weights,
-            colXy_dict=colXy_dict,
-            transformer_before_or_None=None,
         )
 
-        if transformer_stack is not None:
+        if dataset_train is not None:
             joblib.dump(
-                transformer_stack,
-                f"{cfg.scaler_save_path}/transformer_obs_cv{cv_idx}.h5",
+                dataset_train,
+                f"{cfg.scaler_save_path}/dataset_train_cv{cv_idx}.h5",
             )
+
+        # get class weight by specified informations
+        class_weights = dataset_train.get_classWeights()
+        # TODO: weight가 대부분 20으로 놓게 잡혀있는데 너무 높아서 의미없는것 아닌가?
 
         model = get_estimator(cfg, hparams)
         model = model.cuda()
@@ -933,6 +383,533 @@ def pipeline_DL_kfoldCV(
 
     torch.cuda.empty_cache()
     return df_debug, scores_dict, obs_pred_allCV
+
+
+def manage_folders(
+    cfg: OmegaConf,
+    log_prefix: str,
+    study_name: str,
+) -> str:
+    # log folder 관리
+    if cfg.is_singlerun:
+        os.makedirs(cfg.log_path)
+        return "it's singlerun"
+
+    # multirun: 시간 빼고 폴더 존재 확인함.
+    if not os.path.exists(
+        f"{log_prefix}/{cfg.infer_feature}/{cfg.model_name}_{cfg.roc}/{cfg.run_mode}"
+    ):
+        os.makedirs(cfg.log_path)
+        return "directory_generated"
+
+    # if folder exist already
+    if not cfg.on_debug:
+        print(
+            f"\n{log_prefix}/{cfg.infer_feature}/"
+            + f"/{cfg.model_name}_{cfg.roc} multirun already done !"
+        )
+        return "skip_loop"
+
+    # 디버깅중이면 코드 자주 반복해서 돌릴거니깐...
+    os.makedirs(cfg.log_path)
+    if os.path.exists(study_name):
+        # 디버깅 모드에서 폴더만 지우고 db안지우면 다음 디버깅에 0아니라 1부터 trial 폴더 생김
+        os.remove(study_name)
+    return "directory_generated"
+
+
+def run_and_save_result(
+    cfg: OmegaConf,
+    study_name: str,
+) -> None:
+    study = optuna.create_study(
+        study_name=(
+            f"{cfg.station}_{cfg.site}_{cfg.infer_hour}_{cfg.infer_feature}_"
+            + f"{cfg.model_name}_{cfg.roc}_{cfg.run_mode}"
+        ),
+        direction=cfg.direction,
+        storage=f"sqlite:///{study_name}",
+        load_if_exists=True,
+    )
+
+    # save current running config.
+    OmegaConf.save(cfg, f"{cfg.log_path}/config_params.yaml")
+
+    if cfg.is_singlerun:
+        main_for_optuna(0, cfg)
+        return
+
+    # suppress message printed after each trial finished.
+    optuna.logging.set_verbosity(optuna.logging.WARN)
+
+    study.optimize(
+        lambda trial: main_for_optuna(trial, cfg),
+        n_trials=cfg.n_trials,
+        n_jobs=1,
+        gc_after_trial=True,
+        timeout=cfg.timeout,
+        callbacks=[logging_callback],
+    )
+    # optuna 는 objective function을 넘겨줘야하는데,
+    # 사용자가 추가로 arg넘겨주려면 (나는 cfg 넘겨주고픔)
+    # 공식문서에 따르면, 이상한 짓을 해야함.
+    # 클래스로 만들던, lambda를 쓰던 해야함. 난 람다함수 씀.
+
+    # save best params and best metrics
+
+    # 실제 실험 당시 configure 저장
+    OmegaConf.save(cfg, f"{cfg.log_path}/used_params.yaml")
+    OmegaConf.save(
+        study.best_params,
+        f"{cfg.log_path}/best_params_{cfg.site}.yaml",
+    )
+    shutil.copy(
+        f"{cfg.log_path}/{study.best_trial.number}/metrics_{cfg.site}.yaml",
+        f"{cfg.log_path}/best_metrics_{cfg.site}.yaml",
+    )
+    if cfg.model_name in cfg.model_ai_type["DL"] and os.path.exists(
+        f"{cfg.log_path}/{study.best_trial.number}/best_model_{cfg.site}.pt"
+    ):
+        shutil.copy(
+            f"{cfg.log_path}/{study.best_trial.number}/best_model_{cfg.site}.pt",
+            f"{cfg.log_path}/best_model_{cfg.site}.pt",
+        )
+
+
+def record_feature_importance(
+    cfg: OmegaConf, X_obs: pd.DataFrame, model: object, typhoon_cols: list
+):
+    """
+    with X_obs and a given model, get feature importance and save it as csv file
+    """
+    # fi_dict = {k: v for k, v in zip(X_obs.columns, model.feature_importances_)}
+    df_fi = pd.DataFrame.from_dict(
+        {
+            "feature_name": X_obs.columns,
+            "importance": model.feature_importances_,
+        },
+    )
+    df_fi.importance = df_fi.importance / df_fi.importance.sum() * 100
+    df_fi.sort_values(by="importance", ascending=False, inplace=True)
+    df_fi.to_csv(
+        f"results/feature_importance/feature_importance_{cfg.station}_{cfg.exp_name}.csv"
+    )
+
+    dict_sum = {}
+    _sum = 0
+    items = []
+    cols = list(X_obs.filter(like="01").columns)
+    cols.extend(typhoon_cols)
+    for col_name in cols:
+        if "lag" in col_name.split("_")[-1]:
+            col = col_name.split("_")[0]
+        elif "lag" in col_name.split("_")[0]:
+            col = col_name.split("_")[2]
+        else:
+            col = col_name
+
+        indices = [i for i, name in enumerate(df_fi.feature_name) if col in name]
+        dict_sum.update({col: df_fi.iloc[indices].importance.sum()})
+        items.extend(df_fi.iloc[indices].feature_name.values)
+        _sum += df_fi.iloc[indices].importance.sum()
+
+    df_fi_sum = pd.DataFrame.from_dict(
+        {
+            "feature_name": dict_sum.keys(),
+            "importance": dict_sum.values(),
+        },
+    )
+    df_fi_sum.sort_values(by="importance", ascending=False, inplace=True)
+
+    if df_fi_sum.importance.sum() < 100:
+        print(set(X_obs.columns) - set(items))
+
+    df_fi_sum.to_csv(
+        f"results/feature_importance/feature_importance_sum_{cfg.station}_{cfg.exp_name}.csv"
+    )
+
+
+def get_train_result(cfg: OmegaConf, study_path_to_date: str):
+    X_obs, y_obs, cv, meta = prepare_X_y_meta(cfg)
+    df_debug = pd.DataFrame()
+
+    if cfg.log_path is None:
+        cfg.log_path = f"{study_path_to_date}"
+
+    if cfg.refit:
+        cfg_model = OmegaConf.load(f"./conf/model/{cfg.model_name}.yaml")
+        cfg = OmegaConf.merge(cfg, cfg_model)
+
+        best_params_str = f"{study_path_to_date}/best_params.yaml"
+        best_params = OmegaConf.load(best_params_str)
+
+        cfg.is_singlerun = True
+        cfg.default_params = best_params
+
+        # do training - test pipeline
+        _, scores_refit, obs_infer_allCV, _ = pipeline_ML_kfoldCV(
+            cfg, 0, X_obs, cv, df_debug
+        )
+        print(f"refit result: {scores_refit}")
+
+    else:
+        model_load = joblib.load(f"{study_path_to_date}/model_{cfg.site}.h5")
+
+        # check feature importance
+        # each feature 로 계산하는거라 ... 어느 시간이 중요한지정도만 알 수 있음.
+        # for model_tmp in model_load.estimators_:
+        #     print(model_tmp.n_features_in_)
+        #     print(model_tmp.feature_importances_)
+        #     print()
+
+        # do training -test(via trainset) pipeline
+
+        """
+        Traceback (most recent call last):
+        File "/home/sdh/HTY/src/Step3_2_draw_rgrs_output_reading_log.py", line 367, in <module>
+            visualize_timeSeries_using_log(cfg, roc, df_record)
+        File "/home/sdh/HTY/src/Step3_2_draw_rgrs_output_reading_log.py", line 246, in visualize_timeSeries_using_log
+            best_csv = get_train_result(cfg, best_metric_yaml)
+        File "/home/sdh/HTY/src/Step3_3_get_train_results.py", line 59, in get_train_result
+            _, _, obs_infer_allCV, _ = evaluate_kfoldCV_ML(
+        File "/home/sdh/HTY/src/Step2_kfold_cross_validation.py", line 411, in evaluate_kfoldCV_ML
+            df_debug, scores_cv_list, obs_infer_allCV = record_one_cv_score(
+        File "/home/sdh/HTY/src/utils_metrics.py", line 353, in record_one_cv_score
+            ] = test_outputs[:, i]
+        IndexError: index 24 is out of bounds for axis 1 with size 24
+        """
+        _, _, obs_infer_allCV, _ = pipeline_ML_kfoldCV(
+            cfg,
+            0,
+            X_obs,
+            y_obs,
+            meta,
+            cv,
+            df_debug,
+            trained_model=model_load,
+        )
+
+    return obs_infer_allCV
+
+
+def save_model(epoch: int, lr: float, model: object, save_path: str) -> None:
+    torch.save({"epoch": epoch, "lr": lr, "model": model.state_dict()}, save_path)
+    print("saved model in ", save_path)
+
+
+def load_model(model, file_name):
+    if not os.path.exists(file_name):
+        print(f"{file_name} do not exist!!! We cannot load that model\n\n")
+        return
+
+    with open(file_name, "rb") as f:
+        checkpoint = torch.load(f, map_location=lambda storage, loc: storage)
+        print("This model was trained for {} epochs".format(checkpoint["epoch"]))
+        model.load_state_dict(checkpoint["model"])
+        epoch = checkpoint["epoch"]
+        lr = checkpoint["lr"]
+        print("loaded the model...", file_name, "now lr:", lr, "now epoch:", epoch)
+    return model, lr, epoch
+
+
+class EarlyStopping:
+    def __init__(
+        self,
+        patience: int = 7,
+        delta: float = 0.0,
+        checkLoss: bool = True,
+        verbose: bool = True,
+    ):
+        self.patience = patience
+        self.delta = delta
+        self.checkLoss = checkLoss  # is it loss to watch? acc or loss
+        self.verbose = verbose
+        self.counter = 0
+        self.early_stop = False
+        self.best_score = np.inf if checkLoss else 0.0
+
+    def __call__(self, score: float) -> None:
+        """inspect early stopping criteria then behave"""
+
+        if self.checkLoss:
+            is_improved = (score - self.best_score) < -self.delta
+        else:
+            is_improved = (score - self.best_score) > self.delta
+
+        if is_improved:  # good epoch
+            if self.verbose:
+                print(
+                    f"Validation improved!! "
+                    f"({self.best_score:.6f} --> {score:.6f})."
+                )
+            self.best_score = score
+            self.counter = 0
+
+        else:  # bad epoch
+            self.counter += 1
+            if self.verbose:
+                print(f"EarlyStopping counter: {self.counter} out of {self.patience}")
+
+            if self.counter >= self.patience:
+                self.early_stop = True
+
+
+def select_optimizer(optimizer_name: str, model: callable, lr: float):
+    """set deep learing optimizer"""
+    if optimizer_name == "AdamW":
+        model_optim = optim.AdamW(model.parameters(), lr=lr)
+    elif optimizer_name == "SGD":
+        model_optim = optim.SGD(model.parameters(), lr=lr)
+    else:
+        raise ValueError
+
+    return model_optim
+
+
+def select_loss(loss_fn_name: str, class_weight: list):
+    """set deep learning loss functions"""
+    class_weight = torch.Tensor(class_weight).cuda()
+
+    if loss_fn_name == "cross_entropy":
+        criterion = nn.CrossEntropyLoss(weight=class_weight)
+
+    elif loss_fn_name == "nll_loss":
+        criterion = nn.NLLLoss(weight=class_weight)
+
+    elif loss_fn_name == "mae":
+        criterion = nn.L1Loss()  # TODO weight=class_weight ... ?
+
+    elif loss_fn_name == "mse":
+        criterion = nn.MSELoss()  # TODO weight=class_weight ... ?
+
+    elif loss_fn_name == "custum_loss":
+        loss = None
+        # TODO write your own loss code
+        # TODO weight=class_weight ... ?
+        assert loss is not None, "Write your own loss function somewhere"
+
+    else:
+        raise ValueError
+
+    return criterion
+
+
+def feedforward_one_batch(
+    model: callable,
+    batch_x: torch.tensor,
+) -> List[torch.tensor]:
+    """get result of each batch
+
+    model 입력자료로 x만 들어가는지 / x, y 둘 다 들어가는지
+
+    코드 확인 포인트: scaler 적용 순서가 맞는지, X, y, pred shape이 맞는지
+    """
+    pred = model(batch_x)
+
+    return pred  # pred.detach().cpu().numpy()
+
+
+def get_evaluation_results(
+    model_name: str,
+    model: callable,
+    modality_to_use: str,
+    data_loader: callable,
+    on_debug: bool = False,
+    debug_N_trial: int = 5,
+) -> torch.tensor:
+
+    # number of total instances
+    if on_debug:
+        output_num_instances = debug_N_trial * data_loader.batch_size
+    else:
+        output_num_instances = len(data_loader.dataset)
+
+    output_cat = None
+
+    model.eval()
+    with torch.no_grad():
+        idx = 0
+        for batch_x_obs, batch_y, accessories in data_loader:
+            if on_debug and idx == debug_N_trial:
+                break
+
+            pred = feedforward_one_batch(
+                model_name,
+                model,
+                modality_to_use,
+                batch_x_obs,
+                batch_y,
+                accessories,
+            )
+            # iteration 마다 detach, cpu하는게 병목임.
+            # pre-allocation으로 한번에 가져오자
+            # (output크기가 크면 메모리 부족해서 다른 방안 마련해야 함)
+            if output_cat is None:
+                output_cat_size = [
+                    output_num_instances,
+                    *list(pred.size()[1:]),
+                ]
+                output_cat = torch.empty(
+                    *output_cat_size, dtype=pred.dtype, device=pred.device
+                )
+            # pred_results.extend(pred.detach().cpu().numpy())
+            # cpu로 변환하는게 병목임. 이를 수정하면 1/10로 시간 단축 가능!
+            output_cat[idx * pred.shape[0] : (idx + 1) * pred.shape[0], :] = pred
+            idx += 1
+
+    assert output_cat is not None, "no output extracted !"
+    return output_cat
+
+
+def custom_learning_rate(
+    optimizer: object, epoch: int, lrAdjOpt: int, model_params: DotDict
+) -> None:
+    if lrAdjOpt == 1:
+        lr_adjust = {epoch: model_params.lr * (0.95 ** (epoch // 1))}
+
+    elif lrAdjOpt == 2:  # 수동 lr 조정방법
+        lr_adjust = {
+            0: 0.0001,
+            5: 0.0005,
+            10: 0.001,
+            20: 0.0001,
+            30: 0.00005,
+            40: 0.00001,
+            70: 0.000001,
+        }
+
+    if epoch in lr_adjust.keys():
+        lr = lr_adjust[epoch]
+        for param_group in optimizer.param_groups:
+            param_group["lr"] = lr  # 참조형이라 실제 optimizer안에 값이 바뀜.
+        # print("Updating learning rate to {}".format(lr))
+    else:
+        for param_group in optimizer.param_groups:
+            lr = param_group["lr"]
+
+
+def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
+    """tuning pipeline specificatoin"""
+
+    if cfg.on_debug:  # trial number는 0아니라 1부터 시작함.
+        print("\n\n###### running on debug mode ! ###### \n\n")
+
+    if cfg.is_singlerun:
+        trial_number = trial
+    else:
+        trial_number = trial.number
+
+    if not os.path.exists(f"{cfg.log_path}/{trial_number}"):
+        os.makedirs(f"{cfg.log_path}/{trial_number}")
+
+    # load preprocessed(step1) data
+    print(f"[trial #{trial_number}] \nstep1 data loading start")
+
+    if not os.path.exists(cfg.processed_obs_Xy_path):
+        print("Merged dataset do not exist. Preprocess first!")
+        preprocess_pipeline_HTY_columnWise_and_save(cfg)
+
+    df_merged = joblib.load(cfg.processed_obs_Xy_path)["data"]
+
+    suffix = f"_{cfg.site}"
+    # result save 저장 위치 설정
+    if cfg.is_singlerun:
+        metrics_save_path = f"{cfg.log_path}/metrics{suffix}.yaml"
+    else:  # multirun mode
+        metrics_save_path = f"{cfg.log_path}/{trial_number}/metrics{suffix}.yaml"
+        params_save_dir = f"{cfg.log_path}/{trial_number}/params{suffix}.yaml"
+        cfg.params_save_dir = f"{cfg.log_path}/{trial_number}"
+
+    # run kfold training, evaluation code
+    print("custom cv start")
+    if cfg.is_deeplearning:
+        df_debug, scores_dict, obs_infer_allCV = pipeline_DL_kfoldCV(
+            cfg, trial, df_merged, pd.DataFrame()
+        )
+    else:
+        df_debug, scores_dict, obs_infer_allCV, best_model = pipeline_ML_kfoldCV(
+            cfg, trial, df_merged, pd.DataFrame()
+        )
+
+    print(f"=========== all port/inferH/cv log of {cfg.infer_feature} =========== ")
+    print(f"{df_debug}")
+
+    # save results (metrics and updated params)
+    if not cfg.is_singlerun:
+        OmegaConf.save(trial.params, params_save_dir)
+    OmegaConf.save(OmegaConf.create(scores_dict), metrics_save_path)
+
+    # trial 0이거나,
+    # trial중 best보다 scores_dict[cfg.best_criteria] 가 더 높으면
+    # 기존꺼 삭제하고 내꺼 저장하고
+    if cfg.save_obs_infer:
+        if trial_number == 0:
+            obs_infer_allCV.to_csv(f"{cfg.log_path}/obs_infer_allCV_best{suffix}.csv")
+
+        elif is_improved_score(
+            direction=cfg.direction,
+            before=trial.study.best_value,
+            after=scores_dict[cfg.best_criteria],
+        ):
+            os.remove(f"{cfg.log_path}/obs_infer_allCV_best{suffix}.csv")
+            obs_infer_allCV.to_csv(f"{cfg.log_path}/obs_infer_allCV_best{suffix}.csv")
+
+    if cfg.save_model:
+        if trial_number == 0:
+            joblib.dump(best_model, f"{cfg.log_path}/model{suffix}.h5")
+        elif is_improved_score(
+            direction=cfg.direction,
+            before=trial.study.best_value,
+            after=scores_dict[cfg.best_criteria],
+        ):
+            joblib.dump(best_model, f"{cfg.log_path}/model{suffix}.h5")
+
+    return scores_dict[cfg.best_criteria]
+
+
+def get_class_weight(cfg: OmegaConf, y_obs: pd.DataFrame) -> np.ndarray:
+    # give less weight in y==0 samples
+    class_weight = np.ones_like(y_obs.iloc[:, 0])
+
+    if cfg.give_weight_by is None:
+        return class_weight
+
+    if len(y_obs.columns) > 0:
+        target_value = y_obs.values.max(axis=1)  # instance별로 계산
+    else:
+        target_value = y_obs.values
+
+    if cfg.infer_feature == "residual":
+        target_value = np.abs(target_value)
+
+    threshold = cfg.give_weight_by.thresh_dict[cfg.infer_feature]
+
+    if cfg.give_weight_by.weight_style == "function":
+        if cfg.infer_feature == "ap":
+            dummy = target_value - threshold
+            value = np.abs(dummy.clip(-1, 0))
+        else:
+            value = target_value - threshold
+
+        class_weight = (
+            (value).clip(0) + 1 / cfg.give_weight_by.weight
+        ) * cfg.give_weight_by.weight
+        class_weight = class_weight.clip(1, cfg.give_weight_by.weight).squeeze()
+
+    elif cfg.give_weight_by.weight_style == "constant":
+        if cfg.infer_feature == "ap":
+            mask = target_value < threshold
+        else:
+            mask = target_value > threshold
+        class_weight[mask] = cfg.give_weight_by.weight
+    elif cfg.give_weight_by.weight_style == "noWeight":
+        ...
+    else:
+        raise ValueError("weight option is given wrong !")
+
+    # is_weighted = class_weight > 1
+
+    return class_weight
 
 
 def select_DL_optimizer(optimizer_name: str, model: callable, lr: float):

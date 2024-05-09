@@ -8,7 +8,7 @@ from utils import DotDict
 from pathlib import Path
 from omegaconf import OmegaConf
 from utils_infer import pipeline_test_kfoldCV
-from utils_preprocess import prepare_XyCVmeta, prepare_XCVmeta
+from utils_preprocess import prepare_X_y_meta, prepare_X_meta
 from utils_metrics import calculate_metrics_regression
 
 
@@ -143,10 +143,10 @@ if __name__ == "__main__":
                 # load datasets
                 # TODO 추후 정답 없이 예측하는 코드도 작성하면 좋을듯!
                 if not cfg.test_with_GT:
-                    X_obs, cv, meta = prepare_XCVmeta(cfg)
+                    X_obs, cv, meta = prepare_X_meta(cfg)
                     y_obs = None
                 else:
-                    X_obs, y_obs, cv, meta = prepare_XyCVmeta(cfg)
+                    X_obs, y_obs, cv, meta = prepare_X_y_meta(cfg)
 
                 # load trained model
                 model = joblib.load(f"{cfg.log_path}/model_{cfg.site}.h5")

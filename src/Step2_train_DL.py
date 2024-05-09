@@ -38,7 +38,7 @@ model_cfgs_to_run = []
 for model_name in cfg_base.models:
     # FIXME: patchtst 모델 configure 살펴보고,
     # argument 쓰는거를 조사해서,
-    # 거기서 어떤식으로 데이터 처리하는지,
+    # 거기서 어떤식으로 데이터 처리하는지  ---> 이거 벤치마킹하는 중
     # 모델 불러오는지 ,
     # 코드 본 다음에 벤치마킹할 수 있는거 있는지 확인!
     # (여러 데이터셋, 여러 모델, 여러 하이퍼파라미터 조합이 가능한데 
