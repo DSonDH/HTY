@@ -10,7 +10,6 @@ from pathlib import Path
 from omegaconf import OmegaConf
 from typing import List, Union
 from sklearn.model_selection import StratifiedGroupKFold, KFold
-from torch.utils.data import Dataset, DataLoader, WeightedRandomSampler
 from data.recorded_latlon import LAT_LON_DICT_tideObservatory
 from data.recorded_dates import DATES_QC_RESIDUAL
 from utils_load_data import load_and_filter_y
@@ -468,183 +467,205 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
 class Dataset_HTY(Dataset):
     """Dataset object class."""
 
-    def __init__(self, X_obs: Union[np.ndarray, None], y: list):
-        self.X_obs = X_obs.astype(np.float32)
+    def __init__(
+        self,
+        cfg: OmegaConf,
+        df: pd.DataFrame,
+        train_idx: list,
+        valid_idx: list,
+        test_idx: list,
+        scaler_or_None: object = None,
+    ):
+        # split data into tr, val, te
+        assert df.ndim == 2, "X_tr_obs dimension is retricted only 2d! not 3d!"
 
-        self.y = y.values.astype(np.float32)
+        self.cfg = cfg
+        self.train_idx = train_idx
+        self.valid_idx = valid_idx
+        self.test_idx = test_idx
 
-        self.len = self.y.shape[0]
+        self.df_tr = df.iloc[train_idx]
+        self.df_val = df.iloc[valid_idx]
+        self.df_te = df.iloc[test_idx]
+
+        self.columns = list(self.df_te.columns)
+        self.time_indices = df.index
+
+        self.class_weight = self.__set_class_weight()
+
+        self.scaler = self.__set_and_apply_scaler(
+            self.df_tr, self.df_val, self.df_te, scaler_or_None
+        )
+
+        self.__set_lag_future_data(df, train_idx, valid_idx, test_idx)
+
+        self.__remove_nan()
+
+
+    def __set_class_weight(self, y_obs):
+        """
+        weight의 의미가 ml, dl 다름
+            ml : tree 분기에 class weight를 주는 의미. label 0인 개체 weight 덜주기
+                (간접적으로 1가중치 주는것임)
+            dl :
+                1. 클래스 별 loss weight: 1을 틀리면 cost팍팍주기 (hparam으로 조절)
+                2. 클래스 1인 개체 더 많이 뽑기 : WeightedRandomSampler로
+                항 별로 정해질 값으로 조절됨
+                즉, ml보다 class imbalance 두배로 신경쓰긴 함. 오버피팅 조심할것!
+        """
+        # give less weight in y==0 samples
+        class_weight = np.ones_like(y_obs.iloc[:, 0])
+
+        if self.cfg.give_weight_by is None:
+            return class_weight
+
+        if len(y_obs.columns) > 0:
+            target_value = y_obs.values.max(axis=1)  # instance별로 계산
+        else:
+            target_value = y_obs.values
+
+        if self.cfg.infer_feature == "residual":
+            target_value = np.abs(target_value)
+
+        threshold = self.cfg.give_weight_by.thresh_dict[self.cfg.infer_feature]
+
+        if self.cfg.give_weight_by.weight_style == "function":
+            if self.cfg.infer_feature == "ap":
+                dummy = target_value - threshold
+                value = np.abs(dummy.clip(-1, 0))
+            else:
+                value = target_value - threshold
+
+            class_weight = (
+                (value).clip(0) + 1 / self.cfg.give_weight_by.weight
+            ) * self.cfg.give_weight_by.weight
+            class_weight = class_weight.clip(
+                1, self.cfg.give_weight_by.weight
+            ).squeeze()
+
+        elif self.cfg.give_weight_by.weight_style == "constant":
+            if self.cfg.infer_feature == "ap":
+                mask = target_value < threshold
+            else:
+                mask = target_value > threshold
+            class_weight[mask] = self.cfg.give_weight_by.weight
+        elif self.cfg.give_weight_by.weight_style == "noWeight":
+            ...
+        else:
+            raise ValueError("weight option is given wrong !")
+
+        return class_weight
+
+    def get_class_weight(self):
+        return self.class_weight
+
+    def __set_and_apply_scaler(self, scaler_or_None):
+        # apply scaler
+        if scaler_or_None is None:
+            scaler = get_scaler_transformer(cfg.scaler_type)
+            scaler.fit(self.df_tr)
+        else:
+            scaler = scaler_or_None
+        self.df_tr = scaler.transform(self.df_tr)
+        self.df_val = scaler.transform(self.df_val)
+        self.df_te = scaler.transform(self.df_te)
+        # TWH에도 scaler 일괄적용해서 나중에 복원할 계획임
+
+        self.df_tr = pd.DataFrame(
+            self.df_tr, columns=self.columns, index=self.time_indices[self.train_idx]
+        )
+        self.df_val = pd.DataFrame(
+            self.df_val, columns=self.columns, index=self.time_indices[self.valid_idx]
+        )
+        self.df_te = pd.DataFrame(
+            self.df_te, columns=self.columns, index=self.time_indices[self.test_idx]
+        )
+        return scaler
+
+
+    def __set_lag_future_data(self, df: pd.DataFrame, train_idx, valid_idx, test_idx):
+        # TODO:FIXME: get lagging, future data
+        # FIXME: 일단 딥러닝인데, end-to-end로 해서 y는 residual만 생각하자.
+        # two step의 each feature prediction은 scaling도 그렇고
+        # y filtering도 그렇고 복잡해지는 요소가 많음
+
+        # 태풍정보, TWY, tidepred는 lagging 안들어감
+        # TODO: tr, val, te 각각 따로 해야될수도? 그래서 Dataset클래스 안에서 처리하는게 깔끔할지도 ?
+        # TODO: prediction모드에서는, batch size가 1이므로, lagging은 준비되서 뽑을 수 있지만
+        # prediction label을 자동으로 뽑지 못하게 됨. 이게 반영이 되야함.
+        # 이를 기존 딥러닝에서는 어떻게 라벨링 장난으로 구현했는지 살펴보고, 적용해보자.
+        x_lag, x_future_final = get_Xlag_Xfuture(cfg, df_tr)
+        TWH_future, tideRes_future = get_TWHfuture_and_TideResfuture(cfg, df_tr)
+
+        assert len(x) == len(y_TWH), "TWH data X, y length mismatch !"
+
+        if not is_df_column_sorted_in_timeOrder(cfg, y_TWH, is_future=True):
+            y_TWH = y_TWH.iloc[:, ::-1]
+        if not is_df_column_sorted_in_timeOrder(cfg, y_res, is_future=True):
+            y_res = y_res.iloc[:, ::-1]
+
+        # outlier qc
+        outlier_value_based = index[residual > 2 * cfg.residual_outlier_threshold].index
+        x.loc[outlier_value_based] = np.nan
+        y_TWH.loc[outlier_value_based] = np.nan
+        y_res.loc[outlier_value_based] = np.nan
+
+        # diff 연산도 시간 빈거 있으면 엉뚱한 시간끼리 연산한 값 나옴 !!
+        print(
+            "tide residual outlier check : ",
+            y_res[np.abs(y_res.diff().values) > cfg.residual_outlier_threshold].index,
+        )
+        mask = list(
+            y_res[np.abs(y_res.diff().values) > cfg.residual_outlier_threshold].index
+        )
+        mask2 = DATES_QC_RESIDUAL[cfg.station]
+        mask.extend(pd.to_datetime(mask2))
+        x.loc[mask] = np.nan
+        y_TWH.loc[mask] = np.nan
+        y_res.loc[mask] = np.nan
+
+        if "reproduce" in cfg.exp_name:
+            tideRes_lag = get_tideRes_lag(
+                tideRes_future, cfg.seq_len, is_lag0_included=False
+            )
+            new_col_name = [
+                item.replace("_future00", "") for item in tideRes_lag.columns
+            ]
+            tideRes_lag = tideRes_lag.set_axis(new_col_name, axis=1)
+
+            names = get_multiColName_from_sinlgeCol(tideRes_lag.columns)
+            tideRes_lag = tideRes_lag.set_axis(names, axis=1)
+            x_lag = pd.concat([x_lag, tideRes_lag], axis=1)
+            y_TWH = TWH_future
+            y_residual = tideRes_future
+        else:  # predict과정, 딥러닝 과정
+            target = tideRes_future.filter(like="00")
+            target = target.rename(columns={target.columns[0]: "residual"})
+            tideRes_lag = get_tideRes_lag(target, cfg.seq_len, is_lag0_included=True)
+
+            names = get_multiColName_from_sinlgeCol(tideRes_lag.columns)
+            tideRes_lag = tideRes_lag.set_axis(names, axis=1)
+            x_lag = pd.concat([x_lag, tideRes_lag], axis=1)
+            y = pd.concat([x_future, tideRes_future], axis=1)
+
+        # TODO:FIXME: X_obs, y_obs, meta = prepare_X_y_meta(cfg)
+        # prepare_X_y_meta 함수랑 어떻게 새로 엮을지 고민하기
+
+    def __remove_nan(self):
+        # FIXME: remove nan
+        # TODO: 여기서는 비로소 drop row 진행해도 괜찮음지?
+        ...
 
     def __getitem__(self, idx):
-        return self.X_obs[idx], 0, self.y[idx], 0
+
+        return self.X_obs[idx]
 
     def __len__(self):
+        # FIXME: len(df) - len(cfg.pred_hours) + 1
         return self.len
 
-
-def get_dataLoader_dataset(
-    cfg: OmegaConf,
-    data_df: pd.DataFrame,
-    train_idx: list,
-    valid_idx: list,
-    test_idx: list,
-    scaler_or_None: object = None,
-) -> tuple:
-    """X_obs, y_obs dataloader setting.
-    Dataset은 scaler, class_weight 같은 메타정보들을 모두 가지고 있도록 설계함
-    """
-
-    # split data into tr, val, te
-    assert data_df.ndim == 2, "X_tr_obs dimension is retricted only 2d! not 3d!"
-    data_tr = data_df.iloc[train_idx]
-    data_val = data_df.iloc[valid_idx]
-    data_te = data_df.iloc[test_idx]
-    columns = list(data_te.columns)
-    time_indices = data_df.index
-
-    # apply scaler
-    if scaler_or_None is None:
-        scaler = get_scaler_transformer(cfg.scaler_type)
-        scaler.fit(data_tr)
-    else:
-        scaler = scaler_or_None
-    data_tr = scaler.transform(data_tr)
-    data_val = scaler.transform(data_val)
-    data_te = scaler.transform(data_te)
-    # TWH에도 scaler 일괄적용해서 나중에 복원할 계획임
-    
-    df_tr = pd.DataFrame(data_tr, columns=columns, index=time_indices[train_idx])
-    df_val = pd.DataFrame(data_val, columns=columns, index=time_indices[valid_idx])
-    df_te = pd.DataFrame(data_te, columns=columns, index=time_indices[test_idx])
-
-    # TODO:FIXME: get lagging, future data
-    # TODO: tr, val, te 각각 따로 해야될수도? 그래서 Dataset클래스 안에서 처리하는게 깔끔할지도 ?
-    x_lag, x_future_final = get_Xlag_Xfuture(cfg, df_tr)
-    TWH_future, tideRes_future = get_TWHfuture_and_TideResfuture(cfg, df_tidePred_TWH)
-    assert len(x) == len(y_TWH), "TWH data X, y length mismatch !"
-
-    if not is_df_column_sorted_in_timeOrder(cfg, y_TWH, is_future=True):
-        y_TWH = y_TWH.iloc[:, ::-1]
-    if not is_df_column_sorted_in_timeOrder(cfg, y_res, is_future=True):
-        y_res = y_res.iloc[:, ::-1]
-
-    # outlier qc
-    outlier_value_based = index[residual > 2 * cfg.residual_outlier_threshold].index
-    x.loc[outlier_value_based] = np.nan
-    y_TWH.loc[outlier_value_based] = np.nan
-    y_res.loc[outlier_value_based] = np.nan
-
-    # diff 연산도 시간 빈거 있으면 엉뚱한 시간끼리 연산한 값 나옴 !!
-    print(
-        "tide residual outlier check : ",
-        y_res[np.abs(y_res.diff().values) > cfg.residual_outlier_threshold].index,
-    )
-    mask = list(
-        y_res[np.abs(y_res.diff().values) > cfg.residual_outlier_threshold].index
-    )
-    mask2 = DATES_QC_RESIDUAL[cfg.station]
-    mask.extend(pd.to_datetime(mask2))
-    x.loc[mask] = np.nan
-    y_TWH.loc[mask] = np.nan
-    y_res.loc[mask] = np.nan
-
-    if "reproduce" in cfg.exp_name:
-        tideRes_lag = get_tideRes_lag(
-            tideRes_future, cfg.seq_len, is_lag0_included=False
-        )
-        new_col_name = [item.replace("_future00", "") for item in tideRes_lag.columns]
-        tideRes_lag = tideRes_lag.set_axis(new_col_name, axis=1)
-
-        names = get_multiColName_from_sinlgeCol(tideRes_lag.columns)
-        tideRes_lag = tideRes_lag.set_axis(names, axis=1)
-        x_lag = pd.concat([x_lag, tideRes_lag], axis=1)
-        y_TWH = TWH_future
-        y_residual = tideRes_future
-    else:  # predict과정, 딥러닝 과정
-        target = tideRes_future.filter(like="00")
-        target = target.rename(columns={target.columns[0]: "residual"})
-        tideRes_lag = get_tideRes_lag(target, cfg.seq_len, is_lag0_included=True)
-
-        names = get_multiColName_from_sinlgeCol(tideRes_lag.columns)
-        tideRes_lag = tideRes_lag.set_axis(names, axis=1)
-        x_lag = pd.concat([x_lag, tideRes_lag], axis=1)
-        y = pd.concat([x_future, tideRes_future], axis=1)
-
-
-
-
-
-    # TODO:FIXME: X_obs, y_obs, meta = prepare_X_y_meta(cfg)
-    # prepare_X_y_meta 함수랑 어떻게 새로 엮을지 고민하기
-
-
-
-
-
-
-    # FIXME: remove nan
-    # TODO: 여기서는 비로소 drop row 진행해도 괜찮음지?
-
-    # dataset preparation
-    train_ds = Dataset_HTY(X_tr, y_tr)
-    val_ds = Dataset_HTY(X_val, y_val)
-    test_ds = Dataset_HTY(data_te, y_te)
-
-    # FIXME: get_class_weight
-
-    # multiclass weightedsampler
-    weight_for_sampler = np.array([class_weights[i] for i in y_tr], dtype=np.float32)
-    """
-    weight의 의미가 ml, dl 다름
-        ml : tree 분기에 class weight를 주는 의미. label 0인 개체 weight 덜주기
-            (간접적으로 1가중치 주는것임)
-        dl : 
-            1. 클래스 별 loss weight: 1을 틀리면 cost팍팍주기 (hparam으로 조절)
-            2. 클래스 1인 개체 더 많이 뽑기 : WeightedRandomSampler로 
-               항 별로 정해질 값으로 조절됨
-               즉, ml보다 class imbalance 두배로 신경쓰긴 함. 오버피팅 조심할것!
-    """
-
-    # dataloader preparation
-    train_loader = DataLoader(
-        train_ds,
-        sampler=WeightedRandomSampler(
-            weight_for_sampler, len(weight_for_sampler), replacement=True
-        ),
-        # 두번째 인자만큼 sampling을 해서 뽑힌 아이의 index를반환.
-        batch_size=cfg.batch_size,
-        # shuffle=True,  # 위에 sampler가 알아서 shuffle 해줌.
-        drop_last=True,
-        persistent_workers=True,  # 켜놔야 좀더 빠름
-        pin_memory=True,  # 켜놔야 좀더 빠름
-        num_workers=cfg.num_workers,
-    )
-
-    val_loader = DataLoader(
-        val_ds,
-        batch_size=cfg.batch_size,
-        shuffle=True,
-        persistent_workers=True,
-        pin_memory=True,
-        num_workers=cfg.num_workers,
-    )
-
-    test_loader = DataLoader(
-        test_ds,
-        batch_size=cfg.batch_size,
-        shuffle=False,
-        persistent_workers=True,
-        pin_memory=True,
-        num_workers=cfg.num_workers,
-    )
-
-    assert (
-        (train_loader is not None)
-        and (val_loader is not None)
-        and (test_loader is not None)
-    ), "deep learing preprocessing output have some problems !"
-
-    return train_loader, val_loader, test_loader, train_ds
+    def inverse_transform(self, data):
+        return self.scaler.inverse_transform(data)
 
 
 class Custom_kfold_CV:

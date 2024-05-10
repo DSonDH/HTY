@@ -9,6 +9,7 @@ import torch.nn as nn
 import torch.optim as optim
 import shutil
 
+from torch.utils.data import DataLoader, WeightedRandomSampler
 from omegaconf import OmegaConf
 from lightgbm import log_evaluation
 from utils import (
@@ -19,7 +20,7 @@ from utils import (
 from utils_preprocess import (
     prepare_X_y_meta,
     Custom_kfold_CV,
-    get_dataLoader_dataset,
+    Dataset_HTY,
     preprocess_pipeline_HTY_columnWise_and_save,
 )
 from model.load_model import (
@@ -74,17 +75,54 @@ def pipeline_DL_kfoldCV(
     cv = Custom_kfold_CV(cfg)
     for train_idx, valid_idx, test_idx in cv.split_kfold(indices=data_df.index):
         cv_idx += 1
-        (
-            train_loader,
-            valid_loader,
-            test_loader,
-            dataset_train,
-        ) = get_dataLoader_dataset(
-            cfg=cfg,
-            data_df=data_df,
-            train_idx=train_idx,
-            valid_idx=valid_idx,
-            test_idx=test_idx,
+
+        # FIXME:TODO: 이 함수 자체를 tr, val, te, pred로 구현한 클래스로 나눠서 간단하게 할까?
+        # FIXME:TODO: flag를 dataloader와 어떻게 엮는지가 헷갈림!!!
+        
+        if flag == "test":
+            shuffle_flag = False
+            drop_last = True
+            batch_size = args.batch_size
+            freq = args.freq
+        elif flag == "pred":
+            shuffle_flag = False
+            drop_last = False
+            batch_size = 1
+            freq = args.freq
+            Data = Dataset_Pred
+        else:
+            shuffle_flag = True
+            drop_last = True
+            batch_size = args.batch_size
+            freq = args.freq
+
+        # dataset preparation
+        dataSet_HTY = Dataset_HTY(
+            cfg, data_df, train_idx, valid_idx, test_idx, scaler_or_None
+        )
+        # pred_ds = Dataset_HTY(df_pred)
+
+        # dataloader preparation
+        # 논문에서는 하나의 dataloader에서 어떻게 tr val te 따로 뽑았지? flag따라!
+        weight_for_sampler = dataSet_HTY.get_class_weight()
+        sampler = (
+            WeightedRandomSampler(
+                weight_for_sampler, len(weight_for_sampler), replacement=True
+            )
+            if flag == "train"
+            else None
+        )
+
+        train_loader = DataLoader(
+            dataSet_HTY,
+            sampler=sampler,
+            # 두번째 인자만큼 sampling을 해서 뽑힌 아이의 index를반환.
+            batch_size=cfg.batch_size,
+            # shuffle=True,  # 위에 sampler가 알아서 shuffle 해줌.
+            drop_last=True,
+            persistent_workers=True,  # 켜놔야 좀더 빠름
+            pin_memory=True,  # 켜놔야 좀더 빠름
+            num_workers=cfg.num_workers,
         )
 
         if dataset_train is not None:
@@ -154,6 +192,20 @@ def pipeline_DL_kfoldCV(
             train_losses = []
             model.train()
             epoch_time = time.time()
+
+            """ iterative test하는 코드 예시
+            def predict_future(eval_model, data_source,steps):
+                eval_model.eval() 
+                _ , data = get_batch(data_source, 0,1)
+                with torch.no_grad():
+                    for i in range(0, steps,1):
+                        input = torch.clone(data[-input_window:])
+                        input[-output_window:] = 0     
+                        output = eval_model(data[-input_window:])                        
+                        data = torch.cat((data, output[-1:]))
+                        
+                data = data.cpu().view(-1)
+            """
 
             print(f"********** start training an epoch of cv {cv_idx} **********")
             for iter_idx, (batch_x_obs, batch_y, accessories) in enumerate(
@@ -865,51 +917,6 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
             joblib.dump(best_model, f"{cfg.log_path}/model{suffix}.h5")
 
     return scores_dict[cfg.best_criteria]
-
-
-def get_class_weight(cfg: OmegaConf, y_obs: pd.DataFrame) -> np.ndarray:
-    # give less weight in y==0 samples
-    class_weight = np.ones_like(y_obs.iloc[:, 0])
-
-    if cfg.give_weight_by is None:
-        return class_weight
-
-    if len(y_obs.columns) > 0:
-        target_value = y_obs.values.max(axis=1)  # instance별로 계산
-    else:
-        target_value = y_obs.values
-
-    if cfg.infer_feature == "residual":
-        target_value = np.abs(target_value)
-
-    threshold = cfg.give_weight_by.thresh_dict[cfg.infer_feature]
-
-    if cfg.give_weight_by.weight_style == "function":
-        if cfg.infer_feature == "ap":
-            dummy = target_value - threshold
-            value = np.abs(dummy.clip(-1, 0))
-        else:
-            value = target_value - threshold
-
-        class_weight = (
-            (value).clip(0) + 1 / cfg.give_weight_by.weight
-        ) * cfg.give_weight_by.weight
-        class_weight = class_weight.clip(1, cfg.give_weight_by.weight).squeeze()
-
-    elif cfg.give_weight_by.weight_style == "constant":
-        if cfg.infer_feature == "ap":
-            mask = target_value < threshold
-        else:
-            mask = target_value > threshold
-        class_weight[mask] = cfg.give_weight_by.weight
-    elif cfg.give_weight_by.weight_style == "noWeight":
-        ...
-    else:
-        raise ValueError("weight option is given wrong !")
-
-    # is_weighted = class_weight > 1
-
-    return class_weight
 
 
 def select_DL_optimizer(optimizer_name: str, model: callable, lr: float):
