@@ -6,6 +6,7 @@ import pandas as pd
 import numpy as np
 
 sys.path.append("/home/sdh/HTY")
+from torch.utils.data import Dataset
 from pathlib import Path
 from omegaconf import OmegaConf
 from typing import List, Union
@@ -465,7 +466,7 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
 
 
 class Dataset_HTY(Dataset):
-    """Dataset object class."""
+    """Dataset object class optimized for HTY project deep learning task!"""
 
     def __init__(
         self,
@@ -474,11 +475,11 @@ class Dataset_HTY(Dataset):
         train_idx: list,
         valid_idx: list,
         test_idx: list,
-        scaler_or_None: object = None,
+        flag: str = None,
     ):
         # split data into tr, val, te
         assert df.ndim == 2, "X_tr_obs dimension is retricted only 2d! not 3d!"
-
+        asset flag is not None, "flag should be set!"
         self.cfg = cfg
         self.train_idx = train_idx
         self.valid_idx = valid_idx
@@ -490,11 +491,13 @@ class Dataset_HTY(Dataset):
 
         self.columns = list(self.df_te.columns)
         self.time_indices = df.index
+        self.flag = flag
 
-        self.class_weight = self.__set_class_weight()
+        if self.flag == "train":
+            self.class_weight = self.__set_class_weight(self.df_tr)
 
         self.scaler = self.__set_and_apply_scaler(
-            self.df_tr, self.df_val, self.df_te, scaler_or_None
+            self.df_tr, self.df_val, self.df_te
         )
 
         self.__set_lag_future_data(df, train_idx, valid_idx, test_idx)
@@ -502,7 +505,7 @@ class Dataset_HTY(Dataset):
         self.__remove_nan()
 
 
-    def __set_class_weight(self, y_obs):
+    def __set_class_weight(self, df: pd.DataFrame):
         """
         weight의 의미가 ml, dl 다름
             ml : tree 분기에 class weight를 주는 의미. label 0인 개체 weight 덜주기
@@ -514,15 +517,30 @@ class Dataset_HTY(Dataset):
                 즉, ml보다 class imbalance 두배로 신경쓰긴 함. 오버피팅 조심할것!
         """
         # give less weight in y==0 samples
-        class_weight = np.ones_like(y_obs.iloc[:, 0])
+        class_weight = np.ones_like(df.iloc[:, 0])
 
         if self.cfg.give_weight_by is None:
             return class_weight
 
-        if len(y_obs.columns) > 0:
-            target_value = y_obs.values.max(axis=1)  # instance별로 계산
+        if self.cfg.infer_feature not in df.columns:
+            if self.cfg.infer_feature == "residual":
+                df["residual"] = pd.Series(df["TWH"] - df["prd_tide"], name="residual")
+                df.drop(columns=["residual"], inplace=True)
+                asdf
+                asdf
+                asdf
+                sdfasdf
+
+
+            # FIXME: residual로 가중치 계상해야하는데
+            # 아직 residual을 추출 안했으므로 임시로 여기서 뽑으려고 함
+            # test / predict과정에서는 weight안뽑으니깐 여기서 residual 쓰는걸
+            # 밖으로 가져가선 안됨
+
+        if len(df.columns) > 0:
+            target_value = df.values.max(axis=1)  # instance별로 계산
         else:
-            target_value = y_obs.values
+            target_value = df.values
 
         if self.cfg.infer_feature == "residual":
             target_value = np.abs(target_value)
@@ -559,13 +577,10 @@ class Dataset_HTY(Dataset):
     def get_class_weight(self):
         return self.class_weight
 
-    def __set_and_apply_scaler(self, scaler_or_None):
+    def __set_and_apply_scaler(self):
         # apply scaler
-        if scaler_or_None is None:
-            scaler = get_scaler_transformer(cfg.scaler_type)
-            scaler.fit(self.df_tr)
-        else:
-            scaler = scaler_or_None
+        scaler = get_scaler_transformer(self.cfg.scaler_type)
+        scaler.fit(self.df_tr)
         self.df_tr = scaler.transform(self.df_tr)
         self.df_val = scaler.transform(self.df_val)
         self.df_te = scaler.transform(self.df_te)
@@ -590,10 +605,8 @@ class Dataset_HTY(Dataset):
         # y filtering도 그렇고 복잡해지는 요소가 많음
 
         # 태풍정보, TWY, tidepred는 lagging 안들어감
-        # TODO: tr, val, te 각각 따로 해야될수도? 그래서 Dataset클래스 안에서 처리하는게 깔끔할지도 ?
         # TODO: prediction모드에서는, batch size가 1이므로, lagging은 준비되서 뽑을 수 있지만
         # prediction label을 자동으로 뽑지 못하게 됨. 이게 반영이 되야함.
-        # 이를 기존 딥러닝에서는 어떻게 라벨링 장난으로 구현했는지 살펴보고, 적용해보자.
         x_lag, x_future_final = get_Xlag_Xfuture(cfg, df_tr)
         TWH_future, tideRes_future = get_TWHfuture_and_TideResfuture(cfg, df_tr)
 

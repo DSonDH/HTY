@@ -78,43 +78,33 @@ def pipeline_DL_kfoldCV(
 
         # FIXME:TODO: 이 함수 자체를 tr, val, te, pred로 구현한 클래스로 나눠서 간단하게 할까?
         # FIXME:TODO: flag를 dataloader와 어떻게 엮는지가 헷갈림!!!
-        
-        if flag == "test":
-            shuffle_flag = False
-            drop_last = True
-            batch_size = args.batch_size
-            freq = args.freq
-        elif flag == "pred":
-            shuffle_flag = False
-            drop_last = False
-            batch_size = 1
-            freq = args.freq
-            Data = Dataset_Pred
-        else:
-            shuffle_flag = True
-            drop_last = True
-            batch_size = args.batch_size
-            freq = args.freq
+
+        # if flag == "test":
+        #     shuffle_flag = False
+        #     drop_last = False
+        #     batch_size = cfg.batch_size
+        # elif flag == "pred":
+        #     shuffle_flag = False
+        #     drop_last = False
+        #     batch_size = 1
+        # else:  # train, valid
+        #     shuffle_flag = True
+        #     drop_last = True
+        #     batch_size = cfg.batch_size
 
         # dataset preparation
-        dataSet_HTY = Dataset_HTY(
-            cfg, data_df, train_idx, valid_idx, test_idx, scaler_or_None
-        )
+        dataset_HTY = Dataset_HTY(cfg, data_df, train_idx, valid_idx, test_idx)
         # pred_ds = Dataset_HTY(df_pred)
 
         # dataloader preparation
         # 논문에서는 하나의 dataloader에서 어떻게 tr val te 따로 뽑았지? flag따라!
-        weight_for_sampler = dataSet_HTY.get_class_weight()
-        sampler = (
-            WeightedRandomSampler(
-                weight_for_sampler, len(weight_for_sampler), replacement=True
-            )
-            if flag == "train"
-            else None
+        weight_for_sampler = dataset_HTY.get_class_weight()
+        sampler = WeightedRandomSampler(
+            weight_for_sampler, len(weight_for_sampler), replacement=True
         )
 
         train_loader = DataLoader(
-            dataSet_HTY,
+            dataset_HTY,
             sampler=sampler,
             # 두번째 인자만큼 sampling을 해서 뽑힌 아이의 index를반환.
             batch_size=cfg.batch_size,
@@ -125,14 +115,14 @@ def pipeline_DL_kfoldCV(
             num_workers=cfg.num_workers,
         )
 
-        if dataset_train is not None:
+        if dataset_HTY is not None:
             joblib.dump(
-                dataset_train,
-                f"{cfg.scaler_save_path}/dataset_train_cv{cv_idx}.h5",
+                dataset_HTY,
+                f"{cfg.scaler_save_path}/dataset_cv{cv_idx}.h5",
             )
 
         # get class weight by specified informations
-        class_weights = dataset_train.get_classWeights()
+        class_weights = dataset_HTY.get_classWeights()
         # TODO: weight가 대부분 20으로 놓게 잡혀있는데 너무 높아서 의미없는것 아닌가?
 
         model = get_estimator(cfg, hparams)

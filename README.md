@@ -169,6 +169,14 @@ step 3. get final performance or visualize results
     실행한다고 했을 때, x가 함수 입력인자 중 하나였으면, 함수 호출자의 x 원본도 바뀌게 됨.
     pandas는 기본적으로 값복사로 넘겨주는 거 같지만 저렇게 inplace가 들어가면 원본도 바뀌는 경우가 있음
 
+    - <string>:1: SettingWithCopyWarning: 
+A value is trying to be set on a copy of a slice from a DataFrame.
+Try using .loc[row_indexer,col_indexer] = value instead
+
+See the caveats in the documentation: https://pandas.pydata.org/pandas-docs/stable/user_guide/indexing.html#returning-a-view-versus-a-copy
+     FIXME: 이거 해법 어떻게 되는지 적기`
+
+
     - pandas tips
       df에 column만 지정하고 대입을 pd.Series로 하면 
       인덱스 알아서 찾고, 빈데는 nan으로 채워서 새로운 칼럼 생성됨!
