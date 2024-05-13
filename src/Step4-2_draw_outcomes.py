@@ -19,7 +19,7 @@ from data.recorded_dates import (
     ORDINARY,
 )
 from utils_visualize import plot_score_per_prediciton_time_1barGraph
-from utils_step4 import (
+from legacy.utils_step4 import (
     reproduce_using_prediction_readingLog,
     record_scores_with_obs_infer_mohid_kma,
     read_KMA_TWH_outputs,

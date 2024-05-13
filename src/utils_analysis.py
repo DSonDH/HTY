@@ -841,8 +841,9 @@ def visualize_using_log(
 
     # model prediction result 불러오기
     if cfg.analyze_trainSet:
+        ...
         # check train results of best model (refit if needed)
-        best_csv = get_train_result(cfg, study_path_to_date)
+        # best_csv = get_train_result(cfg, study_path_to_date)
         # raise ValueError("Number of features of the model must "
         # ValueError: Number of features of the model must match the input.
         # Model n_features_ is 98 and input n_features is 79

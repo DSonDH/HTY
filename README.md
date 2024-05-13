@@ -67,10 +67,9 @@ step 3. get final performance or visualize results
     일단 0으로 해도 성능상에 문제는 없다는게 보고서 만들면서 알게됬으니
     일단은 KHOA값 0으로 넣고 현업화 하자 ...
     
-    - 3d shape에 맞게 딥러닝 전처리 추가 + 기타 2d 추가하는 방안도 고안
-    - 딥러닝 코드 fogTotal 유사하게 구현
-    - !!! timeSeries forecasting !!!
-      multivariate, univariate (residual말고 다른 시계열 자료와 비시계열자료를 어떻게 추가할 지 고민해야함!)
+    - 딥러닝 예측 학습/검증/테스트는 infer(pred)와 달리, class_weight랑 residual원본값 기반 thresholding등이 적용 됨. 반대로 infer에서는 막 날리면 안될듯? outlier면 outlier라고 표기하지 아예 날려서 모델이 안돌아가면 안됨
+
+    - multivariate, univariate (residual말고 다른 시계열 자료와 비시계열자료를 어떻게 추가할 지 고민해야함!)
     - 딥러닝 모델 돌리고 학습 잘 되는지, ML보다 좋은지 확인
     - 모델 개선에 도움될만한 하이퍼파라미터들 종류를 미리 조사해서 그 범위 안에서 수동으로 조사해보는게 모델링 감각 키우는데 좋을듯?
 

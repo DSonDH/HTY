@@ -9,7 +9,6 @@ import torch.nn as nn
 import torch.optim as optim
 import shutil
 
-from torch.utils.data import DataLoader, WeightedRandomSampler
 from omegaconf import OmegaConf
 from lightgbm import log_evaluation
 from utils import (
@@ -20,7 +19,7 @@ from utils import (
 from utils_preprocess import (
     prepare_X_y_meta,
     Custom_kfold_CV,
-    Dataset_HTY,
+    data_provider,
     preprocess_pipeline_HTY_columnWise_and_save,
 )
 from model.load_model import (
@@ -76,45 +75,17 @@ def pipeline_DL_kfoldCV(
     for train_idx, valid_idx, test_idx in cv.split_kfold(indices=data_df.index):
         cv_idx += 1
 
-        # FIXME:TODO: 이 함수 자체를 tr, val, te, pred로 구현한 클래스로 나눠서 간단하게 할까?
-        # FIXME:TODO: flag를 dataloader와 어떻게 엮는지가 헷갈림!!!
-
-        # if flag == "test":
-        #     shuffle_flag = False
-        #     drop_last = False
-        #     batch_size = cfg.batch_size
-        # elif flag == "pred":
-        #     shuffle_flag = False
-        #     drop_last = False
-        #     batch_size = 1
-        # else:  # train, valid
-        #     shuffle_flag = True
-        #     drop_last = True
-        #     batch_size = cfg.batch_size
-
-        # dataset preparation
-        dataset_HTY = Dataset_HTY(cfg, data_df, train_idx, valid_idx, test_idx)
-        # pred_ds = Dataset_HTY(df_pred)
-
-        # dataloader preparation
-        # 논문에서는 하나의 dataloader에서 어떻게 tr val te 따로 뽑았지? flag따라!
-        weight_for_sampler = dataset_HTY.get_class_weight()
-        sampler = WeightedRandomSampler(
-            weight_for_sampler, len(weight_for_sampler), replacement=True
+        dataset_tr, dataloader_tr = data_provider(
+            cfg, data_df, train_idx, valid_idx, test_idx, "train"
+        )
+        dataset_val, dataloader_val = data_provider(
+            cfg, data_df, train_idx, valid_idx, test_idx, "val"
+        )
+        dataset_te, dataloader_te = data_provider(
+            cfg, data_df, train_idx, valid_idx, test_idx, "test"
         )
 
-        train_loader = DataLoader(
-            dataset_HTY,
-            sampler=sampler,
-            # 두번째 인자만큼 sampling을 해서 뽑힌 아이의 index를반환.
-            batch_size=cfg.batch_size,
-            # shuffle=True,  # 위에 sampler가 알아서 shuffle 해줌.
-            drop_last=True,
-            persistent_workers=True,  # 켜놔야 좀더 빠름
-            pin_memory=True,  # 켜놔야 좀더 빠름
-            num_workers=cfg.num_workers,
-        )
-
+        # FIXME: dataset 3개, dataloader 3개 전부 저장해서 불러올까?
         if dataset_HTY is not None:
             joblib.dump(
                 dataset_HTY,
@@ -143,20 +114,6 @@ def pipeline_DL_kfoldCV(
         # automatic mixed precision training
         if cfg.use_amp:
             amp_scaler = torch.cuda.amp.GradScaler()
-
-        if isinstance(y_df, pd.DataFrame):
-            y_train = y_df.iloc[train_idx]
-            y_val = y_df.iloc[valid_idx]
-            y_te = y_df.iloc[test_idx]
-        else:
-            y_train = y_df[train_idx]
-            y_val = y_df[valid_idx]
-            y_te = y_df[test_idx]
-
-        # for item in [y_train, y_val, y_te]:
-        #     print((item.filter(like="00") == 0).sum())
-        #     print((item.filter(like="00") == 1).sum())
-        #     print((item.filter(like="00") == 2).sum())
 
         if cfg.on_debug:
             y_train = y_train.iloc[: cfg.debug_N_iter * cfg.batch_size]
@@ -199,7 +156,7 @@ def pipeline_DL_kfoldCV(
 
             print(f"********** start training an epoch of cv {cv_idx} **********")
             for iter_idx, (batch_x_obs, batch_y, accessories) in enumerate(
-                train_loader
+                dataloader_tr
             ):
                 if cfg.on_debug and iter_idx > cfg.debug_N_iter:
                     break
@@ -275,7 +232,7 @@ def pipeline_DL_kfoldCV(
             infer_val = get_evaluation_results(
                 cfg,
                 model,
-                valid_loader,
+                dataloader_val,
             )
 
             if infer_val.isnan().any():
@@ -373,7 +330,7 @@ def pipeline_DL_kfoldCV(
         infer_test = get_evaluation_results(
             cfg,
             model,
-            test_loader,
+            dataloader_te,
         )
         # 음수가 없고, 클래스별 합이 100%가 되는지 assert 추가할까?
         infer_test = infer_test.detach().cpu().numpy()
@@ -571,67 +528,43 @@ def record_feature_importance(
     )
 
 
-def get_train_result(cfg: OmegaConf, study_path_to_date: str):
-    X_obs, y_obs, cv, meta = prepare_X_y_meta(cfg)
-    df_debug = pd.DataFrame()
+# def get_train_result(cfg: OmegaConf, study_path_to_date: str):
+#     X_obs, y_obs, cv, meta = prepare_X_y_meta(cfg)
+#     df_debug = pd.DataFrame()
 
-    if cfg.log_path is None:
-        cfg.log_path = f"{study_path_to_date}"
+#     if cfg.log_path is None:
+#         cfg.log_path = f"{study_path_to_date}"
 
-    if cfg.refit:
-        cfg_model = OmegaConf.load(f"./conf/model/{cfg.model_name}.yaml")
-        cfg = OmegaConf.merge(cfg, cfg_model)
+#     if cfg.refit:
+#         cfg_model = OmegaConf.load(f"./conf/model/{cfg.model_name}.yaml")
+#         cfg = OmegaConf.merge(cfg, cfg_model)
 
-        best_params_str = f"{study_path_to_date}/best_params.yaml"
-        best_params = OmegaConf.load(best_params_str)
+#         best_params_str = f"{study_path_to_date}/best_params.yaml"
+#         best_params = OmegaConf.load(best_params_str)
 
-        cfg.is_singlerun = True
-        cfg.default_params = best_params
+#         cfg.is_singlerun = True
+#         cfg.default_params = best_params
 
-        # do training - test pipeline
-        _, scores_refit, obs_infer_allCV, _ = pipeline_ML_kfoldCV(
-            cfg, 0, X_obs, cv, df_debug
-        )
-        print(f"refit result: {scores_refit}")
+#         # do training - test pipeline
+#         _, scores_refit, obs_infer_allCV, _ = pipeline_ML_kfoldCV(
+#             cfg, 0, X_obs, cv, df_debug
+#         )
+#         print(f"refit result: {scores_refit}")
 
-    else:
-        model_load = joblib.load(f"{study_path_to_date}/model_{cfg.site}.h5")
+#     else:
+#         model_load = joblib.load(f"{study_path_to_date}/model_{cfg.site}.h5")
+#         _, _, obs_infer_allCV, _ = pipeline_ML_kfoldCV(
+#             cfg,
+#             0,
+#             X_obs,
+#             y_obs,
+#             meta,
+#             cv,
+#             df_debug,
+#             trained_model=model_load,
+#         )
 
-        # check feature importance
-        # each feature 로 계산하는거라 ... 어느 시간이 중요한지정도만 알 수 있음.
-        # for model_tmp in model_load.estimators_:
-        #     print(model_tmp.n_features_in_)
-        #     print(model_tmp.feature_importances_)
-        #     print()
-
-        # do training -test(via trainset) pipeline
-
-        """
-        Traceback (most recent call last):
-        File "/home/sdh/HTY/src/Step3_2_draw_rgrs_output_reading_log.py", line 367, in <module>
-            visualize_timeSeries_using_log(cfg, roc, df_record)
-        File "/home/sdh/HTY/src/Step3_2_draw_rgrs_output_reading_log.py", line 246, in visualize_timeSeries_using_log
-            best_csv = get_train_result(cfg, best_metric_yaml)
-        File "/home/sdh/HTY/src/Step3_3_get_train_results.py", line 59, in get_train_result
-            _, _, obs_infer_allCV, _ = evaluate_kfoldCV_ML(
-        File "/home/sdh/HTY/src/Step2_kfold_cross_validation.py", line 411, in evaluate_kfoldCV_ML
-            df_debug, scores_cv_list, obs_infer_allCV = record_one_cv_score(
-        File "/home/sdh/HTY/src/utils_metrics.py", line 353, in record_one_cv_score
-            ] = test_outputs[:, i]
-        IndexError: index 24 is out of bounds for axis 1 with size 24
-        """
-        _, _, obs_infer_allCV, _ = pipeline_ML_kfoldCV(
-            cfg,
-            0,
-            X_obs,
-            y_obs,
-            meta,
-            cv,
-            df_debug,
-            trained_model=model_load,
-        )
-
-    return obs_infer_allCV
+#     return obs_infer_allCV
 
 
 def save_model(epoch: int, lr: float, model: object, save_path: str) -> None:

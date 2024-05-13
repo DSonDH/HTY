@@ -2,7 +2,7 @@ import os
 import argparse
 from omegaconf import OmegaConf
 from utils import convert_infer_hours
-from utils_step4 import reproduce_using_prediction_readingLog
+from legacy.utils_step4 import reproduce_using_prediction_readingLog
 
 
 parser = argparse.ArgumentParser(
