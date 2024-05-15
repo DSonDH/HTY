@@ -13,7 +13,6 @@ from typing import List, Union
 from sklearn.model_selection import StratifiedGroupKFold, KFold
 from data.recorded_latlon import LAT_LON_DICT_tideObservatory
 from data.recorded_dates import DATES_QC_RESIDUAL
-from utils_load_data import load_and_filter_y
 from utils import (
     get_scaler_transformer,
     is_df_column_sorted_in_timeOrder,
@@ -53,10 +52,9 @@ class Dataset_HTY_pred(Dataset):
 def data_provider(
     cfg: OmegaConf,
     data_df: pd.DataFrame,
-    train_idx: list,
-    valid_idx: list,
-    test_idx: list,
+    trValTe_idx: list,
     flag: str = None,
+    scaler_from_tr: object = None,
 ):
     """input: cfg, data_df, train_idx, valid_idx, test_idx
     -> return dataset, data_loader"""
@@ -75,15 +73,12 @@ def data_provider(
     #     drop_last = True
     #     batch_size = cfg.batch_size
 
-    if flag != "pred":
-        data_set = Dataset_HTY_trValTe(
-            cfg, data_df, train_idx, valid_idx, test_idx, flag
-        )
+    if flag == "train":
+        data_set = Dataset_HTY_trValTe(cfg, data_df, trValTe_idx, flag)
         weight_for_sampler = data_set.get_class_weight()
         sampler = WeightedRandomSampler(
             weight_for_sampler, len(weight_for_sampler), replacement=True
         )
-
         data_loader = DataLoader(
             data_set,
             sampler=sampler,
@@ -93,6 +88,34 @@ def data_provider(
             drop_last=True,
             persistent_workers=True,  # 켜놔야 좀더 빠름
             pin_memory=True,  # 켜놔야 좀더 빠름
+            num_workers=cfg.num_workers,
+        )
+
+    elif flag == "val":
+        data_set = Dataset_HTY_trValTe(
+            cfg, data_df, trValTe_idx, flag, scaler_from_tr=scaler_from_tr
+        )
+        data_loader = DataLoader(
+            data_set,
+            sampler=None,
+            batch_size=cfg.batch_size,
+            drop_last=True,
+            persistent_workers=True,
+            pin_memory=True,
+            num_workers=cfg.num_workers,
+        )
+
+    elif flag == "test":
+        data_set = Dataset_HTY_trValTe(
+            cfg, data_df, trValTe_idx, flag, scaler_from_tr=scaler_from_tr
+        )
+        data_loader = DataLoader(
+            data_set,
+            sampler=None,
+            batch_size=cfg.batch_size,
+            drop_last=False,
+            persistent_workers=True,
+            pin_memory=True,
             num_workers=cfg.num_workers,
         )
     else:
@@ -108,63 +131,64 @@ class Dataset_HTY_trValTe(Dataset):
         self,
         cfg: OmegaConf,
         df: pd.DataFrame,
-        train_idx: list,
-        valid_idx: list,
-        test_idx: list,
+        trValTe_idx: list,
         flag: str = None,
+        scaler_from_tr: object = None,
     ):
         # split data into tr, val, te
         assert df.ndim == 2, "X_tr_obs dimension is retricted only 2d! not 3d!"
         assert flag is not None, "flag should be set!"
+
         self.cfg = cfg
-        self.train_idx = train_idx
-        self.valid_idx = valid_idx
-        self.test_idx = test_idx
+        self.__check_outlier_by_residual(df)
 
-        self.df_tr = df.iloc[train_idx]
-        self.df_val = df.iloc[valid_idx]
-        self.df_te = df.iloc[test_idx]
+        self.trValTe_idx = trValTe_idx
+        self.df = df.iloc[trValTe_idx]
 
-        self.columns = list(self.df_te.columns)
+        self.columns = list(self.df.columns)
         self.time_indices = df.index
         self.flag = flag
 
+        # get class weight only from training set
         if self.flag == "train":
-            self.class_weight = self.__set_class_weight(self.df_tr)
+            self.class_weight = self.__calc_class_weight(self.df)
 
-        self.__check_outlier_by_residual()
-
-        self.__set_scaler()
+        # get scaler from only from the training set
+        if self.flag == "train":
+            self.__set_scaler()
+        else:
+            assert scaler_from_tr is not None, "scaler should be set in train flag!"
+            self.scaler = scaler_from_tr
         self.__apply_scaler()
 
         self.__set_lag_future_data()
 
         self.__remove_nan()
 
-    def __check_outlier_by_residual(self):
-        self.outlier_value_based = pd.Index([])
-
+    def __check_outlier_by_residual(self, df):
         # 일단 모든 데이터셋에 대해서 제거함. test기간도 날아갈 수 있으므로 주의!!
-        self.df_tr["residual"] = self.df_tr["TWH"] - self.df_tr["prd_tide"]
-        self.df_val["residual"] = self.df_val["TWH"] - self.df_val["prd_tide"]
-        self.df_te["residual"] = self.df_te["TWH"] - self.df_te["prd_tide"]
-        self.columns.append("residual")
+        # 외부 df에도 residual이 생성됨!
+        df["residual"] = df["TWH"] - df["prd_tide"]
 
-        self.outlier_value_based = self.df_tr.index[
-            self.df_tr["residual"] > 2 * self.cfg.residual_outlier_threshold
-        ]
-        self.outlier_value_based = self.outlier_value_based.append(
-            self.df_val.index[
-                self.df_val["residual"] > 2 * self.cfg.residual_outlier_threshold
-            ]
-        )
-        self.outlier_value_based = self.outlier_value_based.append(
-            self.df_te.index[
-                self.df_te["residual"] > 2 * self.cfg.residual_outlier_threshold
-            ]
+        # residual 값 자체가 이상한 경우
+        idx_outlier = list(
+            df.index[df["residual"] > 2 * self.cfg.residual_outlier_threshold]
         )
 
-    def __set_class_weight(self, df: pd.DataFrame):
+        # residual 값 변화가 이상한 경우
+        idx_outlier.extend(
+            df.residual[
+                np.abs(df.residual.diff().values) > self.cfg.residual_outlier_threshold
+            ].index
+        )
+
+        # 이상한 시기를 사람이 지정해준 경우
+        mask2 = DATES_QC_RESIDUAL[self.cfg.station]
+        idx_outlier.extend(pd.to_datetime(mask2))
+
+        self.outlier_value_based = idx_outlier
+
+    def __calc_class_weight(self, df: pd.DataFrame):
         """
         weight의 의미가 ml, dl 다름
             ml : tree 분기에 class weight를 주는 의미. label 0인 개체 weight 덜주기
@@ -231,76 +255,33 @@ class Dataset_HTY_trValTe(Dataset):
 
     def __set_scaler(self):
         """get scaler using df_train"""
+        assert self.flag == "train", "scaler should be set only in train flag!"
         scaler = get_scaler_transformer(self.cfg.scaler_type)
-        scaler.fit(self.df_tr)
+        scaler.fit(self.df)
         self.scaler = scaler
 
     def __apply_scaler(self):
         """apply scaler to the df of matching flag"""
-        if self.flag == "train":
-            self.df_tr = pd.DataFrame(
-                self.scaler.transform(self.df_tr),
-                columns=self.columns,
-                index=self.time_indices[self.train_idx],
-            )
-        elif self.flag == "val":
-            self.df_val = pd.DataFrame(
-                self.scaler.transform(self.df_val),
-                columns=self.columns,
-                index=self.time_indices[self.valid_idx],
-            )
-        elif self.flag == "te":
-            self.df_te = pd.DataFrame(
-                self.scaler.transform(self.df_te),
-                columns=self.columns,
-                index=self.time_indices[self.test_idx],
-            )
-        else:
-            raise ValueError("pred는 별개의 class에 구현되야함!")
+        self.df = pd.DataFrame(
+            self.scaler.transform(self.df),
+            columns=self.columns,
+            index=self.time_indices[self.trValTe_idx],
+        )
 
     def __set_lag_future_data(self):
         """get lagging and future data for each flag
         y feature는 residual만 있다고 가정함 (2023년 ML모델 호환은 아직 구현 안함)"""
-
-        # 태풍정보, TWY, tidepred는 lagging 안들어감
-        # TODO: prediction모드에서는, batch size가 1이므로, lagging은 준비되서 뽑을 수 있지만
-        # prediction label을 자동으로 뽑지 못하게 됨. 이게 반영이 되야함.
-        if self.flag == "train":
-            df = self.df_tr
-        elif self.flag == "val":
-            df = self.df_val
-        elif self.flag == "te":
-            df = self.df_te
-        else:
-            raise ValueError("pred는 별개의 class에 구현되야함!")
-
-        df["residual"] = pd.Series(df["TWH"] - df["prd_tide"], name="residual")
+        df = self.df
 
         x_lag, x_future = get_Xlag_Xfuture(self.cfg, df)
         TWH_future, tideRes_future = get_TWHfuture_and_TideResfuture(self.cfg, df)
 
-        # outlier qc
-        df.loc[self.outlier_value_based] = np.nan
-        TWH_future.loc[self.outlier_value_based] = np.nan
-        tideRes_future.loc[self.outlier_value_based] = np.nan
+        nan_mask = pd.Index(self.outlier_value_based).intersection(df.index)
 
-        # diff 연산도 시간 빈거 있으면 엉뚱한 시간끼리 연산한 값 나옴 !!
-        #FIXME:TODO: 이것도 residual scandardization 되기 전에 고려해야하는거 같은데, 애초에 뭘 위한 QC인지 파악해야함!
-        ㅇㄴㅇㅁㄹ
-        ㅁㄴ
-        ㅇㄹㄴㅁㄹ
-        ㅇ
-        
-        mask = list(
-            df.residual[
-                np.abs(df.residual.diff().values) > self.cfg.residual_outlier_threshold
-            ].index
-        )
-        mask2 = DATES_QC_RESIDUAL[cfg.station]
-        mask.extend(pd.to_datetime(mask2))
-        x.loc[mask] = np.nan
-        y_TWH.loc[mask] = np.nan
-        y_res.loc[mask] = np.nan
+        # outlier qc
+        df.loc[nan_mask] = np.nan
+        TWH_future.loc[nan_mask] = np.nan
+        tideRes_future.loc[nan_mask] = np.nan
 
         target = tideRes_future.filter(like="00")
         target = target.rename(columns={target.columns[0]: "residual"})
@@ -309,27 +290,66 @@ class Dataset_HTY_trValTe(Dataset):
         names = get_multiColName_from_sinlgeCol(tideRes_lag.columns)
         tideRes_lag = tideRes_lag.set_axis(names, axis=1)
         x_lag = pd.concat([x_lag, tideRes_lag], axis=1)
-        y = tideRes_future
-        # y = pd.concat([x_future, tideRes_future], axis=1)
 
-        # TODO:FIXME: X_obs, y_obs, meta = prepare_X_y_meta(cfg)
-        # prepare_X_y_meta 함수랑 어떻게 새로 엮을지 고민하기
+        TWH_future.drop(columns="TWH_future00", inplace=True)
+        tideRes_future.drop(columns="residual_future00", inplace=True)
+        y = tideRes_future
+
+        if self.cfg.is_timeseries_forecast and not is_df_column_sorted_in_timeOrder(
+            self.cfg, y, is_future=True
+        ):
+            y = y.iloc[:, ::-1]
+            TWH_future = TWH_future.iloc[:, ::-1]
+
+        assert len(x_lag) == len(y), "x_lag, y의 길이가 다름!"
+
+        self.x = x_lag
+        self.y = y
+        self.TWH_future = TWH_future
 
     def __remove_nan(self):
-        # FIXME: remove nan
-        # TODO: 여기서는 비로소 drop row 진행해도 괜찮음지?
-        ...
+        # remove nan
+        # cfg옵션에 따라서 drop 하지 않게 추후 연구를 위한 설계해도 됨
+        x = self.x
+        y = self.y
+
+        bool1 = x.isna().any(axis=1)
+        bool2 = y.isna().any(axis=1)
+        drop_mask = bool1 | bool2
+
+        X_nonan = x.iloc[np.flatnonzero(~drop_mask)]
+        y_nonan = y.iloc[np.flatnonzero(~drop_mask)]
+
+        if self.cfg.check_obs_missing_ratio:
+            print(f"missing ratio of X : {sum(drop_mask) / len(x) * 100 :.2f}")
+            for col in x.columns:
+                feat_tmp = x[col]
+                missing_one_feat = feat_tmp.isna().sum().values[0] / len(feat_tmp) * 100
+                print(f"missing ratio of {col} : {missing_one_feat :.2f}")
+
+        # check nan
+        assert X_nonan.isna().sum().sum() == 0, "X has nan!"
+        assert y_nonan.isna().sum().sum() == 0, "y has nan!"
+
+        self.x = X_nonan
+        self.y = y_nonan
 
     def __getitem__(self, idx):
+        print("lagging을 3차원으로 변화하는 작업이 필요함 !!!")
+        # lagging 안된 feature는 어떻게 처리할까 ...
 
-        return self.X_obs[idx]
+        # y는 ... 2차원으로 냅두기 ? residual 단일 feature니까
+        return self.x[idx], self.y[idx]
 
     def __len__(self):
-        # FIXME: len(df) - len(cfg.pred_hours) + 1
-        return self.len
+        return len(self.x)
 
     def inverse_transform(self, data):
         return self.scaler.inverse_transform(data)
+
+    def recover_TWH(self, data):
+        """TWH 원본 값으로 되돌리는 함수"""
+        return self.inverse_transform(data) + self.TWH_future
 
 
 def prepare_X_meta(cfg: OmegaConf, X: pd.DataFrame) -> tuple:
@@ -409,83 +429,6 @@ def prepare_X_meta(cfg: OmegaConf, X: pd.DataFrame) -> tuple:
     return X_nonan, cv, meta
 
 
-def prepare_X_y_meta(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
-    """load preprocessed observation data, remove nan instances and return cv object"""
-
-    # 이중 column 처리
-    if not (cfg.is_step4 and "reproduce" in cfg.exp_name):
-        names = get_singleColName_from_multiCol(df.columns)
-        df = df.set_axis(names, axis=1)
-
-    # predict결과 합쳐서 reproduce할때 meta없어서 못돌리면 안되니 추가 처리함
-    if cfg.is_step4 and len(df.filter(like="typhoon").columns) == 0:
-        X_for_typhoon = joblib.load(cfg.processed_obs_Xy_path)["data"]
-
-        names = get_singleColName_from_multiCol(X_for_typhoon.columns)
-        X_for_typhoon = X_for_typhoon.set_axis(names, axis=1)
-        X_for_typhoon = X_for_typhoon.filter(like="typhoon")
-
-        itsct = df.index.intersection(X_for_typhoon.index)
-        X_for_typhoon = X_for_typhoon.loc[itsct]
-        assert sum(X_for_typhoon.index != df.index) == 0
-        df = pd.concat([df, X_for_typhoon], axis=1)
-
-        y = load_and_filter_y(cfg=cfg)
-
-    if cfg.is_timeseries_forecast and not is_df_column_sorted_in_timeOrder(
-        cfg, y, is_future=True
-    ):
-        y = y.iloc[:, ::-1]
-
-    # accessory informations for miscellaneous processing
-    meta = {}  # datetime, is_typhoon
-    for item in cfg.meta_types:
-        if "typhoon" in item:
-            for item_tmp in df.filter(like=item).columns:
-                meta[item_tmp] = df[item_tmp]
-        elif not cfg.is_step4:
-            meta[item] = df[item]
-
-    # remove meta from X
-    if not cfg.is_step4:
-        df = df.drop(columns=list(meta.keys()))
-
-    # remove nan for X and y
-    bool1 = df.isna().any(axis=1) if df.ndim > 1 else df.isna()
-    bool2 = y.isna().any(axis=1) if y.ndim > 1 else y.isna()
-    drop_mask = bool1 | bool2
-
-    X_nonan = df.iloc[np.flatnonzero(~drop_mask)]
-    y_nonan = y.iloc[np.flatnonzero(~drop_mask)]
-
-    # apply to meta informations
-    for key in meta.keys():
-        meta[key] = meta[key].loc[~drop_mask]
-
-    if cfg.check_obs_missing_ratio:
-        print(f"missing ratio of X : {sum(drop_mask) / len(df) * 100 :.2f}")
-        for col in df.columns:
-            feat_tmp = df[col]
-            missing_one_feat = sum(feat_tmp.isna()) / len(feat_tmp) * 100
-            print(f"missing ratio of {col} : {missing_one_feat :.2f}")
-        print()
-
-    # chech nan
-    if y_nonan.ndim == 1:
-        y_nonan = pd.DataFrame(y_nonan)
-    assert X_nonan.isna().sum().sum() == 0, "X has nan!"
-
-    # chech num_class insanity
-    unique_items = set([item.split("_")[0] for item in y_nonan.columns])
-    real_num_class = len(unique_items)
-    assert cfg.num_class == real_num_class, (
-        "num_class in config.yaml does not match with actual num_classes. \n"
-        "fix config.yaml or recheck label data !"
-    )
-
-    return X_nonan, y_nonan, meta
-
-
 def preprocess_pipeline_HTY_columnWise_and_save(cfg: OmegaConf) -> None:
     """preprocessing whole procedures.
     각각의 특징용 y는 여기서 pred_feature 필터하지 않고, step2 과정에서 뽑으니
@@ -563,6 +506,10 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
         for feat in new_name_buoyKMA[1:]:
             csv[f"{feat}{i + 1}"] = csv_buoyKMA_tmp[feat]
 
+    # wp는 안쓰니깐 미리 버림!
+    col_wp = csv.filter(like="wp").columns
+    csv = csv.drop(columns=col_wp)
+
     # load ASOS
     csv_asos_dirs = os.listdir(f"{cfg.data_path}/{cfg.station}/종관기상관측")
     if len(csv_asos_dirs) == 0:
@@ -583,10 +530,10 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
             if "강수량(mm)" in csv_asos_tmp.columns:
                 # matching index에만 강수량 추가되는거 확인함
                 csv[f"rain{i + 1}"] = csv_asos_tmp["강수량(mm)"]
-                csv[f"rain{i + 1}"].fillna(0.0, inplace=True)
+                csv[f"rain{i + 1}"] = csv[f"rain{i + 1}"].fillna(0.0)
             else:
                 assert False, "Another string format is shown!"
-            csv[f"rain{i + 1}"].fillna(0.0, inplace=True)
+            csv[f"rain{i + 1}"] = csv[f"rain{i + 1}"].fillna(0.0)
 
             if "일사량" in csv_asos_tmp.columns:
                 csv[f"solarRadiation{i + 1}"] = csv_asos_tmp["일사량"]
@@ -596,7 +543,7 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
                 # matching index에만 강수량 추가되는거 확인함
             else:
                 assert False, "Another string format is shown!"
-            csv[f"solarRadiation{i + 1}"].fillna(0.0, inplace=True)
+            csv[f"solarRadiation{i + 1}"] = csv[f"solarRadiation{i + 1}"].fillna(0.0)
 
     # load buoyKHOA
     if cfg.station == "Tongyeong":
@@ -1134,9 +1081,19 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
     # ), "There is missing timepoint. shift method will lead to nonsensical value!"
 
     idx_original = df.index.copy()
+
+    col_select = []
+    for col in df.columns:
+        for col_ in cfg.input_features:
+            if col_ in col:
+                col_select.append(col)
+
+    df_lag = df.drop(columns=df.columns.drop(col_select))
+    df_nolag = df.drop(columns=col_select)
+
     x_lag = pd.concat(
         [
-            df.shift(periods=lag, freq="60T").add_suffix(f"_lag{lag:02d}")
+            df_lag.shift(periods=lag, freq="60T").add_suffix(f"_lag{lag:02d}")
             for lag in range(cfg.seq_len, -1, -1)
         ],  # 양수 shift는 현재 자료를 미래로 보냄 (미래 입장에서 과거 자료를 가지게 되므로 lagging임)
         axis=1,  # column이 늘어남
@@ -1154,7 +1111,7 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
     # 미래 자료는 양수에, 낮은 index부터 높은 index가 시간순서에 맞음
     x_future = pd.concat(
         [
-            df.shift(periods=-pred, freq="60T").add_suffix(f"_future{pred:02d}")
+            df_lag.shift(periods=-pred, freq="60T").add_suffix(f"_future{pred:02d}")
             for pred in infer_hours
         ],
         axis=1,  # column이 늘어남
@@ -1189,6 +1146,23 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
     assert (
         x_future_final.index != x_lag.index
     ).sum() == 0, "index processing has some bug !!!"
+
+    # no_lag 데이터는 따로 dl model path를 따지 않고, 모든 lagging 시간에 동일하게 넣음
+    x_nolag = pd.concat(
+        [
+            df_nolag.add_suffix(f"_lag{lag:02d}") for lag in range(cfg.seq_len, -1, -1)
+        ],  # 양수 shift는 현재 자료를 미래로 보냄 (미래 입장에서 과거 자료를 가지게 되므로 lagging임)
+        axis=1,  # column이 늘어남
+    )
+
+    x_nolag.columns = get_multiColName_from_sinlgeCol(x_nolag.columns)
+
+    # ML이랑 입력자료 종류 차이를 만들고싶지 않으면 TWH, 예측조위 lagging은 없애야함 !
+    x_nolag.drop(columns=list(x_nolag.filter(regex="TWH").columns), inplace=True)
+    x_nolag.drop(columns=list(x_nolag.filter(regex="prd_tide").columns), inplace=True)
+
+    # merge x_lag, x_nolag
+    x_lag = pd.concat([x_lag, x_nolag], axis=1)
 
     return x_lag, x_future_final
 
@@ -1243,7 +1217,6 @@ def get_TWHfuture_and_TideResfuture(
         ],
         axis=1,  # column이 늘어남
     ).loc[idx_original]
-    print("아래 표시한 코드블록들 나중에 적절한데 배치하기")
 
     if not is_df_column_sorted_in_timeOrder(cfg, y_TWH, is_future=True):
         y_TWH = y_TWH.iloc[:, ::-1]

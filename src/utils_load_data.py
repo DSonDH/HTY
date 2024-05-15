@@ -39,36 +39,6 @@ def record_nan_duration_time(df: pd.DataFrame) -> list:
     return result
 
 
-def load_and_filter_y(cfg: OmegaConf):
-    # FIXME: 아래 5줄 살릴까 .. 아니면 merge된것만 불러와서 전처리하도록 프로젝트 전체적으로 수정할까 ... ?
-    # if "reproduce" in cfg.exp_name:
-    #     _y = joblib.load(cfg.processed_obs_Xy_path)["y_residual"]
-    # else:
-    #     _y = joblib.load(cfg.processed_obs_Xy_path)["y"]
-    #     _y = _y[_y.columns.drop(list(_y.filter(regex="00")))]
-
-    site_idx = cfg.sites.index(cfg.site) + 1
-
-    # feature prediction 단계에서는 어려 KMAbuoy 중에 한 지점 골라야 함.
-    # residual은 station안에 sites마다 동일하므로 다르게 처리
-    if "predict" in cfg.exp_name:
-        if cfg.infer_feature != "residual":
-            if cfg.infer_feature == "riverHeight":
-                y = _y.filter(like=f"{cfg.infer_feature}{site_idx}")
-            else:
-                y = _y.filter(like=cfg.infer_feature).filter(
-                    like=f"{cfg.y_keyword}{site_idx}"
-                )
-        else:
-            y = _y.filter(like=cfg.infer_feature)
-
-    else:
-        # 조위는 site별로 동일하므로
-        y = _y
-
-    return y
-
-
 # TOHT: Time of High Tide
 def get_TOHT_indices() -> list:  # code 일반화 가능
     indices = []

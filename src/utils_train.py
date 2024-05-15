@@ -17,7 +17,6 @@ from utils import (
     edit_params_to_optuna_style,
 )
 from utils_preprocess import (
-    prepare_X_y_meta,
     Custom_kfold_CV,
     data_provider,
     preprocess_pipeline_HTY_columnWise_and_save,
@@ -75,26 +74,34 @@ def pipeline_DL_kfoldCV(
     for train_idx, valid_idx, test_idx in cv.split_kfold(indices=data_df.index):
         cv_idx += 1
 
-        dataset_tr, dataloader_tr = data_provider(
-            cfg, data_df, train_idx, valid_idx, test_idx, "train"
-        )
+        dataset_tr, dataloader_tr = data_provider(cfg, data_df, train_idx, "train")
         dataset_val, dataloader_val = data_provider(
-            cfg, data_df, train_idx, valid_idx, test_idx, "val"
+            cfg, data_df, valid_idx, "val", scaler_from_tr=dataset_tr.scaler
         )
         dataset_te, dataloader_te = data_provider(
-            cfg, data_df, train_idx, valid_idx, test_idx, "test"
+            cfg, data_df, test_idx, "test", scaler_from_tr=dataset_tr.scaler
         )
 
-        # FIXME: dataset 3개, dataloader 3개 전부 저장해서 불러올까?
-        if dataset_HTY is not None:
-            joblib.dump(
-                dataset_HTY,
-                f"{cfg.scaler_save_path}/dataset_cv{cv_idx}.h5",
-            )
+        data_providers = {
+            "dataset_tr": dataset_tr,
+            "dataset_val": dataset_val,
+            "dataset_te": dataset_te,
+            "dataloader_tr": dataloader_tr,
+            "dataloader_val": dataloader_val,
+            "dataloader_te": dataloader_te,
+        }
+        joblib.dump(
+            data_providers,
+            f"{cfg.log_path}/data_providers_cv{cv_idx}.h5",
+        )
 
         # get class weight by specified informations
-        class_weights = dataset_HTY.get_classWeights()
+        class_weights = dataset_tr.get_class_weight()
         # TODO: weight가 대부분 20으로 놓게 잡혀있는데 너무 높아서 의미없는것 아닌가?
+        # class weight주는 방식이 이상한것같음
+        # 근데, FIXME: 작년 ML모델에서도 동일하게 했다면 틀린 방식이고
+        # 이걸 고쳐서 ML모델도 다시 돌려야하는데,... 이건 시간적으로 무리가 있으므로
+        # 그냥 넘어가도록 할까 ... 고민해보기
 
         model = get_estimator(cfg, hparams)
         model = model.cuda()
@@ -155,6 +162,7 @@ def pipeline_DL_kfoldCV(
             """
 
             print(f"********** start training an epoch of cv {cv_idx} **********")
+            # FIXME: 인덱스로 데이터 batch 불러올 때, 3d reshaping하는 코드 작성
             for iter_idx, (batch_x_obs, batch_y, accessories) in enumerate(
                 dataloader_tr
             ):
