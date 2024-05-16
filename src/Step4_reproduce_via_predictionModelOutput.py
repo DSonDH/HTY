@@ -1,7 +1,7 @@
 import os
 import argparse
 from omegaconf import OmegaConf
-from utils import convert_infer_hours
+from utils import convert_infer_hour
 from legacy.utils_step4 import reproduce_using_prediction_readingLog
 
 
@@ -26,7 +26,7 @@ assert (
     and cfg_base.step4.exp_name_reproduce is not None
 ), "this code is only for step4: reproduce TWH with predicted features"
 cfg_base.infer_hours = ["range(1_24_1)"]
-cfg_base.infer_hours_decoded = convert_infer_hours(cfg_base.infer_hours)
+cfg_base.infer_hours_decoded = convert_infer_hour(cfg_base.infer_hours)
 
 roc = "rgrs"
 cfg_base.roc = roc

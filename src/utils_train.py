@@ -97,12 +97,8 @@ def pipeline_DL_kfoldCV(
 
         # get class weight by specified informations
         class_weights = dataset_tr.get_class_weight()
-        # TODO: weight가 대부분 20으로 놓게 잡혀있는데 너무 높아서 의미없는것 아닌가?
-        # class weight주는 방식이 이상한것같음
-        # 근데, FIXME: 작년 ML모델에서도 동일하게 했다면 틀린 방식이고
-        # 이걸 고쳐서 ML모델도 다시 돌려야하는데,... 이건 시간적으로 무리가 있으므로
-        # 그냥 넘어가도록 할까 ... 고민해보기
 
+        # load model
         model = get_estimator(cfg, hparams)
         model = model.cuda()
 
@@ -115,22 +111,12 @@ def pipeline_DL_kfoldCV(
         #     self.model, lr, epoch_start = load_model(self.model, fname)
         #     cfg.lr = lr
 
-        model_optim = select_DL_optimizer(cfg.optimizer, model, hparams.lr)
+        model_optim = select_DL_optimizer(cfg.optimizer, model, hparams["lr"])
         loss_fn = select_DL_loss(cfg.loss_fn, class_weights)
 
         # automatic mixed precision training
         if cfg.use_amp:
             amp_scaler = torch.cuda.amp.GradScaler()
-
-        if cfg.on_debug:
-            y_train = y_train.iloc[: cfg.debug_N_iter * cfg.batch_size]
-            y_val = y_val.iloc[: cfg.debug_N_iter * cfg.batch_size]
-            y_te = y_te.iloc[: cfg.debug_N_iter * cfg.batch_size]
-
-        if y_te.ndim > 1:
-            assert sum(np.isnan(y_te).any()) == 0, "nan wasn't removed !"
-        else:
-            assert ~np.isnan(y_te).any(), "nan wasn't removed !"
 
         time_now = time.time()
         record = {
@@ -147,22 +133,7 @@ def pipeline_DL_kfoldCV(
             model.train()
             epoch_time = time.time()
 
-            """ iterative test하는 코드 예시
-            def predict_future(eval_model, data_source,steps):
-                eval_model.eval() 
-                _ , data = get_batch(data_source, 0,1)
-                with torch.no_grad():
-                    for i in range(0, steps,1):
-                        input = torch.clone(data[-input_window:])
-                        input[-output_window:] = 0     
-                        output = eval_model(data[-input_window:])                        
-                        data = torch.cat((data, output[-1:]))
-                        
-                data = data.cpu().view(-1)
-            """
-
             print(f"********** start training an epoch of cv {cv_idx} **********")
-            # FIXME: 인덱스로 데이터 batch 불러올 때, 3d reshaping하는 코드 작성
             for iter_idx, (batch_x_obs, batch_y, accessories) in enumerate(
                 dataloader_tr
             ):
@@ -180,13 +151,12 @@ def pipeline_DL_kfoldCV(
                 if cfg.is_regressor:
                     # regression은 성능평가 하기 전에 원래 feature space로
                     # inverse_transform 해야함
-                    infer_train, batch_y = apply_inverseTransformer_dl(
-                        transformer_stack, infer_train, batch_y
-                    )
+                    infer_train = dataset_tr.inverse_transform(infer_train)
+                    batch_y = dataset_tr.inverse_transform(batch_y)
                 else:
                     # torch loss는 infer true순서임. gt infer순서아님.
                     # flatten(end_dim=1) : NxTSxnum_class -> N*TSxnum_class로 reshape
-                    y_tr = batch_y.type(torch.LongTensor).to(hparams.device)
+                    y_tr = batch_y.type(torch.LongTensor).to(hparams["device"])
 
                 if len(cfg.pred_hour_decoded) > 1:
                     # CrossEntropyLoss: infer는 one-hot vector,
@@ -270,12 +240,12 @@ def pipeline_DL_kfoldCV(
                     torch.tensor(y_val.values)
                     .flatten()
                     .type(torch.LongTensor)
-                    .to(hparams.device),
+                    .to(hparams["device"]),
                 )
             else:
                 val_loss = loss_fn(
                     infer_val.view(-1),
-                    torch.tensor(y_val).to(hparams.device).view(-1),
+                    torch.tensor(y_val).to(hparams["device"]).view(-1),
                 )
 
             print(f"Epoch: {epoch + 1} time: {time.time() - epoch_time:.1f}sec")

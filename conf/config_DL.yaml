@@ -69,7 +69,7 @@ meta_types: [typhoon, datetime]  # site는 TWH - column 방향 stack에선 의�
 give_weight_by:
   # default_dist: -100
   weight_style: function # function, constant, noWeight
-  thresh_dict: {ap: 995, ws: 15, wh: 4, wp: 999, residual: 0.3, riverHeight: 3.5}
+  thresh_dict: {ap: 995, ws: 15, wh: 4, wp: 999, residual: 30, riverHeight: 3.5}
   thresh_NMresidual_dict: {ap: 0.9, ws: 2, wh: 0.17}
   weight: 20 # 30  FIXME
   weight_typhoon: 100
@@ -91,7 +91,9 @@ pct_start: 0.3 # pct_start  # TODO: 이게 뭐하는건지는 아직 이해못�
 # tuning related settings
 is_deeplearning: true
 n_trials: 5  # FIXME 나중에 성능 좀 나온다 싶으면 올리기.
-debug_N_trial: 1
+debug_N_trial: 4 # debug면 dl train, val 횟수 1회씩, n_trials 2회로 바꿈.
+debug_N_epoch: 4
+
 timeout: null  # python의 None
 
 input_features: [ap, ws, wh , residual, rain, solarRadiation, riverHeight]

@@ -9,7 +9,7 @@ import argparse
 
 sys.path.append("/home/sdh/HTY")
 from omegaconf import DictConfig, OmegaConf
-from utils import convert_infer_hours, get_ordinary_time_indices
+from utils import convert_infer_hour, get_ordinary_time_indices
 from data.recorded_dates import (
     METEO,
     RIVER_HIGH,
@@ -35,7 +35,7 @@ from utils_load_data import (
 
 
 is_plot_max_residual_bargraph_of_each_typhoon = False
-is_plot_score_per_prediciton_4barGraph = True 
+is_plot_score_per_prediciton_4barGraph = True
 step4_draw_24h_prediction_instances = True
 # TODO:이건 residual이나 twh일때나 동일한 그림이라 중복임.
 # 따라서 한번 그리면 False로 바꿔놓기
@@ -61,7 +61,7 @@ assert (
     and cfg_base.step4.exp_name_reproduce is not None
 ), "this code is only for step4: reproduce TWH with predicted features"
 cfg_base.infer_hours = ["range(1_24_1)"]
-cfg_base.infer_hours_decoded = convert_infer_hours(cfg_base.infer_hours)
+cfg_base.infer_hours_decoded = convert_infer_hour(cfg_base.infer_hours)
 
 roc = "rgrs"
 cfg_base.roc = roc
@@ -76,8 +76,8 @@ if not os.path.exists(cfg_base.save_dir):
 df_record = pd.DataFrame(columns=["name", "rmse", "corr"])
 # =================
 for dataSet in [
-    "testSet",  # 
-    "trainSet",  # 
+    "testSet",  #
+    "trainSet",  #
 ]:
     if dataSet == "trainSet":
         cfg_base.analyze_trainSet = True
@@ -176,8 +176,8 @@ for dataSet in [
         TWH_gt_whole = df_whole.filter(like="TWH_gt")
 
         for target in [
-            "residual",  # 
-            # "TWH",  # 
+            "residual",  #
+            # "TWH",  #
         ]:
             print(f"\n\n{'=' * 60}")
             print(f"!! {cfg.exp_name} !!")

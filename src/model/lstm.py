@@ -99,3 +99,17 @@ class LSTM(nn.Module):
         if self.is_multimodal:
             return probability, feature_of_last_layer
         return probability
+
+        """ iterative test하는 코드 예시
+        def predict_future(eval_model, data_source,steps):
+            eval_model.eval() 
+            _ , data = get_batch(data_source, 0,1)
+            with torch.no_grad():
+                for i in range(0, steps,1):
+                    input = torch.clone(data[-input_window:])
+                    input[-output_window:] = 0     
+                    output = eval_model(data[-input_window:])                        
+                    data = torch.cat((data, output[-1:]))
+                    
+            data = data.cpu().view(-1)
+        """

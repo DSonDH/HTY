@@ -1,6 +1,7 @@
-from typing import Optional, Dict, Callable
 import lightgbm
 import xgboost as xgb
+
+from omegaconf import OmegaConf
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from utils_ml import (
@@ -20,17 +21,16 @@ from model import (
 from utils import DotDict
 
 
-def get_estimator(model_name: str, model_params: Dict = None) -> Callable:
+def get_estimator(cfg: OmegaConf, model_params: dict = None) -> object:
     """
     !!!!! 각 알고리즘의 document를 잘 읽어보고 (특히 class imbalance 부분의 옵션)
     weight 조절하는 argument를 잘 주어야지 예상치 못한 버그를 예방할 수 있음.
     """
-
     if model_params is None:
         model_params = {}
 
-    if model_name == "rf":
-        if model_params["is_regressor"]:
+    if cfg.model_name == "rf":
+        if cfg.is_regressor:
             ...
         else:
             return lightgbm.LGBMClassifier(
@@ -43,8 +43,8 @@ def get_estimator(model_name: str, model_params: Dict = None) -> Callable:
                 **model_params,
             )
 
-    elif model_name == "lgb":
-        if model_params["is_regressor"]:
+    elif cfg.model_name == "lgb":
+        if cfg.is_regressor:
             return lightgbm.LGBMRegressor(
                 # is_unbalance = True,
                 # scale_pos_weight = weight,
@@ -57,14 +57,14 @@ def get_estimator(model_name: str, model_params: Dict = None) -> Callable:
                 **model_params
             )
 
-    # elif model_name == "cb":
+    # elif cfg.model_name == "cb":
     #     return catboost.CatBoostClassifier(
     #         # class_weights = [1, weight],
     #         **model_params,
     #     )
 
-    elif model_name == "xgb":
-        if model_params["is_regressor"]:
+    elif cfg.model_name == "xgb":
+        if cfg.is_regressor:
             return xgb.XGBRegressor(
                 # scale_pos_weight = weight,
                 **model_params,
@@ -75,28 +75,28 @@ def get_estimator(model_name: str, model_params: Dict = None) -> Callable:
                 **model_params,
             )
 
-    elif model_name == "dnn":
-        if model_params["is_regressor"]:
+    elif cfg.model_name == "dnn":
+        if cfg.is_regressor:
             assert False, "Write your elegant code here!"
         else:
             return dnn.DNN_Model(model_params)
 
-    elif model_name == "vision_backbone":
-        if model_params["is_regressor"]:
+    elif cfg.model_name == "vision_backbone":
+        if cfg.is_regressor:
             assert False, "Write your elegant code here!"
         else:
             return ImageNetwork_using_torch_vision_backbone.ImageNetwork(
                 model_params, is_multimodal=False
             )
 
-    elif model_name == "Xception":
-        if model_params["is_regressor"]:
+    elif cfg.model_name == "Xception":
+        if cfg.is_regressor:
             assert False, "Write your elegant code here!"
         else:
             return Xception.Xception(model_params, init_weights=True)
 
-    elif model_name == "multimodal":
-        if model_params["is_regressor"]:
+    elif cfg.model_name == "multimodal":
+        if cfg.is_regressor:
             assert False, "Write your elegant code here!"
         else:
             param_lstm = model_params.copy()
@@ -120,12 +120,12 @@ def get_estimator(model_name: str, model_params: Dict = None) -> Callable:
             return multimodal_fusion.Fusion(
                 model_params, lstm_model, image_backbone_model
             )
-        
-    elif model_name == "patchtst":
-        # FIXME: patchTST 세부구현
-        # FIXME: patchTST class parameters 조사하고 init 방식 세팅
-        assert model_params["is_regressor"], "This model is only for regression task!"
-        return patchTST(model_params)
+
+    elif cfg.model_name == "patchtst":
+        assert cfg.is_regressor, "This model is only for regression task!"
+        model_params.update({"pred_len": cfg.pred_len})
+        model_params.update({"seq_len": cfg.seq_len})
+        return patchTST.Model(DotDict(model_params))
 
     else:
         assert 0, "Error in model.load_model.py: no such model name !"

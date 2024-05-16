@@ -19,7 +19,7 @@ step4:
 give_weight_by:
   # default_dist: -100
   weight_style: function # function, constant, noWeight
-  thresh_dict: {ap: 995, ws: 15, wh: 4, wp: 999, residual: 0.3, riverHeight: 3.5}
+  thresh_dict: {ap: 995, ws: 15, wh: 4, wp: 999, residual: 30, riverHeight: 3.5}
   thresh_NMresidual_dict: {ap: 0.9, ws: 2, wh: 0.17}
   weight: 20 # 30  FIXME
   weight_typhoon: 100

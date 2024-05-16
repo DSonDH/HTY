@@ -14,6 +14,7 @@ from sklearn.model_selection import StratifiedGroupKFold, KFold
 from data.recorded_latlon import LAT_LON_DICT_tideObservatory
 from data.recorded_dates import DATES_QC_RESIDUAL
 from utils import (
+    convert_infer_hour,
     get_scaler_transformer,
     is_df_column_sorted_in_timeOrder,
     get_intersect_df_of_timeIndexSiteBoundary,
@@ -152,6 +153,8 @@ class Dataset_HTY_trValTe(Dataset):
         # get class weight only from training set
         if self.flag == "train":
             self.class_weight = self.__calc_class_weight(self.df)
+        else:
+            self.class_weight = None
 
         # get scaler from only from the training set
         if self.flag == "train":
@@ -164,6 +167,11 @@ class Dataset_HTY_trValTe(Dataset):
         self.__set_lag_future_data()
 
         self.__remove_nan()
+        
+        if isinstance(self.x, pd.DataFrame):
+            self.x = self.x.values
+        if isinstance(self.y, pd.DataFrame):
+            self.y = self.y.values
 
     def __check_outlier_by_residual(self, df):
         # 일단 모든 데이터셋에 대해서 제거함. test기간도 날아갈 수 있으므로 주의!!
@@ -202,24 +210,20 @@ class Dataset_HTY_trValTe(Dataset):
         # give less weight in y==0 samples
         class_weight = np.ones_like(df.iloc[:, 0])
 
-        if self.cfg.give_weight_by is None:
-            return class_weight
-
-        if self.cfg.infer_feature not in df.columns:
-            if self.cfg.infer_feature == "residual":
-                df["residual"] = pd.Series(df["TWH"] - df["prd_tide"], name="residual")
-            # residual로 가중치 계산해야하는데
-            # 아직 residual을 추출 안했으므로 임시로 여기서 뽑으려고 함
-            # test / predict과정에서는 weight안뽑으니깐 여기서 residual 쓰는걸
-            # 밖으로 가져가선 안됨
-
-        if len(df.columns) > 0:
-            target_value = df.values.max(axis=1)  # instance별로 계산
-        else:
-            target_value = df.values
+        # FIXME residual만을 대상으로 코딩함. 다른거는 다른 로직으로 추출해야할듯?
+        df = df.filter(like="residual")
+        infer_hours = convert_infer_hour(self.cfg.infer_hours)
+        target_value = pd.concat(
+            [
+                df.shift(periods=-pred, freq="60T").add_suffix(f"_future{pred:02d}")
+                for pred in infer_hours
+            ],
+            axis=1,  # column이 늘어남
+        )
 
         if self.cfg.infer_feature == "residual":
             target_value = np.abs(target_value)
+            target_value = target_value.max(axis=1)
 
         threshold = self.cfg.give_weight_by.thresh_dict[self.cfg.infer_feature]
 
@@ -317,6 +321,8 @@ class Dataset_HTY_trValTe(Dataset):
         bool2 = y.isna().any(axis=1)
         drop_mask = bool1 | bool2
 
+        if self.class_weight is not None:
+            self.class_weight = self.class_weight.iloc[np.flatnonzero(~drop_mask)]
         X_nonan = x.iloc[np.flatnonzero(~drop_mask)]
         y_nonan = y.iloc[np.flatnonzero(~drop_mask)]
 
@@ -328,6 +334,8 @@ class Dataset_HTY_trValTe(Dataset):
                 print(f"missing ratio of {col} : {missing_one_feat :.2f}")
 
         # check nan
+        if self.class_weight is not None:
+            assert self.class_weight.isna().sum() == 0, "class_weight has nan!"
         assert X_nonan.isna().sum().sum() == 0, "X has nan!"
         assert y_nonan.isna().sum().sum() == 0, "y has nan!"
 
@@ -339,12 +347,14 @@ class Dataset_HTY_trValTe(Dataset):
         # lagging 안된 feature는 어떻게 처리할까 ...
 
         # y는 ... 2차원으로 냅두기 ? residual 단일 feature니까
-        return self.x[idx], self.y[idx]
+        accessory = None  # TODO: 이걸로 뭔갈 반환할 실익이 있을까?
+        return self.x[idx], self.y[idx], accessory
 
     def __len__(self):
         return len(self.x)
 
     def inverse_transform(self, data):
+        # FIXME: 어떤 feature가 rescale 되야하는지 알아야함 !!!
         return self.scaler.inverse_transform(data)
 
     def recover_TWH(self, data):
@@ -1100,11 +1110,7 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
     ).loc[idx_original]
 
     if isinstance(cfg.infer_hour, str):  # "range(1_6_1) -> [1, 2, 3, 4, 5, 6]"
-        values = cfg.infer_hour[6:-1]
-        from_ = int(values.split("_")[0])
-        to_ = int(values.split("_")[1])
-        interval_ = int(values.split("_")[2])
-        infer_hours = np.arange(from_, to_ + 1, interval_)
+        infer_hours = convert_infer_hour(cfg.infer_hour)
     else:
         infer_hours = cfg.infer_hours
 
@@ -1177,13 +1183,9 @@ def get_TWHfuture_and_TideResfuture(
     )
 
     if isinstance(cfg.infer_hour, str):
-        values = cfg.infer_hour[6:-1]
-        from_ = int(values.split("_")[0])
-        to_ = int(values.split("_")[1])
-        interval_ = int(values.split("_")[2])
-        infer_hours = np.arange(from_, to_ + 1, interval_)
+        infer_hours = convert_infer_hour(cfg.infer_hour)
         infer_hours = np.concatenate(
-            [[0], infer_hours]
+            [[0], list(infer_hours)]
         )  # 나중에 0은 diff 역계산 base로 쓰임
     else:
         infer_hours = cfg.infer_hours

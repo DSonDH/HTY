@@ -132,8 +132,33 @@ def get_ordinary_time_indices(
     return ordinary
 
 
+def convert_infer_hour(items: str) -> np.ndarray:
+    """convert string to infer_hour (ndarray)"""
+    if isinstance(items, list):
+        items = items[0]
+    elif isinstance(items, omegaconf.listconfig.ListConfig):
+        items = items[0]
+
+    if "range" in items:
+        values_edit = items[6:-1]
+        from_ = int(values_edit.split("_")[0])
+        to_ = int(values_edit.split("_")[1])
+        interval_ = int(values_edit.split("_")[2])
+        infer_hours = np.arange(from_, to_ + 1, interval_)
+        return infer_hours
+
+    elif "category" in items:
+        values_edit = items[9:-1]
+        splits = values_edit.split("_")
+        items_ = [int(item) for item in splits]
+        infer_hours = np.array(items_)
+        return infer_hours
+
+    raise ValueError
+
+
 def convert_infer_hours(
-    infer_hour_cfg: List[Union[str, int]]
+    infer_hours_cfg: List[Union[str, int]]
 ) -> Union[int, np.ndarray]:
     """range나 category로 여러 시간대 표기한 것 시간 정보 뽑아내기.
     그냥 숫자 표기했으면 그 숫자 반환
@@ -145,27 +170,12 @@ def convert_infer_hours(
         infer_hour_cfg = ["category(0_1_3_6)", "category(1_3_6)", 1, 3, 6, "range(1_24_1)"]
     """
     all_times = []
-    for values in infer_hour_cfg:
-        if isinstance(values, str):
-            if "range" in values:
-                values_edit = values[6:-1]
-                from_ = int(values_edit.split("_")[0])
-                to_ = int(values_edit.split("_")[1])
-                interval_ = int(values_edit.split("_")[2])
-                infer_hours = np.arange(from_, to_ + 1, interval_)
+    for value in infer_hours_cfg:
+        if isinstance(value, str):
+            infer_hours = convert_infer_hour(value)
 
-            elif "category" in values:
-                values_edit = values[9:-1]
-                splits = values_edit.split("_")
-                items_ = [int(item) for item in splits]
-                infer_hours = np.array(items_)
-            else:
-                raise ValueError
-        else:
-            infer_hours = values
-
-        if isinstance(infer_hours, int):
-            infer_hours = [infer_hours]
+        elif isinstance(value, int):
+            infer_hours = [value]
 
         if isinstance(infer_hours, np.ndarray):
             infer_hours = [int(item) for item in infer_hours]

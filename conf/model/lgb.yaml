@@ -23,7 +23,7 @@ tuning_params: {
   #   또는, optuna_trial_method_name: [val1, val2, ...]
   # }
   # ============================================================
-  learning_rate: {
+  lr: {
     suggest_float: {low: 0.005, high: 0.125, step: 0.03}
   },
   max_depth: {
@@ -54,7 +54,7 @@ tuning_params: {
 
 # hyper-parameters for singlerun
 default_params:
-  learning_rate: 0.035
+  lr: 0.035
   max_depth: 8
   num_leaves: 55
   min_child_samples: 7
