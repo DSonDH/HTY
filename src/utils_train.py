@@ -134,29 +134,25 @@ def pipeline_DL_kfoldCV(
             epoch_time = time.time()
 
             print(f"********** start training an epoch of cv {cv_idx} **********")
-            for iter_idx, (batch_x_obs, batch_y, accessories) in enumerate(
-                dataloader_tr
-            ):
+            for iter_idx, (batch_x, batch_y, accessories) in enumerate(dataloader_tr):
                 if cfg.on_debug and iter_idx > cfg.debug_N_iter:
                     break
-
+                
+                # output feature가 18개로 입력자료랑 똑같이 나오는 모델임
+                # 이 중에서 내가 원하는 feature index로만 loss계산하는 과정임!!
+                # TODO: enc_in, dec_in, c_out이 세개가 각각 월 지정하는지 모델을 이해해야함!
                 infer_train = feedforward_one_batch(
-                    cfg,
                     model,
-                    batch_x_obs,
-                    batch_y,
-                    accessories,
+                    batch_x,
+                    accessories=accessories
                 )
 
                 if cfg.is_regressor:
-                    # regression은 성능평가 하기 전에 원래 feature space로
-                    # inverse_transform 해야함
-                    infer_train = dataset_tr.inverse_transform(infer_train)
-                    batch_y = dataset_tr.inverse_transform(batch_y)
+                    columns = [item[0] for item in accessories["cols_3d"]]
+                    infer_train = dataset_tr.inverse_transform(infer_train, columns)
+                    batch_y = dataset_tr.inverse_transform(batch_y, columns)
                 else:
-                    # torch loss는 infer true순서임. gt infer순서아님.
-                    # flatten(end_dim=1) : NxTSxnum_class -> N*TSxnum_class로 reshape
-                    y_tr = batch_y.type(torch.LongTensor).to(hparams["device"])
+                    assert False, "classification task is not supported yet!"
 
                 if len(cfg.pred_hour_decoded) > 1:
                     # CrossEntropyLoss: infer는 one-hot vector,
@@ -650,6 +646,7 @@ def select_loss(loss_fn_name: str, class_weight: list):
 def feedforward_one_batch(
     model: callable,
     batch_x: torch.tensor,
+    accessories: dict = None
 ) -> List[torch.tensor]:
     """get result of each batch
 
@@ -657,6 +654,7 @@ def feedforward_one_batch(
 
     코드 확인 포인트: scaler 적용 순서가 맞는지, X, y, pred shape이 맞는지
     """
+    batch_x = batch_x.cuda()
     pred = model(batch_x)
 
     return pred  # pred.detach().cpu().numpy()

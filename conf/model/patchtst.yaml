@@ -33,9 +33,9 @@ fixed_params:
   # 1: value embedding + temporal embedding + positional embedding
   # 2: value embedding + temporal embedding
   # 3: value embedding + positional embedding 4: value embedding
-  enc_in: 7 # encoder input size # DLinear with --individual, use this hyperparameter as the number of channels
-  dec_in: 7 # decoder input size
-  c_out: 7 # output size
+  enc_in: 18 # encoder input size # DLinear with --individual, use this hyperparameter as the number of channels
+  dec_in: 18 # decoder input size
+  c_out: 1 # output size
   d_model: 512 # dimension of model
   n_heads: 8 # num of heads
   e_layers: 2 # num of encoder layers

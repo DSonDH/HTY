@@ -93,6 +93,7 @@ is_deeplearning: true
 n_trials: 5  # FIXME 나중에 성능 좀 나온다 싶으면 올리기.
 debug_N_trial: 4 # debug면 dl train, val 횟수 1회씩, n_trials 2회로 바꿈.
 debug_N_epoch: 4
+debug_N_iter: 100
 
 timeout: null  # python의 None
 

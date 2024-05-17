@@ -4,6 +4,7 @@ import sys
 import joblib
 import pandas as pd
 import numpy as np
+import torch
 
 sys.path.append("/home/sdh/HTY")
 from torch.utils.data import Dataset, DataLoader, WeightedRandomSampler
@@ -141,12 +142,18 @@ class Dataset_HTY_trValTe(Dataset):
         assert flag is not None, "flag should be set!"
 
         self.cfg = cfg
-        self.__check_outlier_by_residual(df)
-
         self.trValTe_idx = trValTe_idx
-        self.df = df.iloc[trValTe_idx]
+
+        # 순서주의!
+        df = df.iloc[trValTe_idx]
+        self.df_TWH_predTide = df.loc[:, ["TWH", "predTide"]]
+
+        df["residual"] = df["TWH"] - df["predTide"]
+        self.df = df.drop(columns=["TWH", "predTide"])
+        self.__check_outlier_by_residual()
 
         self.columns = list(self.df.columns)
+        self.cols_3d = None
         self.time_indices = df.index
         self.flag = flag
 
@@ -167,16 +174,16 @@ class Dataset_HTY_trValTe(Dataset):
         self.__set_lag_future_data()
 
         self.__remove_nan()
-        
+
         if isinstance(self.x, pd.DataFrame):
+            self.columns_xlag = self.x.columns
             self.x = self.x.values
         if isinstance(self.y, pd.DataFrame):
+            self.columns_ylag = self.y.columns
             self.y = self.y.values
 
-    def __check_outlier_by_residual(self, df):
-        # 일단 모든 데이터셋에 대해서 제거함. test기간도 날아갈 수 있으므로 주의!!
-        # 외부 df에도 residual이 생성됨!
-        df["residual"] = df["TWH"] - df["prd_tide"]
+    def __check_outlier_by_residual(self):
+        df = self.df
 
         # residual 값 자체가 이상한 경우
         idx_outlier = list(
@@ -252,9 +259,11 @@ class Dataset_HTY_trValTe(Dataset):
         else:
             raise ValueError("weight option is given wrong !")
 
+        if isinstance(class_weight, pd.Series):
+            class_weight = class_weight.values
         return class_weight
 
-    def get_class_weight(self):
+    def get_class_weight(self) -> np.ndarray:
         return self.class_weight
 
     def __set_scaler(self):
@@ -269,7 +278,7 @@ class Dataset_HTY_trValTe(Dataset):
         self.df = pd.DataFrame(
             self.scaler.transform(self.df),
             columns=self.columns,
-            index=self.time_indices[self.trValTe_idx],
+            index=self.time_indices,
         )
 
     def __set_lag_future_data(self):
@@ -278,26 +287,15 @@ class Dataset_HTY_trValTe(Dataset):
         df = self.df
 
         x_lag, x_future = get_Xlag_Xfuture(self.cfg, df)
-        TWH_future, tideRes_future = get_TWHfuture_and_TideResfuture(self.cfg, df)
-
-        nan_mask = pd.Index(self.outlier_value_based).intersection(df.index)
+        TWH_future = get_TWHfuture(self.cfg, self.df_TWH_predTide)
 
         # outlier qc
+        nan_mask = pd.Index(self.outlier_value_based).intersection(df.index)
         df.loc[nan_mask] = np.nan
         TWH_future.loc[nan_mask] = np.nan
-        tideRes_future.loc[nan_mask] = np.nan
-
-        target = tideRes_future.filter(like="00")
-        target = target.rename(columns={target.columns[0]: "residual"})
-        tideRes_lag = get_tideRes_lag(target, self.cfg.seq_len, is_lag0_included=True)
-
-        names = get_multiColName_from_sinlgeCol(tideRes_lag.columns)
-        tideRes_lag = tideRes_lag.set_axis(names, axis=1)
-        x_lag = pd.concat([x_lag, tideRes_lag], axis=1)
 
         TWH_future.drop(columns="TWH_future00", inplace=True)
-        tideRes_future.drop(columns="residual_future00", inplace=True)
-        y = tideRes_future
+        y = x_future.filter(like="residual")
 
         if self.cfg.is_timeseries_forecast and not is_df_column_sorted_in_timeOrder(
             self.cfg, y, is_future=True
@@ -322,7 +320,7 @@ class Dataset_HTY_trValTe(Dataset):
         drop_mask = bool1 | bool2
 
         if self.class_weight is not None:
-            self.class_weight = self.class_weight.iloc[np.flatnonzero(~drop_mask)]
+            self.class_weight = self.class_weight[np.flatnonzero(~drop_mask)]
         X_nonan = x.iloc[np.flatnonzero(~drop_mask)]
         y_nonan = y.iloc[np.flatnonzero(~drop_mask)]
 
@@ -335,7 +333,7 @@ class Dataset_HTY_trValTe(Dataset):
 
         # check nan
         if self.class_weight is not None:
-            assert self.class_weight.isna().sum() == 0, "class_weight has nan!"
+            assert np.isnan(self.class_weight).sum() == 0, "class_weight has nan!"
         assert X_nonan.isna().sum().sum() == 0, "X has nan!"
         assert y_nonan.isna().sum().sum() == 0, "y has nan!"
 
@@ -343,18 +341,75 @@ class Dataset_HTY_trValTe(Dataset):
         self.y = y_nonan
 
     def __getitem__(self, idx):
-        print("lagging을 3차원으로 변화하는 작업이 필요함 !!!")
-        # lagging 안된 feature는 어떻게 처리할까 ...
+        accessory = {}
 
-        # y는 ... 2차원으로 냅두기 ? residual 단일 feature니까
-        accessory = None  # TODO: 이걸로 뭔갈 반환할 실익이 있을까?
-        return self.x[idx], self.y[idx], accessory
+        X_obs_2d = pd.DataFrame(
+            np.expand_dims(self.x[idx], 0), columns=self.columns_xlag
+        )
+
+        # 18개 feature 목록
+        # [
+        #     "ws-buoyKMA1",
+        #     "ap-buoyKMA1",
+        #     "wh-buoyKMA1",
+        #     "ws-buoyKMA2",
+        #     "ap-buoyKMA2",
+        #     "wh-buoyKMA2",
+        #     "rain1",
+        #     "solarRadiation1",
+        #     "rain2",
+        #     "solarRadiation2",
+        #     "riverHeight",
+        #     "residual",
+        #     "typhoonAP-00",
+        #     "typhoonAP-12",
+        #     "typhoonAP-24",
+        #     "typhoonWS-00",
+        #     "typhoonWS-12",
+        #     "typhoonWS-24",
+        # ]
+        # TODO 이 lagging이랑 nan처리하고 여기서 reshape하는 것은
+        # nan을 없애야하는 실험제약때문에 하는것임
+        # nan을 허용하는 딥러닝 실험이라면 일반 시계열예측 전처리처럼 간단하게 가능함
+        xarray = X_obs_2d.stack(dropna=False).to_xarray().to_array()
+        X_obs_3d = np.transpose(
+            xarray.values,
+            [1, 2, 0],
+        ).astype(np.float32)
+        X_obs_3d = X_obs_3d[:, ::-1, :]  # 이거 뒤집어줘야 시간순서 맞음!!
+        cols_3d = list(xarray._indexes["variable"].to_pandas_index())
+        accessory["cols_3d"] = cols_3d
+
+        # 완성된 3d 값 : 인덱스0이 가장 과거, index12가 현재임
+        nan_mask = np.isnan(X_obs_3d).any(axis=(1, 2)) | np.isnan(self.y).any(axis=1)
+
+        assert sum(nan_mask) == 0, (
+            "nan 생기는 경우는, lagging아닌 변수가 한두개 껴서"
+            + "shape이 딱 떨어지지 않을때 주로 그럼."
+        )
+        X_obs_3d = X_obs_3d.squeeze().copy()
+        # copy() 안하면 dataloader에서 에러띄움. 원본을 참조하고말고 이런 차이로 에러 뜨나봄.
+
+        return X_obs_3d, self.y[idx], accessory
 
     def __len__(self):
         return len(self.x)
 
-    def inverse_transform(self, data):
-        # FIXME: 어떤 feature가 rescale 되야하는지 알아야함 !!!
+    def inverse_transform(self, data: torch.Tensor, cols_3d: List[str]):
+        # FIXME: rescale된 순서랑, 3d reshape된 순서가 다름
+        # TODO: 각각 몇번으로 이동했는지 인덱스를 찾아서, 그 인덱스만큼
+        # 축을 옮기고 그 거를 scaling하고 반환...
+        # ... rescale reshape순서를 조정할 수 있으면 좋을텐데 ... 
+
+        data = data.cpu().detach().numpy()
+
+        dummy = self.scaler.feature_names_in_
+        for i in range(len(cols_3d)):
+            print(dummy[i], cols_3d[i])
+            assert dummy[i] == cols_3d[i], "columns information order do not match!!!"
+        
+
+
         return self.scaler.inverse_transform(data)
 
     def recover_TWH(self, data):
@@ -702,13 +757,14 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
 
     df_tidePred_TWH = pd.concat(items, axis=0)
     df_tidePred_TWH = df_tidePred_TWH.sort_index()
+    df_tidePred_TWH.rename(columns={"prd_tide": "predTide"}, inplace=True)
 
     assert is_equivalent_time_interval(
         df_tidePred_TWH.index, pd.Timedelta("60T")
     ), "Invalid time interval!"
 
     df_tidePred_TWH.rename(columns={"조위(cm)": "TWH"}, inplace=True)
-    df_tidePred_TWH_select = df_tidePred_TWH[["TWH", "prd_tide"]]
+    df_tidePred_TWH_select = df_tidePred_TWH[["TWH", "predTide"]]
     csv = pd.concat([csv, df_tidePred_TWH_select], axis=1)
     return csv
 
@@ -1165,7 +1221,7 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
 
     # ML이랑 입력자료 종류 차이를 만들고싶지 않으면 TWH, 예측조위 lagging은 없애야함 !
     x_nolag.drop(columns=list(x_nolag.filter(regex="TWH").columns), inplace=True)
-    x_nolag.drop(columns=list(x_nolag.filter(regex="prd_tide").columns), inplace=True)
+    x_nolag.drop(columns=list(x_nolag.filter(regex="predTide").columns), inplace=True)
 
     # merge x_lag, x_nolag
     x_lag = pd.concat([x_lag, x_nolag], axis=1)
@@ -1173,14 +1229,14 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
     return x_lag, x_future_final
 
 
-def get_TWHfuture_and_TideResfuture(
-    cfg: OmegaConf, df_tidePred_TWH: pd.DataFrame
-) -> tuple:
-    residual = pd.DataFrame(  # TWH - 예측천문조 = 잔차(해일고)
-        index=df_tidePred_TWH.index,
-        data=(df_tidePred_TWH.TWH - df_tidePred_TWH.prd_tide),
-        columns=["residual"],
-    )
+def get_TWHfuture(cfg: OmegaConf, df_TWH_tidePred: pd.DataFrame) -> tuple:
+    """TWH: Total Water Height
+    TWH를 future로 뽑는 코드임. future를 뽑는 코드를 만들어서 get_Xlag_Xfuture
+    랑 공유하면 좋을거같음.
+
+    TideRes: TWH - predTide
+    """
+    # residual = df_tidePred_TWH.residual
 
     if isinstance(cfg.infer_hour, str):
         infer_hours = convert_infer_hour(cfg.infer_hour)
@@ -1192,17 +1248,17 @@ def get_TWHfuture_and_TideResfuture(
 
     # shift연산 전에 규칙적인 시간간격인지 반드시 check!
     assert is_equivalent_time_interval(
-        df_tidePred_TWH.index, pd.Timedelta("60T")
+        df_TWH_tidePred.index, pd.Timedelta("60T")
     ), "There is missing timepoint. shift method will lead to nonsensical value!"
 
-    assert is_equivalent_time_interval(
-        residual.index, pd.Timedelta("60T")
-    ), "There is missing timepoint. shift method will lead to nonsensical value!"
+    # assert is_equivalent_time_interval(
+    #     residual.index, pd.Timedelta("60T")
+    # ), "There is missing timepoint. shift method will lead to nonsensical value!"
 
-    idx_original = residual.index.copy()
+    idx_original = df_TWH_tidePred.index.copy()
     y_TWH = pd.concat(
         [
-            df_tidePred_TWH.TWH.to_frame()
+            df_TWH_tidePred.TWH.to_frame()
             .shift(periods=-pred, freq="60T")
             .add_suffix(f"_future{pred:02d}")
             for pred in infer_hours
@@ -1210,22 +1266,22 @@ def get_TWHfuture_and_TideResfuture(
         axis=1,  # column이 늘어남
     ).loc[idx_original]
 
-    y_res = pd.concat(
-        [
-            residual.shift(periods=-pred, freq="60T").add_suffix(
-                f"_future{pred:02d}"
-            )  # 미래의 정보를 현재로
-            for pred in infer_hours
-        ],
-        axis=1,  # column이 늘어남
-    ).loc[idx_original]
+    # y_res = pd.concat(
+    #     [
+    #         residual.shift(periods=-pred, freq="60T").add_suffix(
+    #             f"_future{pred:02d}"
+    #         )  # 미래의 정보를 현재로
+    #         for pred in infer_hours
+    #     ],
+    #     axis=1,  # column이 늘어남
+    # ).loc[idx_original]
 
     if not is_df_column_sorted_in_timeOrder(cfg, y_TWH, is_future=True):
         y_TWH = y_TWH.iloc[:, ::-1]
-    if not is_df_column_sorted_in_timeOrder(cfg, y_res, is_future=True):
-        y_res = y_res.iloc[:, ::-1]
+    # if not is_df_column_sorted_in_timeOrder(cfg, y_res, is_future=True):
+    #     y_res = y_res.iloc[:, ::-1]
 
-    return y_TWH, y_res
+    return y_TWH
 
 
 def get_tideRes_lag(
