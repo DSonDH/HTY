@@ -285,7 +285,6 @@ class Dataset_HTY_trValTe(Dataset):
         """get lagging and future data for each flag
         y feature는 residual만 있다고 가정함 (2023년 ML모델 호환은 아직 구현 안함)"""
         df = self.df
-
         x_lag, x_future = get_Xlag_Xfuture(self.cfg, df)
         TWH_future = get_TWHfuture(self.cfg, self.df_TWH_predTide)
 
@@ -346,28 +345,6 @@ class Dataset_HTY_trValTe(Dataset):
         X_obs_2d = pd.DataFrame(
             np.expand_dims(self.x[idx], 0), columns=self.columns_xlag
         )
-
-        # 18개 feature 목록
-        # [
-        #     "ws-buoyKMA1",
-        #     "ap-buoyKMA1",
-        #     "wh-buoyKMA1",
-        #     "ws-buoyKMA2",
-        #     "ap-buoyKMA2",
-        #     "wh-buoyKMA2",
-        #     "rain1",
-        #     "solarRadiation1",
-        #     "rain2",
-        #     "solarRadiation2",
-        #     "riverHeight",
-        #     "residual",
-        #     "typhoonAP-00",
-        #     "typhoonAP-12",
-        #     "typhoonAP-24",
-        #     "typhoonWS-00",
-        #     "typhoonWS-12",
-        #     "typhoonWS-24",
-        # ]
         # TODO 이 lagging이랑 nan처리하고 여기서 reshape하는 것은
         # nan을 없애야하는 실험제약때문에 하는것임
         # nan을 허용하는 딥러닝 실험이라면 일반 시계열예측 전처리처럼 간단하게 가능함
@@ -396,17 +373,15 @@ class Dataset_HTY_trValTe(Dataset):
         return len(self.x)
 
     def inverse_transform(self, data: torch.Tensor, cols_3d: List[str]):
-        # FIXME: rescale된 순서랑, 3d reshape된 순서가 다름
-        # TODO: 각각 몇번으로 이동했는지 인덱스를 찾아서, 그 인덱스만큼
-        # 축을 옮기고 그 거를 scaling하고 반환...
-        # ... rescale reshape순서를 조정할 수 있으면 좋을텐데 ... 
-
         data = data.cpu().detach().numpy()
 
+
+
+        # FIXME: removeit !!!
         dummy = self.scaler.feature_names_in_
         for i in range(len(cols_3d)):
             print(dummy[i], cols_3d[i])
-            assert dummy[i] == cols_3d[i], "columns information order do not match!!!"
+            assert dummy[i] == cols_3d[i], f"{dummy[i]} vs {cols_3d[i]} columns information order do not match!!!"
         
 
 
@@ -1157,6 +1132,10 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
     df_lag = df.drop(columns=df.columns.drop(col_select))
     df_nolag = df.drop(columns=col_select)
 
+
+    # FIXME: df_lag, df_nolag을 따로 떼어냈다가 합치면서 column 순서가 달라지는데
+    # 이게 나중에 inv_scaler 적용할 때 귀찮아짐. 그래서 여기서 순서 바로잡아야함
+
     x_lag = pd.concat(
         [
             df_lag.shift(periods=lag, freq="60T").add_suffix(f"_lag{lag:02d}")
@@ -1225,6 +1204,11 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
 
     # merge x_lag, x_nolag
     x_lag = pd.concat([x_lag, x_nolag], axis=1)
+
+    # FIXME: x_lag, x_future_final column순서 바꿀 수 없나?
+    print(df.columns)
+    
+    test = x_lag[df.columns]
 
     return x_lag, x_future_final
 
