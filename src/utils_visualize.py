@@ -26,6 +26,39 @@ plt.rcParams["axes.unicode_minus"] = False
 plt.rcParams["font.family"] = FONT_NAME
 
 
+def draw_tr_val_curve(cfg: OmegaConf, record: dict) -> None:
+    line_width = 5
+    font_size = 20
+    legend_size = 18
+    tick_size = 20
+    weight = "bold"
+    legend_loc = "upper right"
+
+    fig, ax = plt.subplots(figsize=(13, 7), ncols=1, nrows=2, sharex=True)
+
+    ax[0].plot(record["loss_tr"], label="train_loss", linewidth=line_width)
+    ax[0].plot(record["loss_val"], label="val_loss", linewidth=line_width)
+    # ax[2].plot(record["metric_tr"],label='val_score')
+    ax[1].plot(record["metric_val"], label="val_score", linewidth=line_width)
+
+    ax[0].set_ylabel("loss", fontsize=font_size, weight=weight)
+    ax[0].yaxis.label.set_color("black")
+    ax[0].legend(prop={"size": legend_size, "weight": weight}, loc=legend_loc)
+    ax[0].yaxis.set_tick_params(labelsize=tick_size)
+
+    ax[1].set_xlabel("epoch", fontsize=font_size, weight=weight)
+    ax[1].set_ylabel("metric", fontsize=font_size, weight=weight)
+    ax[1].yaxis.label.set_color("blue")
+    ax[1].legend(prop={"size": legend_size, "weight": weight}, loc=legend_loc)
+    ax[1].yaxis.set_tick_params(labelsize=tick_size)
+    ax[1].xaxis.set_tick_params(labelsize=tick_size)
+
+    plt.savefig(
+        f"{cfg.params_save_dir}/loss_metric_plot.jpg",
+    )
+    plt.close()
+
+
 def autocorrelation_plot(cfg: OmegaConf):
     def acf_plot(
         data: pd.Series,
@@ -1581,7 +1614,7 @@ def plot_score_per_prediciton_time_scatter(
     for i in range(len(pred.columns)):
         obs_one_time = obs.filter(like=f"{i + 1:02d}")
         pred_one_time = pred.filter(like=f"{i + 1:02d}")
-        score = calculate_metrics_regression(obs=obs_one_time, infer=pred_one_time)
+        score = calculate_metrics_regression(gt=obs_one_time, infer=pred_one_time)
         corr_list.append(score["corr"])
         rmse_list.append(score["rmse"])
 

@@ -15,7 +15,7 @@ from sklearn.model_selection import StratifiedGroupKFold, KFold
 from data.recorded_latlon import LAT_LON_DICT_tideObservatory
 from data.recorded_dates import DATES_QC_RESIDUAL
 from utils import (
-    convert_infer_hour,
+    convert_infer_hourStr,
     get_scaler_transformer,
     is_df_column_sorted_in_timeOrder,
     get_intersect_df_of_timeIndexSiteBoundary,
@@ -219,11 +219,12 @@ class Dataset_HTY_trValTe(Dataset):
 
         # FIXME residual만을 대상으로 코딩함. 다른거는 다른 로직으로 추출해야할듯?
         df = df.filter(like="residual")
-        infer_hours = convert_infer_hour(self.cfg.infer_hours)
         target_value = pd.concat(
             [
-                df.shift(periods=-pred, freq="60T").add_suffix(f"_future{pred:02d}")
-                for pred in infer_hours
+                df.shift(periods=-int(pred), freq="60T").add_suffix(
+                    f"_future{int(pred):02d}"
+                )
+                for pred in self.cfg.infer_hour_decoded
             ],
             axis=1,  # column이 늘어남
         )
@@ -366,26 +367,29 @@ class Dataset_HTY_trValTe(Dataset):
         )
         X_obs_3d = X_obs_3d.squeeze().copy()
         # copy() 안하면 dataloader에서 에러띄움. 원본을 참조하고말고 이런 차이로 에러 뜨나봄.
+        
+        y_output = self.y[idx].astype(np.float32)
 
-        return X_obs_3d, self.y[idx], accessory
+        return X_obs_3d, y_output, accessory
 
     def __len__(self):
         return len(self.x)
 
-    def inverse_transform(self, data: torch.Tensor, cols_3d: List[str]):
+    def inverse_transform(self, data: torch.Tensor):
         data = data.cpu().detach().numpy()
 
+        if data.ndim == 3:
+            for i in range(data.shape[1]):
+                data[:, i, :] = self.scaler.inverse_transform(data[:, i, :])
 
+        elif data.ndim == 2:
+            # FIXME 아마도 어떤 column에 scaler를 적용해야하는지 몰라서 에러생길듯
+            data = self.scaler.inverse_transform(data)
 
-        # FIXME: removeit !!!
-        dummy = self.scaler.feature_names_in_
-        for i in range(len(cols_3d)):
-            print(dummy[i], cols_3d[i])
-            assert dummy[i] == cols_3d[i], f"{dummy[i]} vs {cols_3d[i]} columns information order do not match!!!"
-        
+        else:
+            raise ValueError("data shape should be 2d or 3d!")
 
-
-        return self.scaler.inverse_transform(data)
+        return data
 
     def recover_TWH(self, data):
         """TWH 원본 값으로 되돌리는 함수"""
@@ -1132,10 +1136,6 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
     df_lag = df.drop(columns=df.columns.drop(col_select))
     df_nolag = df.drop(columns=col_select)
 
-
-    # FIXME: df_lag, df_nolag을 따로 떼어냈다가 합치면서 column 순서가 달라지는데
-    # 이게 나중에 inv_scaler 적용할 때 귀찮아짐. 그래서 여기서 순서 바로잡아야함
-
     x_lag = pd.concat(
         [
             df_lag.shift(periods=lag, freq="60T").add_suffix(f"_lag{lag:02d}")
@@ -1144,21 +1144,16 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
         axis=1,  # column이 늘어남
     ).loc[idx_original]
 
-    if isinstance(cfg.infer_hour, str):  # "range(1_6_1) -> [1, 2, 3, 4, 5, 6]"
-        infer_hours = convert_infer_hour(cfg.infer_hour)
-    else:
-        infer_hours = cfg.infer_hours
-
     # 미래 자료는 양수에, 낮은 index부터 높은 index가 시간순서에 맞음
     x_future = pd.concat(
         [
-            df_lag.shift(periods=-pred, freq="60T").add_suffix(f"_future{pred:02d}")
-            for pred in infer_hours
+            df_lag.shift(periods=-int(pred), freq="60T").add_suffix(f"_future{int(pred):02d}")
+            for pred in cfg.infer_hour_decoded
         ],
         axis=1,  # column이 늘어남
     )
 
-    if 0 not in infer_hours:
+    if '0' not in cfg.infer_hour_decoded:
         x_future.loc[idx_original[-1]] = np.nan
     # 현재 정보가 없으면, 마지막 인덱스 자료는 따로 처리해야함.
     # 마지막 인덱스 외에도, lagging시간보다 더 길게 결측이 연속되면 새로만들어진 y_dummy
@@ -1205,12 +1200,10 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
     # merge x_lag, x_nolag
     x_lag = pd.concat([x_lag, x_nolag], axis=1)
 
-    # FIXME: x_lag, x_future_final column순서 바꿀 수 없나?
-    print(df.columns)
-    
-    test = x_lag[df.columns]
+    # 추후 inverse_scale등 작업 쉽게하려고 column 순서 바로잡기
+    x_lag_columnReordered = x_lag[df.columns]
 
-    return x_lag, x_future_final
+    return x_lag_columnReordered, x_future_final
 
 
 def get_TWHfuture(cfg: OmegaConf, df_TWH_tidePred: pd.DataFrame) -> tuple:
@@ -1220,15 +1213,7 @@ def get_TWHfuture(cfg: OmegaConf, df_TWH_tidePred: pd.DataFrame) -> tuple:
 
     TideRes: TWH - predTide
     """
-    # residual = df_tidePred_TWH.residual
-
-    if isinstance(cfg.infer_hour, str):
-        infer_hours = convert_infer_hour(cfg.infer_hour)
-        infer_hours = np.concatenate(
-            [[0], list(infer_hours)]
-        )  # 나중에 0은 diff 역계산 base로 쓰임
-    else:
-        infer_hours = cfg.infer_hours
+    infer_hours = [0] + [int(item) for item in cfg.infer_hour_decoded]
 
     # shift연산 전에 규칙적인 시간간격인지 반드시 check!
     assert is_equivalent_time_interval(

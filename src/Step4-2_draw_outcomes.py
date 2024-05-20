@@ -9,7 +9,7 @@ import argparse
 
 sys.path.append("/home/sdh/HTY")
 from omegaconf import DictConfig, OmegaConf
-from utils import convert_infer_hour, get_ordinary_time_indices
+from utils import convert_infer_hourStr, get_ordinary_time_indices
 from data.recorded_dates import (
     METEO,
     RIVER_HIGH,
@@ -61,7 +61,7 @@ assert (
     and cfg_base.step4.exp_name_reproduce is not None
 ), "this code is only for step4: reproduce TWH with predicted features"
 cfg_base.infer_hours = ["range(1_24_1)"]
-cfg_base.infer_hours_decoded = convert_infer_hour(cfg_base.infer_hours)
+cfg_base.infer_hours_decoded = convert_infer_hourStr(cfg_base.infer_hours)
 
 roc = "rgrs"
 cfg_base.roc = roc

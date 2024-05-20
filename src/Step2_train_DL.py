@@ -4,7 +4,7 @@ import itertools
 
 from datetime import datetime
 from omegaconf import OmegaConf
-from utils import DotDict
+from utils import DotDict, convert_infer_hourStr
 from utils_train import manage_folders, run_and_save_result
 
 
@@ -36,14 +36,6 @@ os.environ["CUDA_VISIBLE_DEVICES"] = f"{cfg_base.gpu_index}"
 # caching model configures
 model_cfgs_to_run = []
 for model_name in cfg_base.models:
-    # FIXME: patchtst 모델 configure 살펴보고,
-    # argument 쓰는거를 조사해서,
-    # 거기서 어떤식으로 데이터 처리하는지  ---> 이거 벤치마킹하는 중
-    # 모델 불러오는지 ,
-    # 코드 본 다음에 벤치마킹할 수 있는거 있는지 확인!
-    # (여러 데이터셋, 여러 모델, 여러 하이퍼파라미터 조합이 가능한데 
-    # 이를 어떻게 추상화하고 어떻게 구현했는지가 궁금함)
-
     _cfg_model = OmegaConf.load(f"./conf/model/{model_name}.yaml")
     model_cfgs_to_run.append(_cfg_model)
 
@@ -79,6 +71,18 @@ for station in cfg_base.stations:
 
         model_idx = cfg_base.models.index(i_var.model)
         cfg_model = model_cfgs_to_run[model_idx]
+        # FIXME incheon
+        cfg_model.fixed_params.enc_in = 18
+        cfg_model.fixed_params.dec_in = 18
+
+        # FIXME tongyeong
+        cfg_model.fixed_params.enc_in = 22
+        cfg_model.fixed_params.dec_in = 22
+
+        # FIXME janghang
+        cfg_model.fixed_params.enc_in = 20
+        cfg_model.fixed_params.dec_in = 20
+
         cfg = OmegaConf.merge(cfg_base, cfg_model)
         cfg.station = station
         cfg.infer_feature = i_var.infer_feature
@@ -89,14 +93,13 @@ for station in cfg_base.stations:
             cfg.model_name in cfg.model_ai_type["DL"]
         ), "model name should be in the DL list!"
 
-        # DL model
-        cfg.infer_hours = ["range(1_24_1)"]
         cfg.infer_features = ["residual"]
         cfg.is_timeseries_forecast = True
         cfg.do_diff_input = True
         cfg.y_keyword = "residual"
         cfg.data_obs_suffix += "predict_end2end"
         cfg.infer_hour = i_var.infer_hour
+        cfg.infer_hour_decoded = convert_infer_hourStr(cfg.infer_hour)
         cfg.processed_obs_Xy_path += f"/{station}_{cfg.data_obs_suffix}.pkl"
         cfg.run_mode = run_mode
         sites = ["allSite"]
@@ -112,7 +115,6 @@ for station in cfg_base.stations:
             print(f"site : {site}")
             print(f"{'=' * 60}")
 
-            cfg.sites = sites
             cfg.site = site
 
             # log path도 추가로 파고 그 아래에 저장하도록 설계해야함 !!

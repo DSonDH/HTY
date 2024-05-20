@@ -222,10 +222,10 @@ def select_targets_and_draw_various_plots(
                 infer_nm_one_time = infer_nm.filter(like=f"{i + 1:02d}")
 
                 score_ai = calculate_metrics_regression(
-                    obs=obs_one_time, infer=infer_ai_one_time
+                    gt=obs_one_time, infer=infer_ai_one_time
                 )
                 score_nm = calculate_metrics_regression(
-                    obs=obs_one_time, infer=infer_nm_one_time
+                    gt=obs_one_time, infer=infer_nm_one_time
                 )
 
                 corr_list_ai.append(score_ai["corr"])
@@ -312,7 +312,7 @@ def select_targets_and_draw_various_plots(
                     infer_ai_one_time = infer_ai.filter(like=f"{i:02d}")
 
                 score_ai = calculate_metrics_regression(
-                    obs=obs_one_time, infer=infer_ai_one_time
+                    gt=obs_one_time, infer=infer_ai_one_time
                 )
 
                 corr_list_ai.append(score_ai["r2"])
@@ -863,7 +863,7 @@ def visualize_using_log(
     # filter metrics with metrics specified on configure file
     metrics = cfg.metrics[roc]
     recalc_metrics = calculate_metrics_regression(
-        obs=best_csv.filter(like="obs"), infer=best_csv.filter(like="infer")
+        gt=best_csv.filter(like="obs"), infer=best_csv.filter(like="infer")
     )
 
     dataset = "trainSet" if cfg.analyze_trainSet else "testSet"
@@ -877,7 +877,7 @@ def visualize_using_log(
     )
 
     metrics_tidePred = calculate_metrics_regression(
-        obs=gt_TWH.loc[best_csv.index], infer=tidePred.loc[best_csv.index]
+        gt=gt_TWH.loc[best_csv.index], infer=tidePred.loc[best_csv.index]
     )
 
     print(f"Metric of tide pred is {metrics_tidePred['rmse']: .4f}")
@@ -931,7 +931,7 @@ def calc_24h_avg_rmse_corr(
 
         # get scores
         scores = calculate_metrics_regression(
-            obs=gt_tmp.loc[~mask_gt_infer].squeeze(),
+            gt=gt_tmp.loc[~mask_gt_infer].squeeze(),
             infer=infer_tmp.loc[~mask_gt_infer].squeeze(),
         )
 
@@ -1680,7 +1680,7 @@ def get_whole_time_scores(
 
             mask_gt_infer = gt.isna().any(axis=1) | infer.isna().any(axis=1)
             score_ai_gt_whole = calculate_metrics_regression(
-                obs=gt[~mask_gt_infer] * 100,
+                gt=gt[~mask_gt_infer] * 100,
                 infer=infer[~mask_gt_infer] * 100,
             )
             # 전체기간 모델 residual, 정답 residual
@@ -1693,7 +1693,7 @@ def get_whole_time_scores(
             if target == "TWH":
                 mask_TWH_astro = gt.isna().any(axis=1) | astro.isna().any(axis=1)
                 score_TWH_astro_whole = calculate_metrics_regression(
-                    obs=gt[~mask_TWH_astro] * 100,
+                    gt=gt[~mask_TWH_astro] * 100,
                     infer=astro[~mask_TWH_astro] * 100,
                 )
                 # 예측조위
@@ -1706,7 +1706,7 @@ def get_whole_time_scores(
             if is_with_mohid:
                 mask_gt_mohid = gt.isna().any(axis=1) | mohid.isna().any(axis=1)
                 score_gt_mohid_whole = calculate_metrics_regression(
-                    obs=gt[~mask_gt_mohid] * 100,
+                    gt=gt[~mask_gt_mohid] * 100,
                     infer=mohid[~mask_gt_mohid] * 100,
                 )
 
@@ -1987,19 +1987,19 @@ def step4_plot_score_per_prediciton_3or4barGraph(
             )
 
             score_gt_infer = calculate_metrics_regression(
-                obs=twh_gt[~masks] * 100,
+                gt=twh_gt[~masks] * 100,
                 infer=twh_infer[~masks] * 100,
             )
             score_gt_astro = calculate_metrics_regression(
-                obs=twh_gt[~masks] * 100,
+                gt=twh_gt[~masks] * 100,
                 infer=astro[~masks] * 100,
             )
             score_gt_mohid = calculate_metrics_regression(
-                obs=twh_gt[~masks] * 100,
+                gt=twh_gt[~masks] * 100,
                 infer=mohid[~masks] * 100,
             )
             score_gt_kma = calculate_metrics_regression(
-                obs=twh_gt[~masks] * 100,
+                gt=twh_gt[~masks] * 100,
                 infer=kma[~masks] * 100,
             )
 
@@ -2120,19 +2120,19 @@ def step4_plot_score_per_prediciton_3or4barGraph(
                 continue
 
             score_gt_ai = calculate_metrics_regression(
-                obs=gt[~mask], infer=infer[~mask]
+                gt=gt[~mask], infer=infer[~mask]
             )
             score_gt_mohid = calculate_metrics_regression(
-                obs=TWH_gt_whole.loc[itsct][~mask], infer=mohid[~mask]
+                gt=TWH_gt_whole.loc[itsct][~mask], infer=mohid[~mask]
             )
             score_gt_astro = calculate_metrics_regression(
-                obs=TWH_gt_whole.loc[itsct][~mask],
+                gt=TWH_gt_whole.loc[itsct][~mask],
                 infer=astro[~mask],
             )
 
             if event == TYPHOON:
                 score_gt_kma = calculate_metrics_regression(
-                    obs=gt[~mask],
+                    gt=gt[~mask],
                     infer=kma[~mask],
                 )
 

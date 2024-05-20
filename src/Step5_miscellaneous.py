@@ -11,7 +11,7 @@ from pathlib import Path
 from omegaconf import DictConfig, OmegaConf
 
 from utils import (
-    convert_infer_hour,
+    convert_infer_hourStr,
     get_singleColName_from_multiCol,
     get_ordinary_time_indices,
 )

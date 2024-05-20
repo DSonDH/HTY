@@ -165,7 +165,7 @@ if __name__ == "__main__":
                     # GT가 있는 과정이라는 가정하에만!
                     obs = testOutputs_allCV.filter(like="obs")
                     infer_test = testOutputs_allCV.filter(like="infer")
-                    scores = calculate_metrics_regression(obs=obs, infer=infer_test)
+                    scores = calculate_metrics_regression(gt=obs, infer=infer_test)
 
                     # update df_debug
                     for_debug_record = {

@@ -11,7 +11,7 @@ random_seed: 2024
 
 # frequently changing parameters
 on_debug: true  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
-stations: [Incheon, Tongyeong, Janghang, ]  # FIXME:
+stations: [Tongyeong, Janghang, Incheon, ]  # FIXME:
 models: [patchtst] #FIXME: [lgb, patchtst]
 test_with_GT: true
 
@@ -28,7 +28,7 @@ head_mechanism: once  # [once, chain, iterative]
 each_input_feature: false  # true: target과 동일한 feature만 입력으로 사용
 
 # experiment setting
-infer_features: [residual, ] # ap, ws, wh , residual  # wp, 
+infer_features: [residual, ] # all, ap, ws, wh , residual  # wp, 
 for_loop_items: [infer_features, models, infer_hours]
 experiment_start_date: 2013-01-01 00:00
 experiment_end_date: 2023-01-01 00:00  # FIXME: 2024로 업데이트 해야함
@@ -76,11 +76,13 @@ give_weight_by:
 
 # -----------------------  deep learning setting
 # deep learning augmentation setting
-batch_size: 128 # 256  # 2048 for obs only
+batch_size: 64 # 256  # 2048 for obs only
 num_workers: 20
 train_epochs: 100
 print_per_iter: 50 # TODO 이것도 나중에 적당한 값으로 ...
+valid_score_early_break_N_epoch: 4
 early_stop_rounds: 5  # ml에 적용안됨.
+regression_earlystop_score: 200  # FIXME: 임의로 정한 값임
 earlyStopVerbose: false
 use_amp: true # automatic mixed precision training.
 lrAdjOpt: 1 # learning rate adjust two option (1st: ratio, 2nd: designated value)
@@ -94,6 +96,7 @@ n_trials: 5  # FIXME 나중에 성능 좀 나온다 싶으면 올리기.
 debug_N_trial: 4 # debug면 dl train, val 횟수 1회씩, n_trials 2회로 바꿈.
 debug_N_epoch: 4
 debug_N_iter: 100
+save_tr_val_curve: true
 
 timeout: null  # python의 None
 

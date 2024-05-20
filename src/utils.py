@@ -132,7 +132,7 @@ def get_ordinary_time_indices(
     return ordinary
 
 
-def convert_infer_hour(items: str) -> np.ndarray:
+def convert_infer_hourStr(items: str) -> List[str]:
     """convert string to infer_hour (ndarray)"""
     if isinstance(items, list):
         items = items[0]
@@ -145,19 +145,17 @@ def convert_infer_hour(items: str) -> np.ndarray:
         to_ = int(values_edit.split("_")[1])
         interval_ = int(values_edit.split("_")[2])
         infer_hours = np.arange(from_, to_ + 1, interval_)
-        return infer_hours
+        return [str(item) for item in infer_hours]
 
     elif "category" in items:
         values_edit = items[9:-1]
         splits = values_edit.split("_")
-        items_ = [int(item) for item in splits]
-        infer_hours = np.array(items_)
-        return infer_hours
+        return [item for item in splits]
 
     raise ValueError
 
 
-def convert_infer_hours(
+def convert_infer_hoursList(
     infer_hours_cfg: List[Union[str, int]]
 ) -> Union[int, np.ndarray]:
     """range나 category로 여러 시간대 표기한 것 시간 정보 뽑아내기.
@@ -172,7 +170,7 @@ def convert_infer_hours(
     all_times = []
     for value in infer_hours_cfg:
         if isinstance(value, str):
-            infer_hours = convert_infer_hour(value)
+            infer_hours = convert_infer_hourStr(value)
 
         elif isinstance(value, int):
             infer_hours = [value]

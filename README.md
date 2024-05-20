@@ -43,19 +43,14 @@ step 2. do trainig / tuning
 step 3. get final performance or visualize results
 
 ## TODOs
-  * kfold_cv_train, kfold_cv_tset코드를 비교해서 비슷한 부분을 묶을 수 있는지 검토
-  * Step2, Step3, Step4까지의 과정에서 관련 코드부분을 수정해야함
-  * 
+  * enc_in, dec_in, c_out의 의미를 빨리 알아야함!!
+  
+  * DL 데이터 전처리 시 diff를 사용하지 않음. ML에서는 처리 했는데 ... 귀찮게 구현 해야하나?
 
   * dataset size 관련 논문 조사
     Are_Transformers_Effective_for_Time_Series_Forecasting, Ailing Zeng et al.에서 한 실험에 따르면, 데이터셋 규모가 작아으면 성능이 더 좋은 경우도 있다고 함! 무작정 데이터가 많을수록 좋은거는 아닌 듯 함.  
  
-  Step3 테스트 수정후, step4과정 고치고, ML모델 잘 나오는지 확인하고
-  Step5: 결과 가시화 / 분석용 코드도 돌아가는지 확인, refactoring
-  -> DL모델 디자인하기
-
   * 현재 강수, 일사량 예측은 안하고 있었는데, 올해는 만들자. 만들지 않는 논리가 빈약함.
-  * 파고, 해수위 다 cm단위로!
   * 모델결과를 나타내는 pred -> infer로
   * 예측조위 tide_pred -> tidePred
   * 성능이 낮다 낫다는 말 금기! better하가는건지 low하단건지 모르겠음. low해서 better하다는건지 worse하다는건지도 모르니 매우 나쁜 표현임.

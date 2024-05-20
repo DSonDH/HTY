@@ -3,7 +3,7 @@ import pandas as pd
 import argparse
 
 from omegaconf import DictConfig, OmegaConf
-from utils import convert_infer_hour
+from utils import convert_infer_hourStr
 from utils_visualize import visualize_using_log
 
 
@@ -37,7 +37,7 @@ elif "predict" in cfg_base.exp_name:
 else:
     raise ValueError()
 
-cfg_base.infer_hours_decoded = convert_infer_hour(infer_hours)
+cfg_base.infer_hours_decoded = convert_infer_hourStr(infer_hours)
 
 # meta_types 이름 수정 (Omegaconfig 문법으로 안되는 부분이 있더라 ...)
 roc = "rgrs"

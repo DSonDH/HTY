@@ -331,7 +331,7 @@ def reproduce_using_prediction_readingLog(cfg: Union[DictConfig, OmegaConf]) -> 
             # GT가 있는 과정이라는 가정하에만!
             obs = obs_infer_step4.filter(like="obs")
             infer_test = obs_infer_step4.filter(like="infer")
-            scores = calculate_metrics_regression(obs=obs, infer=infer_test)
+            scores = calculate_metrics_regression(gt=obs, infer=infer_test)
 
             # update df_debug
             for_debug_record = {"name": f"{cfg.station}_{cfg.infer_hour}H_cv{cv_idx}"}

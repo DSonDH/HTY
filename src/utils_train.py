@@ -33,6 +33,7 @@ from utils_metrics import (
     merge_scores_allCV,
     is_improved_score,
 )
+from utils_visualize import draw_tr_val_curve
 
 
 def pipeline_DL_kfoldCV(
@@ -137,32 +138,28 @@ def pipeline_DL_kfoldCV(
             for iter_idx, (batch_x, batch_y, accessories) in enumerate(dataloader_tr):
                 if cfg.on_debug and iter_idx > cfg.debug_N_iter:
                     break
-                
-                # output feature가 18개로 입력자료랑 똑같이 나오는 모델임
-                # 이 중에서 내가 원하는 feature index로만 loss계산하는 과정임!!
-                # TODO: enc_in, dec_in, c_out이 세개가 각각 월 지정하는지 모델을 이해해야함!
-                infer_train = feedforward_one_batch(
-                    model,
-                    batch_x,
-                    accessories=accessories
-                )
+                cols_3d = [item[0] for item in accessories["cols_3d"]]
 
-                if cfg.is_regressor:
-                    columns = [item[0] for item in accessories["cols_3d"]]
-                    infer_train = dataset_tr.inverse_transform(infer_train, columns)
-                    batch_y = dataset_tr.inverse_transform(batch_y, columns)
-                else:
-                    assert False, "classification task is not supported yet!"
+                # patchtst: output feature가 18개로 입력자료랑 똑같이 나오는 모델임
+                # 이 중에서 내가 원하는 feature index만 feedforward_one_batch에서 추출함
+                # TODO enc_in, dec_in, c_out이 세개가 각각 월 지정하는지 모델을 이해해야함!
+                infer_train = feedforward_one_batch(model, batch_x)
 
-                if len(cfg.pred_hour_decoded) > 1:
+                # selec feature of interest
+                col_select_idx = cols_3d.index(cfg.infer_feature)
+                infer_train = infer_train[..., col_select_idx]
+
+                # training과정에서는 ML과 마찬가지로
+                # inverseTransformer를 적용하지 않은채 loss 계산함
+                if len(cfg.infer_hour_decoded) > 1:
                     # CrossEntropyLoss: infer는 one-hot vector,
                     # gt는 정수 scalar여야 돌아감
                     loss = loss_fn(
                         infer_train.flatten(end_dim=1),
-                        y_tr.view(-1),
+                        batch_y.view(-1).cuda(),
                     )
                 else:
-                    loss = loss_fn(infer_train, y_tr)
+                    loss = loss_fn(infer_train, batch_y.cuda())
 
                 # loss.isnan()이면 retrun trash results and skip tuning trial
                 if loss.isnan():
@@ -173,12 +170,9 @@ def pipeline_DL_kfoldCV(
                     }
                     return df_debug, trashScore_dict, obs_pred_allCV
 
-                # pred: one-hot probabilities, obs: label scalar or onehot
                 train_losses.append(loss.item())
-                # FIXME Train 성능은 iteration 돌 때 마다의 성능을 평균낸 성능임.
-                # 이는 학습속도 저하를 유발할 수 있으므로 loss만 관찰하기로 일단 하드코딩 함.
 
-                if (
+                if (  # print train status periodically
                     cfg.print_per_iter is not None
                     and (iter_idx + 1) % cfg.print_per_iter == 0
                 ):
@@ -203,11 +197,7 @@ def pipeline_DL_kfoldCV(
 
             # do validation
             print("... validating")
-            infer_val = get_evaluation_results(
-                cfg,
-                model,
-                dataloader_val,
-            )
+            infer_val, y_val = get_evaluation_results_with_y(cfg, model, dataloader_val)
 
             if infer_val.isnan().any():
                 """모델이 nan 뱉자마자 cv1~3 종료, tuning trial 종료
@@ -225,28 +215,24 @@ def pipeline_DL_kfoldCV(
 
                 return df_debug, trashScore_dict, obs_pred_allCV
 
-            infer_val, y_val = apply_inverseTransformer_dl(
-                transformer_stack, infer_val, y_val
-            )
+            # selec feature of interest
+            col_select_idx = cols_3d.index(cfg.infer_feature)
 
             # calc validation loss
-            if len(cfg.pred_hour_decoded) > 1:
+            if len(cfg.infer_hour_decoded) > 1:
                 val_loss = loss_fn(
-                    infer_val.flatten(end_dim=1),
-                    torch.tensor(y_val.values)
-                    .flatten()
-                    .type(torch.LongTensor)
-                    .to(hparams["device"]),
+                    infer_val[..., col_select_idx].flatten(end_dim=1),
+                    y_val.flatten().cuda(),
                 )
             else:
                 val_loss = loss_fn(
                     infer_val.view(-1),
-                    torch.tensor(y_val).to(hparams["device"]).view(-1),
+                    torch.tensor(y_val).cuda().view(-1),
                 )
 
             print(f"Epoch: {epoch + 1} time: {time.time() - epoch_time:.1f}sec")
             print(
-                f"Epoch: {epoch + 1}, Whole iteration: {len(train_loader)} | "
+                f"Epoch: {epoch + 1}, Whole iteration: {len(dataloader_tr)} | "
                 f"Train Loss: {train_loss:.7f} valid Loss: {val_loss:.7f} | "
             )
 
@@ -254,9 +240,9 @@ def pipeline_DL_kfoldCV(
             earlyStopChecker_by_loss(val_loss)
             if earlyStopChecker_by_loss.counter == 0:  # improved !
                 best_model = model
-                save_pytorch_model(
+                save_model(
                     epoch,
-                    model_optim.param_groups[0]["lr"],
+                    hparams["lr"],
                     model,
                     f"{cfg.params_save_dir}/best_model.pt",
                 )
@@ -267,20 +253,20 @@ def pipeline_DL_kfoldCV(
             custom_learning_rate(model_optim, epoch + 1, cfg.lrAdjOpt, hparams)
             # edited_params.lr는 안바뀜. 현재 학습도는 optimizer의 값만 바뀜.
 
-            """ 신규 추가 earlyStop : f1-score 기준
-            early stop round 1회 epoch은 돌도록 보장 하되,
-            그 이후 f1-macro 성능 엉망이면 얄짤없이
-            cv1, cv2, cv3 모두 종료하고 다음 tiral로 넘어감 (return함)
+            """ 신규 추가 earlyStop : metric 기준
+            early stop round 1회는 돌도록 보장 하되, 그 이후 성능 엉망이면 
+            얄짤없이 모든 cv split 모두 종료하고 다음 tiral로 넘어감 (return함)
             """
-            infer_val = infer_val.detach().cpu().numpy()
-            metrics_val = get_metrics_and_print(
-                cfg,
-                y_val,  # batchSize x len_pred
-                infer_val,
-                cv_idx=cv_idx,
-                mode="Valid",
-                transformer_stack=transformer_stack,
-            )
+            infer_val = dataset_tr.inverse_transform(infer_val)
+
+            # selec feature of interest
+            col_select_idx = cols_3d.index(cfg.infer_feature)
+            y_val_dummy = torch.zeros(infer_val.shape)
+            y_val_dummy[..., col_select_idx] = y_val
+            y_val = dataset_tr.inverse_transform(y_val_dummy)[..., col_select_idx]
+            infer_val = infer_val[..., col_select_idx]
+
+            metrics_val = calculate_metrics_regression(y_val, infer_val)
 
             # record loss, metrics of validation. (train metrics는 연산량 감소를 위해 생략함)
             record["loss_tr"] += [train_loss]
@@ -289,7 +275,7 @@ def pipeline_DL_kfoldCV(
 
             # early stop
             if (
-                cfg.valid_score_early_break_N_epoch > 4
+                cfg.valid_score_early_break_N_epoch <= epoch
                 and is_early_stoppable_by_metrics(cfg, metrics_val)
             ):
                 print("validation performance not good ! do DL early stop !")
@@ -301,35 +287,28 @@ def pipeline_DL_kfoldCV(
         # get 3fold cv test_score
         print(f"\n--------start evaluation of cv {cv_idx}--------")
         model = best_model  # best모델로 평가해야지, 마지막 모델로 하면 엉터리 결과임 !!
-        infer_test = get_evaluation_results(
-            cfg,
-            model,
-            dataloader_te,
-        )
-        # 음수가 없고, 클래스별 합이 100%가 되는지 assert 추가할까?
-        infer_test = infer_test.detach().cpu().numpy()
-        infer_test, y_te = apply_inverseTransformer_dl(
-            transformer_stack, infer_test, y_te
+        infer_test, y_te = get_evaluation_results_with_y(cfg, model, dataloader_te)
+
+        infer_test = dataset_tr.inverse_transform(infer_test)
+
+        # selec feature of interest
+        col_select_idx = cols_3d.index(cfg.infer_feature)
+        y_te_dummy = torch.zeros(infer_test.shape)
+        y_te_dummy[..., col_select_idx] = y_te
+        y_te = dataset_tr.inverse_transform(y_te_dummy)[..., col_select_idx]
+        infer_test = infer_test[..., col_select_idx]
+
+        metrics_test = calculate_metrics_regression(y_te, infer_test)
+
+        y_te = pd.DataFrame(
+            y_te,
+            columns=[f"{cfg.infer_feature}_future{i}" for i in cfg.infer_hour_decoded],
         )
 
-        metrics_test = get_metrics_and_print(
-            cfg,
-            y_te,
-            infer_test,
-            cv_idx=cv_idx,
-            mode="Test",
-            transformer_stack=transformer_stack,
-        )
-
-        df_debug, scores_cv_list, obs_pred_allCV = record_one_cv_score(
-            cfg,
-            f"{cfg.station_code}_{cfg.pred_hour}H_cv{cv_idx}",
-            metrics_test,
-            df_debug,
-            scores_cv_list,
-            y_te,
-            infer_test,
-            obs_pred_allCV,
+        # merge each CV metrics and outputs
+        scores_cv_list.append(metrics_test)
+        obs_pred_allCV = record_obs_infer_allCV(
+            cfg, y_te, infer_test, obs_pred_allCV, cv_idx
         )
 
         # 한 cv 끝나면 early stop ml처럼 early stop check
@@ -338,24 +317,75 @@ def pipeline_DL_kfoldCV(
             return df_debug, metrics_test, obs_pred_allCV
 
     # 3 fold evaluation done. merge cross validation results.
-    """ df_debug과 scores_dict의 차이점
-        debug는 cv별 모든 confusion matrix 성분도 다 볼 수 있어야 진정한 디버깅임.
-            따라서, configure로 별도 제어하지 않고  무조건 모든 성능, 
-            confusion matrix 성분 가짐. 그리고 dataframe으로 저장됨.
-        scores_dict는 지금은 df_debug와 같지만,
-        나중에 보고싶은 metric만 yaml로 저장하기 위한 변수임. 
-        즉 나중에 다시 train refitting 돌리지 않고 yaml에서 성능 뽑아 확인 함. 
-        config에서 제어받아야 할 것임.
-    """
-    scores_dict = merge_all_cv_score(
-        list(metrics_test.keys()),
-        scores_cv_list,
-        cfg,
-    )
     # CV들만 평균내고 시간에 따른 리스트를 스칼라로 뭉개면 안됨.
+    scores_dict = merge_scores_allCV(
+        cfg, list(metrics_test.keys()), scores_cv_list
+    )
+    print(scores_dict)
 
     torch.cuda.empty_cache()
-    return df_debug, scores_dict, obs_pred_allCV
+    return scores_dict, obs_pred_allCV, best_model
+
+
+def feedforward_one_batch(model: callable, batch_x: torch.tensor) -> List[torch.tensor]:
+    """get result of each batch
+    체크할 것 : model 입력자료로 x만 들어가는지 / x, y 둘 다 들어가는지
+    """
+    batch_x = batch_x.cuda()
+    infer = model(batch_x)
+
+    return infer  # pred.detach().cpu().numpy()
+
+
+def get_evaluation_results_with_y(
+    cfg: OmegaConf, model: callable, data_loader: callable
+) -> torch.tensor:
+
+    # number of total instances
+    if cfg.on_debug:
+        output_num_instances = cfg.debug_N_trial * data_loader.batch_size
+    else:
+        output_num_instances = len(data_loader.dataset)
+
+    output_concat = None
+    y_concat = None
+    model.eval()
+    with torch.no_grad():
+        idx = 0
+        for batch_x_obs, batch_y, accessories in data_loader:
+            if cfg.on_debug and idx == cfg.debug_N_trial:
+                break
+
+            cols_3d = [item[0] for item in accessories["cols_3d"]]
+
+            pred = feedforward_one_batch(model, batch_x_obs)
+            # iteration 마다 detach, cpu하는게 병목임.
+            # pre-allocation으로 한번에 가져오자
+            # (output크기가 크면 메모리 부족해서 다른 방안 마련해야 함)
+            if output_concat is None:
+                output_cat_size = [  # B x T x C
+                    output_num_instances,
+                    *list(pred.size()[1:]),
+                ]
+                output_concat = torch.empty(  # B x T x 1
+                    output_cat_size, dtype=pred.dtype, device=pred.device
+                )
+                # FIXME output feature가 하나라는 가정
+                y_concat = torch.empty(  # B x T x 1
+                    output_cat_size[:-1], dtype=pred.dtype, device=pred.device
+                )
+            # pred_results.extend(pred.detach().cpu().numpy())
+            # cpu로 변환하는게 병목임. 이를 수정하면 1/10로 시간 단축 가능!
+            output_concat[idx * pred.shape[0] : (idx + 1) * pred.shape[0], :] = pred
+            y_concat[idx * pred.shape[0] : (idx + 1) * pred.shape[0], :] = torch.Tensor(
+                batch_y
+            )
+            idx += 1
+
+    assert output_concat is not None, "no output extracted !"
+    assert y_concat is not None, "no y extracted !"
+
+    return output_concat, y_concat
 
 
 def manage_folders(
@@ -561,6 +591,18 @@ def load_model(model, file_name):
     return model, lr, epoch
 
 
+def is_early_stoppable_by_metrics(cfg: OmegaConf, scores: dict):
+    """This function is used for early-stop judgement. Used in both ml and dl code."""
+
+    # one clsf / rgrs
+    # simple rgrs, time-seires multi-output 인 경우
+    #    output names 가 없으면 best metric 모든 아이템들의 평균을 기준으로 판단함.
+    if cfg.is_regressor:
+        return scores[f"{cfg.best_criteria}"] >= cfg.regression_earlystop_score
+    
+    return scores[f"{cfg.best_criteria}"] <= (1 / cfg.num_class)
+
+
 class EarlyStopping:
     def __init__(
         self,
@@ -643,80 +685,11 @@ def select_loss(loss_fn_name: str, class_weight: list):
     return criterion
 
 
-def feedforward_one_batch(
-    model: callable,
-    batch_x: torch.tensor,
-    accessories: dict = None
-) -> List[torch.tensor]:
-    """get result of each batch
-
-    model 입력자료로 x만 들어가는지 / x, y 둘 다 들어가는지
-
-    코드 확인 포인트: scaler 적용 순서가 맞는지, X, y, pred shape이 맞는지
-    """
-    batch_x = batch_x.cuda()
-    pred = model(batch_x)
-
-    return pred  # pred.detach().cpu().numpy()
-
-
-def get_evaluation_results(
-    model_name: str,
-    model: callable,
-    modality_to_use: str,
-    data_loader: callable,
-    on_debug: bool = False,
-    debug_N_trial: int = 5,
-) -> torch.tensor:
-
-    # number of total instances
-    if on_debug:
-        output_num_instances = debug_N_trial * data_loader.batch_size
-    else:
-        output_num_instances = len(data_loader.dataset)
-
-    output_cat = None
-
-    model.eval()
-    with torch.no_grad():
-        idx = 0
-        for batch_x_obs, batch_y, accessories in data_loader:
-            if on_debug and idx == debug_N_trial:
-                break
-
-            pred = feedforward_one_batch(
-                model_name,
-                model,
-                modality_to_use,
-                batch_x_obs,
-                batch_y,
-                accessories,
-            )
-            # iteration 마다 detach, cpu하는게 병목임.
-            # pre-allocation으로 한번에 가져오자
-            # (output크기가 크면 메모리 부족해서 다른 방안 마련해야 함)
-            if output_cat is None:
-                output_cat_size = [
-                    output_num_instances,
-                    *list(pred.size()[1:]),
-                ]
-                output_cat = torch.empty(
-                    *output_cat_size, dtype=pred.dtype, device=pred.device
-                )
-            # pred_results.extend(pred.detach().cpu().numpy())
-            # cpu로 변환하는게 병목임. 이를 수정하면 1/10로 시간 단축 가능!
-            output_cat[idx * pred.shape[0] : (idx + 1) * pred.shape[0], :] = pred
-            idx += 1
-
-    assert output_cat is not None, "no output extracted !"
-    return output_cat
-
-
 def custom_learning_rate(
-    optimizer: object, epoch: int, lrAdjOpt: int, model_params: DotDict
+    optimizer: object, epoch: int, lrAdjOpt: int, model_params: dict
 ) -> None:
     if lrAdjOpt == 1:
-        lr_adjust = {epoch: model_params.lr * (0.95 ** (epoch // 1))}
+        lr_adjust = {epoch: model_params["lr"] * (0.95 ** (epoch // 1))}
 
     elif lrAdjOpt == 2:  # 수동 lr 조정방법
         lr_adjust = {
@@ -774,16 +747,15 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     # run kfold training, evaluation code
     print("custom cv start")
     if cfg.is_deeplearning:
-        df_debug, scores_dict, obs_infer_allCV = pipeline_DL_kfoldCV(
+        scores_dict, obs_infer_allCV, best_model = pipeline_DL_kfoldCV(
             cfg, trial, df_merged, pd.DataFrame()
         )
     else:
-        df_debug, scores_dict, obs_infer_allCV, best_model = pipeline_ML_kfoldCV(
+        scores_dict, obs_infer_allCV, best_model = pipeline_ML_kfoldCV(
             cfg, trial, df_merged, pd.DataFrame()
         )
 
     print(f"=========== all port/inferH/cv log of {cfg.infer_feature} =========== ")
-    print(f"{df_debug}")
 
     # save results (metrics and updated params)
     if not cfg.is_singlerun:
@@ -1107,7 +1079,7 @@ def pipeline_ML_kfoldCV(
         obs = y_te_dummy.values
         # calculate metrics of one CV
         # 학습과정에서는 GT가 있는 학습이라는 가정하에 돌아감!
-        scores = calculate_metrics_regression(obs=obs, infer=infer_test)
+        scores = calculate_metrics_regression(gt=obs, infer=infer_test)
         scores_cv_list.append(scores)
 
         # update df_debug of one CV

@@ -63,7 +63,7 @@ def calculate_correlation(obs: np.ndarray, infer: np.ndarray) -> float:
 
 
 def calculate_metrics_regression(
-    obs: np.ndarray = None,
+    gt: np.ndarray = None,
     infer: np.ndarray = None,
     infer2: np.ndarray = None,
 ) -> dict:
@@ -99,31 +99,31 @@ def calculate_metrics_regression(
         infer = np.array([[[0, 1., 2, 3], [1, 1, 1.1, 1.1]], [[0, 1, 2, 3], [1., 1., 1., 1.]]])
     """
     assert (
-        len(obs) > 0 and len(infer) > 0
+        len(gt) > 0 and len(infer) > 0
     ), "Error of metric_all(): true or infer length is zero"
-    assert len(obs) == len(infer), "obs, infer length do not same !"
+    assert len(gt) == len(infer), "obs, infer length do not same !"
 
-    if type(obs) != np.ndarray:
-        obs = np.array(obs).squeeze()
+    if type(gt) != np.ndarray:
+        gt = np.array(gt).squeeze()
     if type(infer) != np.ndarray:
         infer = np.array(infer).squeeze()
 
     if infer.ndim > 1:
         infer = infer.squeeze()
-    if obs.ndim > 1:
-        obs = obs.squeeze()
+    if gt.ndim > 1:
+        gt = gt.squeeze()
 
     result_dict = dict(
-        mae=np.mean(np.abs(infer - obs)),
-        mse=np.mean((infer - obs) ** 2),
+        mae=np.mean(np.abs(infer - gt)),
+        mse=np.mean((infer - gt) ** 2),
         # 주의 : 1차원 인데 squeeze안되서 ** 2 하면 element-wise가 아니라,
         # N x 1 * 1 X N = N x N 으로 결과 나와버림 !!
-        rmse=np.sqrt(np.mean((infer - obs) ** 2)),
+        rmse=np.sqrt(np.mean((infer - gt) ** 2)),
         # rmse는 개별로 루트 씌우는게 아님.
         # 주의 : 1차원 인데 squeeze안되서 ** 2 하면 element-wise가 아니라,
         # N x 1 * 1 X N = N x N 으로 결과 나와버림 !!
-        corr=calculate_correlation(obs, infer),
-        r2=r2_score(y_true=obs, y_pred=infer),
+        corr=calculate_correlation(gt, infer),
+        r2=r2_score(y_true=gt, y_pred=infer),
     )
 
     if infer2 is not None:
@@ -150,42 +150,17 @@ def record_obs_infer_allCV(
         return obs_infer_allCV
 
     # 실제 정답, 예측 라벨 기록
-    if yTe_or_None.ndim > 1:
-        for i in range(yTe_or_None.shape[1]):
-            # pretiction name
-            column_name = yTe_or_None.columns[i]
-
-            # recorde obs
-            if "reproduce" in cfg.exp_name:
-                obs_infer = (
-                    yTe_or_None[column_name]
-                    .copy()
-                    .to_frame(name=column_name + f"_obs_CV{cv_idx}")
-                )
-                # record inference result
-                obs_infer.loc[yTe_or_None.index, f"{column_name}_infer_CV{cv_idx}"] = (
-                    test_infer_outputs[:, i]
-                )
-            else:
-                obs_infer = (
-                    yTe_or_None[column_name]
-                    .copy()
-                    .to_frame(name=column_name + f"_obs_CV{cv_idx}")
-                )
-                # record inference result
-                # 중복 timestamp에도 작동하려면
-                # timestamp 일일이 지정하지말고, :로 일괄처리.
-                # obs_infer는 y_te복사본이라 어차피 shape과 time순서는 같을테니까.
-                obs_infer.loc[:, column_name + f"_infer_CV{cv_idx}"] = (
-                    test_infer_outputs[:, i]
-                )
-
-            obs_infer_allCV = pd.concat([obs_infer_allCV, obs_infer], axis=1)
-    else:
-        # classification or one point prediction
-        obs_infer = yTe_or_None.copy().to_frame(name=f"obs_CV{cv_idx}")
-        obs_infer.loc[yTe_or_None.index, f"infer_CV{cv_idx}"] = test_infer_outputs
-
+    for i in range(yTe_or_None.shape[1]):
+        column_name = yTe_or_None.columns[i]
+        obs_infer = (
+            yTe_or_None[column_name]
+            .copy()
+            .to_frame(name=column_name + f"_obs_CV{cv_idx}")
+        )
+        # record inference result
+        obs_infer.loc[yTe_or_None.index, f"{column_name}_infer_CV{cv_idx}"] = (
+            test_infer_outputs[:, i]
+        )
         obs_infer_allCV = pd.concat([obs_infer_allCV, obs_infer], axis=1)
 
     assert len(obs_infer_allCV.columns) == 2 * len(yTe_or_None.columns) * (
@@ -196,7 +171,7 @@ def record_obs_infer_allCV(
 
 
 def merge_scores_allCV(
-    metric_names: list, scores_3cv_list: list, cfg: OmegaConf
+    cfg: OmegaConf, metric_names: list, scores_3cv_list: list
 ) -> dict:
     """k-fold cv evaluation 마무리 함수. 모든 cv별 성능 합침
     각 성분별 python int, float로 궂이 바꾸는 이유는 python 고유 데이터 타입이
