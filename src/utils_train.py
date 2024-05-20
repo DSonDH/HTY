@@ -138,7 +138,7 @@ def pipeline_DL_kfoldCV(
             for iter_idx, (batch_x, batch_y, accessories) in enumerate(dataloader_tr):
                 if cfg.on_debug and iter_idx > cfg.debug_N_iter:
                     break
-                cols_3d = [item[0] for item in accessories["cols_3d"]]
+                cols_3d = dataloader_tr.dataset.cols_3d
 
                 # patchtst: output feature가 18개로 입력자료랑 똑같이 나오는 모델임
                 # 이 중에서 내가 원하는 feature index만 feedforward_one_batch에서 추출함
@@ -318,10 +318,8 @@ def pipeline_DL_kfoldCV(
 
     # 3 fold evaluation done. merge cross validation results.
     # CV들만 평균내고 시간에 따른 리스트를 스칼라로 뭉개면 안됨.
-    scores_dict = merge_scores_allCV(
-        cfg, list(metrics_test.keys()), scores_cv_list
-    )
-    print(scores_dict)
+    scores_dict = merge_scores_allCV(cfg, list(metrics_test.keys()), scores_cv_list)
+    print(scores_dict, "\n")
 
     torch.cuda.empty_cache()
     return scores_dict, obs_pred_allCV, best_model
@@ -338,25 +336,23 @@ def feedforward_one_batch(model: callable, batch_x: torch.tensor) -> List[torch.
 
 
 def get_evaluation_results_with_y(
-    cfg: OmegaConf, model: callable, data_loader: callable
+    cfg: OmegaConf, model: callable, dataLoader: callable
 ) -> torch.tensor:
 
     # number of total instances
     if cfg.on_debug:
-        output_num_instances = cfg.debug_N_trial * data_loader.batch_size
+        output_num_instances = cfg.debug_N_trial * dataLoader.batch_size
     else:
-        output_num_instances = len(data_loader.dataset)
+        output_num_instances = len(dataLoader.dataset)
 
     output_concat = None
     y_concat = None
     model.eval()
     with torch.no_grad():
         idx = 0
-        for batch_x_obs, batch_y, accessories in data_loader:
+        for batch_x_obs, batch_y, accessories in dataLoader:
             if cfg.on_debug and idx == cfg.debug_N_trial:
                 break
-
-            cols_3d = [item[0] for item in accessories["cols_3d"]]
 
             pred = feedforward_one_batch(model, batch_x_obs)
             # iteration 마다 detach, cpu하는게 병목임.
@@ -599,7 +595,7 @@ def is_early_stoppable_by_metrics(cfg: OmegaConf, scores: dict):
     #    output names 가 없으면 best metric 모든 아이템들의 평균을 기준으로 판단함.
     if cfg.is_regressor:
         return scores[f"{cfg.best_criteria}"] >= cfg.regression_earlystop_score
-    
+
     return scores[f"{cfg.best_criteria}"] <= (1 / cfg.num_class)
 
 
@@ -744,7 +740,7 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
         params_save_dir = f"{cfg.log_path}/{trial_number}/params{suffix}.yaml"
         cfg.params_save_dir = f"{cfg.log_path}/{trial_number}"
 
-    # run kfold training, evaluation code
+    # ======== run kfold training, evaluation code ========
     print("custom cv start")
     if cfg.is_deeplearning:
         scores_dict, obs_infer_allCV, best_model = pipeline_DL_kfoldCV(
@@ -754,9 +750,7 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
         scores_dict, obs_infer_allCV, best_model = pipeline_ML_kfoldCV(
             cfg, trial, df_merged, pd.DataFrame()
         )
-
-    print(f"=========== all port/inferH/cv log of {cfg.infer_feature} =========== ")
-
+    # =====================================================
     # save results (metrics and updated params)
     if not cfg.is_singlerun:
         OmegaConf.save(trial.params, params_save_dir)

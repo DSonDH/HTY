@@ -71,17 +71,18 @@ for station in cfg_base.stations:
 
         model_idx = cfg_base.models.index(i_var.model)
         cfg_model = model_cfgs_to_run[model_idx]
-        # FIXME incheon
-        cfg_model.fixed_params.enc_in = 18
-        cfg_model.fixed_params.dec_in = 18
+        
+        if station == "Incheon":
+            cfg_model.fixed_params.enc_in = 18
+            cfg_model.fixed_params.dec_in = 18
 
-        # FIXME tongyeong
-        cfg_model.fixed_params.enc_in = 22
-        cfg_model.fixed_params.dec_in = 22
+        elif station == "Tongyeong":
+            cfg_model.fixed_params.enc_in = 21
+            cfg_model.fixed_params.dec_in = 21
 
-        # FIXME janghang
-        cfg_model.fixed_params.enc_in = 20
-        cfg_model.fixed_params.dec_in = 20
+        elif station == "Janghang":
+            cfg_model.fixed_params.enc_in = 19
+            cfg_model.fixed_params.dec_in = 19
 
         cfg = OmegaConf.merge(cfg_base, cfg_model)
         cfg.station = station

@@ -62,19 +62,6 @@ def data_provider(
     -> return dataset, data_loader"""
     assert flag is not None, "flag should be set! [train, val, test, pred]"
 
-    # if flag == "test":
-    #     shuffle_flag = False
-    #     drop_last = False
-    #     batch_size = cfg.batch_size
-    # elif flag == "pred":
-    #     shuffle_flag = False
-    #     drop_last = False
-    #     batch_size = 1
-    # else:
-    #     shuffle_flag = True
-    #     drop_last = True
-    #     batch_size = cfg.batch_size
-
     if flag == "train":
         data_set = Dataset_HTY_trValTe(cfg, data_df, trValTe_idx, flag)
         weight_for_sampler = data_set.get_class_weight()
@@ -175,12 +162,22 @@ class Dataset_HTY_trValTe(Dataset):
 
         self.__remove_nan()
 
+        # 미리 3d reshape하면 dataloader 빨라질듯
+        X_obs_2d = self.x
+        xarray = X_obs_2d.stack(dropna=False).to_xarray().to_array()
+        X_obs_3d = np.transpose(xarray.values, [1, 2, 0])
+        X_obs_3d = X_obs_3d[:, ::-1, :]  # 이거 뒤집어줘야 시간순서 맞음!!
+        cols_3d = list(xarray._indexes["variable"].to_pandas_index())
+        X_obs_3d = X_obs_3d.squeeze()
+
         if isinstance(self.x, pd.DataFrame):
-            self.columns_xlag = self.x.columns
-            self.x = self.x.values
+            self.cols_3d = cols_3d
+            self.x = X_obs_3d.astype(np.float32)
+            # self.columns_xlag = self.x.columns
+            # self.x = self.x.values.astype(np.float32)
         if isinstance(self.y, pd.DataFrame):
             self.columns_ylag = self.y.columns
-            self.y = self.y.values
+            self.y = self.y.values.astype(np.float32)
 
     def __check_outlier_by_residual(self):
         df = self.df
@@ -343,34 +340,25 @@ class Dataset_HTY_trValTe(Dataset):
     def __getitem__(self, idx):
         accessory = {}
 
-        X_obs_2d = pd.DataFrame(
-            np.expand_dims(self.x[idx], 0), columns=self.columns_xlag
-        )
-        # TODO 이 lagging이랑 nan처리하고 여기서 reshape하는 것은
-        # nan을 없애야하는 실험제약때문에 하는것임
-        # nan을 허용하는 딥러닝 실험이라면 일반 시계열예측 전처리처럼 간단하게 가능함
-        xarray = X_obs_2d.stack(dropna=False).to_xarray().to_array()
-        X_obs_3d = np.transpose(
-            xarray.values,
-            [1, 2, 0],
-        ).astype(np.float32)
-        X_obs_3d = X_obs_3d[:, ::-1, :]  # 이거 뒤집어줘야 시간순서 맞음!!
-        cols_3d = list(xarray._indexes["variable"].to_pandas_index())
-        accessory["cols_3d"] = cols_3d
+        # X_obs_2d = pd.DataFrame(
+        #     np.expand_dims(self.x[idx], 0), columns=self.columns_xlag
+        # )
 
-        # 완성된 3d 값 : 인덱스0이 가장 과거, index12가 현재임
-        nan_mask = np.isnan(X_obs_3d).any(axis=(1, 2)) | np.isnan(self.y).any(axis=1)
+        # # TODO 이 lagging이랑 nan처리하고 여기서 reshape하는 것은
+        # # nan을 없애야하는 실험제약때문에 하는것임
+        # # nan을 허용하는 딥러닝 실험이라면 일반 시계열예측 전처리처럼 간단하게 가능함
+        # xarray = X_obs_2d.stack(dropna=False).to_xarray().to_array()
+        # X_obs_3d = np.transpose(
+        #     xarray.values,
+        #     [1, 2, 0],
+        # )
+        # X_obs_3d = X_obs_3d[:, ::-1, :]  # 이거 뒤집어줘야 시간순서 맞음!!
+        # cols_3d = list(xarray._indexes["variable"].to_pandas_index())
 
-        assert sum(nan_mask) == 0, (
-            "nan 생기는 경우는, lagging아닌 변수가 한두개 껴서"
-            + "shape이 딱 떨어지지 않을때 주로 그럼."
-        )
-        X_obs_3d = X_obs_3d.squeeze().copy()
-        # copy() 안하면 dataloader에서 에러띄움. 원본을 참조하고말고 이런 차이로 에러 뜨나봄.
-        
-        y_output = self.y[idx].astype(np.float32)
+        # X_obs_3d = X_obs_3d.squeeze().copy()
+        # # copy() 안하면 dataloader에서 에러띄움. 원본을 참조하고말고 이런 차이로 에러 뜨나봄.
 
-        return X_obs_3d, y_output, accessory
+        return self.x[idx, ...], self.y[idx], accessory
 
     def __len__(self):
         return len(self.x)
@@ -550,10 +538,6 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
         for feat in new_name_buoyKMA[1:]:
             csv[f"{feat}{i + 1}"] = csv_buoyKMA_tmp[feat]
 
-    # wp는 안쓰니깐 미리 버림!
-    col_wp = csv.filter(like="wp").columns
-    csv = csv.drop(columns=col_wp)
-
     # load ASOS
     csv_asos_dirs = os.listdir(f"{cfg.data_path}/{cfg.station}/종관기상관측")
     if len(csv_asos_dirs) == 0:
@@ -678,6 +662,10 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
         csv[f"riverHeight"] = 1
 
     assert len(csv) > 0, "recorded csv has no informations !"
+
+    # wp는 안쓰니깐 미리 버림!
+    col_wp = csv.filter(like="wp").columns
+    csv = csv.drop(columns=col_wp)
 
     # =========== qc ===========
     # 기압 튀는값 제거
@@ -1147,13 +1135,15 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
     # 미래 자료는 양수에, 낮은 index부터 높은 index가 시간순서에 맞음
     x_future = pd.concat(
         [
-            df_lag.shift(periods=-int(pred), freq="60T").add_suffix(f"_future{int(pred):02d}")
+            df_lag.shift(periods=-int(pred), freq="60T").add_suffix(
+                f"_future{int(pred):02d}"
+            )
             for pred in cfg.infer_hour_decoded
         ],
         axis=1,  # column이 늘어남
     )
 
-    if '0' not in cfg.infer_hour_decoded:
+    if "0" not in cfg.infer_hour_decoded:
         x_future.loc[idx_original[-1]] = np.nan
     # 현재 정보가 없으면, 마지막 인덱스 자료는 따로 처리해야함.
     # 마지막 인덱스 외에도, lagging시간보다 더 길게 결측이 연속되면 새로만들어진 y_dummy

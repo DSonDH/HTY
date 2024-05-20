@@ -4,14 +4,14 @@ exp_name: predict_end2end_DL_patchTST  # FIXME: predict / reproduce /
 
 # GPU
 use_gpu: true # use gpu
-gpu_index: 1 #FIXME:
+gpu_index: 2 #FIXME:
 use_multi_gpu: false # use multiple gpus
 devices: 0 # device ids of multile gpus
 random_seed: 2024
 
 # frequently changing parameters
-on_debug: true  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
-stations: [Tongyeong, Janghang, Incheon, ]  # FIXME:
+on_debug: false  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
+stations: [Incheon, Tongyeong, Janghang, ]  # FIXME:
 models: [patchtst] #FIXME: [lgb, patchtst]
 test_with_GT: true
 
@@ -76,8 +76,8 @@ give_weight_by:
 
 # -----------------------  deep learning setting
 # deep learning augmentation setting
-batch_size: 64 # 256  # 2048 for obs only
-num_workers: 20
+batch_size: 256 # 256  # 2048 for obs only
+num_workers: 10
 train_epochs: 100
 print_per_iter: 50 # TODO 이것도 나중에 적당한 값으로 ...
 valid_score_early_break_N_epoch: 4
@@ -88,7 +88,7 @@ use_amp: true # automatic mixed precision training.
 lrAdjOpt: 1 # learning rate adjust two option (1st: ratio, 2nd: designated value)
 loss_fn: mse # cross_entropy
 optimizer: AdamW # SGD
-pct_start: 0.3 # pct_start  # TODO: 이게 뭐하는건지는 아직 이해못함
+pct_start: 0.3 # pct_start  # TODO: 이게 뭐하는건지는 아직 이해못함. 아직 안씀
 
 # tuning related settings
 is_deeplearning: true
