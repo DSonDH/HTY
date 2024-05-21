@@ -7,12 +7,11 @@ import pandas as pd
 from utils import DotDict
 from pathlib import Path
 from omegaconf import OmegaConf
-from utils_infer import pipeline_test_kfoldCV
+from utils_infer import pipeline_test_kfoldCV_ML
 from utils_preprocess import prepare_X_y_meta, prepare_X_meta
 from utils_metrics import calculate_metrics_regression
 
-
-if __name__ == "__main__":
+def infer_ML():
     """KHOA fog prediction, classification test code
     outputs/log에 모델이랑 파라미터 잘 저장되어 있다는 가정하에 작성한 코드
     특히, best parameter를 가지고 있어서, 일일히 best model찾지 않아도 되는 코드!
@@ -28,12 +27,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     cfg_base = OmegaConf.load(f"./conf/{args.config_name}")
-
-    # 2024년도에는 딥러닝도 포함해서 돌릴것임
-    if "DL" in cfg_base.exp_name:
-        cfg_base.is_deeplearning = True
-        if "predict" not in cfg_base.exp_name:
-            cfg_base.exp_name = "predict_" + cfg_base.exp_name
 
     if "reproduce" in cfg_base.exp_name:
         assert (
@@ -151,7 +144,7 @@ if __name__ == "__main__":
                 # load trained model
                 model = joblib.load(f"{cfg.log_path}/model_{cfg.site}.h5")
 
-                testOutputs_allCV = pipeline_test_kfoldCV(
+                testOutputs_allCV = pipeline_test_kfoldCV_ML(
                     cfg, X_obs, y_obs, meta, cv, model
                 )
 
@@ -182,3 +175,151 @@ if __name__ == "__main__":
                 print(scores_cv_list)
                 print(df_debug)
                 print(testOutputs_allCV)
+
+
+
+if __name__ == "__main__":
+    # code for inference of DL models
+
+    """HTY training code for prediction and reproduction using Optuna.
+    1. read / select config to read
+        The config file contains all parameters needed for an experiments.
+        Additionally read another config for each model.
+    2. using values in the config, the training logic changes
+    """
+    parser = argparse.ArgumentParser(description="HTY tuning code")
+    parser.add_argument(
+        "--config_name",
+        type=str,
+        default=f"config_DL.yaml",
+        help="config for an experiment",
+    )
+    args = parser.parse_args()
+
+    cfg_base = OmegaConf.load(f"./conf/{args.config_name}")
+
+    assert (
+        "predict" in cfg_base.exp_name
+    ), "In DL experiment, exp_name should contain 'predict'"
+
+    # os.system(f'export CUDA_VISIBLE_DEVICES="{cfg_base.gpu_index}"')
+    os.environ["CUDA_VISIBLE_DEVICES"] = f"{cfg_base.gpu_index}"
+
+    roc = "rgrs" if cfg_base.is_regressor else "clsf"
+    cfg_base.roc = roc
+    cfg_base.best_criteria = cfg_base.best_criteria[roc]
+    cfg_base.is_lagging_used = True if cfg_base.seq_len > 0 else False
+    cfg_base.is_deeplearning = True
+
+    if cfg_base.best_criteria in ["mae", "mse", "rmse"]:
+        cfg_base.direction = "minimize"
+    else:
+        cfg_base.direction = "maximize"
+
+    for station in cfg_base.stations:
+        # 항별로 예외가 있어서 itertool에서 빼냄
+
+        cfg_model = OmegaConf.load(f"./conf/model/{cfg_base.model_name}.yaml")
+        
+        if station == "Incheon":
+            cfg_model.fixed_params.enc_in = 18
+            cfg_model.fixed_params.dec_in = 18
+
+        elif station == "Tongyeong":
+            cfg_model.fixed_params.enc_in = 21
+            cfg_model.fixed_params.dec_in = 21
+
+        elif station == "Janghang":
+            cfg_model.fixed_params.enc_in = 19
+            cfg_model.fixed_params.dec_in = 19
+
+        cfg = OmegaConf.merge(cfg_base, cfg_model)
+        cfg.station = station
+
+        # model에 따른 configure 자동 설정
+        assert (
+            cfg.model_name in cfg.model_ai_type["DL"]
+        ), "model name should be in the DL list!"
+
+        cfg.infer_features = ["residual"]
+        cfg.is_timeseries_forecast = True
+        cfg.do_diff_input = True
+        cfg.y_keyword = "residual"
+        cfg.data_obs_suffix += "predict_end2end"
+        cfg.infer_hour_decoded = convert_infer_hourStr(cfg.infer_hour)
+        cfg.processed_obs_Xy_path += f"/{station}_{cfg.data_obs_suffix}.pkl"
+        sites = ["allSite"]
+        cfg.sites = sites
+
+        # =================
+        for site in sites:
+            print(f"\n\n{'=' * 20} now experimenting {'=' * 20}")
+            print(f"exp_name : {cfg.exp_name}")
+            print(f"station : {cfg.station}")
+            for k, v in i_var.items():
+                print(f"{k} : {v}")
+            print(f"site : {site}")
+            print(f"{'=' * 60}")
+
+            cfg.site = site
+
+            # log path도 추가로 파고 그 아래에 저장하도록 설계해야함 !!
+            log_prefix = (
+                f"./outputs/log_{cfg.exp_name}/{cfg.station}/{cfg.site}/"
+                + f"{cfg.infer_hour}"
+            )
+
+            # 학습의 시간 흐름을 보기 위해서 for loop 안에서 시간 측정 !
+            criteria_time = datetime.today()
+            str_YMD = criteria_time.strftime("%Y-%m-%d")
+            str_HMS = criteria_time.strftime("%H-%M-%S")
+
+            log_path = (
+                f"{log_prefix}/{cfg.infer_feature}/{cfg.model_name}_{cfg.roc}/"
+                + f"{cfg.run_mode}/{str_YMD}/{str_HMS}"
+            )
+            cfg.log_path = log_path
+
+            # ============================================================
+            # load datasets
+            # TODO 추후 정답 없이 예측하는 코드도 작성하면 좋을듯!
+            if not cfg.test_with_GT:
+                X_obs, cv, meta = prepare_X_meta(cfg)
+                y_obs = None
+            else:
+                X_obs, y_obs, cv, meta = prepare_X_y_meta(cfg)
+
+            # load trained model
+            model = joblib.load(f"{cfg.log_path}/model_{cfg.site}.h5")
+
+            testOutputs_allCV = pipeline_test_kfoldCV_ML(
+                cfg, X_obs, y_obs, meta, cv, model
+            )
+
+            print(testOutputs_allCV)
+            if not cfg.test_with_GT:
+                continue
+
+            scores_cv_list = []
+            df_debug = pd.DataFrame()
+            for cv_idx in range(1, len(cfg.cv_periods) + 1):
+                # GT가 있는 과정이라는 가정하에만!
+                obs = testOutputs_allCV.filter(like="obs")
+                infer_test = testOutputs_allCV.filter(like="infer")
+                scores = calculate_metrics_regression(gt=obs, infer=infer_test)
+
+                # update df_debug
+                for_debug_record = {
+                    "name": f"{cfg.station}_{cfg.infer_hour}H_cv{cv_idx}"
+                }
+                for_debug_record.update(scores)
+                df_debug = pd.concat(
+                    [df_debug, pd.DataFrame([for_debug_record])], ignore_index=True
+                )
+
+                # cv 별 성능 모아서 나중에 합침
+                scores_cv_list.append(scores)
+
+            print(scores_cv_list)
+            print(df_debug)
+            print(testOutputs_allCV)

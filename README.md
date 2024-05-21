@@ -42,32 +42,33 @@ step 2. do trainig / tuning
 
 step 3. get final performance or visualize results
 
-## TODOs
-  * enc_in, dec_in, c_out의 의미를 빨리 알아야함!!
-  
-  * DL 데이터 전처리 시 diff를 사용하지 않음. ML에서는 처리 했는데 ... 귀찮게 구현 해야하나?
 
-  * dataset size 관련 논문 조사
-    Are_Transformers_Effective_for_Time_Series_Forecasting, Ailing Zeng et al.에서 한 실험에 따르면, 데이터셋 규모가 작아으면 성능이 더 좋은 경우도 있다고 함! 무작정 데이터가 많을수록 좋은거는 아닌 듯 함.  
- 
-  * 현재 강수, 일사량 예측은 안하고 있었는데, 올해는 만들자. 만들지 않는 논리가 빈약함.
-  * 모델결과를 나타내는 pred -> infer로
+## 용어 정리
+  * 모델결과를 나타내는 pred -> infer
+  * 다만, 모델 서비스 측면에서 GT없이 예측 결과 뽑는 코드는 predict()라고 일반적으로 명칭하므로 그렇게 사용함
   * 예측조위 tide_pred -> tidePred
-  * 성능이 낮다 낫다는 말 금기! better하가는건지 low하단건지 모르겠음. low해서 better하다는건지 worse하다는건지도 모르니 매우 나쁜 표현임.
-  * 학습데이터 성능확인하는 것에 대한 고찰: 태풍 사례 분석할 때는 학습데이터도 끼고, 나머지 성능평가하는 기간은 2022년만 사용해야함!
 
-  0. refactoring 완성하기
-    FIXME : 실수로 통영 KHOA3개 특징 이지만 ws는 거지같아서 -1로 넣기로 했고
-    다른 특징의 KHOA예측모델을 만들었어야하는데 빼먹었엇네 ...
-    일단 0으로 해도 성능상에 문제는 없다는게 보고서 만들면서 알게됬으니
-    일단은 KHOA값 0으로 넣고 현업화 하자 ...
-    
-    - 딥러닝 예측 학습/검증/테스트는 infer(pred)와 달리, class_weight랑 residual원본값 기반 thresholding등이 적용 됨. 반대로 infer에서는 막 날리면 안될듯? outlier면 outlier라고 표기하지 아예 날려서 모델이 안돌아가면 안됨
+## TODOs
+  0. FIXME: refactoring 완성하기
+    * optimizer : Adam, AdamW, SGD 실험중
+    * patch size: patch_len, stride 4배 줄여서 실험중
+    * residual 기반 weight 줄이지않기 : 그래도 성능은 고만고만한듯. 직접 가시화 해봐야 알겠지만
+    * TODO: self.args.lradj == 'TST'(one-cycle learning rate adjustment)
+    * TODO: visual()함수로 testset 주요 기간 가시화하는 코드 작성하기
 
-    - multivariate, univariate (residual말고 다른 시계열 자료와 비시계열자료를 어떻게 추가할 지 고민해야함!)
-    - 딥러닝 모델 돌리고 학습 잘 되는지, ML보다 좋은지 확인
-    - 모델 개선에 도움될만한 하이퍼파라미터들 종류를 미리 조사해서 그 범위 안에서 수동으로 조사해보는게 모델링 감각 키우는데 좋을듯?
+    * recover_TWH (TWH로 복원하는 함수)를 구현해서 residual이 아니라 TWH입장에서 성능매기도록 해야겠네 ... 이거는 test단계에서 사용하면 되려나 ? 아니면
+    analysis 스크립트에서 호출하도록 해야하나? 
 
+    * 그 외 할일들
+    - self-supervised learing 구현하기
+    - infer (predict) 함수 구현하기
+    - 결측치 있어도 다른 feature의 hidden feature가 대신해주는 코드 완성하기
+
+    * dataset size 관련 논문 조사
+      Are_Transformers_Effective_for_Time_Series_Forecasting, Ailing Zeng et al.에서 한 실험에 따르면, 데이터셋 규모가 작아으면 성능이 더 좋은 경우도 있다고 함! 무작정 데이터가 많을수록 좋은거는 아닌 듯 함.  
+  
+    * 성능이 낮다 낫다는 말 금기! better하가는건지 low하단건지 모르겠음. low해서 better하다는건지 worse하다는건지도 모르니 매우 나쁜 표현임.
+    * 학습데이터 성능확인하는 것에 대한 고찰: 태풍 사례 분석할 때는 학습데이터도 끼고, 나머지 성능평가하는 기간은 2022년만 사용해야함!
 
   1. 전처리 방안 수정 : 수치모델로 대체하는 qc에 의한 성능 변화 관찰
     - 추가 데이터 : 수온도 팽창관련해서 수위에 영향을 주고, 선행연구들도 있는데 왜 안쓸까?
@@ -77,30 +78,16 @@ step 3. get final performance or visualize results
     아닌지? 거의 없었던거 같긴한데, 다시 확인해볼 필요는 있음
     - 학습용 태풍정보 추출하는게 파고기준인데, residual 높은거 기준으로하는게 조금더 연결설이 좋은듯? 결과 해석을 residual기준으로 많이하니까
     - riverHeight 없으면 모든시간 1로 채움
+
   2. 학습 방안 수정 : loss, optimizer 등등 수정에 의한 성능 변화 관찰
     - Weather데이터셋 학습한 딥러닝 pre-trained모델 사용하면 성능좋지 않을까?
-  3. 3개소 성능 향상 확인
-  4. 10개소 학습
-  5. 비교군과 성능 비교
 
   * 학습, 검증기간 결측치 기록하기
-  * 수치모델로 대체 활용하는 방안 5장에 작성
-  * 수치모델로만 성능낸 거 bar graph그리기
-  * 수치모델 final 예측 시계열 그려보기? : 시간되면?
-  extra: plt 그림에서 글자 겹치는거 어떻게 해결하는지 ... excel은 잘만 해주는데 대단한듯
-  처음 몇 시간은 인공지능 나중 몇시간은 수치모델 자료로 대체하기로 함.
+
   -----
   <!-- 6. row wise하게 : y_site 별로 모델 2개 따로 생성되도록 학습.
   7. row wise하게 붙인거 + 가중치 잘못준거 가시화 -->
   <!-- 9. 추후 columns wise vs row wise version 성능 비교 -->
-
-  * SARIMAX로 시계열 얼마나 잘되는지 벤치마크 정해보기
-  * metadata (시계열 아닌 데이터, typhoon인지 아닌지 boolean, 특정 조건일때만 나오는 값)
-  이들은 시계열이 아니므로, 시계열 window처리시 빠져야하고,  
-  처리 후에 따로 함께 합쳐져야 함. 이게 class안에 fit 메서드에 구현이 되야함.  
-  꽤 복잡하게 구현이 될듯 함.  
-  * 딥러닝이면 시계열 representation 학습하게도, augmentation기법 적용하기도 할텐데...
-
 
   ### raw data 처리할때 테스트 할 항목 정리
     - nan을 빈칸으로? -로? ""로 ?

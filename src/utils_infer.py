@@ -9,7 +9,19 @@ from utils_preprocess import Custom_kfold_CV
 from utils_metrics import record_obs_infer_allCV
 
 
-def pipeline_test_kfoldCV(
+def pipeline_test_kfoldCV_DL(
+    cfg: OmegaConf,
+    XObs: pd.DataFrame,
+    yObs_or_None: pd.DataFrame,
+):
+    """ training 과정에선 필요했던 일부 과정들이 빠짐
+    그러나 training에서 사용한 scaler는 반드시 사용되어야 함"""
+    
+    ...
+
+
+
+def pipeline_test_kfoldCV_ML(
     cfg: OmegaConf,
     XObs: pd.DataFrame,
     yObs_or_None: pd.DataFrame,

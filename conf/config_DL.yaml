@@ -1,23 +1,23 @@
-exp_name: predict_end2end_DL_patchTST  # FIXME: predict / reproduce / 
+exp_name: predict_end2end_DL_patchTST_smallPatch_removeit  # FIXME: predict / reproduce / 
 # exp_name: predict_weightThresh30_removeit  # predict / reproduce / 
 # exp_name: step4_weightThresh30_removeit  # predict / reproduce / 
 
 # GPU
 use_gpu: true # use gpu
-gpu_index: 2 #FIXME:
+gpu_index: 5 #FIXME:
 use_multi_gpu: false # use multiple gpus
 devices: 0 # device ids of multile gpus
 random_seed: 2024
 
 # frequently changing parameters
-on_debug: false  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
+on_debug: true  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
 stations: [Incheon, Tongyeong, Janghang, ]  # FIXME:
 models: [patchtst] #FIXME: [lgb, patchtst]
 test_with_GT: true
+n_trials: 5  # FIXME: 나중에 성능 좀 나온다 싶으면 올리기.
 
 # forecasting task setting
 infer_hours: [range(1_24_1)] # 0 / range(1_24_1)  # main에서 고치도록 함
-freq: h
 seq_len: 24 # input sequence length
 label_len: 12 # start token length #FIXME: 이게 무슨 파라미터지? seq_len과 pred_len의 공약수여야 하나?
 pred_len: 24 # prediction sequence length
@@ -31,7 +31,7 @@ each_input_feature: false  # true: target과 동일한 feature만 입력으로 �
 infer_features: [residual, ] # all, ap, ws, wh , residual  # wp, 
 for_loop_items: [infer_features, models, infer_hours]
 experiment_start_date: 2013-01-01 00:00
-experiment_end_date: 2023-01-01 00:00  # FIXME: 2024로 업데이트 해야함
+experiment_end_date: 2023-01-01 00:00  # TODO: 2024로 업데이트 해야함
 val_split_ratio: 5 # 1/N 의 N을 뜻함. default: 5 (20%)
 cv_periods: [
   [2022-01-01 00:00, 2022-12-31 23:59],
@@ -76,23 +76,22 @@ give_weight_by:
 
 # -----------------------  deep learning setting
 # deep learning augmentation setting
-batch_size: 256 # 256  # 2048 for obs only
+batch_size: 128 # 256  # 2048 for obs only
 num_workers: 10
 train_epochs: 100
 print_per_iter: 50 # TODO 이것도 나중에 적당한 값으로 ...
-valid_score_early_break_N_epoch: 4
-early_stop_rounds: 5  # ml에 적용안됨.
+valid_score_early_break_N_epoch: 10
+early_stop_rounds: 10  # ml에 적용안됨.
 regression_earlystop_score: 200  # FIXME: 임의로 정한 값임
 earlyStopVerbose: false
 use_amp: true # automatic mixed precision training.
 lrAdjOpt: 1 # learning rate adjust two option (1st: ratio, 2nd: designated value)
 loss_fn: mse # cross_entropy
-optimizer: AdamW # SGD
+optimizer: Adam # Adam, AdamW, SGD
 pct_start: 0.3 # pct_start  # TODO: 이게 뭐하는건지는 아직 이해못함. 아직 안씀
 
 # tuning related settings
 is_deeplearning: true
-n_trials: 5  # FIXME 나중에 성능 좀 나온다 싶으면 올리기.
 debug_N_trial: 4 # debug면 dl train, val 횟수 1회씩, n_trials 2회로 바꿈.
 debug_N_epoch: 4
 debug_N_iter: 100

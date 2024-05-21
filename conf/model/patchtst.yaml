@@ -2,7 +2,7 @@
 tuning_params: {
   # FIXME:
   lr: {
-    suggest_float: {low: 0.0001, high: 0.001}
+    suggest_float: {low: 0.00001, high: 0.001}
   },
 }
 
@@ -14,14 +14,14 @@ fixed_params:
   # PatchTST
   fc_dropout: 0.05 # fully connected dropout
   head_dropout: 0.0 # head dropout
-  patch_len: 16 # patch length
-  stride: 8 # stride
+  patch_len: 4 #FIXME: patch length
+  stride: 2 #FIXME: stride
   padding_patch: end # None: None; end: padding on the end
-  revin: 1 # RevIN; True 1 False 0
+  revin: 1 # RevIN; True 1 False 0 
   affine: 0 # RevIN-affine; True 1 False 0
   subtract_last: 0 # 0: subtract mean; 1: subtract last
   decomposition: 0 # decomposition; True 1 False 0
-  kernel_size: 25 # decomposition-kernel
+  kernel_size: 25 #TODO: 이건 뭐하는건고? decomposition-kernel
   individual: 1 # individual head; True 1 False 0
 
   # params for DLinear
@@ -34,8 +34,8 @@ fixed_params:
   # 2: value embedding + temporal embedding
   # 3: value embedding + positional embedding 4: value embedding
   enc_in: 18 # encoder input size # DLinear with --individual, use this hyperparameter as the number of channels
-  dec_in: 18 # decoder input size
-  c_out: 1 # output size
+  # dec_in: 18 # decoder input size
+  # c_out: 1 # output size
   d_model: 512 # dimension of model
   n_heads: 8 # num of heads
   e_layers: 2 # num of encoder layers

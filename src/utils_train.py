@@ -140,9 +140,8 @@ def pipeline_DL_kfoldCV(
                     break
                 cols_3d = dataloader_tr.dataset.cols_3d
 
-                # patchtst: output feature가 18개로 입력자료랑 똑같이 나오는 모델임
-                # 이 중에서 내가 원하는 feature index만 feedforward_one_batch에서 추출함
-                # TODO enc_in, dec_in, c_out이 세개가 각각 월 지정하는지 모델을 이해해야함!
+                # patchtst: output feature가 18개로 입력자료랑 똑같이 나옴!
+                # 이 중에서 내가 원하는 feature만 feedforward_one_batch에서 추출!
                 infer_train = feedforward_one_batch(model, batch_x)
 
                 # selec feature of interest
@@ -152,8 +151,6 @@ def pipeline_DL_kfoldCV(
                 # training과정에서는 ML과 마찬가지로
                 # inverseTransformer를 적용하지 않은채 loss 계산함
                 if len(cfg.infer_hour_decoded) > 1:
-                    # CrossEntropyLoss: infer는 one-hot vector,
-                    # gt는 정수 scalar여야 돌아감
                     loss = loss_fn(
                         infer_train.flatten(end_dim=1),
                         batch_y.view(-1).cuda(),
@@ -161,7 +158,7 @@ def pipeline_DL_kfoldCV(
                 else:
                     loss = loss_fn(infer_train, batch_y.cuda())
 
-                # loss.isnan()이면 retrun trash results and skip tuning trial
+                # loss.isnan()이면 return trash results and skip tuning trial
                 if loss.isnan():
                     print("This model returns nan :( What a waste !\n\n")
                     trashScore_dict = {
@@ -207,13 +204,11 @@ def pipeline_DL_kfoldCV(
                     성능평가도 무의미하므로 조기 반환! 이 trial 무시.
                 """
                 print("This model returns nan :( What a waste !\n\n")
-
                 trashScore_dict = {
                     f"{cfg.best_criteria}": 9999.0 if cfg.is_regressor else 0.0,
                     "this_score_is_dummy_trash": -9999.0,
                 }
-
-                return df_debug, trashScore_dict, obs_pred_allCV
+                return trashScore_dict, obs_pred_allCV, model
 
             # selec feature of interest
             col_select_idx = cols_3d.index(cfg.infer_feature)
@@ -277,9 +272,14 @@ def pipeline_DL_kfoldCV(
             if (
                 cfg.valid_score_early_break_N_epoch <= epoch
                 and is_early_stoppable_by_metrics(cfg, metrics_val)
-            ):
+            ):  # 한 cv의 validation이 안좋더라도 전체가 안좋을거라는
+                # 빠른(극단적인) 판단으로 시간낭비 줄이고자 함
                 print("validation performance not good ! do DL early stop !")
-                return df_debug, metrics_val, obs_pred_allCV
+                trashScore_dict = {
+                    f"{cfg.best_criteria}": 9999.0 if cfg.is_regressor else 0.0,
+                    "this_score_is_dummy_trash": -9999.0,
+                }
+                return trashScore_dict, obs_pred_allCV, model
 
         if cfg.save_tr_val_curve:
             draw_tr_val_curve(cfg, record)
@@ -314,7 +314,10 @@ def pipeline_DL_kfoldCV(
         # 한 cv 끝나면 early stop ml처럼 early stop check
         if is_early_stoppable_by_metrics(cfg, metrics_test):
             print("test performance not good !! do DL early stop !!")
-            return df_debug, metrics_test, obs_pred_allCV
+            scores_dict = merge_scores_allCV(
+                cfg, list(metrics_test.keys()), scores_cv_list
+            )
+            return scores_dict, obs_pred_allCV, best_model
 
     # 3 fold evaluation done. merge cross validation results.
     # CV들만 평균내고 시간에 따른 리스트를 스칼라로 뭉개면 안됨.
@@ -645,6 +648,8 @@ def select_optimizer(optimizer_name: str, model: callable, lr: float):
     """set deep learing optimizer"""
     if optimizer_name == "AdamW":
         model_optim = optim.AdamW(model.parameters(), lr=lr)
+    elif optimizer_name == "Adam":
+        model_optim = optim.Adam(model.parameters(), lr=lr)
     elif optimizer_name == "SGD":
         model_optim = optim.SGD(model.parameters(), lr=lr)
     else:
@@ -781,6 +786,24 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
         ):
             joblib.dump(best_model, f"{cfg.log_path}/model{suffix}.h5")
 
+    # save trVal curve png
+    if cfg.is_deeplearning:
+        if trial_number == 0:
+            shutil.copy(
+                f"{cfg.log_path}/{trial_number}/loss_metric_plot.jpg",
+                f"{cfg.log_path}/loss_metric_plot_best.jpg",
+            )
+        elif is_improved_score(
+            direction=cfg.direction,
+            before=trial.study.best_value,
+            after=scores_dict[cfg.best_criteria],
+        ):
+            os.remove(f"{cfg.log_path}/loss_metric_plot_best.jpg")
+            shutil.copy(
+                f"{cfg.log_path}/{trial_number}/loss_metric_plot.jpg",
+                f"{cfg.log_path}/loss_metric_plot_best.jpg",
+            )
+
     return scores_dict[cfg.best_criteria]
 
 
@@ -788,6 +811,8 @@ def select_DL_optimizer(optimizer_name: str, model: callable, lr: float):
     """set deep learning optimizer"""
     if optimizer_name == "AdamW":
         model_optim = optim.AdamW(model.parameters(), lr=lr)
+    elif optimizer_name == "Adam":
+        model_optim = optim.Adam(model.parameters(), lr=lr)
     elif optimizer_name == "SGD":
         model_optim = optim.SGD(model.parameters(), lr=lr)
     else:

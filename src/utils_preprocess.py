@@ -15,7 +15,6 @@ from sklearn.model_selection import StratifiedGroupKFold, KFold
 from data.recorded_latlon import LAT_LON_DICT_tideObservatory
 from data.recorded_dates import DATES_QC_RESIDUAL
 from utils import (
-    convert_infer_hourStr,
     get_scaler_transformer,
     is_df_column_sorted_in_timeOrder,
     get_intersect_df_of_timeIndexSiteBoundary,
@@ -25,7 +24,6 @@ from utils import (
 )
 
 pd.options.mode.copy_on_write = True
-
 
 RENAMER_KMA = {
     "일시": "datetime",
@@ -211,12 +209,19 @@ class Dataset_HTY_trValTe(Dataset):
                 항 별로 정해질 값으로 조절됨
                 즉, ml보다 class imbalance 두배로 신경쓰긴 함. 오버피팅 조심할것!
         """
+        assert self.cfg.give_weight_by.weight_style in [
+            "function",
+            "constant",
+            "noWeight",
+        ], "weight style is given wrong!"
+
         # give less weight in y==0 samples
         class_weight = np.ones_like(df.iloc[:, 0])
 
-        # FIXME residual만을 대상으로 코딩함. 다른거는 다른 로직으로 추출해야할듯?
+        # FIXME 하드코딩: residual만을 대상으로 코딩함.
+        # 미래 24시간의 residual 최댓값을 가중치 대상으로 삼음!
         df = df.filter(like="residual")
-        target_value = pd.concat(
+        df_target_value = pd.concat(
             [
                 df.shift(periods=-int(pred), freq="60T").add_suffix(
                     f"_future{int(pred):02d}"
@@ -225,40 +230,27 @@ class Dataset_HTY_trValTe(Dataset):
             ],
             axis=1,  # column이 늘어남
         )
-
-        if self.cfg.infer_feature == "residual":
-            target_value = np.abs(target_value)
-            target_value = target_value.max(axis=1)
+        df_target_value = df_target_value.fillna(0).abs()
+        target_value = np.nanmax(df_target_value.values, axis=1)
 
         threshold = self.cfg.give_weight_by.thresh_dict[self.cfg.infer_feature]
-
         if self.cfg.give_weight_by.weight_style == "function":
-            if self.cfg.infer_feature == "ap":
-                dummy = target_value - threshold
-                value = np.abs(dummy.clip(-1, 0))
-            else:
-                value = target_value - threshold
-
-            class_weight = (
-                (value).clip(0) + 1 / self.cfg.give_weight_by.weight
-            ) * self.cfg.give_weight_by.weight
-            class_weight = class_weight.clip(
-                1, self.cfg.give_weight_by.weight
-            ).squeeze()
+            value = np.clip(target_value - threshold, 0, None)
+            class_weight = value + 1
+            # class_weight = (
+            #     value + 1 / self.cfg.give_weight_by.weight
+            # ) * self.cfg.give_weight_by.weight
+            # class_weight = class_weight.clip(
+            #     1, self.cfg.give_weight_by.weight
+            # ).squeeze()
 
         elif self.cfg.give_weight_by.weight_style == "constant":
-            if self.cfg.infer_feature == "ap":
-                mask = target_value < threshold
-            else:
-                mask = target_value > threshold
+            mask = target_value > threshold
             class_weight[mask] = self.cfg.give_weight_by.weight
-        elif self.cfg.give_weight_by.weight_style == "noWeight":
-            ...
-        else:
-            raise ValueError("weight option is given wrong !")
 
-        if isinstance(class_weight, pd.Series):
-            class_weight = class_weight.values
+        elif self.cfg.give_weight_by.weight_style == "noWeight":
+            pass
+
         return class_weight
 
     def get_class_weight(self) -> np.ndarray:
@@ -365,18 +357,9 @@ class Dataset_HTY_trValTe(Dataset):
 
     def inverse_transform(self, data: torch.Tensor):
         data = data.cpu().detach().numpy()
-
-        if data.ndim == 3:
-            for i in range(data.shape[1]):
-                data[:, i, :] = self.scaler.inverse_transform(data[:, i, :])
-
-        elif data.ndim == 2:
-            # FIXME 아마도 어떤 column에 scaler를 적용해야하는지 몰라서 에러생길듯
-            data = self.scaler.inverse_transform(data)
-
-        else:
-            raise ValueError("data shape should be 2d or 3d!")
-
+        assert data.ndim == 3, "data shape 3d is only supported now!"
+        for i in range(data.shape[1]):
+            data[:, i, :] = self.scaler.inverse_transform(data[:, i, :])
         return data
 
     def recover_TWH(self, data):

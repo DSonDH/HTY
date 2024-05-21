@@ -10,7 +10,7 @@ from pathlib import Path
 from omegaconf import DictConfig, OmegaConf
 from data.recorded_dates import when_NM_replace_AIpred
 from utils import get_singleColName_from_multiCol
-from utils_infer import pipeline_test_kfoldCV
+from utils_infer import pipeline_test_kfoldCV_ML
 from utils_preprocess import prepare_X_y_meta
 from utils_metrics import calculate_metrics_regression
 
@@ -91,7 +91,7 @@ def reproduce_using_prediction_readingLog(cfg: Union[DictConfig, OmegaConf]) -> 
                 # data load
                 X_obs, y_obs, cv, meta = prepare_X_y_meta(cfg)
 
-                obs_infer_allCV, X_obs_one_feature_predict = pipeline_test_kfoldCV(
+                obs_infer_allCV, X_obs_one_feature_predict = pipeline_test_kfoldCV_ML(
                     cfg, X_obs, y_obs, meta, cv, trainedModel=model_predict
                 )
 
@@ -321,7 +321,7 @@ def reproduce_using_prediction_readingLog(cfg: Union[DictConfig, OmegaConf]) -> 
             y_replace=step4_gt_shifted,
         )
 
-        obs_infer_step4, _ = pipeline_test_kfoldCV(
+        obs_infer_step4, _ = pipeline_test_kfoldCV_ML(
             cfg, X_edit, y_edit, meta, cv, trainedModel=model_reproduce
         )
 
