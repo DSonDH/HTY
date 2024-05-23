@@ -49,68 +49,6 @@ class Dataset_HTY_pred(Dataset):
     def __init__(): ...
 
 
-def data_provider(
-    cfg: OmegaConf,
-    data_df: pd.DataFrame,
-    trValTe_idx: list,
-    flag: str = None,
-    scaler_from_tr: object = None,
-):
-    """input: cfg, data_df, train_idx, valid_idx, test_idx
-    -> return dataset, data_loader"""
-    assert flag is not None, "flag should be set! [train, val, test, pred]"
-
-    if flag == "train":
-        data_set = Dataset_HTY_trValTe(cfg, data_df, trValTe_idx, flag)
-        weight_for_sampler = data_set.get_class_weight()
-        sampler = WeightedRandomSampler(
-            weight_for_sampler, len(weight_for_sampler), replacement=True
-        )
-        data_loader = DataLoader(
-            data_set,
-            sampler=sampler,
-            # 두번째 인자만큼 sampling을 해서 뽑힌 아이의 index를반환.
-            batch_size=cfg.batch_size,
-            # shuffle=True,  # 위에 sampler가 알아서 shuffle 해줌.
-            drop_last=True,
-            persistent_workers=True,  # 켜놔야 좀더 빠름
-            pin_memory=True,  # 켜놔야 좀더 빠름
-            num_workers=cfg.num_workers,
-        )
-
-    elif flag == "val":
-        data_set = Dataset_HTY_trValTe(
-            cfg, data_df, trValTe_idx, flag, scaler_from_tr=scaler_from_tr
-        )
-        data_loader = DataLoader(
-            data_set,
-            sampler=None,
-            batch_size=cfg.batch_size,
-            drop_last=True,
-            persistent_workers=True,
-            pin_memory=True,
-            num_workers=cfg.num_workers,
-        )
-
-    elif flag == "test":
-        data_set = Dataset_HTY_trValTe(
-            cfg, data_df, trValTe_idx, flag, scaler_from_tr=scaler_from_tr
-        )
-        data_loader = DataLoader(
-            data_set,
-            sampler=None,
-            batch_size=cfg.batch_size,
-            drop_last=False,
-            persistent_workers=True,
-            pin_memory=True,
-            num_workers=cfg.num_workers,
-        )
-    else:
-        data_set = None  # FIXME
-
-    return data_set, data_loader
-
-
 class Dataset_HTY_trValTe(Dataset):
     """Dataset object class optimized for HTY project deep learning task!"""
 
@@ -167,6 +105,20 @@ class Dataset_HTY_trValTe(Dataset):
         X_obs_3d = X_obs_3d[:, ::-1, :]  # 이거 뒤집어줘야 시간순서 맞음!!
         cols_3d = list(xarray._indexes["variable"].to_pandas_index())
         X_obs_3d = X_obs_3d.squeeze()
+        
+        self.time_indices_final = X_obs_2d.index
+
+        # if flag == "test":
+        #     # 원본과 같은지 time index 뭔가 이상하게 처리된거같은데 확인 필요!!!
+        #     df_merged = joblib.load(cfg.processed_obs_Xy_path)["data"]
+        #     df_merged["residual"] = df_merged["TWH"] - df_merged["predTide"]
+        #     df_GT = df_merged.loc[self.time_indices_final, "residual"]
+        #     df_GT_final = df_GT.shift(periods= -1, freq="60T")
+            
+        #     y_dummy = np.zeros([len(self.time_indices_final), 18])
+        #     y_dummy[..., 17] = self.y["residual_future01"].values
+        #     y_recovered = self.inverse_transform(y_dummy)[..., 17]
+        #     y_df_recovered = pd.DataFrame(y_recovered, index=self.time_indices_final)
 
         if isinstance(self.x, pd.DataFrame):
             self.cols_3d = cols_3d
@@ -249,7 +201,7 @@ class Dataset_HTY_trValTe(Dataset):
             class_weight[mask] = self.cfg.give_weight_by.weight
 
         elif self.cfg.give_weight_by.weight_style == "noWeight":
-            pass
+            pass       
 
         return class_weight
 
@@ -356,15 +308,85 @@ class Dataset_HTY_trValTe(Dataset):
         return len(self.x)
 
     def inverse_transform(self, data: torch.Tensor):
-        data = data.cpu().detach().numpy()
-        assert data.ndim == 3, "data shape 3d is only supported now!"
-        for i in range(data.shape[1]):
-            data[:, i, :] = self.scaler.inverse_transform(data[:, i, :])
-        return data
+        if isinstance(data, torch.Tensor):
+            data = data.cpu().detach().numpy()
+        elif isinstance(data, np.ndarray) or isinstance(data, pd.DataFrame):
+            pass
+        else:
+            raise ValueError("data should be torch.Tensor or np.ndarray!")
+
+        if data.ndim == 3:
+            for i in range(data.shape[1]):
+                data[:, i, :] = self.scaler.inverse_transform(data[:, i, :])
+            return data
+        else:
+            return self.scaler.inverse_transform(data)
 
     def recover_TWH(self, data):
         """TWH 원본 값으로 되돌리는 함수"""
         return self.inverse_transform(data) + self.TWH_future
+
+
+def data_provider(
+    cfg: OmegaConf,
+    data_df: pd.DataFrame,
+    trValTe_idx: list,
+    flag: str = None,
+    scaler_from_tr: object = None,
+):
+    """input: cfg, data_df, train_idx, valid_idx, test_idx
+    -> return dataset, data_loader"""
+    assert flag is not None, "flag should be set! [train, val, test, pred]"
+
+    if flag == "train":
+        data_set = Dataset_HTY_trValTe(cfg, data_df, trValTe_idx, flag)
+        weight_for_sampler = data_set.get_class_weight()
+        sampler = WeightedRandomSampler(
+            weight_for_sampler, len(weight_for_sampler), replacement=True
+        )
+        data_loader = DataLoader(
+            data_set,
+            sampler=sampler,
+            # 두번째 인자만큼 sampling을 해서 뽑힌 아이의 index를반환.
+            batch_size=cfg.batch_size,
+            # shuffle=True,  # 위에 sampler가 알아서 shuffle 해줌.
+            drop_last=True,
+            persistent_workers=True,  # 켜놔야 좀더 빠름
+            pin_memory=True,  # 켜놔야 좀더 빠름
+            num_workers=cfg.num_workers,
+        )
+
+    elif flag == "val":
+        data_set = Dataset_HTY_trValTe(
+            cfg, data_df, trValTe_idx, flag, scaler_from_tr=scaler_from_tr
+        )
+        data_loader = DataLoader(
+            data_set,
+            sampler=None,
+            batch_size=cfg.batch_size,
+            drop_last=True,
+            persistent_workers=True,
+            pin_memory=True,
+            num_workers=cfg.num_workers,
+        )
+
+    elif flag == "test":
+        data_set = Dataset_HTY_trValTe(
+            cfg, data_df, trValTe_idx, flag, scaler_from_tr=scaler_from_tr
+        )
+        data_loader = DataLoader(
+            data_set,
+            sampler=None,
+            batch_size=cfg.batch_size,
+            drop_last=False,
+            persistent_workers=True,
+            pin_memory=True,
+            num_workers=cfg.num_workers,
+        )
+    else:
+        data_set = None  # FIXME
+
+    return data_set, data_loader
 
 
 def prepare_X_meta(cfg: OmegaConf, X: pd.DataFrame) -> tuple:

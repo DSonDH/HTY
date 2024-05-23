@@ -8,21 +8,21 @@ tuning_params: {
 
 # hyper-parameters for singlerun
 default_params:
-  lr: 0.001 # optimizer learning rate
+  lr: 0.0003 # optimizer learning rate
 
 fixed_params:
   # PatchTST
   fc_dropout: 0.05 # fully connected dropout
   head_dropout: 0.0 # head dropout
-  patch_len: 4 #FIXME: patch length
-  stride: 2 #FIXME: stride
+  patch_len: 4 # patch length FIXME:
+  stride: 2 # stride FIXME: 
   padding_patch: end # None: None; end: padding on the end
   revin: 1 # RevIN; True 1 False 0 
-  affine: 0 # RevIN-affine; True 1 False 0
+  affine: 1 # RevIN-affine; True 1 False 0 FIXME:
   subtract_last: 0 # 0: subtract mean; 1: subtract last
-  decomposition: 0 # decomposition; True 1 False 0
-  kernel_size: 25 #TODO: 이건 뭐하는건고? decomposition-kernel
-  individual: 1 # individual head; True 1 False 0
+  decomposition: 1 # decomposition; True 1 False 0 FIXME:
+  kernel_size: 5 # FIXME: decomposition-kernel (for moving average for long-term trend extraction)
+  individual: 1 # individual head; True 1 False 0 TODO:
 
   # params for DLinear
   # individual: false # DLinear: a linear layer for each variate(channel) individually'
@@ -33,15 +33,17 @@ fixed_params:
   # 1: value embedding + temporal embedding + positional embedding
   # 2: value embedding + temporal embedding
   # 3: value embedding + positional embedding 4: value embedding
-  enc_in: 18 # encoder input size # DLinear with --individual, use this hyperparameter as the number of channels
+  enc_in: 18 # encoder input size : main함수에서 station마다 다르게 자동설정하긴 함
+  # DLinear with --individual, use this hyperparameter as the number of channels
+
   # dec_in: 18 # decoder input size
   # c_out: 1 # output size
-  d_model: 512 # dimension of model
-  n_heads: 8 # num of heads
-  e_layers: 2 # num of encoder layers
+  d_model: 128 # FIXME: dimension of model, 512, default: 128 or 16
+  n_heads: 8 # FIXME: num of heads, default: 16, 작은 dataset은 4정도로 줄이기도 함
+  e_layers: 3 # FIXME: num of encoder layers, default: 3
   d_layers: 1 # num of decoder layers
-  d_ff: 2048 # dimension of fcn
-  moving_avg: 25 # window size of moving average
+  d_ff: 256 # FIXME: dimension of fcn, default: 256 or 128
+  # moving_avg: 25 # window size of moving average 이거 안쓰는 것 같아서 일단 없앰
   factor: 1 # attn factor
   distil: true # whether to use distilling in encoder, using this argument means not using distilling',
   dropout: 0.05 # dropout

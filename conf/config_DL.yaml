@@ -1,16 +1,16 @@
-exp_name: predict_end2end_DL_patchTST_smallPatch_removeit  # FIXME: predict / reproduce / 
+exp_name: predict_end2end_DL_patchTST_visualize_removeit  # FIXME: predict / reproduce / 
 # exp_name: predict_weightThresh30_removeit  # predict / reproduce / 
 # exp_name: step4_weightThresh30_removeit  # predict / reproduce / 
 
 # GPU
 use_gpu: true # use gpu
-gpu_index: 5 #FIXME:
+gpu_index: 1 #FIXME:
 use_multi_gpu: false # use multiple gpus
 devices: 0 # device ids of multile gpus
 random_seed: 2024
 
 # frequently changing parameters
-on_debug: true  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
+on_debug: false  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
 stations: [Incheon, Tongyeong, Janghang, ]  # FIXME:
 models: [patchtst] #FIXME: [lgb, patchtst]
 test_with_GT: true
@@ -68,7 +68,7 @@ meta_types: [typhoon, datetime]  # site는 TWH - column 방향 stack에선 의�
 # weight_by_... 는 전처리에서 수행하지 않고 step2_kfoldCV에서 수행하기로 함
 give_weight_by:
   # default_dist: -100
-  weight_style: function # function, constant, noWeight
+  weight_style: function # FIXME: function, constant, noWeight
   thresh_dict: {ap: 995, ws: 15, wh: 4, wp: 999, residual: 30, riverHeight: 3.5}
   thresh_NMresidual_dict: {ap: 0.9, ws: 2, wh: 0.17}
   weight: 20 # 30  FIXME
@@ -78,7 +78,7 @@ give_weight_by:
 # deep learning augmentation setting
 batch_size: 128 # 256  # 2048 for obs only
 num_workers: 10
-train_epochs: 100
+train_epochs: 2  # TODO:FIXME:
 print_per_iter: 50 # TODO 이것도 나중에 적당한 값으로 ...
 valid_score_early_break_N_epoch: 10
 early_stop_rounds: 10  # ml에 적용안됨.
@@ -87,7 +87,7 @@ earlyStopVerbose: false
 use_amp: true # automatic mixed precision training.
 lrAdjOpt: 1 # learning rate adjust two option (1st: ratio, 2nd: designated value)
 loss_fn: mse # cross_entropy
-optimizer: Adam # Adam, AdamW, SGD
+optimizer: Adam # Adam, AdamW, SGD(비추)
 pct_start: 0.3 # pct_start  # TODO: 이게 뭐하는건지는 아직 이해못함. 아직 안씀
 
 # tuning related settings

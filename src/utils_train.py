@@ -244,7 +244,7 @@ def pipeline_DL_kfoldCV(
             elif earlyStopChecker_by_loss.early_stop:
                 print("\n\n!!! Early stopping \n\n")
                 break
-
+            
             custom_learning_rate(model_optim, epoch + 1, cfg.lrAdjOpt, hparams)
             # edited_params.lr는 안바뀜. 현재 학습도는 optimizer의 값만 바뀜.
 
@@ -288,18 +288,42 @@ def pipeline_DL_kfoldCV(
         print(f"\n--------start evaluation of cv {cv_idx}--------")
         model = best_model  # best모델로 평가해야지, 마지막 모델로 하면 엉터리 결과임 !!
         infer_test, y_te = get_evaluation_results_with_y(cfg, model, dataloader_te)
-
         infer_test = dataset_tr.inverse_transform(infer_test)
 
         # selec feature of interest
-        col_select_idx = cols_3d.index(cfg.infer_feature)
         y_te_dummy = torch.zeros(infer_test.shape)
+        col_select_idx = cols_3d.index(cfg.infer_feature)
         y_te_dummy[..., col_select_idx] = y_te
         y_te = dataset_tr.inverse_transform(y_te_dummy)[..., col_select_idx]
         infer_test = infer_test[..., col_select_idx]
 
-        metrics_test = calculate_metrics_regression(y_te, infer_test)
+        # testset 말고도 train, val set도 label이 오염된게 없는지 확인해야함
+        # 아직 원인은 못찾음...
+        # TODO:FIXME: y_te 나중시간대가 바뀐거 같은데, 다른부분도 그런지, 왜 바뀐건지 모르겠음
+        df_origin = joblib.load(cfg.processed_obs_Xy_path)["data"]
+        df_origin["residual"] = df_origin["TWH"] - df_origin["predTide"]
+        df_GT = df_origin.loc[dataset_te.time_indices_final, "residual"]
+        df_GT_final = df_GT.shift(periods= -1, freq="60T")
+        
 
+        
+        y_te_debug = pd.DataFrame(y_te, index = dataset_te.time_indices_final)
+        print(df_origin.columns)
+        
+        # FIXME: test set 원본을 건드리는 뭔가가 있나 ... ??
+        count = 0
+        for i in range(len(df_GT_final)):
+            if np.abs(np.abs(y_te_debug.iloc[i, 0]) - np.abs(df_GT_final.iloc[i])) > 1:
+                # print(i)
+                print(f"idx: {df_GT_final.index[i]}, {y_te_debug.iloc[i, 0]}, {df_GT_final.iloc[i]}")
+                count += 1
+        print(count)
+
+        
+
+
+
+        metrics_test = calculate_metrics_regression(y_te, infer_test)
         y_te = pd.DataFrame(
             y_te,
             columns=[f"{cfg.infer_feature}_future{i}" for i in cfg.infer_hour_decoded],
@@ -325,6 +349,24 @@ def pipeline_DL_kfoldCV(
     print(scores_dict, "\n")
 
     torch.cuda.empty_cache()
+
+    # ==========================================================================
+    # do visualize some time series results TODO: rescale 이상하게 된거 없는지 확인
+    # TODO: select some specified timepoints of test set : #TODO: 작년에 쓰던 기간 없나?
+    obs_pred_allCV.index = dataloader_te.dataset.time_indices_final
+    
+    time_idx = obs_pred_allCV.index[0]
+
+    obs = obs_pred_allCV.filter(like="obs").loc[time_idx]
+    infer = obs_pred_allCV.filter(like="infer").loc[time_idx]
+
+    # visualize the specified timepoints
+    from utils_visualize import draw_time_series_data_and_save
+    x_name = [f"{i}h" for i in range(1,25)]
+    draw_time_series_data_and_save(
+        data1=obs, data2=infer, x=x_name, label_name1="obs", label_name2="pred",
+    )
+
     return scores_dict, obs_pred_allCV, best_model
 
 

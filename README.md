@@ -49,26 +49,26 @@ step 3. get final performance or visualize results
   * 예측조위 tide_pred -> tidePred
 
 ## TODOs
-  0. FIXME: refactoring 완성하기
-    * optimizer : Adam, AdamW, SGD 실험중
-    * patch size: patch_len, stride 4배 줄여서 실험중
-    * residual 기반 weight 줄이지않기 : 그래도 성능은 고만고만한듯. 직접 가시화 해봐야 알겠지만
-    * TODO: self.args.lradj == 'TST'(one-cycle learning rate adjustment)
-    * TODO: visual()함수로 testset 주요 기간 가시화하는 코드 작성하기
+  * optimizer : Adam, AdamW 실험 -> 별반 차이 없음, SGD는 느려서 안쓰는게 좋은듯
+  * patch size: patch_len, stride 4배 줄여서 실험 -> 별반 차이 없음
+  * kernel_size: decomposition에서만 쓰는 것 같은데 decomposition == 0인 상태에서 무의미한게 맞음
+  * decomposition 써보기: 
+  * TODO: self.args.lradj == 'TST'(one-cycle learning rate adjustment)
+  * TODO: visual()함수로 testset 주요 기간 가시화하는 코드 작성하기
 
-    * recover_TWH (TWH로 복원하는 함수)를 구현해서 residual이 아니라 TWH입장에서 성능매기도록 해야겠네 ... 이거는 test단계에서 사용하면 되려나 ? 아니면
-    analysis 스크립트에서 호출하도록 해야하나? 
+  * recover_TWH (TWH로 복원하는 함수)를 구현해서 residual이 아니라 TWH입장에서 성능매기도록 해야겠네 ... 이거는 test단계에서 사용하면 되려나 ? 아니면
+  analysis 스크립트에서 호출하도록 해야하나? 
 
-    * 그 외 할일들
-    - self-supervised learing 구현하기
-    - infer (predict) 함수 구현하기
-    - 결측치 있어도 다른 feature의 hidden feature가 대신해주는 코드 완성하기
+  * 그 외 할일들
+  - self-supervised learing 구현하기
+  - infer (predict) 함수 구현하기
+  - 결측치 있어도 다른 feature의 hidden feature가 대신해주는 코드 완성하기
 
-    * dataset size 관련 논문 조사
-      Are_Transformers_Effective_for_Time_Series_Forecasting, Ailing Zeng et al.에서 한 실험에 따르면, 데이터셋 규모가 작아으면 성능이 더 좋은 경우도 있다고 함! 무작정 데이터가 많을수록 좋은거는 아닌 듯 함.  
-  
-    * 성능이 낮다 낫다는 말 금기! better하가는건지 low하단건지 모르겠음. low해서 better하다는건지 worse하다는건지도 모르니 매우 나쁜 표현임.
-    * 학습데이터 성능확인하는 것에 대한 고찰: 태풍 사례 분석할 때는 학습데이터도 끼고, 나머지 성능평가하는 기간은 2022년만 사용해야함!
+  * dataset size 관련 논문 조사
+    Are_Transformers_Effective_for_Time_Series_Forecasting, Ailing Zeng et al.에서 한 실험에 따르면, 데이터셋 규모가 작아으면 성능이 더 좋은 경우도 있다고 함! 무작정 데이터가 많을수록 좋은거는 아닌 듯 함.  
+
+  * 성능이 낮다 낫다는 말 금기! better하가는건지 low하단건지 모르겠음. low해서 better하다는건지 worse하다는건지도 모르니 매우 나쁜 표현임.
+  * 학습데이터 성능확인하는 것에 대한 고찰: 태풍 사례 분석할 때는 학습데이터도 끼고, 나머지 성능평가하는 기간은 2022년만 사용해야함!
 
   1. 전처리 방안 수정 : 수치모델로 대체하는 qc에 의한 성능 변화 관찰
     - 추가 데이터 : 수온도 팽창관련해서 수위에 영향을 주고, 선행연구들도 있는데 왜 안쓸까?

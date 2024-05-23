@@ -439,7 +439,7 @@ def draw_time_series_data_as_twinX_and_save(
     plt.suptitle(suptitle, fontsize=suptitle_size)
     plt.tight_layout()
 
-    # TODO: save도 따로 함수로 만들까 .. 저장할 개체, 저장 경로, dpi등 조절할게 나름 있는데
+    # TODO save도 따로 함수로 만들까 .. 저장할 개체, 저장 경로, dpi등 조절할게 나름 있는데
     plt.savefig(save_path, dpi=dpi)
     plt.close()
 
@@ -1702,7 +1702,7 @@ def draw_time_series_input_and_save(
 
     plt.tight_layout()
 
-    # TODO: save도 따로 함수로 만들까 .. 저장할 개체, 저장 경로, dpi등 조절할게 나름 있는데
+    # TODO save도 따로 함수로 만들까 .. 저장할 개체, 저장 경로, dpi등 조절할게 나름 있는데
     plt.savefig(save_path, dpi=dpi)
     plt.close()
 
@@ -1836,7 +1836,7 @@ def draw_time_series_data_and_save(
     plt.title(title, fontsize=suptitle_size)
     plt.tight_layout()
 
-    # TODO: save도 따로 함수로 만들까 .. 저장할 개체, 저장 경로, dpi등 조절할게 나름 있는데
+    # TODO save도 따로 함수로 만들까 .. 저장할 개체, 저장 경로, dpi등 조절할게 나름 있는데
     plt.savefig(save_path, dpi=dpi)
     plt.close()
 
@@ -1874,7 +1874,7 @@ def draw_ourlier_check_time_series_input_and_save(
 
     plt.tight_layout()
 
-    # TODO: save도 따로 함수로 만들까 .. 저장할 개체, 저장 경로, dpi등 조절할게 나름 있는데
+    # TODO save도 따로 함수로 만들까 .. 저장할 개체, 저장 경로, dpi등 조절할게 나름 있는데
     plt.savefig(save_path, dpi=dpi)
     plt.close()
 
