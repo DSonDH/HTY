@@ -105,20 +105,19 @@ class Dataset_HTY_trValTe(Dataset):
         X_obs_3d = X_obs_3d[:, ::-1, :]  # 이거 뒤집어줘야 시간순서 맞음!!
         cols_3d = list(xarray._indexes["variable"].to_pandas_index())
         X_obs_3d = X_obs_3d.squeeze()
-        
+
         self.time_indices_final = X_obs_2d.index
 
-        # if flag == "test":
-        #     # 원본과 같은지 time index 뭔가 이상하게 처리된거같은데 확인 필요!!!
-        #     df_merged = joblib.load(cfg.processed_obs_Xy_path)["data"]
-        #     df_merged["residual"] = df_merged["TWH"] - df_merged["predTide"]
-        #     df_GT = df_merged.loc[self.time_indices_final, "residual"]
-        #     df_GT_final = df_GT.shift(periods= -1, freq="60T")
-            
-        #     y_dummy = np.zeros([len(self.time_indices_final), 18])
-        #     y_dummy[..., 17] = self.y["residual_future01"].values
-        #     y_recovered = self.inverse_transform(y_dummy)[..., 17]
-        #     y_df_recovered = pd.DataFrame(y_recovered, index=self.time_indices_final)
+        # 원본과 같은지 time index 뭔가 이상하게 처리된거같은데 확인 필요!!!
+        df_merged = joblib.load(cfg.processed_obs_Xy_path)["data"]
+        df_merged["residual"] = df_merged["TWH"] - df_merged["predTide"]
+        df_GT = df_merged.loc[self.time_indices_final, "residual"]
+        df_GT_final = df_GT.shift(periods=-1, freq="60T")
+
+        y_dummy = np.zeros([len(self.time_indices_final), 18])
+        y_dummy[..., 17] = self.y["residual_future01"].values
+        y_recovered = self.inverse_transform(y_dummy)[..., 17]
+        y_df_recovered = pd.DataFrame(y_recovered, index=self.time_indices_final)
 
         if isinstance(self.x, pd.DataFrame):
             self.cols_3d = cols_3d
@@ -126,8 +125,24 @@ class Dataset_HTY_trValTe(Dataset):
             # self.columns_xlag = self.x.columns
             # self.x = self.x.values.astype(np.float32)
         if isinstance(self.y, pd.DataFrame):
+            if self.flag == "test":  # 2319, 2321
+                self.y.iloc[2319, :].values  # 0.371529
+                self.y.values.astype(np.float32)[2319, :]  # 0.33872536
+
             self.columns_ylag = self.y.columns
             self.y = self.y.values.astype(np.float32)
+
+        count = 0
+        for i in range(len(self.x)):
+            if df_GT_final.index[i] not in y_df_recovered.index:
+                continue
+            val1 = y_df_recovered.loc[df_GT_final.index[i]].values[0]
+            val2 = df_GT_final.loc[df_GT_final.index[i]]
+            if np.abs(np.abs(val1 - val2)) > 0.1:
+                # print(i)
+                print(i, (f"idx: {df_GT_final.index[i]}, {val1}," + f" {val2}"))
+                count += 1
+        print(count)
 
     def __check_outlier_by_residual(self):
         df = self.df
@@ -201,7 +216,7 @@ class Dataset_HTY_trValTe(Dataset):
             class_weight[mask] = self.cfg.give_weight_by.weight
 
         elif self.cfg.give_weight_by.weight_style == "noWeight":
-            pass       
+            pass
 
         return class_weight
 
