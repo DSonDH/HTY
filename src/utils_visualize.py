@@ -1,4 +1,5 @@
 from typing import List, Union
+import sys
 import joblib
 import pandas as pd
 import numpy as np
@@ -7,6 +8,8 @@ import matplotlib.font_manager
 import folium
 import asyncio
 
+sys.path.append("/home/sdh/HTY")
+from data.recorded_dates import TYPHOON
 from omegaconf import OmegaConf
 from utils_metrics import calculate_metrics_regression
 from utils import is_df_column_sorted_in_timeOrder
@@ -24,6 +27,36 @@ fe = matplotlib.font_manager.FontEntry(
 matplotlib.font_manager.fontManager.ttflist.insert(0, fe)
 plt.rcParams["axes.unicode_minus"] = False
 plt.rcParams["font.family"] = FONT_NAME
+
+
+def draw_typhoon_plot(cfg: OmegaConf, obs_pred_allCV: pd.DataFrame):
+    from utils_visualize import draw_time_series_data_and_save
+
+    x_name = [f"{i}h" for i in range(1, 25)]
+    periods = TYPHOON
+
+    for period in periods:
+        date_range = pd.date_range(start=period[0], end=period[1], freq="H")
+        itsct = obs_pred_allCV.index.intersection(date_range)
+
+        if itsct is not None:
+            for time_idx in itsct:
+                obs = obs_pred_allCV.filter(like="obs").loc[time_idx]
+                infer = obs_pred_allCV.filter(like="infer").loc[time_idx]
+
+                save_path = f"./results/{cfg.exp_name}"
+                if not os.path.exists(save_path):
+                    os.makedirs(save_path)
+
+                # visualize the specified timepoints
+                draw_time_series_data_and_save(
+                    data1=obs,
+                    data2=infer,
+                    x=x_name,
+                    label_name1="obs",
+                    label_name2="pred",
+                    save_path=f"{save_path}/time_series_TYPHOON_{time_idx}.png",
+                )
 
 
 def draw_tr_val_curve(cfg: OmegaConf, record: dict) -> None:

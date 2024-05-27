@@ -108,41 +108,14 @@ class Dataset_HTY_trValTe(Dataset):
 
         self.time_indices_final = X_obs_2d.index
 
-        # 원본과 같은지 time index 뭔가 이상하게 처리된거같은데 확인 필요!!!
-        df_merged = joblib.load(cfg.processed_obs_Xy_path)["data"]
-        df_merged["residual"] = df_merged["TWH"] - df_merged["predTide"]
-        df_GT = df_merged.loc[self.time_indices_final, "residual"]
-        df_GT_final = df_GT.shift(periods=-1, freq="60T")
-
-        y_dummy = np.zeros([len(self.time_indices_final), 18])
-        y_dummy[..., 17] = self.y["residual_future01"].values
-        y_recovered = self.inverse_transform(y_dummy)[..., 17]
-        y_df_recovered = pd.DataFrame(y_recovered, index=self.time_indices_final)
-
         if isinstance(self.x, pd.DataFrame):
             self.cols_3d = cols_3d
             self.x = X_obs_3d.astype(np.float32)
             # self.columns_xlag = self.x.columns
             # self.x = self.x.values.astype(np.float32)
         if isinstance(self.y, pd.DataFrame):
-            if self.flag == "test":  # 2319, 2321
-                self.y.iloc[2319, :].values  # 0.371529
-                self.y.values.astype(np.float32)[2319, :]  # 0.33872536
-
             self.columns_ylag = self.y.columns
             self.y = self.y.values.astype(np.float32)
-
-        count = 0
-        for i in range(len(self.x)):
-            if df_GT_final.index[i] not in y_df_recovered.index:
-                continue
-            val1 = y_df_recovered.loc[df_GT_final.index[i]].values[0]
-            val2 = df_GT_final.loc[df_GT_final.index[i]]
-            if np.abs(np.abs(val1 - val2)) > 0.1:
-                # print(i)
-                print(i, (f"idx: {df_GT_final.index[i]}, {val1}," + f" {val2}"))
-                count += 1
-        print(count)
 
     def __check_outlier_by_residual(self):
         df = self.df
@@ -392,8 +365,8 @@ def data_provider(
         data_loader = DataLoader(
             data_set,
             sampler=None,
-            batch_size=cfg.batch_size,
-            drop_last=False,
+            batch_size=1,
+            drop_last=False,  # batch_size가 2이상인데 drop_last false아니면 이상한 값이 나옴!
             persistent_workers=True,
             pin_memory=True,
             num_workers=cfg.num_workers,

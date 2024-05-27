@@ -89,6 +89,11 @@ step 3. get final performance or visualize results
   7. row wise하게 붙인거 + 가중치 잘못준거 가시화 -->
   <!-- 9. 추후 columns wise vs row wise version 성능 비교 -->
 
+  ### torch dataloader관련 주의사항 !!!
+    - batch_size가 2이상인데 drop_last false아니면 이상한 값이 나옴!
+    - 즉 batch_size가 2이상이면 무조건 drop_last true해야함 !!
+    - test / prediction 단계에서는 batch_size 1로 고정해서 모든 인자 테스트될 수 있도록 하는게 바람직함
+
   ### raw data 처리할때 테스트 할 항목 정리
     - nan을 빈칸으로? -로? ""로 ?
     - 특징별로 0이나 다른 값으로 채우는게 상식적일 수 있음 !

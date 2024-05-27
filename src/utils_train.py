@@ -33,7 +33,7 @@ from utils_metrics import (
     merge_scores_allCV,
     is_improved_score,
 )
-from utils_visualize import draw_tr_val_curve
+from utils_visualize import draw_tr_val_curve, draw_typhoon_plot
 
 
 def pipeline_DL_kfoldCV(
@@ -281,57 +281,6 @@ def pipeline_DL_kfoldCV(
                 }
                 return trashScore_dict, obs_pred_allCV, model
 
-            # testset 말고도 train, val set도 label이 오염된게 없는지 확인해야함
-            # 아직 원인은 못찾음...
-            # TODO:FIXME: y_te '일부가' 바뀜... 왜 바뀐건지 모르겠음
-            df_origin = joblib.load(cfg.processed_obs_Xy_path)["data"]
-            df_origin["residual"] = df_origin["TWH"] - df_origin["predTide"]
-            df_GT = df_origin.loc[dataset_val.time_indices_final, "residual"]
-            df_GT_final = df_GT.shift(periods=-1, freq="60T")
-            
-            y_val_debug = pd.DataFrame(y_val, index=dataset_val.time_indices_final)
-            # FIXME: test set 원본을 건드리는 뭔가가 있나 ... ??
-            count = 0
-            for i in range(len(df_GT_final)):
-                if df_GT_final.index[i] not in y_val_debug.index:
-                    continue
-                val1 = y_val_debug.loc[df_GT_final.index[i]].values[0]
-                val2 = df_GT_final.loc[df_GT_final.index[i]]
-                if np.abs(np.abs(val1) - np.abs(val2)) > 0.1:
-                    print(i, f"idx: {df_GT_final.index[i]}, {val1}, {val2}")
-                    count += 1
-            print(count)
-
-
-            # FIXME: removeit 어차피 GT 잘 뽑히는지 확인하려는 거니깐 지금 확인
-            with torch.no_grad():
-                idx = 0
-                y_concat = None
-                for batch_x_obs, batch_y, accessories in dataloader_te:
-                    if y_concat is None:
-                        output_cat_size = [dataset_te.y.shape[0], 24, 18]
-                        y_concat = torch.empty(  # B x T x 1
-                            output_cat_size[:-1], dtype=batch_y.dtype, device=batch_y.device
-                        )
-                    y_concat[idx * batch_y.shape[0] : (idx + 1) * batch_y.shape[0], :] = torch.Tensor(
-                        batch_y
-                    )
-                    idx += 1
-            
-            이거 아래 두 숫자는 같아야하는거 아닌가? 
-            진짜 dataloader가 이상한건가 ㅠㅠㅠ 씨발
-            y_concat[2319]
-            dataset_te.y[2319]
-
-
-
-
-
-
-
-
-
-
         if cfg.save_tr_val_curve:
             draw_tr_val_curve(cfg, record)
 
@@ -339,12 +288,6 @@ def pipeline_DL_kfoldCV(
         print(f"\n--------start evaluation of cv {cv_idx}--------")
         model = best_model  # best모델로 평가해야지, 마지막 모델로 하면 엉터리 결과임 !!
         infer_test, y_te = get_evaluation_results_with_y(cfg, model, dataloader_te)
-
-
-        # test index 2319번째 GT 값이 0.33872536인지 확인
-        y_te[2319]
-
-
         infer_test = dataset_tr.inverse_transform(infer_test)
 
         # selec feature of interest
@@ -353,41 +296,6 @@ def pipeline_DL_kfoldCV(
         y_te_dummy[..., col_select_idx] = y_te
         y_te = dataset_tr.inverse_transform(y_te_dummy)[..., col_select_idx]
         infer_test = infer_test[..., col_select_idx]
-
-        # testset 말고도 train, val set도 label이 오염된게 없는지 확인해야함
-        # 아직 원인은 못찾음...
-        # TODO:FIXME: y_te '일부가' 바뀜... 왜 바뀐건지 모르겠음
-        df_origin = joblib.load(cfg.processed_obs_Xy_path)["data"]
-        df_origin["residual"] = df_origin["TWH"] - df_origin["predTide"]
-        df_GT = df_origin.loc[dataset_te.time_indices_final, "residual"]
-        df_GT_final = df_GT.shift(periods=-1, freq="60T")
-
-        y_te_debug = pd.DataFrame(y_te, index=dataset_te.time_indices_final)
-        print(df_origin.columns)
-
-        # FIXME: test set 원본을 건드리는 뭔가가 있나 ... ??
-        count = 0
-        for i in range(len(df_GT_final)):
-            if df_GT_final.index[i] not in y_te_debug.index:
-                continue
-            val1 = y_te_debug.loc[df_GT_final.index[i]].values[0]
-            val2 = df_GT_final.loc[df_GT_final.index[i]]
-            if np.abs(np.abs(val1) - np.abs(val2)) > 0.1:
-                print(i, f"idx: {df_GT_final.index[i]}, {val1}, {val2}")
-                count += 1
-        print(count)
-        df_GT_final.loc["2022-04-23 04:00:00"]  # 원본
-        y_te_debug.loc["2022-04-23 04:00:00"][0]  # 값 이상함
-        
-        df_GT_final.loc["2022-04-23 05:00:00"]  # 원본
-        y_te_debug.loc["2022-04-23 05:00:00"][0]  # 값 안이상한 줄 알았는데 이상하네 ...
-
-        df_GT_final.loc["2022-04-23 06:00:00"]  # 원본
-        y_te_debug.loc["2022-04-23 06:00:00"][0]  # 값 이상함
-
-
-
-
         metrics_test = calculate_metrics_regression(y_te, infer_test)
         y_te = pd.DataFrame(
             y_te,
@@ -415,27 +323,10 @@ def pipeline_DL_kfoldCV(
 
     torch.cuda.empty_cache()
 
-    # ==========================================================================
-    # do visualize some time series results TODO: rescale 이상하게 된거 없는지 확인
-    # TODO: select some specified timepoints of test set : #TODO: 작년에 쓰던 기간 없나?
+    # do visualize some time series results
     obs_pred_allCV.index = dataloader_te.dataset.time_indices_final
-
-    time_idx = obs_pred_allCV.index[0]
-
-    obs = obs_pred_allCV.filter(like="obs").loc[time_idx]
-    infer = obs_pred_allCV.filter(like="infer").loc[time_idx]
-
-    # visualize the specified timepoints
-    from utils_visualize import draw_time_series_data_and_save
-
-    x_name = [f"{i}h" for i in range(1, 25)]
-    draw_time_series_data_and_save(
-        data1=obs,
-        data2=infer,
-        x=x_name,
-        label_name1="obs",
-        label_name2="pred",
-    )
+    if cfg.draw_typhoon_plot:
+        draw_typhoon_plot(obs_pred_allCV)
 
     return scores_dict, obs_pred_allCV, best_model
 
@@ -459,6 +350,8 @@ def get_evaluation_results_with_y(
         output_num_instances = cfg.debug_N_trial * dataLoader.batch_size
     else:
         output_num_instances = len(dataLoader.dataset)
+        if dataLoader.drop_last:
+            output_num_instances -= output_num_instances % dataLoader.batch_size
 
     output_concat = None
     y_concat = None
@@ -469,21 +362,19 @@ def get_evaluation_results_with_y(
             if cfg.on_debug and idx == cfg.debug_N_trial:
                 break
 
-            # TODO:FIXME:
-            # 이상한 인덱스
-
             pred = feedforward_one_batch(model, batch_x_obs)
             # iteration 마다 detach, cpu하는게 병목임.
             # pre-allocation으로 한번에 가져오자
             # (output크기가 크면 메모리 부족해서 다른 방안 마련해야 함)
             if output_concat is None:
-                output_cat_size = [  # B x T x C
+                output_cat_size = [
                     output_num_instances,
                     *list(pred.size()[1:]),
-                ]
+                ]  # B x T x C
                 output_concat = torch.empty(  # B x T x 1
                     output_cat_size, dtype=pred.dtype, device=pred.device
                 )
+
                 # FIXME output feature가 하나라는 가정
                 y_concat = torch.empty(  # B x T x 1
                     output_cat_size[:-1], dtype=pred.dtype, device=pred.device
