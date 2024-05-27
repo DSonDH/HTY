@@ -365,8 +365,8 @@ def data_provider(
         data_loader = DataLoader(
             data_set,
             sampler=None,
-            batch_size=1,
-            drop_last=False,  # batch_size가 2이상인데 drop_last false아니면 이상한 값이 나옴!
+            batch_size=cfg.batch_size,
+            drop_last=True,
             persistent_workers=True,
             pin_memory=True,
             num_workers=cfg.num_workers,

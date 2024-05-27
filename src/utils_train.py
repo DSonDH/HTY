@@ -211,7 +211,9 @@ def pipeline_DL_kfoldCV(
 
             # do validation
             print("... validating")
-            infer_val, y_val = get_evaluation_results_with_y(cfg, model, dataloader_val)
+            infer_val, y_val = get_evaluation_results_with_y(
+                cfg, model, dataloader_val, flag="val"
+            )
 
             if infer_val.isnan().any():
                 """모델이 nan 뱉자마자 cv1~3 종료, tuning trial 종료
@@ -305,7 +307,9 @@ def pipeline_DL_kfoldCV(
         # get 3fold cv test_score
         print(f"\n--------start evaluation of cv {cv_idx}--------")
         model = best_model  # best모델로 평가해야지, 마지막 모델로 하면 엉터리 결과임 !!
-        infer_test, y_te = get_evaluation_results_with_y(cfg, model, dataloader_te)
+        infer_test, y_te = get_evaluation_results_with_y(
+            cfg, model, dataloader_te, flag="test"
+        )
         infer_test = dataset_tr.inverse_transform(infer_test)
 
         # selec feature of interest
@@ -342,9 +346,11 @@ def pipeline_DL_kfoldCV(
     torch.cuda.empty_cache()
 
     # do visualize some time series results
-    obs_pred_allCV.index = dataloader_te.dataset.time_indices_final
     if cfg.draw_typhoon_plot:
-        draw_typhoon_plot(obs_pred_allCV)
+        obs_pred_allCV.index = dataloader_te.dataset.time_indices_final[
+            : len(obs_pred_allCV)
+        ]
+        draw_typhoon_plot(cfg, obs_pred_allCV)
 
     return scores_dict, obs_pred_allCV, best_model
 
@@ -360,16 +366,21 @@ def feedforward_one_batch(model: callable, batch_x: torch.tensor) -> List[torch.
 
 
 def get_evaluation_results_with_y(
-    cfg: OmegaConf, model: callable, dataLoader: callable
+    cfg: OmegaConf, model: callable, dataLoader: callable, flag: str = None
 ) -> torch.tensor:
+    assert flag == "val" or flag == "test", "flag should be val or test !"
 
     # number of total instances
     if cfg.on_debug:
         output_num_instances = cfg.debug_N_trial * dataLoader.batch_size
     else:
-        output_num_instances = len(dataLoader.dataset)
-        if dataLoader.drop_last:
-            output_num_instances -= output_num_instances % dataLoader.batch_size
+        if flag == "val":
+            output_num_instances = len(dataLoader) * dataLoader.batch_size
+        else:
+            if dataLoader.drop_last:
+                output_num_instances = len(dataLoader) * dataLoader.batch_size
+            else:
+                output_num_instances = len(dataLoader.dataset)
 
     output_concat = None
     y_concat = None

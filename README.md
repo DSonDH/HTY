@@ -55,10 +55,17 @@ step 3. get final performance or visualize results
     - kernel_size: decomposition에서만 쓰는 것 같은데 decomposition == 0인 상태에서 무의미한게 맞음
     - decomposition 써보기: 별 차이 없는듯
     - 실험중 : self.args.lradj == 'TST'(one-cycle learning rate adjustment)
+    
+    - output head를 univariate으로 예측하도록 하면 좀더 모델학습이 쉬워지려나?
+    - 지금은 many to many인데... output channel만 조정해도 될 것 같은데?
+    - output layer lstm 이나 더 깊은 DNN으로 하면 ?
+    
+    
+    - self-supervised learing 구현하기
+
   
   * 그 외 할일들
-  - self-supervised learing 구현하기
-  - infer (predict) 함수 구현하기
+  - 현업화: infer (predict) 함수 구현하기
   - 결측치 있어도 다른 feature의 hidden feature가 대신해주는 코드 완성하기
 
   * dataset size 관련 논문 조사

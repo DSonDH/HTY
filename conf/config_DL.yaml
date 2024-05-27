@@ -1,10 +1,10 @@
-exp_name: predict_end2end_DL_patchTST_oneCycleLR_removeit  # FIXME: predict / reproduce / 
+exp_name: predict_end2end_DL_patchTST_oneCycleLR  # FIXME: predict / reproduce / 
 # exp_name: predict_weightThresh30_removeit  # predict / reproduce / 
 # exp_name: step4_weightThresh30_removeit  # predict / reproduce / 
 
 # GPU
 use_gpu: true # use gpu
-gpu_index: 2 #FIXME:
+gpu_index: 1 #FIXME:
 use_multi_gpu: false # use multiple gpus
 devices: 0 # device ids of multile gpus
 random_seed: 2024
@@ -122,7 +122,7 @@ check_y_by_drawing: false
 check_feature_importance: false
 
 # drawing related options!
-draw_typhoon_plot: true
+draw_typhoon_plot: false
 draw_input: true
 draw_performance_eachTime_bargraph: true
 draw_performance_bargraph: false
