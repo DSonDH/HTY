@@ -1,10 +1,10 @@
-exp_name: predict_end2end_DL_patchTST_visualize_removeit  # FIXME: predict / reproduce / 
+exp_name: predict_end2end_DL_patchTST_oneCycleLR_removeit  # FIXME: predict / reproduce / 
 # exp_name: predict_weightThresh30_removeit  # predict / reproduce / 
 # exp_name: step4_weightThresh30_removeit  # predict / reproduce / 
 
 # GPU
 use_gpu: true # use gpu
-gpu_index: 1 #FIXME:
+gpu_index: 2 #FIXME:
 use_multi_gpu: false # use multiple gpus
 devices: 0 # device ids of multile gpus
 random_seed: 2024
@@ -76,7 +76,7 @@ give_weight_by:
 
 # -----------------------  deep learning setting
 # deep learning augmentation setting
-batch_size: 128 # 256  # 2048 for obs only
+batch_size: 256 # 256  # 2048 for obs only
 num_workers: 10
 train_epochs: 100
 print_per_iter: 50 # TODO 이것도 나중에 적당한 값으로 ...
@@ -88,7 +88,7 @@ use_amp: true # automatic mixed precision training.
 lrAdjOpt: 1 # learning rate adjust two option (1st: ratio, 2nd: designated value)
 loss_fn: mse # cross_entropy
 optimizer: Adam # Adam, AdamW, SGD(비추)
-pct_start: 0.3 # pct_start  # TODO: 이게 뭐하는건지는 아직 이해못함. 아직 안씀
+pct_start: 0.3 # pct_start; null or 0.3
 
 # tuning related settings
 is_deeplearning: true

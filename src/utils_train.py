@@ -9,6 +9,7 @@ import torch.nn as nn
 import torch.optim as optim
 import shutil
 
+from torch.optim import lr_scheduler
 from omegaconf import OmegaConf
 from lightgbm import log_evaluation
 from utils import (
@@ -119,6 +120,18 @@ def pipeline_DL_kfoldCV(
         if cfg.use_amp:
             amp_scaler = torch.cuda.amp.GradScaler()
 
+        if cfg.model_name == "patchtst":
+            assert (
+                cfg.pct_start is not None
+            ), "pct_start should be specified; default 0.3"
+            scheduler = lr_scheduler.OneCycleLR(
+                optimizer=model_optim,
+                steps_per_epoch=len(dataloader_tr),
+                pct_start=cfg.pct_start,
+                epochs=cfg.train_epochs,
+                max_lr=hparams["lr"],
+            )
+
         time_now = time.time()
         record = {
             "loss_tr": [],
@@ -133,7 +146,6 @@ def pipeline_DL_kfoldCV(
             train_losses = []
             model.train()
             epoch_time = time.time()
-
             print(f"********** start training an epoch of cv {cv_idx} **********")
             for iter_idx, (batch_x, batch_y, accessories) in enumerate(dataloader_tr):
                 if cfg.on_debug and iter_idx > cfg.debug_N_iter:
@@ -187,6 +199,11 @@ def pipeline_DL_kfoldCV(
                 else:
                     loss.backward()
                     model_optim.step()
+
+                if cfg.model_name == "patchtst":
+                    # 다른 모델과 달리, learining rate가 iteration마다 바뀜
+                    model_optim.param_groups[0]["lr"] = scheduler.get_last_lr()[0]
+                    scheduler.step()
                 model_optim.zero_grad()
 
             # when finished one epoch
@@ -245,8 +262,9 @@ def pipeline_DL_kfoldCV(
                 print("\n\n!!! Early stopping \n\n")
                 break
 
-            custom_learning_rate(model_optim, epoch + 1, cfg.lrAdjOpt, hparams)
-            # edited_params.lr는 안바뀜. 현재 학습도는 optimizer의 값만 바뀜.
+            if cfg.model_name != "patchtst":
+                custom_learning_rate(model_optim, epoch + 1, cfg.lrAdjOpt, hparams)
+                # edited_params.lr는 안바뀜. 현재 학습도는 optimizer의 값만 바뀜.
 
             """ 신규 추가 earlyStop : metric 기준
             early stop round 1회는 돌도록 보장 하되, 그 이후 성능 엉망이면 
@@ -693,7 +711,11 @@ def select_loss(loss_fn_name: str, class_weight: list):
 
 
 def custom_learning_rate(
-    optimizer: object, epoch: int, lrAdjOpt: int, model_params: dict
+    optimizer: object,
+    epoch: int,
+    lrAdjOpt: int,
+    model_params: dict,
+    scheduler: object,
 ) -> None:
     if lrAdjOpt == 1:
         lr_adjust = {epoch: model_params["lr"] * (0.95 ** (epoch // 1))}
@@ -708,6 +730,8 @@ def custom_learning_rate(
             40: 0.00001,
             70: 0.000001,
         }
+    elif lrAdjOpt == "patchtst":
+        lr_adjust = {epoch: scheduler.get_last_lr()[0]}
 
     if epoch in lr_adjust.keys():
         lr = lr_adjust[epoch]
