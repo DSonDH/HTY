@@ -51,6 +51,7 @@ class PatchTST_backbone(nn.Module):
         affine=True,
         subtract_last=False,
         verbose: bool = False,
+        abstract_nvars: str = None,
         **kwargs,
     ):
 
@@ -115,6 +116,7 @@ class PatchTST_backbone(nn.Module):
                 self.head_nf,
                 target_window,
                 head_dropout=head_dropout,
+                abstract_nvars=abstract_nvars,
             )
 
     def forward(self, z):  # z: [bs x nvars x seq_len]
@@ -148,11 +150,20 @@ class PatchTST_backbone(nn.Module):
 
 
 class Flatten_Head(nn.Module):
-    def __init__(self, individual, n_vars, nf, target_window, head_dropout=0):
+    def __init__(
+        self,
+        individual,
+        n_vars,
+        nf,
+        target_window,
+        head_dropout=0,
+        abstract_nvars: str = None,
+    ):
         super().__init__()
 
         self.individual = individual
         self.n_vars = n_vars
+        self.abstract_nvars = abstract_nvars
 
         if self.individual:
             self.linears = nn.ModuleList()
@@ -164,10 +175,23 @@ class Flatten_Head(nn.Module):
                 self.dropouts.append(nn.Dropout(head_dropout))
         else:
             self.flatten = nn.Flatten(start_dim=-2)
+
+            if abstract_nvars is not None:
+                if abstract_nvars == "lstm":
+                    self.abstract_nvars_layer = nn.LSTM(
+                        self.n_vars, 1, 1, batch_first=True
+                    )
+                elif abstract_nvars == "conv1d":
+                    # depth-wise conv가 되려면 group을 얼마로 설정해야하나?
+                    self.abstract_nvars_layer = nn.Conv1d(self.n_vars, 1, 1)
+                elif abstract_nvars == "linear":
+                    self.abstract_nvars_layer = nn.Linear(n_vars, 1)
+
             self.linear = nn.Linear(nf, target_window)
             self.dropout = nn.Dropout(head_dropout)
 
     def forward(self, x):  # x: [bs x nvars x d_model x patch_num]
+        # input feature랑 output feature가 같을 때 사용하는 코드
         if self.individual:
             x_out = []
             for i in range(self.n_vars):
@@ -177,7 +201,16 @@ class Flatten_Head(nn.Module):
                 x_out.append(z)
             x = torch.stack(x_out, dim=1)  # x: [bs x nvars x target_window]
         else:
-            x = self.flatten(x)
+            x = self.flatten(x)  # d_model * patch_num 로 뭉개짐
+
+            if self.abstract_nvars is not None:
+                x = x.permute(0, 2, 1)
+                if self.abstract_nvars == "lstm":
+                    x, _ = self.abstract_nvars_layer(x)
+                else:
+                    x = self.abstract_nvars_layer(x)
+                x = x.permute(0, 2, 1)
+
             x = self.linear(x)
             x = self.dropout(x)
         return x

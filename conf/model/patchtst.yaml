@@ -17,12 +17,14 @@ fixed_params:
   patch_len: 4 # patch length FIXME:
   stride: 2 # stride FIXME: 
   padding_patch: end # None: None; end: padding on the end
-  revin: 1 # RevIN; True 1 False 0 
-  affine: 1 # RevIN-affine; True 1 False 0 FIXME:
+  revin: 0 # RevIN; default: 1
+  affine: 0 # RevIN-affine; default: 0 FIXME:
+  abstract_nvars: lstm  # nvars feature를 하나로 합치기 위한 추가 레이어
+
   subtract_last: 0 # 0: subtract mean; 1: subtract last
-  decomposition: 1 # decomposition; True 1 False 0 FIXME:
+  decomposition: 0 # decomposition; , default: 0
   kernel_size: 5 # FIXME: decomposition-kernel (for moving average for long-term trend extraction)
-  individual: 1 # individual head; True 1 False 0 TODO:
+  individual: 0 # individual head; default: 0
 
   # params for DLinear
   # individual: false # DLinear: a linear layer for each variate(channel) individually'
@@ -38,14 +40,15 @@ fixed_params:
 
   # dec_in: 18 # decoder input size
   # c_out: 1 # output size
-  d_model: 128 # FIXME: dimension of model, 512, default: 128 or 16
-  n_heads: 8 # FIXME: num of heads, default: 16, 작은 dataset은 4정도로 줄이기도 함
+  d_model: 512 # FIXME: dimension of model, 512, default: 128 or 16
+  n_heads: 16 # FIXME: num of heads, default: 16, 작은 dataset은 4정도로 줄이기도 함
   e_layers: 3 # FIXME: num of encoder layers, default: 3
   d_layers: 1 # num of decoder layers
-  d_ff: 256 # FIXME: dimension of fcn, default: 256 or 128
+  d_ff: 2048 # FIXME: dimension of fcn, default: 2048 or 128
   # moving_avg: 25 # window size of moving average 이거 안쓰는 것 같아서 일단 없앰
-  factor: 1 # attn factor
-  distil: true # whether to use distilling in encoder, using this argument means not using distilling',
-  dropout: 0.05 # dropout
+  # factor: 1 # attn factor # Informer, VanillaTransformer에서 쓰는듯
+  # distil: true # whether to use distilling in encoder, using this argument means not using distilling', # Informer, VanillaTransformer에서 쓰는듯
+  dropout: 0. #FIXME: dropout, default: 0.05
   embed: timeF # time features encoding, options:[timeF, fixed, learned]
   activation: gelu # activation
+

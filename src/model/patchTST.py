@@ -30,6 +30,7 @@ class Model(nn.Module):
         pretrain_head: bool = False,
         head_type="flatten",
         verbose: bool = False,
+        abstract_nvars:str = None,
         **kwargs
     ):
 
@@ -60,6 +61,7 @@ class Model(nn.Module):
 
         decomposition = configs.decomposition
         kernel_size = configs.kernel_size
+        abstract_nvars = configs.abstract_nvars
 
         # model
         self.decomposition = decomposition
@@ -100,6 +102,7 @@ class Model(nn.Module):
                 affine=affine,
                 subtract_last=subtract_last,
                 verbose=verbose,
+                abstract_nvars=abstract_nvars,  # FIXME
                 **kwargs
             )
             self.model_res = PatchTST_backbone(
@@ -137,6 +140,7 @@ class Model(nn.Module):
                 affine=affine,
                 subtract_last=subtract_last,
                 verbose=verbose,
+                abstract_nvars=abstract_nvars,  # FIXME
                 **kwargs
             )
         else:
@@ -175,6 +179,7 @@ class Model(nn.Module):
                 affine=affine,
                 subtract_last=subtract_last,
                 verbose=verbose,
+                abstract_nvars=abstract_nvars,  # FIXME
                 **kwargs
             )
 
@@ -192,4 +197,5 @@ class Model(nn.Module):
             x = x.permute(0, 2, 1)  # x: [Batch, Channel, Input length]
             x = self.model(x)
             x = x.permute(0, 2, 1)  # x: [Batch, Input length, Channel]
+        
         return x

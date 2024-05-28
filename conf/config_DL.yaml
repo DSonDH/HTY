@@ -1,6 +1,4 @@
-exp_name: predict_end2end_DL_patchTST_oneCycleLR  # FIXME: predict / reproduce / 
-# exp_name: predict_weightThresh30_removeit  # predict / reproduce / 
-# exp_name: step4_weightThresh30_removeit  # predict / reproduce / 
+exp_name: predict_end2end_DL_patchTST_Many2One
 
 # GPU
 use_gpu: true # use gpu
@@ -19,7 +17,7 @@ n_trials: 5  # FIXME: 나중에 성능 좀 나온다 싶으면 올리기.
 # forecasting task setting
 infer_hours: [range(1_24_1)] # 0 / range(1_24_1)  # main에서 고치도록 함
 seq_len: 24 # input sequence length
-label_len: 12 # start token length #FIXME: 이게 무슨 파라미터지? seq_len과 pred_len의 공약수여야 하나?
+label_len: 12 # start token length # vanilla transformer에서 사용하는 파라미터
 pred_len: 24 # prediction sequence length
 is_regressor: true
 num_class: 1 
@@ -76,7 +74,7 @@ give_weight_by:
 
 # -----------------------  deep learning setting
 # deep learning augmentation setting
-batch_size: 256 # 256  # 2048 for obs only
+batch_size: 128 # 256  # 2048 for obs only
 num_workers: 10
 train_epochs: 100
 print_per_iter: 50 # TODO 이것도 나중에 적당한 값으로 ...

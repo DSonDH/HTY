@@ -73,6 +73,7 @@ def pipeline_DL_kfoldCV(
     scores_cv_list = []
     obs_pred_allCV = pd.DataFrame()
     cv = Custom_kfold_CV(cfg)
+
     for train_idx, valid_idx, test_idx in cv.split_kfold(indices=data_df.index):
         cv_idx += 1
 
@@ -139,6 +140,9 @@ def pipeline_DL_kfoldCV(
             "metric_tr": [],
             "metric_val": [],
         }
+        cols_3d = dataloader_tr.dataset.cols_3d
+        col_select_idx = cols_3d.index(cfg.infer_feature)
+
         for epoch in range(cfg.train_epochs):
             if cfg.on_debug and epoch >= cfg.debug_N_epoch:
                 break
@@ -150,18 +154,19 @@ def pipeline_DL_kfoldCV(
             for iter_idx, (batch_x, batch_y, accessories) in enumerate(dataloader_tr):
                 if cfg.on_debug and iter_idx > cfg.debug_N_iter:
                     break
-                cols_3d = dataloader_tr.dataset.cols_3d
 
                 # patchtst: output feature가 18개로 입력자료랑 똑같이 나옴!
                 # 이 중에서 내가 원하는 feature만 feedforward_one_batch에서 추출!
                 infer_train = feedforward_one_batch(model, batch_x)
 
                 # selec feature of interest
-                col_select_idx = cols_3d.index(cfg.infer_feature)
-                infer_train = infer_train[..., col_select_idx]
+                if hparams["abstract_nvars"] is None:  # many-to-many
+                    infer_train = infer_train[..., col_select_idx]
+                else:
+                    infer_train = infer_train[..., -1]
 
                 # training과정에서는 ML과 마찬가지로
-                # inverseTransformer를 적용하지 않은채 loss 계산함
+                # inverseTransformer를 적용하지 않은채 loss 계산함: 그러면 모델 학습이 이상하게 되려나 ?
                 if len(cfg.infer_hour_decoded) > 1:
                     loss = loss_fn(
                         infer_train.flatten(end_dim=1),
@@ -200,10 +205,10 @@ def pipeline_DL_kfoldCV(
                     loss.backward()
                     model_optim.step()
 
-                if cfg.model_name == "patchtst":
-                    # 다른 모델과 달리, learining rate가 iteration마다 바뀜
-                    model_optim.param_groups[0]["lr"] = scheduler.get_last_lr()[0]
-                    scheduler.step()
+                # if cfg.model_name == "patchtst":
+                #     # 다른 모델과 달리, learining rate가 iteration마다 바뀜
+                #     model_optim.param_groups[0]["lr"] = scheduler.get_last_lr()[0]
+                #     scheduler.step()
                 model_optim.zero_grad()
 
             # when finished one epoch
@@ -230,19 +235,20 @@ def pipeline_DL_kfoldCV(
                 return trashScore_dict, obs_pred_allCV, model
 
             # selec feature of interest
-            col_select_idx = cols_3d.index(cfg.infer_feature)
 
             # calc validation loss
+            if hparams["abstract_nvars"] is None:  # many-to-many
+                infer_val = infer_val[..., col_select_idx]
+            else:
+                infer_val = infer_val[..., -1]
+
             if len(cfg.infer_hour_decoded) > 1:
                 val_loss = loss_fn(
-                    infer_val[..., col_select_idx].flatten(end_dim=1),
-                    y_val.flatten().cuda(),
+                    infer_val.flatten(end_dim=1),
+                    y_val.view(-1).cuda(),
                 )
             else:
-                val_loss = loss_fn(
-                    infer_val.view(-1),
-                    torch.tensor(y_val).cuda().view(-1),
-                )
+                val_loss = loss_fn(infer_val, batch_y.cuda())
 
             print(f"Epoch: {epoch + 1} time: {time.time() - epoch_time:.1f}sec")
             print(
@@ -264,22 +270,31 @@ def pipeline_DL_kfoldCV(
                 print("\n\n!!! Early stopping \n\n")
                 break
 
-            if cfg.model_name != "patchtst":
-                custom_learning_rate(model_optim, epoch + 1, cfg.lrAdjOpt, hparams)
-                # edited_params.lr는 안바뀜. 현재 학습도는 optimizer의 값만 바뀜.
+            # if cfg.model_name != "patchtst":
+            custom_learning_rate(model_optim, epoch + 1, cfg.lrAdjOpt, hparams)
+            # edited_params.lr는 안바뀜. 현재 학습도는 optimizer의 값만 바뀜.
 
             """ 신규 추가 earlyStop : metric 기준
             early stop round 1회는 돌도록 보장 하되, 그 이후 성능 엉망이면 
             얄짤없이 모든 cv split 모두 종료하고 다음 tiral로 넘어감 (return함)
             """
-            infer_val = dataset_tr.inverse_transform(infer_val)
-
             # selec feature of interest
-            col_select_idx = cols_3d.index(cfg.infer_feature)
-            y_val_dummy = torch.zeros(infer_val.shape)
+            y_val_dummy = torch.zeros(
+                (len(y_val), hparams["seq_len"], hparams["enc_in"])
+            )
             y_val_dummy[..., col_select_idx] = y_val
             y_val = dataset_tr.inverse_transform(y_val_dummy)[..., col_select_idx]
-            infer_val = infer_val[..., col_select_idx]
+
+            if hparams["abstract_nvars"] is None:
+                infer_val = dataset_tr.inverse_transform(infer_val)[..., col_select_idx]
+            else:
+                infer_val_dummy = torch.zeros(
+                    (len(y_val), hparams["seq_len"], hparams["enc_in"])
+                )
+                infer_val_dummy[..., col_select_idx] = infer_val
+                infer_val = dataset_tr.inverse_transform(infer_val_dummy)[
+                    ..., col_select_idx
+                ]
 
             metrics_val = calculate_metrics_regression(y_val, infer_val)
 
@@ -307,18 +322,30 @@ def pipeline_DL_kfoldCV(
         # get 3fold cv test_score
         print(f"\n--------start evaluation of cv {cv_idx}--------")
         model = best_model  # best모델로 평가해야지, 마지막 모델로 하면 엉터리 결과임 !!
-        infer_test, y_te = get_evaluation_results_with_y(
+        infer_te, y_te = get_evaluation_results_with_y(
             cfg, model, dataloader_te, flag="test"
         )
-        infer_test = dataset_tr.inverse_transform(infer_test)
+
+        if hparams["abstract_nvars"] is None:  # many-to-many
+            infer_te = infer_te[..., col_select_idx]
+        else:
+            infer_te = infer_te[..., -1]
+
+        if hparams["abstract_nvars"] is None:
+            infer_te = dataset_tr.inverse_transform(infer_te)[..., col_select_idx]
+        else:
+            infer_te_dummy = torch.zeros(
+                (len(y_te), hparams["seq_len"], hparams["enc_in"])
+            )
+            infer_te_dummy[..., col_select_idx] = infer_te
+            infer_te = dataset_tr.inverse_transform(infer_te_dummy)[..., col_select_idx]
 
         # selec feature of interest
-        y_te_dummy = torch.zeros(infer_test.shape)
-        col_select_idx = cols_3d.index(cfg.infer_feature)
+        y_te_dummy = torch.zeros((len(y_te), hparams["seq_len"], hparams["enc_in"]))
         y_te_dummy[..., col_select_idx] = y_te
         y_te = dataset_tr.inverse_transform(y_te_dummy)[..., col_select_idx]
-        infer_test = infer_test[..., col_select_idx]
-        metrics_test = calculate_metrics_regression(y_te, infer_test)
+
+        metrics_test = calculate_metrics_regression(y_te, infer_te)
         y_te = pd.DataFrame(
             y_te,
             columns=[f"{cfg.infer_feature}_future{i}" for i in cfg.infer_hour_decoded],
@@ -327,7 +354,7 @@ def pipeline_DL_kfoldCV(
         # merge each CV metrics and outputs
         scores_cv_list.append(metrics_test)
         obs_pred_allCV = record_obs_infer_allCV(
-            cfg, y_te, infer_test, obs_pred_allCV, cv_idx
+            cfg, y_te, infer_te, obs_pred_allCV, cv_idx
         )
 
         # 한 cv 끝나면 early stop ml처럼 early stop check
@@ -726,7 +753,7 @@ def custom_learning_rate(
     epoch: int,
     lrAdjOpt: int,
     model_params: dict,
-    scheduler: object,
+    scheduler: object = None,
 ) -> None:
     if lrAdjOpt == 1:
         lr_adjust = {epoch: model_params["lr"] * (0.95 ** (epoch // 1))}
@@ -1101,7 +1128,7 @@ def pipeline_ML_kfoldCV(
 
         if cfg.analyze_trainSet:
             # training이라도 제대로 됬는지 확인하기위해
-            infer_test = model.predict(np.concatenate([X_tr, X_val], axis=0))
+            infer_te = model.predict(np.concatenate([X_tr, X_val], axis=0))
             y_te = np.concatenate([y_tr, y_val], axis=0)
             y_te_dummy = y_obs.iloc[np.concatenate([train_idx, valid_idx])]
             # !! 이거 train, valid 합치면서 instance의 시간순서는 꼬이게 됨.
@@ -1109,22 +1136,22 @@ def pipeline_ML_kfoldCV(
             if cfg.do_diff_input:
                 base_te = np.concatenate([base_tr, base_val], axis=0)
         else:
-            infer_test = model.predict(X_te)
+            infer_te = model.predict(X_te)
 
         # test result sanity check
         if cfg.is_timeseries_forecast:
             assert (
-                infer_test.ndim == 3 if cfg.num_outputs > 1 else 2
+                infer_te.ndim == 3 if cfg.num_outputs > 1 else 2
             ), "Invalid test result shape!"
         else:
             assert (
-                infer_test.ndim == 2 if cfg.num_outputs > 1 else 1
+                infer_te.ndim == 2 if cfg.num_outputs > 1 else 1
             ), "Invalid test result shape!"
 
         if cfg.do_diff_input:
-            infer_test_dummy = infer_test
-            infer_test_cumsum = np.cumsum(infer_test_dummy, axis=1)
-            infer_test = infer_test_cumsum + base_te
+            infer_te_dummy = infer_te
+            infer_te_cumsum = np.cumsum(infer_te_dummy, axis=1)
+            infer_te = infer_te_cumsum + base_te
 
         # inverse transform scaler 먼저, dist_transform 나중에 하도록 구현하기
         for _ in range(len(transformer_stack)):
@@ -1132,14 +1159,14 @@ def pipeline_ML_kfoldCV(
             # FIXME y_obs라는 dataFrame을 가지고 있어서 망정이지,
             # 원래는 y_te를 inverse_scaling해서 써야함.
             # 그리고, 현재 y_te는 스케일링된 상태임. 다시 돌려놔야함
-            infer_test = apply_inverse_transform_each_feature(
-                transformer_stack.pop(-1), infer_test, y_obs.columns
+            infer_te = apply_inverse_transform_each_feature(
+                transformer_stack.pop(-1), infer_te, y_obs.columns
             )
 
         obs = y_te_dummy.values
         # calculate metrics of one CV
         # 학습과정에서는 GT가 있는 학습이라는 가정하에 돌아감!
-        scores = calculate_metrics_regression(gt=obs, infer=infer_test)
+        scores = calculate_metrics_regression(gt=obs, infer=infer_te)
         scores_cv_list.append(scores)
 
         # update df_debug of one CV
@@ -1150,7 +1177,7 @@ def pipeline_ML_kfoldCV(
         )
 
         obs_infer_allCV = record_obs_infer_allCV(
-            cfg, y_te_dummy, infer_test, obs_infer_allCV, cv_idx
+            cfg, y_te_dummy, infer_te, obs_infer_allCV, cv_idx
         )
 
         # kfold를 더 이상 돌지 않음. 1fold 돌기로 되어있으면 달라지는건 없음.

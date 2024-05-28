@@ -53,13 +53,20 @@ step 3. get final performance or visualize results
     - optimizer : Adam, AdamW 실험 -> 별반 차이 없음, SGD는 느려서 안쓰는게 좋은듯
     - patch size: patch_len, stride 4배 줄여서 실험 -> 별반 차이 없음
     - kernel_size: decomposition에서만 쓰는 것 같은데 decomposition == 0인 상태에서 무의미한게 맞음
-    - decomposition 써보기: 별 차이 없는듯
-    - 실험중 : self.args.lradj == 'TST'(one-cycle learning rate adjustment)
+    - decomposition 써보기: 별 차이 없음
+    - individual: 별 차이 없음
+    - model size: 별 차이 없음. default가 성능 죄금 더 좋은듯?
+    - one-cycle learning rate adjustment: 이건 학습에 별로였음
     
-    - output head를 univariate으로 예측하도록 하면 좀더 모델학습이 쉬워지려나?
-    - 지금은 many to many인데... output channel만 조정해도 될 것 같은데?
-    - output layer lstm 이나 더 깊은 DNN으로 하면 ?
-    
+    - TODO:
+    - output layer feature를 1개로 줄여보기
+      - FIXME: TSTencoder를 건드리던지, 아니면 TSTencoder output 뒤에서 특징들을 한번 conv / LSTM 같은걸로 추상화 하던지 (B x T x nvar x ? -> B x T x 1 x ?)
+
+    - training과정에서는 ML과 마찬가지로 inverseTransformer를 적용하지 않은채 loss 계산함: 그러면 모델 학습이 이상하게 되려나 ?
+
+    - ouput layer를 LSTM으로 바꿔보기
+    - diff로 입력자료 한번 더 가공하기? 이걸 모델 내부에서 구현할까 데이터 전처리에서 구현할까 (모델 내부에서 하면 학습시간 죄금 더 걸릴지도)
+    - weight 안주는게 은근 학습에 도움이 됬었음. 내가 생각하는대로 높은 residual 값이 있는 구간을 모델이 focusing하는게 아니라, 시계열 패턴 자체를 아직 헷갈려하는 느낌임 (model under-estimation일 수도 있음. 더 무거운 모델 실험중!)
     
     - self-supervised learing 구현하기
 
