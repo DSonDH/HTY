@@ -71,7 +71,7 @@ def pipeline_DL_kfoldCV(
     # iterate through cv k-split: test기간이 1년으로 잡히면 for loop 한번만 돈다.
     cv_idx = 0
     scores_cv_list = []
-    obs_pred_allCV = pd.DataFrame()
+    obs_infer_allCV = pd.DataFrame()
     cv = Custom_kfold_CV(cfg)
 
     for train_idx, valid_idx, test_idx in cv.split_kfold(indices=data_df.index):
@@ -97,6 +97,10 @@ def pipeline_DL_kfoldCV(
             data_providers,
             f"{cfg.log_path}/data_providers_cv{cv_idx}.h5",
         )
+
+        obs_infer_allCV.index = dataloader_te.dataset.time_indices_final[
+            : len(dataloader_te) * cfg.batch_size
+        ]
 
         # get class weight by specified informations
         class_weights = dataset_tr.get_class_weight()
@@ -160,7 +164,7 @@ def pipeline_DL_kfoldCV(
                 infer_train = feedforward_one_batch(model, batch_x)
 
                 # selec feature of interest
-                if hparams["abstract_nvars"] is None:  # many-to-many
+                if infer_train.ndim == 3 and infer_train.shape[2] > 1:  # many-to-many
                     infer_train = infer_train[..., col_select_idx]
                 else:
                     infer_train = infer_train[..., -1]
@@ -182,7 +186,7 @@ def pipeline_DL_kfoldCV(
                         f"{cfg.best_criteria}": 9999.0 if cfg.is_regressor else 0.0,
                         "this_score_is_dummy_trash": -9999.0,
                     }
-                    return df_debug, trashScore_dict, obs_pred_allCV
+                    return df_debug, trashScore_dict, obs_infer_allCV
 
                 train_losses.append(loss.item())
 
@@ -232,12 +236,12 @@ def pipeline_DL_kfoldCV(
                     f"{cfg.best_criteria}": 9999.0 if cfg.is_regressor else 0.0,
                     "this_score_is_dummy_trash": -9999.0,
                 }
-                return trashScore_dict, obs_pred_allCV, model
+                return trashScore_dict, obs_infer_allCV, model
 
             # selec feature of interest
 
             # calc validation loss
-            if hparams["abstract_nvars"] is None:  # many-to-many
+            if infer_val.ndim == 3 and infer_val.shape[2] > 1:  # many-to-many
                 infer_val = infer_val[..., col_select_idx]
             else:
                 infer_val = infer_val[..., -1]
@@ -280,16 +284,16 @@ def pipeline_DL_kfoldCV(
             """
             # selec feature of interest
             y_val_dummy = torch.zeros(
-                (len(y_val), hparams["seq_len"], hparams["enc_in"])
+                (len(y_val), hparams["pred_len"], hparams["enc_in"])
             )
             y_val_dummy[..., col_select_idx] = y_val
             y_val = dataset_tr.inverse_transform(y_val_dummy)[..., col_select_idx]
 
-            if hparams["abstract_nvars"] is None:
+            if infer_val.ndim == 3 and infer_val.shape[2] > 1:
                 infer_val = dataset_tr.inverse_transform(infer_val)[..., col_select_idx]
             else:
                 infer_val_dummy = torch.zeros(
-                    (len(y_val), hparams["seq_len"], hparams["enc_in"])
+                    (len(y_val), hparams["pred_len"], hparams["enc_in"])
                 )
                 infer_val_dummy[..., col_select_idx] = infer_val
                 infer_val = dataset_tr.inverse_transform(infer_val_dummy)[
@@ -314,7 +318,7 @@ def pipeline_DL_kfoldCV(
                     f"{cfg.best_criteria}": 9999.0 if cfg.is_regressor else 0.0,
                     "this_score_is_dummy_trash": -9999.0,
                 }
-                return trashScore_dict, obs_pred_allCV, model
+                return trashScore_dict, obs_infer_allCV, model
 
         if cfg.save_tr_val_curve:
             draw_tr_val_curve(cfg, record)
@@ -326,22 +330,22 @@ def pipeline_DL_kfoldCV(
             cfg, model, dataloader_te, flag="test"
         )
 
-        if hparams["abstract_nvars"] is None:  # many-to-many
+        if infer_te.ndim == 3 and infer_te.shape[2] > 1:  # many-to-many
             infer_te = infer_te[..., col_select_idx]
         else:
             infer_te = infer_te[..., -1]
 
-        if hparams["abstract_nvars"] is None:
+        if infer_te.ndim == 3 and infer_te.shape[2] > 1:
             infer_te = dataset_tr.inverse_transform(infer_te)[..., col_select_idx]
         else:
             infer_te_dummy = torch.zeros(
-                (len(y_te), hparams["seq_len"], hparams["enc_in"])
+                (len(y_te), hparams["pred_len"], hparams["enc_in"])
             )
             infer_te_dummy[..., col_select_idx] = infer_te
             infer_te = dataset_tr.inverse_transform(infer_te_dummy)[..., col_select_idx]
 
         # selec feature of interest
-        y_te_dummy = torch.zeros((len(y_te), hparams["seq_len"], hparams["enc_in"]))
+        y_te_dummy = torch.zeros((len(y_te), hparams["pred_len"], hparams["enc_in"]))
         y_te_dummy[..., col_select_idx] = y_te
         y_te = dataset_tr.inverse_transform(y_te_dummy)[..., col_select_idx]
 
@@ -353,8 +357,11 @@ def pipeline_DL_kfoldCV(
 
         # merge each CV metrics and outputs
         scores_cv_list.append(metrics_test)
-        obs_pred_allCV = record_obs_infer_allCV(
-            cfg, y_te, infer_te, obs_pred_allCV, cv_idx
+
+        assert len(obs_infer_allCV) == len(infer_te), "test set length mismatch!"
+
+        obs_infer_allCV = record_obs_infer_allCV(
+            cfg, y_te, infer_te, obs_infer_allCV, cv_idx
         )
 
         # 한 cv 끝나면 early stop ml처럼 early stop check
@@ -363,7 +370,7 @@ def pipeline_DL_kfoldCV(
             scores_dict = merge_scores_allCV(
                 cfg, list(metrics_test.keys()), scores_cv_list
             )
-            return scores_dict, obs_pred_allCV, best_model
+            return scores_dict, obs_infer_allCV, best_model
 
     # 3 fold evaluation done. merge cross validation results.
     # CV들만 평균내고 시간에 따른 리스트를 스칼라로 뭉개면 안됨.
@@ -372,14 +379,7 @@ def pipeline_DL_kfoldCV(
 
     torch.cuda.empty_cache()
 
-    # do visualize some time series results
-    if cfg.draw_typhoon_plot:
-        obs_pred_allCV.index = dataloader_te.dataset.time_indices_final[
-            : len(obs_pred_allCV)
-        ]
-        draw_typhoon_plot(cfg, obs_pred_allCV)
-
-    return scores_dict, obs_pred_allCV, best_model
+    return scores_dict, obs_infer_allCV, best_model
 
 
 def feedforward_one_batch(model: callable, batch_x: torch.tensor) -> List[torch.tensor]:
@@ -531,7 +531,7 @@ def run_and_save_result(
         f"{cfg.log_path}/{study.best_trial.number}/metrics_{cfg.site}.yaml",
         f"{cfg.log_path}/best_metrics_{cfg.site}.yaml",
     )
-    if cfg.model_name in cfg.model_ai_type["DL"] and os.path.exists(
+    if cfg.is_deeplearning and os.path.exists(
         f"{cfg.log_path}/{study.best_trial.number}/best_model_{cfg.site}.pt"
     ):
         shutil.copy(
@@ -844,16 +844,6 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
             os.remove(f"{cfg.log_path}/obs_infer_allCV_best{suffix}.csv")
             obs_infer_allCV.to_csv(f"{cfg.log_path}/obs_infer_allCV_best{suffix}.csv")
 
-    if cfg.save_model:
-        if trial_number == 0:
-            joblib.dump(best_model, f"{cfg.log_path}/model{suffix}.h5")
-        elif is_improved_score(
-            direction=cfg.direction,
-            before=trial.study.best_value,
-            after=scores_dict[cfg.best_criteria],
-        ):
-            joblib.dump(best_model, f"{cfg.log_path}/model{suffix}.h5")
-
     # save trVal curve png
     if cfg.is_deeplearning:
         if trial_number == 0:
@@ -871,6 +861,10 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
                 f"{cfg.log_path}/{trial_number}/loss_metric_plot.jpg",
                 f"{cfg.log_path}/loss_metric_plot_best.jpg",
             )
+
+    # do visualize some time series results
+    if cfg.draw_typhoon_plot:
+        draw_typhoon_plot(cfg, obs_infer_allCV)
 
     return scores_dict[cfg.best_criteria]
 

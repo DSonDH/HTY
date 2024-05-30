@@ -1,4 +1,4 @@
-exp_name: predict_end2end_DL_patchTST_Many2One
+exp_name: predict_end2end_patchTST_noWeighthead1DCNN_lag24
 
 # GPU
 use_gpu: true # use gpu
@@ -10,13 +10,13 @@ random_seed: 2024
 # frequently changing parameters
 on_debug: false  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
 stations: [Incheon, Tongyeong, Janghang, ]  # FIXME:
-models: [patchtst] #FIXME: [lgb, patchtst]
+models: [patchtst] #FIXME: [lgb, patchtst, lstm]
 test_with_GT: true
 n_trials: 5  # FIXME: 나중에 성능 좀 나온다 싶으면 올리기.
 
 # forecasting task setting
 infer_hours: [range(1_24_1)] # 0 / range(1_24_1)  # main에서 고치도록 함
-seq_len: 24 # input sequence length
+seq_len: 25 # input sequence length (lagging 포함 24 + 1)
 label_len: 12 # start token length # vanilla transformer에서 사용하는 파라미터
 pred_len: 24 # prediction sequence length
 is_regressor: true
@@ -66,21 +66,21 @@ meta_types: [typhoon, datetime]  # site는 TWH - column 방향 stack에선 의�
 # weight_by_... 는 전처리에서 수행하지 않고 step2_kfoldCV에서 수행하기로 함
 give_weight_by:
   # default_dist: -100
-  weight_style: function # FIXME: function, constant, noWeight
+  weight_style: noWeight # FIXME: function, constant, noWeight: noWeight가 가장 성능상으로는 좋더라
   thresh_dict: {ap: 995, ws: 15, wh: 4, wp: 999, residual: 30, riverHeight: 3.5}
   thresh_NMresidual_dict: {ap: 0.9, ws: 2, wh: 0.17}
-  weight: 20 # 30  FIXME
+  weight: 10 # 3  FIXME 높게 잡아봤자 성능이 안좋아지기만 했었음.
   weight_typhoon: 100
 
 # -----------------------  deep learning setting
 # deep learning augmentation setting
 batch_size: 128 # 256  # 2048 for obs only
 num_workers: 10
-train_epochs: 100
+train_epochs: 100 # FIXME:
 print_per_iter: 50 # TODO 이것도 나중에 적당한 값으로 ...
 valid_score_early_break_N_epoch: 10
 early_stop_rounds: 10  # ml에 적용안됨.
-regression_earlystop_score: 200  # FIXME: 임의로 정한 값임
+regression_earlystop_score: 200  # FIXME 임의로 정한 값임
 earlyStopVerbose: false
 use_amp: true # automatic mixed precision training.
 lrAdjOpt: 1 # learning rate adjust two option (1st: ratio, 2nd: designated value)

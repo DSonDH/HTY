@@ -154,10 +154,6 @@ class Dataset_HTY_trValTe(Dataset):
             "constant",
             "noWeight",
         ], "weight style is given wrong!"
-
-        # give less weight in y==0 samples
-        class_weight = np.ones_like(df.iloc[:, 0])
-
         # FIXME 하드코딩: residual만을 대상으로 코딩함.
         # 미래 24시간의 residual 최댓값을 가중치 대상으로 삼음!
         df = df.filter(like="residual")
@@ -172,6 +168,9 @@ class Dataset_HTY_trValTe(Dataset):
         )
         df_target_value = df_target_value.fillna(0).abs()
         target_value = np.nanmax(df_target_value.values, axis=1)
+
+        # give less weight in y==0 samples
+        class_weight = np.ones_like(df_target_value.iloc[:, 0])
 
         threshold = self.cfg.give_weight_by.thresh_dict[self.cfg.infer_feature]
         if self.cfg.give_weight_by.weight_style == "function":
@@ -1120,7 +1119,7 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
     x_lag = pd.concat(
         [
             df_lag.shift(periods=lag, freq="60T").add_suffix(f"_lag{lag:02d}")
-            for lag in range(cfg.seq_len, -1, -1)
+            for lag in range(cfg.seq_len - 1, -1, -1)
         ],  # 양수 shift는 현재 자료를 미래로 보냄 (미래 입장에서 과거 자료를 가지게 되므로 lagging임)
         axis=1,  # column이 늘어남
     ).loc[idx_original]
@@ -1169,7 +1168,8 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
     # no_lag 데이터는 따로 dl model path를 따지 않고, 모든 lagging 시간에 동일하게 넣음
     x_nolag = pd.concat(
         [
-            df_nolag.add_suffix(f"_lag{lag:02d}") for lag in range(cfg.seq_len, -1, -1)
+            df_nolag.add_suffix(f"_lag{lag:02d}")
+            for lag in range(cfg.seq_len - 1, -1, -1)
         ],  # 양수 shift는 현재 자료를 미래로 보냄 (미래 입장에서 과거 자료를 가지게 되므로 lagging임)
         axis=1,  # column이 늘어남
     )
@@ -1236,27 +1236,27 @@ def get_TWHfuture(cfg: OmegaConf, df_TWH_tidePred: pd.DataFrame) -> tuple:
     return y_TWH
 
 
-def get_tideRes_lag(
-    df: pd.DataFrame, seq_len: int, freq: str = "60T", is_lag0_included: bool = False
-) -> pd.DataFrame:
-    # 미래 1시간 부터 미래 k시간 까지 residual 정보 추가하기. 0은 정답이니까 넣으면 안됨
-    if is_lag0_included:
-        final_idx = -1
-    else:
-        final_idx = 0
+# def get_tideRes_lag(
+#     df: pd.DataFrame, seq_len: int, freq: str = "60T", is_lag0_included: bool = False
+# ) -> pd.DataFrame:
+#     # 미래 1시간 부터 미래 k시간 까지 residual 정보 추가하기. 0은 정답이니까 넣으면 안됨
+#     if is_lag0_included:
+#         final_idx = -1
+#     else:
+#         final_idx = 0
 
-    dummy = pd.concat(
-        [
-            df.shift(lag, freq=freq).add_suffix(f"_lag{lag:02d}")
-            for lag in range(seq_len, final_idx, -1)
-        ],
-        axis=1,  # column이 늘어남
-        # join="inner",
-    )
-    res_lag = pd.DataFrame(index=df.index, columns=dummy.columns)
-    res_lag[dummy.columns] = dummy
+#     dummy = pd.concat(
+#         [
+#             df.shift(lag, freq=freq).add_suffix(f"_lag{lag:02d}")
+#             for lag in range(seq_len, final_idx, -1)
+#         ],
+#         axis=1,  # column이 늘어남
+#         # join="inner",
+#     )
+#     res_lag = pd.DataFrame(index=df.index, columns=dummy.columns)
+#     res_lag[dummy.columns] = dummy
 
-    return res_lag
+#     return res_lag
 
 
 def replace_Xy_with_numerical_model(

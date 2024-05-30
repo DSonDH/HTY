@@ -89,11 +89,10 @@ def get_estimator(cfg: OmegaConf, model_params: dict = None) -> object:
                 model_params, is_multimodal=False
             )
 
-    elif cfg.model_name == "Xception":
-        if cfg.is_regressor:
-            assert False, "Write your elegant code here!"
-        else:
-            return Xception.Xception(model_params, init_weights=True)
+    elif cfg.model_name == "lstm":
+        model_params.update({"pred_len": cfg.pred_len})
+        model_params.update({"seq_len": cfg.seq_len})
+        return lstm.LSTM(DotDict(model_params))
 
     elif cfg.model_name == "multimodal":
         if cfg.is_regressor:

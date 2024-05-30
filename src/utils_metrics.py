@@ -161,6 +161,7 @@ def record_obs_infer_allCV(
         obs_infer.loc[yTe_or_None.index, f"{column_name}_infer_CV{cv_idx}"] = (
             test_infer_outputs[:, i]
         )
+        obs_infer.index = obs_infer_allCV.index
         obs_infer_allCV = pd.concat([obs_infer_allCV, obs_infer], axis=1)
 
     assert len(obs_infer_allCV.columns) == 2 * len(yTe_or_None.columns) * (

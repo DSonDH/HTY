@@ -72,13 +72,16 @@ for station in cfg_base.stations:
         model_idx = cfg_base.models.index(i_var.model)
         cfg_model = model_cfgs_to_run[model_idx]
         
+
+        
         # option 조합 sanity check
-        if cfg_model.fixed_params.revin:
-            assert cfg_model.fixed_params.affine == 1, "RevIn should be used with Affine"
-            assert cfg_model.fixed_params.abstract_nvars is None, "abstract_nvar should not be used with Affine"
-        else:
-            assert cfg_model.fixed_params.affine == 0, "RevIn should be used with Affine"
-            assert cfg_model.fixed_params.abstract_nvars is not None, "abstract_nvar should not be used with Affine"
+        if cfg_model.model_name == "patchtst":
+            if cfg_model.fixed_params.revin:
+                assert cfg_model.fixed_params.affine == 1, "RevIn should be used with Affine"
+                assert cfg_model.fixed_params.abstract_nvars is None, "abstract_nvar should not be used with Affine"
+            else:
+                assert cfg_model.fixed_params.affine == 0, "RevIn should be used with Affine"
+                assert cfg_model.fixed_params.abstract_nvars is not None, "abstract_nvar should not be used with Affine"
 
         if station == "Incheon":
             cfg_model.fixed_params.enc_in = 18

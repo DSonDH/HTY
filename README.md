@@ -53,21 +53,26 @@ step 3. get final performance or visualize results
     - optimizer : Adam, AdamW 실험 -> 별반 차이 없음, SGD는 느려서 안쓰는게 좋은듯
     - patch size: patch_len, stride 4배 줄여서 실험 -> 별반 차이 없음
     - kernel_size: decomposition에서만 쓰는 것 같은데 decomposition == 0인 상태에서 무의미한게 맞음
-    - decomposition 써보기: 별 차이 없음
-    - individual: 별 차이 없음
-    - model size: 별 차이 없음. default가 성능 죄금 더 좋은듯?
     - one-cycle learning rate adjustment: 이건 학습에 별로였음
-    
+    - 모델크기는 default가 딱 적당함
+    - decomposition은 하는게 유리하고
+    - dropout은 쓰는게 좋고
+    - head dependent여부는 dependent한게 조금 더 좋은 듯?
+    - output layer feature를 1개로 줄여보기: TSTencoder output 뒤에서 특징 추상화 해보니 성능 올랐음. lstm보다 conv1d가 효율적임
+    - ouput layer를 LSTM이나 conv1d로 바꿔보니 성능 개선됨!
+    - weight 안주는게 은근 학습에 도움이 됬었음. 내가 생각하는대로 높은 residual 값이 있는 구간을 모델이 focusing하는게 아니라, 시계열 패턴 자체를 아직 헷갈려하는 느낌임
+
     - TODO:
-    - output layer feature를 1개로 줄여보기
-      - FIXME: TSTencoder를 건드리던지, 아니면 TSTencoder output 뒤에서 특징들을 한번 conv / LSTM 같은걸로 추상화 하던지 (B x T x nvar x ? -> B x T x 1 x ?)
+    - lagging 길이 2배짧게, 2배 길게 실험해보기 (데이터셋 수 어떻게 바뀌는지 확인 필수!)
 
-    - training과정에서는 ML과 마찬가지로 inverseTransformer를 적용하지 않은채 loss 계산함: 그러면 모델 학습이 이상하게 되려나 ?
-
-    - ouput layer를 LSTM으로 바꿔보기
     - diff로 입력자료 한번 더 가공하기? 이걸 모델 내부에서 구현할까 데이터 전처리에서 구현할까 (모델 내부에서 하면 학습시간 죄금 더 걸릴지도)
-    - weight 안주는게 은근 학습에 도움이 됬었음. 내가 생각하는대로 높은 residual 값이 있는 구간을 모델이 focusing하는게 아니라, 시계열 패턴 자체를 아직 헷갈려하는 느낌임 (model under-estimation일 수도 있음. 더 무거운 모델 실험중!)
     
+    - swin에서 그러하듯 여러 resolution으로 시계열을 자르면 되지않을까 short-term, long-term을 따로 보는게 decomposition이고 그게 성능에 유리하다고 경험적으로 밝혀짐! 그러면 더 다양한 pathway를 만들 수 있지 않을까?
+
+    - 다양한 lr scheduler pattern들 실험해보기 ? (좀 파격적인 변화가 있어야 할듯)
+
+    - 물리적으로 해당 특징값이 크면 파고나 해수위에 어떤 영향을주는지 수식이 있다면 그거랑 연관해서 loss function / metric 만들면 좋을지도?
+
     - self-supervised learing 구현하기
 
   

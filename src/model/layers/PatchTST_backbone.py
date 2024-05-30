@@ -182,12 +182,15 @@ class Flatten_Head(nn.Module):
                         self.n_vars, 1, 1, batch_first=True
                     )
                 elif abstract_nvars == "conv1d":
-                    # depth-wise conv가 되려면 group을 얼마로 설정해야하나?
+                    # group 설정하는거에 따라서 성능이 바뀔수도.
+                    # 일단은 모든 feature가 residual feature에 기여하도록 하자
                     self.abstract_nvars_layer = nn.Conv1d(self.n_vars, 1, 1)
                 elif abstract_nvars == "linear":
                     self.abstract_nvars_layer = nn.Linear(n_vars, 1)
 
             self.linear = nn.Linear(nf, target_window)
+            self.head_lstm = nn.LSTM(nf, target_window, 1, batch_first=True)
+            self.head_conv1d = nn.Conv1d(nf, target_window, 1, groups=4)
             self.dropout = nn.Dropout(head_dropout)
 
     def forward(self, x):  # x: [bs x nvars x d_model x patch_num]
@@ -204,14 +207,21 @@ class Flatten_Head(nn.Module):
             x = self.flatten(x)  # d_model * patch_num 로 뭉개짐
 
             if self.abstract_nvars is not None:
-                x = x.permute(0, 2, 1)
                 if self.abstract_nvars == "lstm":
+                    x = x.permute(0, 2, 1)
                     x, _ = self.abstract_nvars_layer(x)
+                    x = x.permute(0, 2, 1)
                 else:
-                    x = self.abstract_nvars_layer(x)
-                x = x.permute(0, 2, 1)
+                    x = self.abstract_nvars_layer(x)  # B x 1 x target_window
 
-            x = self.linear(x)
+
+            # x = self.linear(x)
+            # x, _ = self.head_lstm(x)
+
+            x = x.permute(0, 2, 1)
+            x = self.head_conv1d(x)
+            x = x.permute(0, 2, 1)
+
             x = self.dropout(x)
         return x
 
