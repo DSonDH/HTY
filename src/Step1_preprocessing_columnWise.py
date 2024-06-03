@@ -34,6 +34,9 @@ cfg = OmegaConf.load(f"./conf/{args.config_name}")
 if cfg.is_deeplearning and "predict" not in cfg.exp_name:
     cfg.exp_name = "predict_" + cfg.exp_name
 
+
+# FIXME 일단 아래 코드는 딥러닝 돌릴때는 잘 안씀. main_for_optuna안에서 호출되도록 하는게 간편해서 ㅎㅎ
+
 if "reproduce" in cfg.exp_name:
     assert not cfg.each_input_feature, "일단은 모든 4가지 input feature 쓰기로 함"
     assert cfg.head_mechanism == "once", (

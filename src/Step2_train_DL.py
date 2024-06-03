@@ -71,17 +71,23 @@ for station in cfg_base.stations:
 
         model_idx = cfg_base.models.index(i_var.model)
         cfg_model = model_cfgs_to_run[model_idx]
-        
 
-        
         # option 조합 sanity check
         if cfg_model.model_name == "patchtst":
             if cfg_model.fixed_params.revin:
-                assert cfg_model.fixed_params.affine == 1, "RevIn should be used with Affine"
-                assert cfg_model.fixed_params.abstract_nvars is None, "abstract_nvar should not be used with Affine"
+                assert (
+                    cfg_model.fixed_params.affine == 1
+                ), "RevIn should be used with Affine"
+                assert (
+                    cfg_model.fixed_params.abstract_nvars is None
+                ), "abstract_nvar should not be used with Affine"
             else:
-                assert cfg_model.fixed_params.affine == 0, "RevIn should be used with Affine"
-                assert cfg_model.fixed_params.abstract_nvars is not None, "abstract_nvar should not be used with Affine"
+                assert (
+                    cfg_model.fixed_params.affine == 0
+                ), "RevIn should be used with Affine"
+                assert (
+                    cfg_model.fixed_params.abstract_nvars is not None
+                ), "abstract_nvar should not be used with Affine"
 
         if station == "Incheon":
             cfg_model.fixed_params.enc_in = 18
@@ -109,7 +115,10 @@ for station in cfg_base.stations:
         cfg.is_timeseries_forecast = True
         cfg.do_diff_input = True
         cfg.y_keyword = "residual"
-        cfg.data_obs_suffix += "predict_end2end"
+        if cfg.is_deeplearning and "predict" in cfg.exp_name:
+            cfg.data_obs_suffix = "predict_end2end"
+        else:
+            raise ValueError("Write your elegant code here!")
         cfg.infer_hour = i_var.infer_hour
         cfg.infer_hour_decoded = convert_infer_hourStr(cfg.infer_hour)
         cfg.processed_obs_Xy_path += f"/{station}_{cfg.data_obs_suffix}.pkl"

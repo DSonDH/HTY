@@ -63,7 +63,7 @@ step 3. get final performance or visualize results
     - weight 안주는게 은근 학습에 도움이 됬었음. 내가 생각하는대로 높은 residual 값이 있는 구간을 모델이 focusing하는게 아니라, 시계열 패턴 자체를 아직 헷갈려하는 느낌임
 
     - TODO:
-    - lagging 길이 2배짧게, 2배 길게 실험해보기 (데이터셋 수 어떻게 바뀌는지 확인 필수!)
+    - lagging 길이 다르게 실험중
 
     - diff로 입력자료 한번 더 가공하기? 이걸 모델 내부에서 구현할까 데이터 전처리에서 구현할까 (모델 내부에서 하면 학습시간 죄금 더 걸릴지도)
     

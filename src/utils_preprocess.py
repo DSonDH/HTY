@@ -102,11 +102,17 @@ class Dataset_HTY_trValTe(Dataset):
         X_obs_2d = self.x
         xarray = X_obs_2d.stack(dropna=False).to_xarray().to_array()
         X_obs_3d = np.transpose(xarray.values, [1, 2, 0])
-        X_obs_3d = X_obs_3d[:, ::-1, :]  # 이거 뒤집어줘야 시간순서 맞음!!
+        X_obs_3d = X_obs_3d[:, ::-1, :]  # 뒤집어줘야 시간순서 맞음!!
         cols_3d = list(xarray._indexes["variable"].to_pandas_index())
         X_obs_3d = X_obs_3d.squeeze()
 
         self.time_indices_final = X_obs_2d.index
+
+        if self.cfg.is_diff_residual:
+            # self.y become y_diff
+            # if should be recovered using recover_diff_residual()
+            # which is using self.diff_base
+            self.__make_diff_residual()
 
         if isinstance(self.x, pd.DataFrame):
             self.cols_3d = cols_3d
@@ -268,6 +274,56 @@ class Dataset_HTY_trValTe(Dataset):
         self.x = X_nonan
         self.y = y_nonan
 
+    def __make_diff_residual(self):
+        # x는 base는 필요없겠지만 .. 그럼 제일 과거 lag는 사라지게 됨.
+        # ML모델때 처럼 y만 diff적용해보자.
+
+        self.diff_base = pd.DataFrame(
+            data=self.x["residual"]["lag00"].values,
+            columns=["residual_future00"],
+            index=self.y.index,
+        )
+        y_pad = pd.concat([self.diff_base, self.y], axis=1)
+        y_diff = y_pad.diff(axis=1)
+        self.y = y_diff.iloc[:, 1:]
+
+    def recover_diff_residual(
+        self, y_diff: Union[pd.DataFrame, np.ndarray]
+    ) -> np.ndarray:
+        assert y_diff is not None
+        # tr / val / te 에서 drop_last로 인해 자료갯수가 살짝 짧아질 수 있으므로
+        # 이를 대처하기위해 실시간으로 길이 찾아야함.
+        # dataloader에 의한 shuffle false이고, 마지막것만 없어진다고 가정!
+        diff_base = self.diff_base.values[: len(y_diff)]
+
+        if isinstance(y_diff, np.ndarray):
+            return diff_base + np.cumsum(y_diff, axis=1)
+        return diff_base + y_diff.cumsum(axis=1).values
+
+    def inverse_transform(self, data: torch.Tensor) -> np.ndarray:
+        """scaler 및 diff recovery도 수행함!"""
+        if isinstance(data, torch.Tensor):
+            data = data.cpu().detach().numpy()
+        elif isinstance(data, np.ndarray) or isinstance(data, pd.DataFrame):
+            pass
+        else:
+            raise ValueError("data should be torch.Tensor or np.ndarray!")
+
+        if data.ndim == 3:
+            if self.cfg.is_diff_residual:
+                idx_residual = self.cols_3d.index("residual")
+                data[..., idx_residual] = self.recover_diff_residual(
+                    data[..., idx_residual]
+                )
+
+            for i in range(data.shape[1]):
+                data[:, i, :] = self.scaler.inverse_transform(data[:, i, :])
+            return data
+        else:
+            if self.cfg.is_diff_residual:
+                data = self.recover_diff_residual(data)
+            return self.scaler.inverse_transform(data)
+
     def __getitem__(self, idx):
         accessory = {}
 
@@ -294,24 +350,12 @@ class Dataset_HTY_trValTe(Dataset):
     def __len__(self):
         return len(self.x)
 
-    def inverse_transform(self, data: torch.Tensor):
-        if isinstance(data, torch.Tensor):
-            data = data.cpu().detach().numpy()
-        elif isinstance(data, np.ndarray) or isinstance(data, pd.DataFrame):
-            pass
-        else:
-            raise ValueError("data should be torch.Tensor or np.ndarray!")
-
-        if data.ndim == 3:
-            for i in range(data.shape[1]):
-                data[:, i, :] = self.scaler.inverse_transform(data[:, i, :])
-            return data
-        else:
-            return self.scaler.inverse_transform(data)
-
     def recover_TWH(self, data):
         """TWH 원본 값으로 되돌리는 함수"""
-        return self.inverse_transform(data) + self.TWH_future
+        # FIXME data가 diff_recover, inv_scaler 둘 다 처리된 상태여야 함!
+        # FIXME self.TWH_future가 diff, scaler 둘다 처리 안된건지 확인!
+        assert False, "check something!"
+        return data + self.TWH_future
 
 
 def data_provider(
@@ -351,6 +395,7 @@ def data_provider(
             data_set,
             sampler=None,
             batch_size=cfg.batch_size,
+            shuffle=False,
             drop_last=True,
             persistent_workers=True,
             pin_memory=True,
@@ -365,6 +410,7 @@ def data_provider(
             data_set,
             sampler=None,
             batch_size=cfg.batch_size,
+            shuffle=False,
             drop_last=True,
             persistent_workers=True,
             pin_memory=True,

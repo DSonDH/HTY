@@ -41,7 +41,7 @@ def pipeline_DL_kfoldCV(
     cfg: OmegaConf,
     trial: optuna.trial._trial.Trial,
     data_df: pd.DataFrame,
-    df_debug: pd.DataFrame,
+    # df_debug: pd.DataFrame,
 ) -> tuple:
     """
     assert X_obs.ndim == 3, "DL input of HTY project is 3d (B x T x C)!"
@@ -97,6 +97,9 @@ def pipeline_DL_kfoldCV(
             data_providers,
             f"{cfg.log_path}/data_providers_cv{cv_idx}.h5",
         )
+
+        # for ds in [dataset_tr, dataset_val, dataset_te]:
+        #     print(ds.__len__())
 
         obs_infer_allCV.index = dataloader_te.dataset.time_indices_final[
             : len(dataloader_te) * cfg.batch_size
@@ -186,7 +189,7 @@ def pipeline_DL_kfoldCV(
                         f"{cfg.best_criteria}": 9999.0 if cfg.is_regressor else 0.0,
                         "this_score_is_dummy_trash": -9999.0,
                     }
-                    return df_debug, trashScore_dict, obs_infer_allCV
+                    return trashScore_dict, obs_infer_allCV, model
 
                 train_losses.append(loss.item())
 
@@ -287,7 +290,7 @@ def pipeline_DL_kfoldCV(
                 (len(y_val), hparams["pred_len"], hparams["enc_in"])
             )
             y_val_dummy[..., col_select_idx] = y_val
-            y_val = dataset_tr.inverse_transform(y_val_dummy)[..., col_select_idx]
+            y_val = dataset_val.inverse_transform(y_val_dummy)[..., col_select_idx]
 
             if infer_val.ndim == 3 and infer_val.shape[2] > 1:
                 infer_val = dataset_tr.inverse_transform(infer_val)[..., col_select_idx]
@@ -817,11 +820,11 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     print("custom cv start")
     if cfg.is_deeplearning:
         scores_dict, obs_infer_allCV, best_model = pipeline_DL_kfoldCV(
-            cfg, trial, df_merged, pd.DataFrame()
+            cfg, trial, df_merged
         )
     else:
         scores_dict, obs_infer_allCV, best_model = pipeline_ML_kfoldCV(
-            cfg, trial, df_merged, pd.DataFrame()
+            cfg, trial, df_merged
         )
     # =====================================================
     # save results (metrics and updated params)
