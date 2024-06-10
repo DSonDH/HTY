@@ -56,7 +56,7 @@ def draw_typhoon_plot(cfg: OmegaConf, obs_pred_allCV: pd.DataFrame):
                     x=x_name,
                     label_name1="obs",
                     label_name2="pred",
-                    save_path=f"{save_path}/time_series_TYPHOON_{time_idx}.png",
+                    save_path=f"{save_path}/timeSeries_{cfg.station}_TYPHOON_{time_idx}.png",
                 )
 
 

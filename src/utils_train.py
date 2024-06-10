@@ -113,7 +113,7 @@ def pipeline_DL_kfoldCV(
         model = model.cuda()
 
         earlyStopChecker_by_loss = EarlyStopping(
-            patience=cfg.early_stop_rounds, verbose=cfg.earlyStopVerbose
+            patience=cfg.early_stop_rounds, checkLoss=True, verbose=cfg.earlyStopVerbose
         )
 
         # if cfg.resume:
@@ -656,7 +656,7 @@ def load_model(model, file_name):
 
 
 def is_early_stoppable_by_metrics(cfg: OmegaConf, scores: dict):
-    """This function is used for early-stop judgement. Used in both ml and dl code."""
+    """Early-stop judgement. Used in both ml and dl code."""
 
     # one clsf / rgrs
     # simple rgrs, time-seires multi-output 인 경우
@@ -684,11 +684,13 @@ class EarlyStopping:
         self.best_score = np.inf if checkLoss else 0.0
 
     def __call__(self, score: float) -> None:
-        """inspect early stopping criteria then behave"""
+        """inspect early stopping criteria"""
 
         if self.checkLoss:
             is_improved = (score - self.best_score) < -self.delta
         else:
+            # FIXME: regression인 경우, score가 낮을수록 좋고
+            # TODO: classification인 경우, score가 높을수록 좋음
             is_improved = (score - self.best_score) > self.delta
 
         if is_improved:  # good epoch

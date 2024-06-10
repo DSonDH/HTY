@@ -15,11 +15,11 @@ fixed_params:
   # PatchTST
   fc_dropout: 0.05 # fully connected dropout
   head_dropout: 0.0 # head dropout
-  patch_len: 4 # patch length FIXME:
-  stride: 2 # stride FIXME: 
+  patch_len: 4 # patch length 4FIXME:
+  stride: 2 # stride 2FIXME: 
   padding_patch: end # None: None; end: padding on the end
   revin: 0 # RevIN; default: 1
-  affine: 0 # RevIN-affine; default: 0 FIXME:
+  affine: 0 # RevIN-affine; default: 0
   abstract_nvars: conv1d  # null, lstm, conv1d, nvars feature를 하나로 합치기 위한 추가 레이어
 
   subtract_last: 0 # 0: subtract mean; 1: subtract last
