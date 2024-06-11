@@ -1,12 +1,15 @@
-from typing import Tuple, Union, Optional, List, Generator
+from typing import Tuple, Union, Optional, List, Generator, Dict, Any
 import os
 import sys
 import joblib
 import pandas as pd
 import numpy as np
 import torch
+import random
+import scipy.interpolate
 
 sys.path.append("/home/sdh/HTY")
+from torch import Tensor
 from torch.utils.data import Dataset, DataLoader, WeightedRandomSampler
 from pathlib import Path
 from omegaconf import OmegaConf
@@ -79,6 +82,31 @@ class Dataset_HTY_trValTe(Dataset):
         self.cols_3d = None
         self.time_indices = df.index
         self.flag = flag
+
+        self.transform = None
+        # scaler아니고 augmentation용 transformation
+        if self.cfg.do_augmentation:
+            transform_train = [
+                GaussianNoise(  # FIXME hardcoding
+                    per_feature=False,
+                    sigma=0.02,
+                    where_to_apply="both",
+                    p=self.cfg.aug_prob,
+                ),
+                MagnitudeWarping(
+                    sigma=0.2,
+                    n_knots=4,
+                    where_to_apply="both",
+                    p=self.cfg.aug_prob,
+                ),
+                WindowWarping(
+                    window_ratio=0.2,
+                    scales=(0.25, 1.0),
+                    where_to_apply="both",
+                    p=self.cfg.aug_prob,
+                ),
+            ]
+            self.transform = transform_train
 
         # get class weight only from training set
         if self.flag == "train":
@@ -344,8 +372,15 @@ class Dataset_HTY_trValTe(Dataset):
 
         # X_obs_3d = X_obs_3d.squeeze().copy()
         # # copy() 안하면 dataloader에서 에러띄움. 원본을 참조하고말고 이런 차이로 에러 뜨나봄.
-
-        return self.x[idx, ...], self.y[idx], accessory
+        x = self.x[idx, ...]
+        y = self.y[idx]  # FIXME: double float 타입 체크!!!
+        if self.cfg.do_augmentation:
+            for transform in self.transform:
+                # 모든 데이터가 아닌, 일부데이터에만 랜덤으로 적용하고싶음.
+                # vision에서 randomflip같은건 미리 확률을 init할 때 걸어두고,
+                # 함수 내부에서 call 될때 결정함!
+                x, y = transform.generate(x, y)
+        return x, y, accessory
 
     def __len__(self):
         return len(self.x)
@@ -420,6 +455,211 @@ def data_provider(
         data_set = None  # FIXME
 
     return data_set, data_loader
+
+
+class GaussianNoise:
+    """Apply noise to the input time series.
+    Args:
+        sigma ((float, float) or float): sigma range for noise.
+            If var_limit is a single float, the range will be (0, var_limit).
+            Default: (10.0, 50.0).
+        mean (float): mean of the noise. Default: 0
+        per_feature (bool): if set to True, noise will be sampled for each feature independently.
+            Otherwise, the noise will be sampled once for all features. Default: True
+    """
+
+    def __init__(
+        self,
+        per_feature: bool = True,
+        mean: float = 0,
+        sigma: float = 1.0,
+        where_to_apply: str = "both",  # "x", "y", "both",
+        p: float = 0.5,
+    ) -> None:
+        assert where_to_apply in ["x", "y", "both"], "where_to_apply is wrong!"
+
+        self.per_channel = per_feature
+        self.mean = mean
+        self.sigma = sigma
+        self.where_to_apply = where_to_apply
+        self.p = p
+
+    def generate(self, X: Tensor, y: Optional[Tensor] = None) -> Tuple[Tensor, Tensor]:
+        # probabilistic early exit
+        if np.random.rand() >= self.p:
+            return X, y
+
+        if self.where_to_apply in ["x", "both"]:
+            if self.per_channel:
+                gauss_x = np.random.normal(
+                    self.mean, self.sigma, (X.shape[0], X.shape[1])
+                )
+            else:
+                gauss_x = np.expand_dims(
+                    np.random.normal(self.mean, self.sigma, (X.shape[0])), -1
+                )
+            X += gauss_x
+
+        if self.where_to_apply in ["y", "both"]:
+            if self.per_channel:
+                gauss_y = np.random.normal(
+                    self.mean, self.sigma, (y.shape[0], y.shape[1])
+                )
+            else:
+                gauss_y = np.random.normal(self.mean, self.sigma, (y.shape[0]))
+            y += gauss_y
+
+        return X.astype(np.float32), y.astype(np.float32)
+
+
+class MagnitudeWarping:
+    """
+    Magnitude warping changes the magnitude of each
+    sample by convolving the data window with a smooth curve varying around one
+    https://dl.acm.org/doi/pdf/10.1145/3136755.3136817
+
+    :param sigma: Standard deviation for the random warping. Default is 0.2.
+    :type sigma: float
+
+    :param n_knots: Number of knots used for warping curve. Default is 4.
+    :type n_knots: int
+    """
+
+    def __init__(
+        self,
+        sigma: float = 0.2,
+        n_knots: int = 4,
+        where_to_apply: str = "both",  # "x", "y", "both",
+        p: float = 0.5,
+    ) -> None:
+        assert where_to_apply in ["x", "y", "both"], "where_to_apply is wrong!"
+        self.sigma = sigma
+        self.n_knots = n_knots
+        self.where_to_apply = where_to_apply
+        self.p = p
+
+    def _warp(self, X):
+        n_timesteps = X.shape[0]
+        if X.ndim == 1:
+            n_features = 1
+        else:
+            n_features = X.shape[1]
+
+        orig_steps = np.arange(n_timesteps)
+        random_warps = np.random.normal(
+            loc=1.0, scale=self.sigma, size=(self.n_knots + 2, n_features)
+        )
+        warp_steps = (
+            np.ones((n_features, 1))
+            * (np.linspace(0, n_timesteps - 1.0, num=self.n_knots + 2))
+        ).T
+
+        warper_x = np.array(
+            [
+                scipy.interpolate.CubicSpline(warp_steps[:, dim], random_warps[:, dim])(
+                    orig_steps
+                )
+                for dim in range(n_features)
+            ]
+        ).T.squeeze()
+        return X * warper_x
+
+    def generate(self, X: Tensor, y: Optional[Tensor] = None) -> Tuple[Tensor, Tensor]:
+        # probabilistic early exit
+        if np.random.rand() >= self.p:
+            return X, y
+
+        if self.where_to_apply in ["x", "both"]:
+            X = self._warp(X)
+        if self.where_to_apply in ["y", "both"]:
+            y = self._warp(y)
+
+        return X.astype(np.float32), y.astype(np.float32)
+
+
+class WindowWarping:
+    """
+    https://halshs.archives-ouvertes.fr/halshs-01357973/document
+
+    :param window_ratio: The ratio of the window size relative to the total number of timesteps.
+        Default is 0.2.
+    :type window_ratio: float
+
+    :param scale: A tuple specifying the scale range for warping.
+        Default is (0.25, 1.0).
+    :type scale: tuple
+    """
+
+    def __init__(
+        self,
+        window_ratio: float = 0.2,
+        scales: Tuple = (0.25, 1.0),
+        where_to_apply: str = "both",  # "x", "y", "both",
+        p: float = 0.5,
+    ) -> None:
+        self.window_ratio = window_ratio
+        self.scales = scales
+        self.where_to_apply = where_to_apply
+        self.p = p
+
+    def _warp(self, X):
+        n_timesteps = X.shape[0]
+        if X.ndim == 1:
+            is_X_1d = True
+            X = X.reshape(-1, 1)
+        else:
+            is_X_1d = False
+        n_features = X.shape[1]
+
+        scales = np.random.choice(self.scales)
+        warp_size = max(np.round(self.window_ratio * n_timesteps).astype(np.int64), 1)
+
+        result = np.zeros((n_timesteps, n_features))
+
+        window_start = np.random.randint(low=0, high=n_timesteps - warp_size)
+        window_end = window_start + warp_size
+        for dim in range(n_features):
+            start_seg = X[:window_start, dim]
+            warp_ts_size = max(round(warp_size * scales), 1)
+            window_seg = np.interp(
+                x=np.linspace(0, warp_size - 1, num=warp_ts_size),
+                xp=np.arange(warp_size),
+                fp=X[window_start:window_end, dim],
+            )
+            end_seg = X[window_end:, dim]
+            warped = np.concatenate((start_seg, window_seg, end_seg))
+            result[:, dim] = np.interp(
+                np.arange(n_timesteps),
+                np.linspace(0, n_timesteps - 1.0, num=warped.size),
+                warped,
+            ).T
+
+        return result.squeeze()
+
+    def generate(
+        self,
+        X: Tensor,
+        y: Optional[Tensor] = None,
+    ) -> Union[Tensor, Tuple[Tensor, Tensor]]:
+        """
+        Generates augmented samples via MagnitudeWarping for (X, y)
+
+        :param X: Input data tensor of shape (n_data, n_timesteps, n_features).
+        :type X: Tensor
+
+        :param y: Optional labels tensor. If provided, labels will also be returned
+        :type y: Optional[Tensor]
+        """
+        # probabilistic early exit
+        if np.random.rand() >= self.p:
+            return X, y
+
+        if self.where_to_apply in ["x", "both"]:
+            X = self._warp(X)
+        if self.where_to_apply in ["y", "both"]:
+            y = self._warp(y)
+
+        return X.astype(np.float32), y.astype(np.float32)
 
 
 def prepare_X_meta(cfg: OmegaConf, X: pd.DataFrame) -> tuple:

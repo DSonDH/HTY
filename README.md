@@ -62,17 +62,20 @@ step 3. get final performance or visualize results
     - ouput layer를 LSTM이나 conv1d로 바꿔보니 성능 개선됨!
     - weight 안주는게 은근 학습에 도움이 됬었음. 내가 생각하는대로 높은 residual 값이 있는 구간을 모델이 focusing하는게 아니라, 시계열 패턴 자체를 아직 헷갈려하는 느낌임
     - lagging 길이 길면 길수록 성능 좋음
+    - diff: 성능 좋아지긴 함(처음 step값은 거의 알고 가는거니깐 rmse는 약간 줄고, corr는 꽤 향상되고)
 
     - TODO:
-    - diff입력자료 처리 및 복원하는 코드 작업완료: 성능 좋아지는지 실험중
-   
+    - timeseries augmentation
+      - to all instances
+      - to target event instances
+
+    - 더이상 미룰 수 없다, self-superviesd learning!!!
+
     - swin에서 그러하듯 여러 resolution으로 시계열을 자르면 되지않을까 short-term, long-term을 따로 보는게 decomposition이고 그게 성능에 유리하다고 경험적으로 밝혀짐! 그러면 더 다양한 pathway를 만들 수 있지 않을까?
 
     - 다양한 lr scheduler pattern들 실험해보기 ? (좀 파격적인 변화가 있어야 할듯)
 
     - 물리적으로 해당 특징값이 크면 파고나 해수위에 어떤 영향을주는지 수식이 있다면 그거랑 연관해서 loss function / metric 만들면 좋을지도?
-
-    - self-supervised learning 구현하기
 
   
   * 그 외 할일들
