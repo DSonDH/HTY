@@ -1,4 +1,4 @@
-exp_name: predict_end2end_patchTST_noWeight_head1DCNN_lag48_diff_augProb0.5
+exp_name: predict_end2end_patchTST_noWeight_head1DCNN_lag48_diff_augProb50
 
 # GPU
 use_gpu: true # use gpu
@@ -123,7 +123,7 @@ check_y_by_drawing: false
 check_feature_importance: false
 
 # drawing related options!
-draw_typhoon_plot: true # FIXME:
+draw_timeseries_plots: true # FIXME:
 draw_input: true
 draw_performance_eachTime_bargraph: true
 draw_performance_bargraph: false

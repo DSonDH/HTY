@@ -34,7 +34,7 @@ from utils_metrics import (
     merge_scores_allCV,
     is_improved_score,
 )
-from utils_visualize import draw_tr_val_curve, draw_typhoon_plot
+from utils_visualize import draw_tr_val_curve, draw_timeseries_plots
 
 
 def pipeline_DL_kfoldCV(
@@ -868,8 +868,8 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
             )
 
     # do visualize some time series results
-    if cfg.draw_typhoon_plot:
-        draw_typhoon_plot(cfg, obs_infer_allCV)
+    if cfg.draw_timeseries_plots:
+        draw_timeseries_plots(cfg, obs_infer_allCV)
 
     return scores_dict[cfg.best_criteria]
 

@@ -10,7 +10,7 @@ import folium
 import asyncio
 
 sys.path.append("/home/sdh/HTY")
-from data.recorded_dates import TYPHOON
+from data.recorded_dates import TYPHOON, TOHT, METEO
 from omegaconf import OmegaConf
 from utils_metrics import calculate_metrics_regression
 from utils import is_df_column_sorted_in_timeOrder
@@ -30,34 +30,75 @@ plt.rcParams["axes.unicode_minus"] = False
 plt.rcParams["font.family"] = FONT_NAME
 
 
-def draw_typhoon_plot(cfg: OmegaConf, obs_pred_allCV: pd.DataFrame):
+def draw_timeseries_plots(cfg: OmegaConf, obs_pred_allCV: pd.DataFrame):
     from utils_visualize import draw_time_series_data_and_save
 
     x_name = [f"{i}h" for i in range(1, 25)]
-    periods = TYPHOON
 
-    for period in periods:
-        date_range = pd.date_range(start=period[0], end=period[1], freq="H")
-        itsct = obs_pred_allCV.index.intersection(date_range)
+    def draw_one_type(
+        times: list, str_event: str, save_path: str, exp_name: str = None
+    ):
+        itsct = obs_pred_allCV.index.intersection(times)
 
-        if itsct is not None:
-            for time_idx in itsct:
-                obs = obs_pred_allCV.filter(like="obs").loc[time_idx]
-                infer = obs_pred_allCV.filter(like="infer").loc[time_idx]
+        if itsct is None:
+            return
 
-                save_path = f"./results/{cfg.exp_name}"
-                if not os.path.exists(save_path):
-                    os.makedirs(save_path)
+        for time_idx in itsct:
+            obs = obs_pred_allCV.filter(like="obs").loc[time_idx]
+            infer = obs_pred_allCV.filter(like="infer").loc[time_idx]
 
-                # visualize the specified timepoints
-                draw_time_series_data_and_save(
-                    data1=obs,
-                    data2=infer,
-                    x=x_name,
-                    label_name1="obs",
-                    label_name2="pred",
-                    save_path=f"{save_path}/timeSeries_{cfg.station}_TYPHOON_{time_idx}.png",
+            if exp_name is not None:
+                save_fileName = (
+                    f"{save_path}/timeSeries_{cfg.station}_{str_event}_{time_idx}.png"
                 )
+            else:
+                save_fileName = f"{save_path}/timeSeries_{cfg.station}_{str_event}_{time_idx}_{exp_name}.png"
+
+            # visualize the specified timepoints
+            draw_time_series_data_and_save(
+                data1=obs,
+                data2=infer,
+                x=x_name,
+                label_name1="obs",
+                label_name2="pred",
+                save_path=save_fileName,
+            )
+
+    # 태풍 시기 이미지 추출
+    save_path = f"./results/{cfg.exp_name}"
+    if not os.path.exists(save_path):
+        os.makedirs(save_path)
+    for period in TYPHOON:
+        date_range = pd.date_range(start=period[0], end=period[1], freq="H")
+        draw_one_type(date_range, "typhoon", save_path)
+
+    # 대표 case이미지 추출
+    if cfg.station == "Incheon":
+        sample_typhoon = pd.to_datetime(
+            ["2022-09-06 09:00:00", "2022-09-05 09:00:00", "2022-09-05 21:00:00"]
+        )
+        sample_meteo = pd.to_datetime(["2022-03-26 04:00:00", "2022-11-13 20:00:00"])
+        sample_toht = pd.to_datetime(["2022-08-11 04:00:00", "2022-08-13 00:00:00"])
+        sample_normal = pd.to_datetime(["2022-01-01 00:00:00", "2022-03-01 12:00:00"])
+    elif cfg.station == "Tongyeong":
+        sample_typhoon = pd.to_datetime(["2022-09-06 02:00:00", "2022-09-05 13:00:00"])
+        sample_meteo = pd.to_datetime(["2022-11-13 00:00:00", "2022-11-13 04:00:00"])
+        sample_toht = pd.to_datetime(["2022-08-11 04:00:00", "2022-08-12 00:00:00"])
+        sample_normal = pd.to_datetime(["2022-01-01 00:00:00", "2022-03-01 12:00:00"])
+    elif cfg.station == "Janghang":
+        sample_typhoon = pd.to_datetime(["2022-09-05 09:00:00", "2022-09-06 00:00:00"])
+        sample_meteo = pd.to_datetime(["2022-03-26 04:00:00", "2022-11-13 20:00:00"])
+        sample_toht = pd.to_datetime(["2022-08-11 00:00:00", "2022-08-12 16:00:00"])
+        sample_normal = pd.to_datetime(["2022-01-01 00:00:00", "2022-03-01 12:00:00"])
+
+    save_path_common = f"./results/pred_TS_allExp"
+    if not os.path.exists(save_path_common):
+        os.makedirs(save_path_common)
+
+    draw_one_type(sample_typhoon, "typhoon", save_path_common, cfg.exp_name)
+    draw_one_type(sample_meteo, "meteo", save_path_common, cfg.exp_name)
+    draw_one_type(sample_toht, "toht", save_path_common, cfg.exp_name)
+    draw_one_type(sample_normal, "normal", save_path_common, cfg.exp_name)
 
 
 def draw_tr_val_curve(cfg: OmegaConf, record: dict) -> None:

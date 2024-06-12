@@ -83,13 +83,13 @@ class Dataset_HTY_trValTe(Dataset):
         self.time_indices = df.index
         self.flag = flag
 
-        self.transform = None
+        self.transforms = None
         # scaler아니고 augmentation용 transformation
-        if self.cfg.do_augmentation:
+        if self.flag == "train" and self.cfg.do_augmentation:
             transform_train = [
                 GaussianNoise(  # FIXME hardcoding
                     per_feature=False,
-                    sigma=0.02,
+                    sigma=0.04,
                     where_to_apply="both",
                     p=self.cfg.aug_prob,
                 ),
@@ -106,7 +106,7 @@ class Dataset_HTY_trValTe(Dataset):
                     p=self.cfg.aug_prob,
                 ),
             ]
-            self.transform = transform_train
+            self.transforms = transform_train
 
         # get class weight only from training set
         if self.flag == "train":
@@ -373,13 +373,65 @@ class Dataset_HTY_trValTe(Dataset):
         # X_obs_3d = X_obs_3d.squeeze().copy()
         # # copy() 안하면 dataloader에서 에러띄움. 원본을 참조하고말고 이런 차이로 에러 뜨나봄.
         x = self.x[idx, ...]
-        y = self.y[idx]  # FIXME: double float 타입 체크!!!
-        if self.cfg.do_augmentation:
-            for transform in self.transform:
+        y = self.y[idx]
+
+        if self.flag == "train" and self.cfg.do_augmentation:
+
+            # for i in range(10):
+            #     x = self.x[idx + i * 100]
+            #     y = self.y[idx + i * 100]
+            #     # visualization of augmentation
+            #     # magnitude, window변하는 크기, 범위 정하는 로직 다시 보기
+            #     import matplotlib.pyplot as plt
+            #     fig, axs = plt.subplots(8, 2, figsize=(12, 24))
+            #     # GaussianNoise, MagnitudeWarping, WindowWarping
+            #     x1 = np.arange(self.cfg.seq_len)
+            #     x2 = np.arange(self.cfg.pred_len)
+            #     axs[0, 0].plot(x1, x[:, -1])  
+            #     axs[0, 1].plot(x2, y)
+
+            #     # self.transforms[0].sigma = 0.04
+            #     self.transforms[0].p = 1
+            #     self.transforms[1].p = 1
+            #     self.transforms[2].p = 1
+
+            #     x_GN, y_GN = self.transforms[0].generate(x.copy(), y.copy())
+            #     x_MW, y_MW = self.transforms[1].generate(x.copy(), y.copy())
+            #     x_WW, y_WW = self.transforms[2].generate(x.copy(), y.copy())
+
+            #     axs[1, 0].plot(x1, x_GN[:, -1])
+            #     axs[1, 1].plot(x2, y_GN)
+
+            #     axs[2, 0].plot(x1, x_MW[:, -1])
+            #     axs[2, 1].plot(x2, y_MW)
+
+            #     axs[3, 0].plot(x1, x_WW[:, -1])
+            #     axs[3, 1].plot(x2, y_WW)
+
+            #     x_GNMW, y_GNMW = self.transforms[1].generate(x_GN, y_GN)
+            #     x_GNWW, y_GNWW = self.transforms[2].generate(x_GN, y_GN)
+            #     x_MWWW, y_MWWW = self.transforms[2].generate(x_MW, y_MW)
+            #     axs[4, 0].plot(x1, x_GNMW[:, -1])
+            #     axs[4, 1].plot(x2, y_GNMW)
+
+            #     axs[5, 0].plot(x1, x_GNWW[:, -1])
+            #     axs[5, 1].plot(x2, y_GNWW)
+
+            #     axs[6, 0].plot(x1, x_MWWW[:, -1])
+            #     axs[6, 1].plot(x2, y_MWWW)
+
+            #     x_GNMWWW, y_GNMWWW = self.transforms[2].generate(x_GNMW, y_GNMW)
+            #     axs[7, 0].plot(x1, x_GNMWWW[:, -1])
+            #     axs[7, 1].plot(x2, y_GNMWWW)
+            #     plt.tight_layout()
+            #     plt.savefig(f"results/augmentation_examples/transformed_sample{i}.png")
+
+            for transform in self.transforms:
                 # 모든 데이터가 아닌, 일부데이터에만 랜덤으로 적용하고싶음.
                 # vision에서 randomflip같은건 미리 확률을 init할 때 걸어두고,
                 # 함수 내부에서 call 될때 결정함!
                 x, y = transform.generate(x, y)
+                
         return x, y, accessory
 
     def __len__(self):
@@ -486,7 +538,7 @@ class GaussianNoise:
 
     def generate(self, X: Tensor, y: Optional[Tensor] = None) -> Tuple[Tensor, Tensor]:
         # probabilistic early exit
-        if np.random.rand() >= self.p:
+        if np.random.rand() > self.p:
             return X, y
 
         if self.where_to_apply in ["x", "both"]:
@@ -566,7 +618,7 @@ class MagnitudeWarping:
 
     def generate(self, X: Tensor, y: Optional[Tensor] = None) -> Tuple[Tensor, Tensor]:
         # probabilistic early exit
-        if np.random.rand() >= self.p:
+        if np.random.rand() > self.p:
             return X, y
 
         if self.where_to_apply in ["x", "both"]:
@@ -580,7 +632,6 @@ class MagnitudeWarping:
 class WindowWarping:
     """
     https://halshs.archives-ouvertes.fr/halshs-01357973/document
-
     :param window_ratio: The ratio of the window size relative to the total number of timesteps.
         Default is 0.2.
     :type window_ratio: float
@@ -651,7 +702,7 @@ class WindowWarping:
         :type y: Optional[Tensor]
         """
         # probabilistic early exit
-        if np.random.rand() >= self.p:
+        if np.random.rand() > self.p:
             return X, y
 
         if self.where_to_apply in ["x", "both"]:
