@@ -140,8 +140,11 @@ class Dataset_HTY_trValTe(Dataset):
         targetTimes = [item for item in targetTimes if item.year != testYear]
         self.is_targetTime = self.time_indices_final.isin(targetTimes)
 
-        # class_weight를 target이면, non-target / target 비율만큼 target에 주도록하기
-        self.class_weight[self.is_targetTime] = (len(self.time_indices_final) - self.is_targetTime.sum()) / self.is_targetTime.sum()
+        if self.flag == "train":
+            # class_weight를 target이면, non-target / target 비율만큼 target에 주도록하기
+            self.class_weight[self.is_targetTime] = (
+                (len(self.time_indices_final) - self.is_targetTime.sum()) / self.is_targetTime.sum()
+            )
 
         if self.cfg.is_diff_residual:
             # self.y become y_diff
