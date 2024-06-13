@@ -5,7 +5,6 @@ import joblib
 import pandas as pd
 import numpy as np
 import torch
-import random
 import scipy.interpolate
 
 sys.path.append("/home/sdh/HTY")
@@ -16,7 +15,7 @@ from omegaconf import OmegaConf
 from typing import List, Union
 from sklearn.model_selection import StratifiedGroupKFold, KFold
 from data.recorded_latlon import LAT_LON_DICT_tideObservatory
-from data.recorded_dates import DATES_QC_RESIDUAL
+from data.recorded_dates import DATES_QC_RESIDUAL, get_target_times
 from utils import (
     get_scaler_transformer,
     is_df_column_sorted_in_timeOrder,
@@ -82,7 +81,7 @@ class Dataset_HTY_trValTe(Dataset):
         self.cols_3d = None
         self.time_indices = df.index
         self.flag = flag
-
+        
         self.transforms = None
         # scaler아니고 augmentation용 transformation
         if self.flag == "train" and self.cfg.do_augmentation:
@@ -107,6 +106,7 @@ class Dataset_HTY_trValTe(Dataset):
                 ),
             ]
             self.transforms = transform_train
+
 
         # get class weight only from training set
         if self.flag == "train":
@@ -135,6 +135,13 @@ class Dataset_HTY_trValTe(Dataset):
         X_obs_3d = X_obs_3d.squeeze()
 
         self.time_indices_final = X_obs_2d.index
+        targetTimes = get_target_times(cfg)
+        testYear = int(cfg.cv_periods[cfg.cv_idx - 1][0].split('-')[0])
+        targetTimes = [item for item in targetTimes if item.year != testYear]
+        self.is_targetTime = self.time_indices_final.isin(targetTimes)
+
+        # class_weight를 target이면, non-target / target 비율만큼 target에 주도록하기
+        self.class_weight[self.is_targetTime] = (len(self.time_indices_final) - self.is_targetTime.sum()) / self.is_targetTime.sum()
 
         if self.cfg.is_diff_residual:
             # self.y become y_diff
@@ -354,7 +361,6 @@ class Dataset_HTY_trValTe(Dataset):
 
     def __getitem__(self, idx):
         accessory = {}
-
         # X_obs_2d = pd.DataFrame(
         #     np.expand_dims(self.x[idx], 0), columns=self.columns_xlag
         # )
@@ -376,56 +382,59 @@ class Dataset_HTY_trValTe(Dataset):
         y = self.y[idx]
 
         if self.flag == "train" and self.cfg.do_augmentation:
+            """ augmentation 하기 전후 시계열 가시화 코드
+                for i in range(10):
+                    x = self.x[idx + i * 100]
+                    y = self.y[idx + i * 100]
+                    # visualization of augmentation
+                    # magnitude, window변하는 크기, 범위 정하는 로직 다시 보기
+                    import matplotlib.pyplot as plt
+                    fig, axs = plt.subplots(8, 2, figsize=(12, 24))
+                    # GaussianNoise, MagnitudeWarping, WindowWarping
+                    x1 = np.arange(self.cfg.seq_len)
+                    x2 = np.arange(self.cfg.pred_len)
+                    axs[0, 0].plot(x1, x[:, -1])  
+                    axs[0, 1].plot(x2, y)
 
-            # for i in range(10):
-            #     x = self.x[idx + i * 100]
-            #     y = self.y[idx + i * 100]
-            #     # visualization of augmentation
-            #     # magnitude, window변하는 크기, 범위 정하는 로직 다시 보기
-            #     import matplotlib.pyplot as plt
-            #     fig, axs = plt.subplots(8, 2, figsize=(12, 24))
-            #     # GaussianNoise, MagnitudeWarping, WindowWarping
-            #     x1 = np.arange(self.cfg.seq_len)
-            #     x2 = np.arange(self.cfg.pred_len)
-            #     axs[0, 0].plot(x1, x[:, -1])  
-            #     axs[0, 1].plot(x2, y)
+                    # self.transforms[0].sigma = 0.04
+                    self.transforms[0].p = 1
+                    self.transforms[1].p = 1
+                    self.transforms[2].p = 1
 
-            #     # self.transforms[0].sigma = 0.04
-            #     self.transforms[0].p = 1
-            #     self.transforms[1].p = 1
-            #     self.transforms[2].p = 1
+                    x_GN, y_GN = self.transforms[0].generate(x.copy(), y.copy())
+                    x_MW, y_MW = self.transforms[1].generate(x.copy(), y.copy())
+                    x_WW, y_WW = self.transforms[2].generate(x.copy(), y.copy())
 
-            #     x_GN, y_GN = self.transforms[0].generate(x.copy(), y.copy())
-            #     x_MW, y_MW = self.transforms[1].generate(x.copy(), y.copy())
-            #     x_WW, y_WW = self.transforms[2].generate(x.copy(), y.copy())
+                    axs[1, 0].plot(x1, x_GN[:, -1])
+                    axs[1, 1].plot(x2, y_GN)
 
-            #     axs[1, 0].plot(x1, x_GN[:, -1])
-            #     axs[1, 1].plot(x2, y_GN)
+                    axs[2, 0].plot(x1, x_MW[:, -1])
+                    axs[2, 1].plot(x2, y_MW)
 
-            #     axs[2, 0].plot(x1, x_MW[:, -1])
-            #     axs[2, 1].plot(x2, y_MW)
+                    axs[3, 0].plot(x1, x_WW[:, -1])
+                    axs[3, 1].plot(x2, y_WW)
 
-            #     axs[3, 0].plot(x1, x_WW[:, -1])
-            #     axs[3, 1].plot(x2, y_WW)
+                    x_GNMW, y_GNMW = self.transforms[1].generate(x_GN, y_GN)
+                    x_GNWW, y_GNWW = self.transforms[2].generate(x_GN, y_GN)
+                    x_MWWW, y_MWWW = self.transforms[2].generate(x_MW, y_MW)
+                    axs[4, 0].plot(x1, x_GNMW[:, -1])
+                    axs[4, 1].plot(x2, y_GNMW)
 
-            #     x_GNMW, y_GNMW = self.transforms[1].generate(x_GN, y_GN)
-            #     x_GNWW, y_GNWW = self.transforms[2].generate(x_GN, y_GN)
-            #     x_MWWW, y_MWWW = self.transforms[2].generate(x_MW, y_MW)
-            #     axs[4, 0].plot(x1, x_GNMW[:, -1])
-            #     axs[4, 1].plot(x2, y_GNMW)
+                    axs[5, 0].plot(x1, x_GNWW[:, -1])
+                    axs[5, 1].plot(x2, y_GNWW)
 
-            #     axs[5, 0].plot(x1, x_GNWW[:, -1])
-            #     axs[5, 1].plot(x2, y_GNWW)
+                    axs[6, 0].plot(x1, x_MWWW[:, -1])
+                    axs[6, 1].plot(x2, y_MWWW)
 
-            #     axs[6, 0].plot(x1, x_MWWW[:, -1])
-            #     axs[6, 1].plot(x2, y_MWWW)
-
-            #     x_GNMWWW, y_GNMWWW = self.transforms[2].generate(x_GNMW, y_GNMW)
-            #     axs[7, 0].plot(x1, x_GNMWWW[:, -1])
-            #     axs[7, 1].plot(x2, y_GNMWWW)
-            #     plt.tight_layout()
-            #     plt.savefig(f"results/augmentation_examples/transformed_sample{i}.png")
-
+                    x_GNMWWW, y_GNMWWW = self.transforms[2].generate(x_GNMW, y_GNMW)
+                    axs[7, 0].plot(x1, x_GNMWWW[:, -1])
+                    axs[7, 1].plot(x2, y_GNMWWW)
+                    plt.tight_layout()
+                    plt.savefig(f"results/augmentation_examples/transformed_sample{i}.png")
+            """
+            if self.cfg.aug_target and not self.is_targetTime[idx]:
+                return x, y, accessory
+            
             for transform in self.transforms:
                 # 모든 데이터가 아닌, 일부데이터에만 랜덤으로 적용하고싶음.
                 # vision에서 randomflip같은건 미리 확률을 init할 때 걸어두고,

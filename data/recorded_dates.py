@@ -1,3 +1,6 @@
+from omegaconf import OmegaConf
+import pandas as pd
+
 TYPHOON = [
     # 22년 난마돌 빠짐
     ("2022-09-05 09:00:00", "2022-09-06 09:00:00"),
@@ -50,7 +53,8 @@ TYPHOON_TIMES = {  # 상륙 전후 3일로 보는게 좋음
     "DANAS": ["20131003", "20131010"],
 }
 
-METEO = [
+
+METEO = [# 기준 : 하루사이 기압 15감소, 파고 1상승
     ("2013-11-24 12:00:00", "2013-11-25 12:00:00"),
     ("2014-03-13 00:00:00", "2014-03-14 00:00:00"),
     ("2014-11-24 00:00:00", "2014-11-26 00:00:00"),
@@ -82,7 +86,7 @@ METEO = [
     ("2021-03-27 00:00:00", "2021-03-28 12:00:00"),
     ("2021-04-12 00:00:00", "2021-04-13 00:00:00"),
     ("2021-05-04 00:00:00", "2021-05-05 00:00:00"),
-    ("2021-06-03 00:00:00", "2021-06-04 12:00:00"),  # 기준 : 기압 15감소, 파고 1상승
+    ("2021-06-03 00:00:00", "2021-06-04 12:00:00"),  # 기준 : 하루사이 기압 15감소, 파고 1상승
     ("2022-03-26 00:00:00", "2022-03-27 00:00:00"),
     ("2022-06-05 12:00:00", "2022-06-07 00:00:00"),
     ("2022-11-12 12:00:00", "2022-11-14 12:00:00"),
@@ -194,3 +198,21 @@ DATES_QC_RESIDUAL = {
     ],
     "Janghang": ["2022-12-21 04:00"],
 }
+
+
+def get_target_times(cfg: OmegaConf):
+
+    target_dates = []
+    target_dates.extend(TYPHOON)
+    target_dates.extend(METEO)
+    target_dates.extend(TOHT)
+
+    if cfg.station == "Janghang":
+        target_dates.extend(RIVER_HIGH)
+
+    total = []
+    for target_date in target_dates:
+        times = pd.date_range(target_date[0], target_date[1], freq="H")
+        total.extend(times)
+
+    return list(set(total))

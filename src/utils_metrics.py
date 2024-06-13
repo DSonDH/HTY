@@ -62,6 +62,14 @@ def calculate_correlation(obs: np.ndarray, infer: np.ndarray) -> float:
         raise ValueError
 
 
+def calculate_TWH_improvement_percentage(tideResidual: np.ndarray, infer: np.ndarray):
+    rmse1 = np.sqrt(np.mean((tideResidual) ** 2))
+    rmse2 = np.sqrt(np.mean((tideResidual - infer) ** 2))
+    if rmse1 == 0.0:  # prevent zero division
+        return 0.0
+    return (rmse1 - rmse2) / rmse1 * 100
+
+
 def calculate_metrics_regression(
     gt: np.ndarray = None,
     infer: np.ndarray = None,
@@ -113,6 +121,7 @@ def calculate_metrics_regression(
     if gt.ndim > 1:
         gt = gt.squeeze()
 
+    # TODO 아래 key값들을 cfg에 metrics에 넣어서 merge_all_cv에서도 처리되도록 해야함
     result_dict = dict(
         mae=np.mean(np.abs(infer - gt)),
         mse=np.mean((infer - gt) ** 2),
@@ -124,6 +133,9 @@ def calculate_metrics_regression(
         # N x 1 * 1 X N = N x N 으로 결과 나와버림 !!
         corr=calculate_correlation(gt, infer),
         r2=r2_score(y_true=gt, y_pred=infer),
+        TWH_improvement_percentage=calculate_TWH_improvement_percentage(
+            tideResidual=gt, infer=infer
+        ),
     )
 
     if infer2 is not None:

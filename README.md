@@ -65,11 +65,15 @@ step 3. get final performance or visualize results
     - diff: 성능 좋아지긴 함(처음 step값은 거의 알고 가는거니깐 rmse는 약간 줄고, corr는 꽤 향상되고)
 
     - TODO:
+    - PL, stride에 따라서 시계열 패턴차이는 생각보다 크다. seq_len49짜리로 다시 실험돌리고 성능이랑 시계열 종합적으로 판단해보기 (실험중)
     - timeseries augmentation
-      - to all instances
-      - to target event instances
-
+      - to all instances (실험중)
+      - to target event instances (실험중)
+      - 기상해일 기준이 24시간 사이 기압 15hPa떨어지고 파고 1m상승하는것임. 정량적인 기준이 있으니깐 항별로 전수조사해서 가시화할 수 있음!!!
+      
     - 더이상 미룰 수 없다, self-superviesd learning!!!
+    - 딥러닝 장점부각용: FIXME: 결측값 생겨도 학습 및 테스트 할수 있다고 하기 (단, 정답라벨이 결측이면 안됨)
+
 
     - swin에서 그러하듯 여러 resolution으로 시계열을 자르면 되지않을까 short-term, long-term을 따로 보는게 decomposition이고 그게 성능에 유리하다고 경험적으로 밝혀짐! 그러면 더 다양한 pathway를 만들 수 있지 않을까?
 

@@ -76,6 +76,7 @@ def pipeline_DL_kfoldCV(
 
     for train_idx, valid_idx, test_idx in cv.split_kfold(indices=data_df.index):
         cv_idx += 1
+        cfg.cv_idx = cv_idx
 
         dataset_tr, dataloader_tr = data_provider(cfg, data_df, train_idx, "train")
         dataset_val, dataloader_val = data_provider(
