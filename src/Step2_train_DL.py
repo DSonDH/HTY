@@ -167,19 +167,20 @@ for station in cfg_base.stations:
             # run core function
             run_and_save_result(cfg, study_name)
             
-            from utils_visualize import draw_timeseries_plots
-            import pandas as pd
-            logs = [
-                "outputs/log_predict_end2end_patchTST_noWeight_head1DCNN_lag48_diff/Incheon/allSite/range(1_24_1)/residual/patchtst_rgrs/multirun/2024-06-04/09-37-43/obs_infer_allCV_best_allSite.csv",
-                "outputs/log_predict_end2end_patchTST_noWeight_head1DCNN_lag48_diff/Janghang/allSite/range(1_24_1)/residual/patchtst_rgrs/multirun/2024-06-11/03-55-08/obs_infer_allCV_best_allSite.csv",
-                "outputs/log_predict_end2end_patchTST_noWeight_head1DCNN_lag48_diff/Tongyeong/allSite/range(1_24_1)/residual/patchtst_rgrs/multirun/2024-06-10/18-07-37/obs_infer_allCV_best_allSite.csv",
-            ]
-            for log in logs:
-                log_parts = log.split("/")
-                cfg.station = log_parts[2]
-                cfg.exp_name = log_parts[1][4:]
-                obs_infer_allCV = pd.read_csv(log, index_col="Unnamed: 0")
-                obs_infer_allCV.index = pd.to_datetime(obs_infer_allCV.index)
-                draw_timeseries_plots(cfg, obs_infer_allCV)
-                print("done")
+            # 아래는 학습 다 끝난 log바탕으로 testset가시화하는 코드
+            # from utils_visualize import draw_timeseries_plots
+            # import pandas as pd
+            # logs = [
+            #     "outputs/log_predict_end2end_patchTST_noWeight_head1DCNN_lag48_diff/Incheon/allSite/range(1_24_1)/residual/patchtst_rgrs/multirun/2024-06-04/09-37-43/obs_infer_allCV_best_allSite.csv",
+            #     "outputs/log_predict_end2end_patchTST_noWeight_head1DCNN_lag48_diff/Janghang/allSite/range(1_24_1)/residual/patchtst_rgrs/multirun/2024-06-11/03-55-08/obs_infer_allCV_best_allSite.csv",
+            #     "outputs/log_predict_end2end_patchTST_noWeight_head1DCNN_lag48_diff/Tongyeong/allSite/range(1_24_1)/residual/patchtst_rgrs/multirun/2024-06-10/18-07-37/obs_infer_allCV_best_allSite.csv",
+            # ]
+            # for log in logs:
+            #     log_parts = log.split("/")
+            #     cfg.station = log_parts[2]
+            #     cfg.exp_name = log_parts[1][4:]
+            #     obs_infer_allCV = pd.read_csv(log, index_col="Unnamed: 0")
+            #     obs_infer_allCV.index = pd.to_datetime(obs_infer_allCV.index)
+            #     draw_timeseries_plots(cfg, obs_infer_allCV)
+            #     print("done")
 

@@ -1,15 +1,15 @@
-exp_name: predict_end2end_patchTST_decompose
+exp_name: predict_end2end_patchTST_decompose_debug
 
 # GPU
 use_gpu: true # use gpu
-gpu_index: 2 # FIXME:
+gpu_index: 3 # FIXME:
 use_multi_gpu: false # use multiple gpus
 devices: 0 # device ids of multile gpus
 random_seed: 2024
 
 # frequently changing parameters
-on_debug: false  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
-stations: [Incheon, Tongyeong, Janghang, ]  # FIXME:
+on_debug: true  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
+stations: [Janghang, Incheon, Tongyeong, ]  # FIXME:
 models: [patchtst] # FIXME: [lgb, patchtst, lstm]
 test_with_GT: true
 n_trials: 5  # FIXME: 나중에 성능 좀 나온다 싶으면 올리기.

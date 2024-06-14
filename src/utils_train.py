@@ -810,42 +810,100 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
 
     df_merged = joblib.load(cfg.processed_obs_Xy_path)["data"]
 
+    # meteo tsunami 정량적 추출코드 
+    # FIXME: 한솔씨한테 코드검토받아서 이상한거 없는지 확인!
+    # KMA1를 기준으로 함. KMA2는 ... 안씀 (공격당하려나)
+    if not os.path.exists(f"/home/sdh/HTY/data/processed/meteo_{cfg.station}.csv"):
 
-    # # TODO: meteo tsunami 정량적 추출코드 짜고
-    # # KMA1, KMA2중에서 어떤걸로 할지?
-    # df_merged["wh-buoyKMA1"].rolling(window=15).apply(lambda x: np.abs(x).max()) > 15
-    # df_merged["ap-buoyKMA1"].agg
-    # df_merged["wh-buoyKMA1"].diff()
+        meteos = []
+        for i in range(len(df_merged) - 24):
+            df_tmp = df_merged.iloc[i : i + 24]
 
-    # i = 0
-    # for i in range(len(df_merged) - 24):
-    #     df_tmp = df_merged.iloc[i: i+24]
+            # 기압 고려
+            # 그래프의 아래볼록, 위로볼록 및 최댓값/최솟값이 극대/극소의 왼/오른쪽이냐에 따라
+            # argmin 단순하게 쓰면 안되는 경우가 생김
+            try:
+                ap_argmax = np.nanargmax(df_tmp["ap-buoyKMA1"].values)
+            except ValueError:
+                continue  # 전부 다 NaN이면 ValueError 발생하여 예외처리
 
-    #     # 기압 고려
-    #     # FIXME: 그래프의 아래볼록, 위로볼록 등 여러 복잡한 상황에 따라서
-    #     # argmin 단순하게 쓰면 안되는 경우가 생김
-    #     ap_argmax = df_tmp["ap-buoyKMA1"].argmax()
-    #     ap_tmp = df_tmp["ap-buoyKMA1"].iloc[ap_argmax:]
-    #     ap_argmin = df_tmp.index.get_loc(ap_tmp.index[ap_tmp.argmin()])
+            if ap_argmax == -1:
+                continue
 
-    #     ap_diff = df_tmp["ap-buoyKMA1"].iloc[ap_argmax] - df_tmp["ap-buoyKMA1"].iloc[ap_argmin]
-    #     if ap_diff < 15:
-    #         continue
-        
-    #     # 파고 고려
-    #     # 기압 떨어지고 파고가 올라가는건 늦어도 3시간 이내에는 발생한다고 현우씨가 조언해줌!
-    #     # ap_argmax 부터 ap_argmin + 3까지 파고 100cm증가가 있는지 확인
-        
-    #     # 근데 지금 m단위로 되어있네... ? 안바꿨니
-    #     # df_tmp["wh-buoyKMA2"]  # 얘는 결측기간이라 NaN
-        
-    
-    #     # TODO: 가시화 : ap, wh, residual
+            ap_tmp = df_tmp["ap-buoyKMA1"].iloc[
+                ap_argmax:
+            ]  # ap최소가 ap최대보다 나중에 나오는 경우 찾으려고 함
+            ap_min_idx = ap_tmp.index[np.nanargmin(ap_tmp.values)]
+            ap_argmin = df_tmp.index.get_loc(ap_min_idx)
 
-        
+            ap_diff = (
+                df_tmp["ap-buoyKMA1"].iloc[ap_argmax]
+                - df_tmp["ap-buoyKMA1"].iloc[ap_argmin]
+            )
 
+            if ap_diff < 15:
+                continue
 
+            # 파고 고려
+            # 기압 떨어지고 파고가 올라가는건 늦어도 3시간 이내에는 발생한다고 현우씨가 조언해줌!
+            # merged로 처리한 이유는 24window 밖에서 파고가 높아져도 3시간 이내기만하면 기압점프로 인정하겠다는 의미
+            wh_tmp = df_merged["wh-buoyKMA1"].loc[
+                df_tmp.index[ap_argmax] : df_tmp.index[ap_argmin] + pd.Timedelta("3h")
+            ]
+            wh_argmin = np.nanargmin(wh_tmp.values)
+            wh_tmp2 = wh_tmp.iloc[wh_argmin:]
+            # wh최대가 wh최소보다 나중에 나오는 경우 찾으려고 함
+            wh_diff = np.nanmax(wh_tmp2.values) - wh_tmp.iloc[wh_argmin]
 
+            if wh_diff < 100:
+                continue
+
+            meteos.append(df_merged.index[i])
+
+        df_meteos = pd.DataFrame(data=meteos, columns=["timestamp"])
+        df_meteos.to_csv(
+            f"/home/sdh/HTY/data/processed/meteo_{cfg.station}.csv", index=False
+        )
+
+    df_meteos = pd.read_csv(
+        f"/home/sdh/HTY/data/processed/meteo_{cfg.station}.csv", index_col="timestamp"
+    )
+    # 가시화 : ap, wh, residual
+    x_values = np.arange(0, 24)
+    import matplotlib.pyplot as plt
+
+    if not os.path.exists("results/newMeteo"):
+        os.makedirs("results/newMeteo")
+
+    df_merged["residual"] = df_merged["TWH"] - df_merged["predTide"]
+    for t in df_meteos.index:
+        fig, axes = plt.subplots(3, 1, figsize=(3, 4))
+
+        idx = df_merged.index.get_loc(t)
+        y_values_1 = df_merged["ap-buoyKMA1"].values[idx : idx + 24]
+        y_values_2 = df_merged["wh-buoyKMA1"].values[idx : idx + 24]
+        y_values_3 = df_merged["residual"].values[idx : idx + 24]
+
+        plt.suptitle(f"{cfg.station} {t}")
+        # Plot the first subplot
+        axes[0].plot(x_values, y_values_1)
+        axes[0].set_title("Atmospheric Pressure")
+
+        # Plot the second subplot
+        axes[1].plot(x_values, y_values_2)
+        axes[1].set_title("Wave Height")
+
+        # Plot the third subplot
+        axes[2].plot(x_values, y_values_3)
+        axes[2].set_title("Residual")
+
+        # Adjust the spacing between subplots
+        plt.tight_layout()
+
+        plt.savefig(f"results/newMeteo/{cfg.station}_{t}.jpg")
+        plt.close()  
+        # FIXME: 이제 고른것 중에서, typhoon, TOHT아닌 기간을 고르고, 
+        # 연속된 기간은 처음과 끝만 따와서 새로 기록하면 됨!
 
 
 
