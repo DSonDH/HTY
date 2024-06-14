@@ -23,7 +23,7 @@ fixed_params:
   abstract_nvars: conv1d  # null, lstm, conv1d, nvars feature를 하나로 합치기 위한 추가 레이어
 
   subtract_last: 0 # 0: subtract mean; 1: subtract last
-  decomposition: 0 # decomposition; , default: 0
+  decomposition: 1 # decomposition; , default: 0
   kernel_size: 5 # FIXME: decomposition-kernel (for moving average for long-term trend extraction)
   individual: 0 # individual head; default: 0
 

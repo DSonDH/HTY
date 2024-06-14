@@ -997,7 +997,7 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
             )
             csv_hongsu_tmp.index = pd.to_datetime(csv_hongsu_tmp.index)
             csv_hongsu_tmp.sort_index(inplace=True)
-            csv_hongsu_tmp = csv_hongsu_tmp.replace(" ", np.nan)
+            csv_hongsu_tmp = csv_hongsu_tmp.replace(" ", np.nan).astype(float)
             csv[f"riverHeight{i + 1}"] = csv_hongsu_tmp.수위
     else:
         csv[f"riverHeight"] = 1
@@ -1007,6 +1007,13 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
     # wp는 안쓰니깐 미리 버림!
     col_wp = csv.filter(like="wp").columns
     csv = csv.drop(columns=col_wp)
+
+    # wh값 m를 cm로 변환
+    csv[csv.filter(like="wh").columns] *= 100
+    
+    # riverHeight m를 cm로 변환
+    for feat in csv.filter(like="riverHeight").columns:
+        csv[feat] *= 100
 
     # =========== qc ===========
     # 기압 튀는값 제거
@@ -1072,6 +1079,11 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
     ), "Invalid time interval!"
 
     df_tidePred_TWH.rename(columns={"조위(cm)": "TWH"}, inplace=True)
+
+    # TWH -100 값 제거, 100m이상값 제거
+    df_tidePred_TWH.loc[df_tidePred_TWH["TWH"] == -100., "TWH"] = np.nan
+    df_tidePred_TWH.loc[df_tidePred_TWH["TWH"] >= 10000., "TWH"] = np.nan
+
     df_tidePred_TWH_select = df_tidePred_TWH[["TWH", "predTide"]]
     csv = pd.concat([csv, df_tidePred_TWH_select], axis=1)
     return csv

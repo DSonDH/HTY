@@ -63,13 +63,18 @@ step 3. get final performance or visualize results
     - weight 안주는게 은근 학습에 도움이 됬었음. 내가 생각하는대로 높은 residual 값이 있는 구간을 모델이 focusing하는게 아니라, 시계열 패턴 자체를 아직 헷갈려하는 느낌임
     - lagging 길이 길면 길수록 성능 좋음
     - diff: 성능 좋아지긴 함(처음 step값은 거의 알고 가는거니깐 rmse는 약간 줄고, corr는 꽤 향상되고)
+    - PL, stride에 따라서 시계열 패턴차이는 아직은 별 의미없더라 ...
+    - timeseries augmentation
+      - to all instances (별 의미없음)
+      - to target event instances (별 의미없음)
 
     - TODO:
-    - PL, stride에 따라서 시계열 패턴차이는 생각보다 크다. seq_len49짜리로 다시 실험돌리고 성능이랑 시계열 종합적으로 판단해보기 (실험중)
-    - timeseries augmentation
-      - to all instances (실험중)
-      - to target event instances (실험중)
+      - 지점별 자료수집 방안이 통일되야할 것 같다고 하심. 
+      - 조사원 부이 데이터 뺀 이유? ws 추세가 기상청과 다른것은 조사원자료가 이상하게 맞음. 겨울에 40m/s바람이 몇주동안 불 리가 없잖아. 그것도 간헐적으로 계속 이상한 값이 나왔었음.
+
       - 기상해일 기준이 24시간 사이 기압 15hPa떨어지고 파고 1m상승하는것임. 정량적인 기준이 있으니깐 항별로 전수조사해서 가시화할 수 있음!!!
+      - FIXME: validation loss가 300씩이나 되는게 어느 경우때문에 그런건지 확인
+      - FIXME: validation metric이 증가하고있는데도 earlystop안되는게 말이되는건가 ..
       
     - 더이상 미룰 수 없다, self-superviesd learning!!!
     - 딥러닝 장점부각용: FIXME: 결측값 생겨도 학습 및 테스트 할수 있다고 하기 (단, 정답라벨이 결측이면 안됨)

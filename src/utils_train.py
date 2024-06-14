@@ -810,6 +810,47 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
 
     df_merged = joblib.load(cfg.processed_obs_Xy_path)["data"]
 
+
+    # # TODO: meteo tsunami 정량적 추출코드 짜고
+    # # KMA1, KMA2중에서 어떤걸로 할지?
+    # df_merged["wh-buoyKMA1"].rolling(window=15).apply(lambda x: np.abs(x).max()) > 15
+    # df_merged["ap-buoyKMA1"].agg
+    # df_merged["wh-buoyKMA1"].diff()
+
+    # i = 0
+    # for i in range(len(df_merged) - 24):
+    #     df_tmp = df_merged.iloc[i: i+24]
+
+    #     # 기압 고려
+    #     # FIXME: 그래프의 아래볼록, 위로볼록 등 여러 복잡한 상황에 따라서
+    #     # argmin 단순하게 쓰면 안되는 경우가 생김
+    #     ap_argmax = df_tmp["ap-buoyKMA1"].argmax()
+    #     ap_tmp = df_tmp["ap-buoyKMA1"].iloc[ap_argmax:]
+    #     ap_argmin = df_tmp.index.get_loc(ap_tmp.index[ap_tmp.argmin()])
+
+    #     ap_diff = df_tmp["ap-buoyKMA1"].iloc[ap_argmax] - df_tmp["ap-buoyKMA1"].iloc[ap_argmin]
+    #     if ap_diff < 15:
+    #         continue
+        
+    #     # 파고 고려
+    #     # 기압 떨어지고 파고가 올라가는건 늦어도 3시간 이내에는 발생한다고 현우씨가 조언해줌!
+    #     # ap_argmax 부터 ap_argmin + 3까지 파고 100cm증가가 있는지 확인
+        
+    #     # 근데 지금 m단위로 되어있네... ? 안바꿨니
+    #     # df_tmp["wh-buoyKMA2"]  # 얘는 결측기간이라 NaN
+        
+    
+    #     # TODO: 가시화 : ap, wh, residual
+
+        
+
+
+
+
+
+
+
+
     suffix = f"_{cfg.site}"
     # result save 저장 위치 설정
     if cfg.is_singlerun:

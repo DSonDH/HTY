@@ -48,11 +48,11 @@ def draw_timeseries_plots(cfg: OmegaConf, obs_pred_allCV: pd.DataFrame):
             infer = obs_pred_allCV.filter(like="infer").loc[time_idx]
 
             if exp_name is not None:
+                save_fileName = f"{save_path}/timeSeries_{cfg.station}_{str_event}_{time_idx}_{exp_name}.png"
+            else:
                 save_fileName = (
                     f"{save_path}/timeSeries_{cfg.station}_{str_event}_{time_idx}.png"
                 )
-            else:
-                save_fileName = f"{save_path}/timeSeries_{cfg.station}_{str_event}_{time_idx}_{exp_name}.png"
 
             # visualize the specified timepoints
             draw_time_series_data_and_save(
