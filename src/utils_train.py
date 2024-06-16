@@ -904,6 +904,11 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
         plt.close()  
         # FIXME: 이제 고른것 중에서, typhoon, TOHT아닌 기간을 고르고, 
         # 연속된 기간은 처음과 끝만 따와서 새로 기록하면 됨!
+        dl;aksjd
+        ds
+        fasd
+        fa
+        
 
 
 

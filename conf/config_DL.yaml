@@ -9,7 +9,7 @@ random_seed: 2024
 
 # frequently changing parameters
 on_debug: true  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
-stations: [Janghang, Incheon, Tongyeong, ]  # FIXME:
+stations: [Incheon, Tongyeong, Janghang, ]  # FIXME:
 models: [patchtst] # FIXME: [lgb, patchtst, lstm]
 test_with_GT: true
 n_trials: 5  # FIXME: 나중에 성능 좀 나온다 싶으면 올리기.
