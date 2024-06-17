@@ -165,6 +165,7 @@ class Dataset_HTY_trValTe(Dataset):
         df = self.df
 
         # residual 값 자체가 이상한 경우
+        # FIXME: 절댓값이 200넘는 경우
         idx_outlier = list(
             df.index[df["residual"] > 2 * self.cfg.residual_outlier_threshold]
         )
