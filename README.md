@@ -68,14 +68,12 @@ step 3. get final performance or visualize results
       - to all instances (별 의미없음)
       - to target event instances (별 의미없음)
 
+    - 기상해일 기준이 24시간 사이 기압 15hPa떨어지고 파고 1m상승하는것임. 정량적인 기준이 있으니깐 항별로 전수조사해서 기간 새로 정함
+    - residual이상한값 혹은 TWH이상한 값 QC추가
+
     - TODO:
       - 지점별 자료수집 방안이 통일되야할 것 같다고 하심. 
       - 조사원 부이 데이터 뺀 이유? ws 추세가 기상청과 다른것은 조사원자료가 이상하게 맞음. 겨울에 40m/s바람이 몇주동안 불 리가 없잖아. 그것도 간헐적으로 계속 이상한 값이 나왔었음.
-
-      - 기상해일 기준이 24시간 사이 기압 15hPa떨어지고 파고 1m상승하는것임. 정량적인 기준이 있으니깐 항별로 전수조사해서 가시화할 수 있음!!!
-      
-      - FIXME: Weather데이터 testset을 가시화 해보면 이 모델이 peak예측이 되는 놈임지 안되는지 디버깅해볼 수 있을듯
-      - FIXME 일단은 target인 개체들 nontarget / target 비율만큼 가중치 주고있음. 
       - FIXME: validation loss가 300씩이나 되는게 어느 경우때문에 그런건지 확인
       - FIXME: validation metric이 증가하고있는데도 earlystop안되는게 말이되는건가 ..
       

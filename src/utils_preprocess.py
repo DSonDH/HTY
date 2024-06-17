@@ -165,10 +165,8 @@ class Dataset_HTY_trValTe(Dataset):
         df = self.df
 
         # residual 값 자체가 이상한 경우
-        # FIXME: 절댓값이 200넘는 경우
-        idx_outlier = list(
-            df.index[df["residual"] > 2 * self.cfg.residual_outlier_threshold]
-        )
+        criteria = df["residual"].abs() > 2 * self.cfg.residual_outlier_threshold
+        idx_outlier = list(df.index[criteria])
 
         # residual 값 변화가 이상한 경우
         idx_outlier.extend(
@@ -1081,7 +1079,21 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
 
     df_tidePred_TWH.rename(columns={"조위(cm)": "TWH"}, inplace=True)
 
-    # TWH -100 값 제거, 100m이상값 제거
+    # diff 절댓값이 200 이상인 값 nan처리
+    _df = df_tidePred_TWH["TWH"]
+    outlier_idx = _df.index[
+        np.abs(_df.diff().values) > 2 * cfg.residual_outlier_threshold
+    ]
+    
+    df_tidePred_TWH.loc[outlier_idx, "TWH"] = np.nan
+
+    # FIXME incheon 2019-09-07 16:00:00 근처에 빈 기간 interpolation해서 태풍기간
+    if cfg.station == "Incheon":
+        _tmp = df_tidePred_TWH.loc["2019-09-07 11:00:00":"2019-09-07 21:00:00"]["TWH"]
+        _tmp = _tmp.interpolate(method="linear", limit_direction="forward")
+        df_tidePred_TWH.loc["2019-09-07 11:00:00":"2019-09-07 21:00:00", "TWH"] = _tmp.values
+
+    # TWH -100 값 제거, 100m이상값 nan처리
     df_tidePred_TWH.loc[df_tidePred_TWH["TWH"] == -100., "TWH"] = np.nan
     df_tidePred_TWH.loc[df_tidePred_TWH["TWH"] >= 10000., "TWH"] = np.nan
 

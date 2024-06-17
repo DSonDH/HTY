@@ -9,10 +9,10 @@ random_seed: 2024
 
 # frequently changing parameters
 on_debug: true  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
-stations: [Tongyeong, Janghang, Incheon, ]  # FIXME:
+stations: [Incheon, Tongyeong, Janghang, ]  # FIXME:
 models: [patchtst] # FIXME: [lgb, patchtst, lstm]
 test_with_GT: true
-n_trials: 5  # FIXME: 나중에 성능 좀 나온다 싶으면 올리기.
+n_trials: 5  # FIXME: 튜닝 횟수 50번 해봤자 소숫점 셋째자리 차이정도밖에 없음
 
 # forecasting task setting
 infer_hours: [range(1_24_1)] # 0 / range(1_24_1)  # main에서 고치도록 함
