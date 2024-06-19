@@ -105,10 +105,21 @@ class PatchTST_backbone(nn.Module):
         self.head_type = head_type
         self.individual = individual
 
+
+        아마도 여기부터 바꾸면 될것같다.
+        self-supervised learinng을 위한 head setting한 뒤에
+        batch_x, batch_y를 바꾸고 학습하기!
+        self_supervised learning끝나면 finetuning 구현하기 !!
+
+
         if self.pretrain_head:
-            self.head = self.create_pretrain_head(
-                self.head_nf, c_in, fc_dropout
-            )  # custom head passed as a partial func with all its kwargs
+            self.head = nn.Sequential(
+                nn.Dropout(fc_dropout), nn.Conv1d(self.head_nf, c_in, 1)
+            )
+            # self.head = self.create_pretrain_head(
+            #     self.head_nf, c_in, fc_dropout
+            # )  # custom head passed as a partial func with all its kwargs
+
         elif head_type == "flatten":
             self.head = Flatten_Head(
                 self.individual,
@@ -118,6 +129,22 @@ class PatchTST_backbone(nn.Module):
                 head_dropout=head_dropout,
                 abstract_nvars=abstract_nvars,
             )
+
+        """
+        # code from self-supervised learning directory
+        # Head
+        self.n_vars = c_in
+        self.head_type = head_type
+
+        if head_type == "pretrain":
+            self.head = PretrainHead(d_model, patch_len, head_dropout) # custom head passed as a partial func with all its kwargs
+        elif head_type == "prediction":
+            self.head = PredictionHead(individual, self.n_vars, d_model, num_patch, target_dim, head_dropout)
+        elif head_type == "regression":
+            self.head = RegressionHead(self.n_vars, d_model, target_dim, head_dropout, y_range)
+        elif head_type == "classification":
+            self.head = ClassificationHead(self.n_vars, d_model, target_dim, head_dropout)
+        """
 
     def forward(self, z):  # z: [bs x nvars x seq_len]
         # norm
@@ -145,8 +172,8 @@ class PatchTST_backbone(nn.Module):
             z = z.permute(0, 2, 1)
         return z
 
-    def create_pretrain_head(self, head_nf, vars, dropout):
-        return nn.Sequential(nn.Dropout(dropout), nn.Conv1d(head_nf, vars, 1))
+    # def create_pretrain_head(self, head_nf, vars, dropout):
+    #     return nn.Sequential(nn.Dropout(dropout), nn.Conv1d(head_nf, vars, 1))
 
 
 class Flatten_Head(nn.Module):
@@ -213,7 +240,6 @@ class Flatten_Head(nn.Module):
                     x = x.permute(0, 2, 1)
                 else:
                     x = self.abstract_nvars_layer(x)  # B x 1 x target_window
-
 
             # x = self.linear(x)
             # x, _ = self.head_lstm(x)

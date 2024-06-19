@@ -3,7 +3,9 @@ model_name: patchtst
 tuning_params: {
   # FIXME:
   lr: {
-    suggest_float: {low: 0.00001, high: 0.001}
+    suggest_float: {low: 0.000001, high: 0.000002}  # TODO:FIXME: diff연산하고나서 val_loss가 안떨어지는게 overfitting같아서 조정중
+    # suggest_float: {low: 0.00001, high: 0.001}
+
   },
 }
 

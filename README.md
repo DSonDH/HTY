@@ -74,8 +74,10 @@ step 3. get final performance or visualize results
     - TODO:
       - 지점별 자료수집 방안이 통일되야할 것 같다고 하심. 
       - 조사원 부이 데이터 뺀 이유? ws 추세가 기상청과 다른것은 조사원자료가 이상하게 맞음. 겨울에 40m/s바람이 몇주동안 불 리가 없잖아. 그것도 간헐적으로 계속 이상한 값이 나왔었음.
-      - FIXME: validation loss가 300씩이나 되는게 어느 경우때문에 그런건지 확인
-      - FIXME: validation metric이 증가하고있는데도 earlystop안되는게 말이되는건가 ..
+
+      - FIXME: validation loss가 300씩이나 되는게 training set에 overfitting되서 그런거임!!
+      - FIXME: early stop기준을 loss말고도 val_metric으로도 추가할까..
+      
       
     - 더이상 미룰 수 없다, self-superviesd learning!!!
     - 딥러닝 장점부각용: FIXME: 결측값 생겨도 학습 및 테스트 할수 있다고 하기 (단, 정답라벨이 결측이면 안됨)

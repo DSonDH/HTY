@@ -1,8 +1,8 @@
-exp_name: predict_end2end_patchTST_debug
+exp_name: predict_end2end_patchTST_SSL
 
 # GPU
 use_gpu: true # use gpu
-gpu_index: 2 # FIXME:
+gpu_index: 1 # FIXME:
 use_multi_gpu: false # use multiple gpus
 devices: 0 # device ids of multile gpus
 random_seed: 2024
