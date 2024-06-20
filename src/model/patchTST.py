@@ -17,7 +17,7 @@ class Model(nn.Module):
         d_k: Optional[int] = None,
         d_v: Optional[int] = None,
         norm: str = "BatchNorm",
-        attn_dropout: float = 0.0,
+        # attn_dropout: float = 0.0,
         act: str = "gelu",
         key_padding_mask: bool = "auto",
         padding_var: Optional[int] = None,
@@ -27,10 +27,9 @@ class Model(nn.Module):
         store_attn: bool = False,
         pe: str = "zeros",
         learn_pe: bool = True,
-        pretrain_head: bool = False,
-        head_type="flatten",
+        is_selfsupervised: bool = False,
         verbose: bool = False,
-        abstract_nvars:str = None,
+        abstract_nvars: str = None,
         **kwargs
     ):
 
@@ -46,8 +45,8 @@ class Model(nn.Module):
         d_model = configs.d_model
         d_ff = configs.d_ff
         dropout = configs.dropout
-        fc_dropout = configs.fc_dropout
         head_dropout = configs.head_dropout
+        attn_dropout = configs.attn_dropout
 
         individual = configs.individual
 
@@ -62,6 +61,10 @@ class Model(nn.Module):
         decomposition = configs.decomposition
         kernel_size = configs.kernel_size
         abstract_nvars = configs.abstract_nvars
+
+        if configs.is_selfsupervised is not None:
+            is_selfsupervised = configs.is_selfsupervised
+            mask_ratio = configs.mask_ratio
 
         # model
         self.decomposition = decomposition
@@ -92,17 +95,15 @@ class Model(nn.Module):
                 store_attn=store_attn,
                 pe=pe,
                 learn_pe=learn_pe,
-                fc_dropout=fc_dropout,
-                head_dropout=head_dropout,
                 padding_patch=padding_patch,
-                pretrain_head=pretrain_head,
-                head_type=head_type,
                 individual=individual,
                 revin=revin,
                 affine=affine,
                 subtract_last=subtract_last,
                 verbose=verbose,
                 abstract_nvars=abstract_nvars,  # FIXME
+                is_selfsupervised=is_selfsupervised,
+                mask_ratio=mask_ratio,
                 **kwargs
             )
             self.model_res = PatchTST_backbone(
@@ -130,17 +131,16 @@ class Model(nn.Module):
                 store_attn=store_attn,
                 pe=pe,
                 learn_pe=learn_pe,
-                fc_dropout=fc_dropout,
                 head_dropout=head_dropout,
                 padding_patch=padding_patch,
-                pretrain_head=pretrain_head,
-                head_type=head_type,
                 individual=individual,
                 revin=revin,
                 affine=affine,
                 subtract_last=subtract_last,
                 verbose=verbose,
                 abstract_nvars=abstract_nvars,  # FIXME
+                is_selfsupervised=is_selfsupervised,
+                mask_ratio=mask_ratio,
                 **kwargs
             )
         else:
@@ -169,17 +169,16 @@ class Model(nn.Module):
                 store_attn=store_attn,
                 pe=pe,
                 learn_pe=learn_pe,
-                fc_dropout=fc_dropout,
                 head_dropout=head_dropout,
                 padding_patch=padding_patch,
-                pretrain_head=pretrain_head,
-                head_type=head_type,
                 individual=individual,
                 revin=revin,
                 affine=affine,
                 subtract_last=subtract_last,
                 verbose=verbose,
                 abstract_nvars=abstract_nvars,  # FIXME
+                is_selfsupervised=is_selfsupervised,
+                mask_ratio=mask_ratio,
                 **kwargs
             )
 
@@ -196,6 +195,20 @@ class Model(nn.Module):
         else:
             x = x.permute(0, 2, 1)  # x: [Batch, Channel, Input length]
             x = self.model(x)
+
+            if self.model.is_selfsupervised:
+                self.y_ssl_oneBatch = self.model.y_ssl_oneBatch
+
+            x.shape  # bs x num_patch x n_vars x patch_len
+            
+            sdkfjsdf
+            series_decompasf
+            # TODO:FIXME: SSL일때 output은 3d가 아니라 4d이니깐 shape 관련 조건문 다르게 처리해야함
+            # output 받아서 loss계산 잘 되는지 확인하고
+            # SSL 학습 for loop이랑 finetuning for loop을 어떻게 구분할건지 고민해야함
+            # fine tuning loop는 원래논문에서 earlystop같은 복잡한 기법들 적용했는지 살펴보기
+            # 프로그래밍을 어떤 컨셉으로 추상화했는지 살펴보는것도 재밌을듯
+
             x = x.permute(0, 2, 1)  # x: [Batch, Input length, Channel]
-        
+
         return x

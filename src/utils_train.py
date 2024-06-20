@@ -110,7 +110,84 @@ def pipeline_DL_kfoldCV(
         class_weights = dataset_tr.get_class_weight()
 
         # load model
+        if cfg.is_selfsupervised:
+            """
+            # code for transferring pre-trained weights
+            def transfer_weights(weights_path, model, exclude_head=True, device="cpu"):
+                # state_dict = model.state_dict()
+                new_state_dict = torch.load(weights_path, map_location=device)
+                
+                matched_layers = 0
+                unmatched_layers = []
+                for name, param in model.state_dict().items():
+                    if exclude_head and "head" in name:
+                        continue
+                    if name in new_state_dict:
+                        matched_layers += 1
+                        input_param = new_state_dict[name]
+                        if input_param.shape == param.shape:
+                            param.copy_(input_param)
+                        else:
+                            unmatched_layers.append(name)
+                    else:
+                        unmatched_layers.append(name)
+                        pass  # these are weights that weren't in the original model, such as a new head
+                if matched_layers == 0:
+                    raise Exception("No shared weight names were found between the models")
+                else:
+                    if len(unmatched_layers) > 0:
+                        print(f"check unmatched_layers: {unmatched_layers}")
+                    else:
+                        print(f"weights from {weights_path} successfully transferred!\n")
+                model = model.to(device)
+                return model
+
+            # code for freeze, unfreeze
+            def freeze(self):
+                # freeze the model head
+                # require the model to have head attribute
+                if hasattr(get_model(self.model), "head"):
+                    # print('model head is available')
+                    for param in get_model(self.model).parameters():
+                        param.requires_grad = False
+                    for param in get_model(self.model).head.parameters():
+                        param.requires_grad = True
+                    # print('model is frozen except the head')
+
+            def unfreeze(self):
+                for param in get_model(self.model).parameters():
+                    param.requires_grad = True
+
+                    
+            # fintune the pretrained model. First the entire model is freezed, only head is trained
+            # up to a freeze_epochs number. Then the model is unfreezed and the entire model is trained
+            assert (n_epochs > 0) | (
+                freeze_epochs > 0
+            ), "Either n_epochs or freeze_epochs has to be > 0"
+            if not base_lr:
+                base_lr = self.lr
+            # Finetune the head of freeze_epochs > 0:
+            if freeze_epochs > 0:
+                print("Finetune the head")
+                self.freeze()
+                self.fit_one_cycle(freeze_epochs, lr_max=base_lr, pct_start=pct_start)
+
+            # Finetune the entire network if n_epochs > 0
+            if n_epochs > 0:
+                print("Finetune the entire network")
+                self.unfreeze()
+                self.fit_one_cycle(n_epochs, lr_max=base_lr / 2, pct_start=pct_start)
+            """
+
+            model_pretrain = get_estimator(cfg, hparams)
+            # TODO:FIXME: 여기서 모델 불러오는거랑 학습 코드랑 어떻게 기존 코드랑 연결할까?
+            cfg.is_selfsupervised = (
+                False  # 이렇게 해야 아래에서 fine-tuning모델 불러올 수 있음
+            )
+            # TODO: pretraining model로 불러와졌는지 확인
+
         model = get_estimator(cfg, hparams)
+        # TODO: finetuning model로 불러와졌는지 확인
         model = model.cuda()
 
         earlyStopChecker_by_loss = EarlyStopping(
@@ -122,7 +199,9 @@ def pipeline_DL_kfoldCV(
         #     self.model, lr, epoch_start = load_model(self.model, fname)
         #     cfg.lr = lr
 
-        model_optim = select_DL_optimizer(cfg.optimizer, model, hparams["lr"])
+        model_optim = select_DL_optimizer(
+            cfg.optimizer, model, hparams["lr"], weight_decay=cfg.weight_decay
+        )
         loss_fn = select_DL_loss(cfg.loss_fn, class_weights)
 
         # automatic mixed precision training
@@ -172,6 +251,9 @@ def pipeline_DL_kfoldCV(
                     infer_train = infer_train[..., col_select_idx]
                 else:
                     infer_train = infer_train[..., -1]
+
+                if cfg.is_selfsupervised:
+                    batch_y = model.y_ssl_oneBatch
 
                 # training과정에서는 ML과 마찬가지로
                 # inverseTransformer를 적용하지 않은채 loss 계산함: 그러면 모델 학습이 이상하게 되려나 ?
@@ -875,14 +957,16 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     return scores_dict[cfg.best_criteria]
 
 
-def select_DL_optimizer(optimizer_name: str, model: callable, lr: float):
+def select_DL_optimizer(
+    optimizer_name: str, model: callable, lr: float, weight_decay: float = 0.0
+):
     """set deep learning optimizer"""
     if optimizer_name == "AdamW":
-        model_optim = optim.AdamW(model.parameters(), lr=lr)
+        model_optim = optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
     elif optimizer_name == "Adam":
-        model_optim = optim.Adam(model.parameters(), lr=lr)
+        model_optim = optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
     elif optimizer_name == "SGD":
-        model_optim = optim.SGD(model.parameters(), lr=lr)
+        model_optim = optim.SGD(model.parameters(), lr=lr, weight_decay=weight_decay)
     else:
         raise ValueError
 

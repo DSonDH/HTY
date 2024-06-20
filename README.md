@@ -75,12 +75,15 @@ step 3. get final performance or visualize results
       - 지점별 자료수집 방안이 통일되야할 것 같다고 하심. 
       - 조사원 부이 데이터 뺀 이유? ws 추세가 기상청과 다른것은 조사원자료가 이상하게 맞음. 겨울에 40m/s바람이 몇주동안 불 리가 없잖아. 그것도 간헐적으로 계속 이상한 값이 나왔었음.
 
-      - FIXME: validation loss가 300씩이나 되는게 training set에 overfitting되서 그런거임!!
-      - FIXME: early stop기준을 loss말고도 val_metric으로도 추가할까..
-      
-      
-    - 더이상 미룰 수 없다, self-superviesd learning!!!
+      - FIXME: overfitting 방지계속: lr tuning done, regularization tuning중
+           
+    - self-superviesd learning
+      1. TODO: model init에서 self-supervised learinng을 위한 head setting
+      2. TODO: model forwarding과정에서 batch_x, batch_y 바꾸기
+      3. TODO: utils_train에서 self_supervised learning끝나면 freezedFinetuning, wholeFinetuning 구현
+
     - 딥러닝 장점부각용: FIXME: 결측값 생겨도 학습 및 테스트 할수 있다고 하기 (단, 정답라벨이 결측이면 안됨)
+    - TODO: 다른 모델 후보 : LightTS모델에서 소개된 모든 방법들
 
 
     - swin에서 그러하듯 여러 resolution으로 시계열을 자르면 되지않을까 short-term, long-term을 따로 보는게 decomposition이고 그게 성능에 유리하다고 경험적으로 밝혀짐! 그러면 더 다양한 pathway를 만들 수 있지 않을까?

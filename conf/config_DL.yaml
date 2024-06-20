@@ -1,8 +1,7 @@
-exp_name: predict_end2end_patchTST_SSL
-
+exp_name: predict_end2end_patchTST_lr0.0001_weightdecay0.1_SSL
 # GPU
 use_gpu: true # use gpu
-gpu_index: 1 # FIXME:
+gpu_index: 0 # FIXME:
 use_multi_gpu: false # use multiple gpus
 devices: 0 # device ids of multile gpus
 random_seed: 2024
@@ -42,7 +41,10 @@ is_singlerun: false
 data_path: data/model_input
 processed_obs_Xy_path: ./data/processed
 
-do_augmentation: false  # FIXME:
+is_selfsupervised: true #FIXME:
+mask_ratio : 0.4
+weight_decay: 0.1  # FIXME:
+do_augmentation: true  # FIXME:
 aug_target: true  # FIXME:
 aug_prob: 0.5
 

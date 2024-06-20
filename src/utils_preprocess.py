@@ -43,7 +43,6 @@ RENAMER_KHOA = {
     "유의파주기(MOSE.HF)(sec)": "wp",
 }
 
-
 class Dataset_HTY_pred(Dataset):
     ...
 
