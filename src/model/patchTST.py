@@ -183,6 +183,7 @@ class Model(nn.Module):
             )
 
     def forward(self, x):  # x: [Batch, Input length, Channel]
+        
         if self.decomposition:
             res_init, trend_init = self.decomp_module(x)
             res_init, trend_init = res_init.permute(0, 2, 1), trend_init.permute(
@@ -201,8 +202,6 @@ class Model(nn.Module):
 
             x.shape  # bs x num_patch x n_vars x patch_len
             
-            sdkfjsdf
-            series_decompasf
             # TODO:FIXME: SSL일때 output은 3d가 아니라 4d이니깐 shape 관련 조건문 다르게 처리해야함
             # output 받아서 loss계산 잘 되는지 확인하고
             # SSL 학습 for loop이랑 finetuning for loop을 어떻게 구분할건지 고민해야함

@@ -40,7 +40,7 @@ def draw_timeseries_plots(cfg: OmegaConf, obs_pred_allCV: pd.DataFrame):
     ):
         itsct = obs_pred_allCV.index.intersection(times)
 
-        if itsct is None:
+        if itsct is None or len(itsct) == 0:
             return
 
         for time_idx in itsct:
@@ -79,16 +79,18 @@ def draw_timeseries_plots(cfg: OmegaConf, obs_pred_allCV: pd.DataFrame):
         )
         sample_meteo = pd.to_datetime(["2022-03-26 04:00:00", "2022-11-13 20:00:00"])
         sample_toht = pd.to_datetime(["2022-08-11 04:00:00", "2022-08-13 00:00:00"])
-        sample_normal = pd.to_datetime(["2022-01-01 00:00:00", "2022-03-01 12:00:00"])
+        sample_normal = pd.to_datetime(["2022-01-12 00:00:00", "2022-03-01 17:00:00"])
+    elif cfg.station == "Janghang":
+        sample_typhoon = pd.to_datetime(["2022-09-05 09:00:00", "2022-09-06 00:00:00"])
+        sample_meteo = pd.to_datetime(["2022-03-26 04:00:00", "2022-11-13 20:00:00"])
+        sample_toht = pd.to_datetime(
+            ["2022-08-11 04:00:00", "2022-08-13 00:00:00"]
+        )  # 결측때문에 안돌아갈거임
+        sample_normal = pd.to_datetime(["2022-01-12 00:00:00", "2022-03-01 17:00:00"])
     elif cfg.station == "Tongyeong":
         sample_typhoon = pd.to_datetime(["2022-09-06 02:00:00", "2022-09-05 13:00:00"])
         sample_meteo = pd.to_datetime(["2022-11-13 00:00:00", "2022-11-13 04:00:00"])
         sample_toht = pd.to_datetime(["2022-08-11 04:00:00", "2022-08-12 00:00:00"])
-        sample_normal = pd.to_datetime(["2022-01-01 00:00:00", "2022-03-01 12:00:00"])
-    elif cfg.station == "Janghang":
-        sample_typhoon = pd.to_datetime(["2022-09-05 09:00:00", "2022-09-06 00:00:00"])
-        sample_meteo = pd.to_datetime(["2022-03-26 04:00:00", "2022-11-13 20:00:00"])
-        sample_toht = pd.to_datetime(["2022-08-11 00:00:00", "2022-08-12 16:00:00"])
         sample_normal = pd.to_datetime(["2022-01-01 00:00:00", "2022-03-01 12:00:00"])
 
     save_path_common = f"./results/pred_TS_allExp"

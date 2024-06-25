@@ -8,7 +8,7 @@ random_seed: 2024
 
 # frequently changing parameters
 on_debug: true  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
-stations: [Incheon, Tongyeong, Janghang, ]  # FIXME:
+stations: [Incheon, Janghang, Tongyeong, ]  # FIXME:
 models: [patchtst] # FIXME: [lgb, patchtst, lstm]
 test_with_GT: true
 n_trials: 5  # FIXME: 튜닝 횟수 50번 해봤자 소숫점 셋째자리 차이정도밖에 없음
