@@ -178,16 +178,16 @@ def pipeline_DL_kfoldCV(
                 self.unfreeze()
                 self.fit_one_cycle(n_epochs, lr_max=base_lr / 2, pct_start=pct_start)
             """
-
+            hparams["is_selfsupervised"] = True
             model_pretrain = get_estimator(cfg, hparams)
-            # TODO:FIXME: 여기서 모델 불러오는거랑 학습 코드랑 어떻게 기존 코드랑 연결할까?
-            cfg.is_selfsupervised = (
-                False  # 이렇게 해야 아래에서 fine-tuning모델 불러올 수 있음
-            )
-            # TODO: pretraining model로 불러와졌는지 확인
+            model_pretrain = model_pretrain.cuda()
+
+            hparams["is_selfsupervised"] = False
+            # 이렇게 해야 아래에서 fine-tuning모델 불러올 수 있음
+        else:
+            model_pretrain = None
 
         model = get_estimator(cfg, hparams)
-        # TODO: finetuning model로 불러와졌는지 확인
         model = model.cuda()
 
         earlyStopChecker_by_loss = EarlyStopping(
@@ -202,6 +202,25 @@ def pipeline_DL_kfoldCV(
         model_optim = select_DL_optimizer(
             cfg.optimizer, model, hparams["lr"], weight_decay=cfg.weight_decay
         )
+        if model_pretrain is not None:
+            model_pretrain_optim = select_DL_optimizer(
+                cfg.optimizer, model_pretrain, hparams["lr"], weight_decay=cfg.weight_decay
+            )
+
+        # FIXME model돌아가듯이 model_pretrain도 같이 적용되야하는게 일일히
+        # 코드중복하는게 어려움. 그래서 전 학습과정을 PatchTST에서는 추상화했구나 ..
+        # 나도 그렇게 하는게 좋을 것 같은데? 근데 SSL이랑 fine tuning이랑 학습 policy 
+        # (early stop등)이 달라서 똑같이하기는 또 그렇고 ... 케바케로 조건문 다는게
+        # 일단은 구현하기 제일 쉬워보임. 
+        # TODO:FIXME: SSL먼저 돈 다음에 나중에 finetuning 돌도록 구현이되어야함!!!
+
+        학습 코드 블록 자체가 직렬로 연결되야함!!!
+        그러면 아래 학습코드블록을 간단화하면서 복붙하듯이 먼저 구현하고 
+        나중에 아래 코드가 돌도록 해야함
+        
+        그렇게 한뒤에, model내부에서 SSL은 4차원 데이터를 다루니깐 그거에 맞게 forward함수 조건문 구현하면 됨
+        
+
         loss_fn = select_DL_loss(cfg.loss_fn, class_weights)
 
         # automatic mixed precision training

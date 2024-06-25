@@ -124,8 +124,7 @@ def get_estimator(cfg: OmegaConf, model_params: dict = None) -> object:
         assert cfg.is_regressor, "This model is only for regression task!"
         model_params.update({"pred_len": cfg.pred_len})
         model_params.update({"seq_len": cfg.seq_len})
-        if cfg.is_selfsupervised:
-            model_params.update({"is_selfsupervised": cfg.is_selfsupervised})
+        if model_params["is_selfsupervised"]:
             model_params.update({"mask_ratio": cfg.mask_ratio})
         return patchTST.Model(DotDict(model_params))
 
