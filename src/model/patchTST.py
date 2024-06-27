@@ -61,10 +61,11 @@ class Model(nn.Module):
         decomposition = configs.decomposition
         kernel_size = configs.kernel_size
         abstract_nvars = configs.abstract_nvars
+        mask_ratio_or_None = None
 
         if configs.is_selfsupervised is not None:
             is_selfsupervised = configs.is_selfsupervised
-            mask_ratio = configs.mask_ratio
+            mask_ratio_or_None = configs.mask_ratio
 
         # model
         self.decomposition = decomposition
@@ -103,7 +104,7 @@ class Model(nn.Module):
                 verbose=verbose,
                 abstract_nvars=abstract_nvars,  # FIXME
                 is_selfsupervised=is_selfsupervised,
-                mask_ratio=mask_ratio,
+                mask_ratio_or_None=mask_ratio_or_None,
                 **kwargs
             )
             self.model_res = PatchTST_backbone(
@@ -140,7 +141,7 @@ class Model(nn.Module):
                 verbose=verbose,
                 abstract_nvars=abstract_nvars,  # FIXME
                 is_selfsupervised=is_selfsupervised,
-                mask_ratio=mask_ratio,
+                mask_ratio_or_None=mask_ratio_or_None,
                 **kwargs
             )
         else:
@@ -178,12 +179,12 @@ class Model(nn.Module):
                 verbose=verbose,
                 abstract_nvars=abstract_nvars,  # FIXME
                 is_selfsupervised=is_selfsupervised,
-                mask_ratio=mask_ratio,
+                mask_ratio_or_None=mask_ratio_or_None,
                 **kwargs
             )
 
     def forward(self, x):  # x: [Batch, Input length, Channel]
-        
+
         if self.decomposition:
             res_init, trend_init = self.decomp_module(x)
             res_init, trend_init = res_init.permute(0, 2, 1), trend_init.permute(
@@ -199,15 +200,10 @@ class Model(nn.Module):
 
             if self.model.is_selfsupervised:
                 self.y_ssl_oneBatch = self.model.y_ssl_oneBatch
-
-            x.shape  # bs x num_patch x n_vars x patch_len
-            
-            # TODO:FIXME: SSL일때 output은 3d가 아니라 4d이니깐 shape 관련 조건문 다르게 처리해야함
-            # output 받아서 loss계산 잘 되는지 확인하고
-            # SSL 학습 for loop이랑 finetuning for loop을 어떻게 구분할건지 고민해야함
-            # fine tuning loop는 원래논문에서 earlystop같은 복잡한 기법들 적용했는지 살펴보기
-            # 프로그래밍을 어떤 컨셉으로 추상화했는지 살펴보는것도 재밌을듯
-
-            x = x.permute(0, 2, 1)  # x: [Batch, Input length, Channel]
-
+                
+                self.model.y_ssl_oneBatch.shape  # [bs x n_vars x num_patch x patch_len]
+                x = x.permute(0, 2, 1, 3)               
+            else:
+                x = x.permute(0, 2, 1)  # x: [Batch, Input length, Channel]
+                
         return x

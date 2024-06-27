@@ -1,7 +1,7 @@
 __all__ = ["PatchTST_backbone"]
 
 # Cell
-from typing import Callable, Optional
+from typing import Callable, Optional, Union
 import torch
 from torch import nn
 from torch import Tensor
@@ -50,7 +50,7 @@ class PatchTST_backbone(nn.Module):
         verbose: bool = False,
         abstract_nvars: str = None,
         is_selfsupervised: bool = False,
-        mask_ratio: float = 0.3,
+        mask_ratio_or_None: Union[float, None] = 0.3,
         **kwargs,
     ):
 
@@ -105,7 +105,7 @@ class PatchTST_backbone(nn.Module):
 
         if self.is_selfsupervised:
             self.head = PretrainHead(d_model, patch_len, head_dropout)
-            self.mask_ratio = mask_ratio
+            self.mask_ratio = mask_ratio_or_None
         else:
             self.head = Head(
                 self.individual,
@@ -132,7 +132,7 @@ class PatchTST_backbone(nn.Module):
 
         if self.is_selfsupervised:
             x_ssl_mask, _, mask, _ = self.random_masking(z, self.mask_ratio)
-            self.y_ssl_oneBatch = z.clone()
+            self.y_ssl_oneBatch = z.detach().clone()
 
             # x_ssl_mask: [bs x num_patch x n_vars x patch_len]
             z = x_ssl_mask.permute(0, 2, 3, 1)
@@ -282,7 +282,7 @@ class PretrainHead(nn.Module):
         x: tensor [bs x nvars x d_model x num_patch]
         output: tensor [bs x nvars x num_patch x patch_len]
         """
-
+        x.shape
         x = x.transpose(2, 3)  # [bs x nvars x num_patch x d_model]
         x = self.linear(self.dropout(x))  # [bs x nvars x num_patch x patch_len]
         x = x.permute(0, 2, 1, 3)  # [bs x num_patch x nvars x patch_len]

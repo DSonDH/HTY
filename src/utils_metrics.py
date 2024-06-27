@@ -74,6 +74,7 @@ def calculate_metrics_regression(
     gt: np.ndarray = None,
     infer: np.ndarray = None,
     infer2: np.ndarray = None,
+    is_selfsupervised: bool = False,
 ) -> dict:
     """true, infer로 성능 계산
     https://sequence-data.tistory.com/5
@@ -131,12 +132,13 @@ def calculate_metrics_regression(
         # rmse는 개별로 루트 씌우는게 아님.
         # 주의 : 1차원 인데 squeeze안되서 ** 2 하면 element-wise가 아니라,
         # N x 1 * 1 X N = N x N 으로 결과 나와버림 !!
-        corr=calculate_correlation(gt, infer),
-        r2=r2_score(y_true=gt, y_pred=infer),
-        TWH_improvement_percentage=calculate_TWH_improvement_percentage(
-            tideResidual=gt, infer=infer
-        ),
     )
+    if not is_selfsupervised:
+        result_dict["r2"] = r2_score(y_true=gt, y_pred=infer)
+        result_dict["corr"] = calculate_correlation(gt, infer)
+        result_dict["TWH_improvement_percentage"] = (
+            calculate_TWH_improvement_percentage(tideResidual=gt, infer=infer),
+        )
 
     if infer2 is not None:
         assert False, "write your elegant code here!"

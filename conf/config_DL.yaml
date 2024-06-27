@@ -1,4 +1,4 @@
-exp_name: predict_end2end_patchTST_lr0.0001_weightdecay0.1_SSL
+exp_name: predict_end2end_patchTST_100%model_SSL_removeit
 # GPU
 use_gpu: true # use gpu
 gpu_index: 0 # FIXME:
@@ -11,11 +11,11 @@ on_debug: true  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
 stations: [Incheon, Janghang, Tongyeong, ]  # FIXME:
 models: [patchtst] # FIXME: [lgb, patchtst, lstm]
 test_with_GT: true
-n_trials: 5  # FIXME: 튜닝 횟수 50번 해봤자 소숫점 셋째자리 차이정도밖에 없음
+n_trials: 5  # 튜닝 횟수 50번 해봤자 소숫점 셋째자리 차이정도밖에 없음
 
 # forecasting task setting
 infer_hours: [range(1_24_1)] # 0 / range(1_24_1)  # main에서 고치도록 함
-seq_len: 49 # TODO:input sequence length (lagging 포함 24 + 1)
+seq_len: 49 # input sequence length (lagging 포함 24 + 1)
 label_len: 12 # start token length # vanilla transformer에서 사용하는 파라미터
 pred_len: 24 # prediction sequence length
 is_regressor: true
@@ -43,12 +43,12 @@ processed_obs_Xy_path: ./data/processed
 
 is_selfsupervised: true #FIXME:
 mask_ratio : 0.4
-weight_decay: 0.1  # FIXME:
-do_augmentation: true  # FIXME:
-aug_target: true  # FIXME:
+weight_decay: 0.001  # FIXME
+do_augmentation: true  # FIXME
+aug_target: true  # FIXME
 aug_prob: 0.5
 
-is_diff_residual: true  # FIXME:
+is_diff_residual: true  # FIXME
 residual_outlier_threshold: 100  # (100cm 이상은 outlier로 처리)
 preprocess_ws_window_in_hour: 6
 min_periods: 1
@@ -72,7 +72,7 @@ meta_types: [typhoon, datetime]  # site는 TWH - column 방향 stack에선 의�
 # weight_by_... 는 전처리에서 수행하지 않고 step2_kfoldCV에서 수행하기로 함
 give_weight_by:
   # default_dist: -100
-  weight_style: noWeight # FIXME: function, constant, noWeight: noWeight가 가장 성능상으로는 좋더라
+  weight_style: noWeight # FIXME function, constant, noWeight: noWeight가 가장 성능상으로는 좋더라
   thresh_dict: {ap: 995, ws: 15, wh: 4, wp: 999, residual: 30, riverHeight: 3.5}
   thresh_NMresidual_dict: {ap: 0.9, ws: 2, wh: 0.17}
   weight: 10 # 3  FIXME 높게 잡아봤자 성능이 안좋아지기만 했었음.

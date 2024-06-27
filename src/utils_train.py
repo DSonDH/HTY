@@ -8,6 +8,7 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 import shutil
+import time
 
 from torch.optim import lr_scheduler
 from omegaconf import OmegaConf
@@ -37,6 +38,187 @@ from utils_metrics import (
 from utils_visualize import draw_tr_val_curve, draw_timeseries_plots
 
 
+def pipeline_self_supervised_learning(
+    cfg: OmegaConf,
+    _hparams: dict,
+    dataloader_tr: callable,
+    dataloader_val: callable,
+) -> object:
+    """
+    설계노트: pipeline_DL_kfoldCV 안에서 아래 training관련 object를 생성하고
+    이 함수로 넘겨주는 방식은, 각 object / 의미단위별로 소스코드가 분리가 되지 않아서
+    지저분해보이고 실수하기 쉬운 코드임. OOP개념의 encapsulation과 위배됨.
+    내장을 외부에서 함부로 들고다니다가 다시 집어넣는 거지.
+
+    DL tuning logic처럼, 중간에 validation score나 test score가 나쁘면
+    early return하지는 않음
+    """
+    time_now = time.time()
+
+    # get class weight by specified informations
+    class_weights = dataloader_tr.dataset.get_class_weight()
+
+    # set loss function
+    loss_fn = select_DL_loss(cfg.loss_fn, class_weights)
+
+    hparams = _hparams.copy()  # mutable이므로, copy하는게 안전함
+    hparams["is_selfsupervised"] = True
+
+    # load model
+    model = get_estimator(cfg, hparams)
+    model = model.cuda()
+
+    # automatic mixed precision training
+    if cfg.use_amp:
+        amp_scaler = torch.cuda.amp.GradScaler()
+
+    earlyStopChecker_by_loss = EarlyStopping(
+        patience=cfg.early_stop_rounds, checkLoss=True, verbose=cfg.earlyStopVerbose
+    )
+
+    optimizer = select_DL_optimizer(
+        cfg.optimizer, model, hparams["lr"], weight_decay=cfg.weight_decay
+    )
+
+    record = {
+        "loss_tr": [],
+        "loss_val": [],
+        "metric_tr": [],
+        "metric_val": [],
+    }
+    cols_3d = dataloader_tr.dataset.cols_3d
+    col_select_idx = cols_3d.index(cfg.infer_feature)
+    print("~~~ Train Self-Supervised Learning First! ~~~")
+    for epoch in range(cfg.train_epochs):
+        if cfg.on_debug and epoch >= cfg.debug_N_epoch:
+            break
+
+        train_losses = []
+        model.train()
+        epoch_time = time.time()
+        for iter_idx, (batch_x, batch_y, accessories) in enumerate(dataloader_tr):
+            if cfg.on_debug and iter_idx > cfg.debug_N_iter:
+                break
+
+            infer_train = feedforward_one_batch(model, batch_x)
+
+            # model forward과정에서 label y가 바뀌는거라 꼼수 씀
+            batch_y = model.y_ssl_oneBatch
+
+            # training과정에서는 ML과 마찬가지로
+            # inverseTransformer를 적용하지 않은채 loss 계산함: 그러면 모델 학습이 이상하게 되려나 ?
+            assert len(cfg.infer_hour_decoded) > 1, "timeseries prediction only"
+            loss = loss_fn(infer_train.view(-1), batch_y.view(-1))
+
+            assert loss.isnan() == False, "This model returns nan :( What a waste !"
+            train_losses.append(loss.item())
+
+            # print train status periodically
+            if (
+                cfg.print_per_iter is not None
+                and (iter_idx + 1) % cfg.print_per_iter == 0
+            ):
+                speed = (time.time() - time_now) / cfg.print_per_iter
+                print(
+                    f"SSL)iters: {iter_idx + 1}, epoch: {epoch + 1} | loss: "
+                    f"{loss.item():.7f} | speed: {speed:.4f}s/iter"
+                )
+                time_now = time.time()
+
+            if cfg.use_amp:  # automatic mixed precision training
+                amp_scaler.scale(loss).backward()
+                amp_scaler.step(optimizer)
+                amp_scaler.update()
+            else:
+                loss.backward()
+                optimizer.step()
+
+            optimizer.zero_grad()
+
+        # when finished one epoch
+        train_loss = np.average(train_losses)
+
+        # do validation
+        print("SSL)... validating")
+        infer_val, y_val = get_evaluation_results_with_y(
+            cfg, model, dataloader_val, flag="val"
+        )
+
+        # calc validation loss
+        assert (
+            infer_train.ndim == 4 and infer_val.ndim == 4
+        ), "Strange shape of output of SSL!"
+        val_loss = loss_fn(infer_val.view(-1), y_val.view(-1))
+
+        print(f"SSL)Epoch: {epoch + 1} time: {time.time() - epoch_time:.1f}sec")
+        print(
+            f"SSL)Epoch: {epoch + 1}, Whole iteration: {len(dataloader_tr)} | "
+            f"Train Loss: {train_loss:.7f} valid Loss: {val_loss:.7f} | "
+        )
+
+        # 기존 earlyStop : loss 기준
+        earlyStopChecker_by_loss(val_loss)
+        if earlyStopChecker_by_loss.counter == 0:  # improved !
+            best_model = model
+            save_model(
+                epoch,
+                hparams["lr"],
+                model,
+                f"{cfg.params_save_dir}/best_selfsupervised_model.pt",
+            )
+        elif earlyStopChecker_by_loss.early_stop:
+            print("\n\nSSL)!!! Early stopping \n\n")
+            break
+
+        # if cfg.model_name != "patchtst":
+        custom_learning_rate(optimizer, epoch + 1, cfg.lrAdjOpt, hparams)
+        # edited_params.lr는 안바뀜. 현재 학습도는 optimizer의 값만 바뀜.
+
+        metrics_val = calculate_metrics_regression(
+            y_val.detach().cpu().numpy(),
+            infer_val.detach().cpu().numpy(),
+            is_selfsupervised=True,
+        )
+
+        # record loss, metrics of validation. (train metrics는 연산량 감소를 위해 생략함)
+        record["loss_tr"] += [train_loss]
+        record["loss_val"] += [float(val_loss.detach().cpu().numpy())]
+        record["metric_val"] += [metrics_val[cfg.best_criteria]]
+
+    torch.cuda.empty_cache()
+
+    return best_model
+
+
+def transfer_weights(model_SSL, model, exclude_head=True, device="cpu"):
+    new_state_dict = model_SSL.parameters()
+
+    matched_layers = 0
+    unmatched_layers = []
+    for name, param in model.state_dict().items():
+        if exclude_head and "head" in name:
+            continue
+        if name in new_state_dict:
+            matched_layers += 1
+            input_param = new_state_dict[name]
+            if input_param.shape == param.shape:
+                param.copy_(input_param)
+            else:
+                unmatched_layers.append(name)
+        else:
+            unmatched_layers.append(name)
+            pass  # these are weights that weren't in the original model, such as a new head
+    if matched_layers == 0:
+        raise Exception("No shared weight names were found between the models")
+    else:
+        if len(unmatched_layers) > 0:
+            print(f"check unmatched_layers: {unmatched_layers}")
+        else:
+            print(f"weights successfully transferred!\n")
+    model = model.to(device)
+    return model
+
+
 def pipeline_DL_kfoldCV(
     cfg: OmegaConf,
     trial: optuna.trial._trial.Trial,
@@ -51,8 +233,6 @@ def pipeline_DL_kfoldCV(
     # lagging order가 제대로 정리되었는지 확인하는 코드 필요
     # 3d reshape하는 멀티모달 함수 가져다 쓰기
     """
-    import time
-
     if data_df is not None:
         assert data_df.dtypes.value_counts().size > 0, "No any feature is remained !"
     print("dl additional data processing start")
@@ -99,9 +279,6 @@ def pipeline_DL_kfoldCV(
             f"{cfg.log_path}/data_providers_cv{cv_idx}.h5",
         )
 
-        # for ds in [dataset_tr, dataset_val, dataset_te]:
-        #     print(ds.__len__())
-
         obs_infer_allCV.index = dataloader_te.dataset.time_indices_final[
             : len(dataloader_te) * cfg.batch_size
         ]
@@ -110,38 +287,59 @@ def pipeline_DL_kfoldCV(
         class_weights = dataset_tr.get_class_weight()
 
         # load model
-        if cfg.is_selfsupervised:
-            """
-            # code for transferring pre-trained weights
-            def transfer_weights(weights_path, model, exclude_head=True, device="cpu"):
-                # state_dict = model.state_dict()
-                new_state_dict = torch.load(weights_path, map_location=device)
-                
-                matched_layers = 0
-                unmatched_layers = []
-                for name, param in model.state_dict().items():
-                    if exclude_head and "head" in name:
-                        continue
-                    if name in new_state_dict:
-                        matched_layers += 1
-                        input_param = new_state_dict[name]
-                        if input_param.shape == param.shape:
-                            param.copy_(input_param)
-                        else:
-                            unmatched_layers.append(name)
-                    else:
-                        unmatched_layers.append(name)
-                        pass  # these are weights that weren't in the original model, such as a new head
-                if matched_layers == 0:
-                    raise Exception("No shared weight names were found between the models")
-                else:
-                    if len(unmatched_layers) > 0:
-                        print(f"check unmatched_layers: {unmatched_layers}")
-                    else:
-                        print(f"weights from {weights_path} successfully transferred!\n")
-                model = model.to(device)
-                return model
+        model = get_estimator(cfg, hparams)
+        model = model.cuda()
 
+        earlyStopChecker_by_loss = EarlyStopping(
+            patience=cfg.early_stop_rounds, checkLoss=True, verbose=cfg.earlyStopVerbose
+        )
+
+        # if cfg.resume:
+        #     fname = f'{modelSaveDir}/{cfg.data}{cfg.pred_len}.pt'
+        #     self.model, lr, epoch_start = load_model(self.model, fname)
+        #     cfg.lr = lr
+
+        optimizer = select_DL_optimizer(
+            cfg.optimizer, model, hparams["lr"], weight_decay=cfg.weight_decay
+        )
+
+        loss_fn = select_DL_loss(cfg.loss_fn, class_weights)
+
+        # automatic mixed precision training
+        if cfg.use_amp:
+            amp_scaler = torch.cuda.amp.GradScaler()
+
+        if cfg.model_name == "patchtst":
+            assert (
+                cfg.pct_start is not None
+            ), "pct_start should be specified; default 0.3"
+            # scheduler = lr_scheduler.OneCycleLR(
+            #     optimizer=optimizer,
+            #     steps_per_epoch=len(dataloader_tr),
+            #     pct_start=cfg.pct_start,
+            #     epochs=cfg.train_epochs,
+            #     max_lr=hparams["lr"],
+            # )
+
+        # ⭐ self-supervised learning pipeline
+        if cfg.is_selfsupervised:
+            # do SSL first, then do fine-tuning
+            model_SSL = pipeline_self_supervised_learning(
+                cfg, hparams, dataloader_tr, dataloader_val
+            )
+            # model, _, _ = load_model(model_SSL, model_SSL_path)
+            # FIXME: 기존 모델에 SSL weight 적용하고
+            transfer_weights(
+                model_SSL, model, exclude_head=True, device=hparams["device"]
+            )
+
+            # head만 unfreeze하고 10이나 더 적은 epoch돌리고
+            pipeline_turning_headOnly(
+                cfg, model, hparams, dataloader_tr, dataloader_val, dataloader_te
+            )
+
+            # 마지막에 fine-tuning은 기존 코드로 돌아가게 하기
+            """
             # code for freeze, unfreeze
             def freeze(self):
                 # freeze the model head
@@ -178,66 +376,6 @@ def pipeline_DL_kfoldCV(
                 self.unfreeze()
                 self.fit_one_cycle(n_epochs, lr_max=base_lr / 2, pct_start=pct_start)
             """
-            hparams["is_selfsupervised"] = True
-            model_pretrain = get_estimator(cfg, hparams)
-            model_pretrain = model_pretrain.cuda()
-
-            hparams["is_selfsupervised"] = False
-            # 이렇게 해야 아래에서 fine-tuning모델 불러올 수 있음
-        else:
-            model_pretrain = None
-
-        model = get_estimator(cfg, hparams)
-        model = model.cuda()
-
-        earlyStopChecker_by_loss = EarlyStopping(
-            patience=cfg.early_stop_rounds, checkLoss=True, verbose=cfg.earlyStopVerbose
-        )
-
-        # if cfg.resume:
-        #     fname = f'{modelSaveDir}/{cfg.data}{cfg.pred_len}.pt'
-        #     self.model, lr, epoch_start = load_model(self.model, fname)
-        #     cfg.lr = lr
-
-        model_optim = select_DL_optimizer(
-            cfg.optimizer, model, hparams["lr"], weight_decay=cfg.weight_decay
-        )
-        if model_pretrain is not None:
-            model_pretrain_optim = select_DL_optimizer(
-                cfg.optimizer, model_pretrain, hparams["lr"], weight_decay=cfg.weight_decay
-            )
-
-        # FIXME model돌아가듯이 model_pretrain도 같이 적용되야하는게 일일히
-        # 코드중복하는게 어려움. 그래서 전 학습과정을 PatchTST에서는 추상화했구나 ..
-        # 나도 그렇게 하는게 좋을 것 같은데? 근데 SSL이랑 fine tuning이랑 학습 policy 
-        # (early stop등)이 달라서 똑같이하기는 또 그렇고 ... 케바케로 조건문 다는게
-        # 일단은 구현하기 제일 쉬워보임. 
-        # TODO:FIXME: SSL먼저 돈 다음에 나중에 finetuning 돌도록 구현이되어야함!!!
-
-        학습 코드 블록 자체가 직렬로 연결되야함!!!
-        그러면 아래 학습코드블록을 간단화하면서 복붙하듯이 먼저 구현하고 
-        나중에 아래 코드가 돌도록 해야함
-        
-        그렇게 한뒤에, model내부에서 SSL은 4차원 데이터를 다루니깐 그거에 맞게 forward함수 조건문 구현하면 됨
-        
-
-        loss_fn = select_DL_loss(cfg.loss_fn, class_weights)
-
-        # automatic mixed precision training
-        if cfg.use_amp:
-            amp_scaler = torch.cuda.amp.GradScaler()
-
-        if cfg.model_name == "patchtst":
-            assert (
-                cfg.pct_start is not None
-            ), "pct_start should be specified; default 0.3"
-            scheduler = lr_scheduler.OneCycleLR(
-                optimizer=model_optim,
-                steps_per_epoch=len(dataloader_tr),
-                pct_start=cfg.pct_start,
-                epochs=cfg.train_epochs,
-                max_lr=hparams["lr"],
-            )
 
         time_now = time.time()
         record = {
@@ -261,18 +399,13 @@ def pipeline_DL_kfoldCV(
                 if cfg.on_debug and iter_idx > cfg.debug_N_iter:
                     break
 
-                # patchtst: output feature가 18개로 입력자료랑 똑같이 나옴!
-                # 이 중에서 내가 원하는 feature만 feedforward_one_batch에서 추출!
                 infer_train = feedforward_one_batch(model, batch_x)
 
-                # selec feature of interest
-                if infer_train.ndim == 3 and infer_train.shape[2] > 1:  # many-to-many
+                # if many-to-many, selec feature of interest
+                if infer_train.ndim == 3 and infer_train.shape[2] > 1:
                     infer_train = infer_train[..., col_select_idx]
                 else:
                     infer_train = infer_train[..., -1]
-
-                if cfg.is_selfsupervised:
-                    batch_y = model.y_ssl_oneBatch
 
                 # training과정에서는 ML과 마찬가지로
                 # inverseTransformer를 적용하지 않은채 loss 계산함: 그러면 모델 학습이 이상하게 되려나 ?
@@ -295,7 +428,8 @@ def pipeline_DL_kfoldCV(
 
                 train_losses.append(loss.item())
 
-                if (  # print train status periodically
+                # print train status periodically
+                if (
                     cfg.print_per_iter is not None
                     and (iter_idx + 1) % cfg.print_per_iter == 0
                 ):
@@ -308,17 +442,17 @@ def pipeline_DL_kfoldCV(
 
                 if cfg.use_amp:  # automatic mixed precision training
                     amp_scaler.scale(loss).backward()
-                    amp_scaler.step(model_optim)
+                    amp_scaler.step(optimizer)
                     amp_scaler.update()
                 else:
                     loss.backward()
-                    model_optim.step()
+                    optimizer.step()
 
                 # if cfg.model_name == "patchtst":
                 #     # 다른 모델과 달리, learining rate가 iteration마다 바뀜
                 #     model_optim.param_groups[0]["lr"] = scheduler.get_last_lr()[0]
                 #     scheduler.step()
-                model_optim.zero_grad()
+                optimizer.zero_grad()
 
             # when finished one epoch
             train_loss = np.average(train_losses)
@@ -380,7 +514,7 @@ def pipeline_DL_kfoldCV(
                 break
 
             # if cfg.model_name != "patchtst":
-            custom_learning_rate(model_optim, epoch + 1, cfg.lrAdjOpt, hparams)
+            custom_learning_rate(optimizer, epoch + 1, cfg.lrAdjOpt, hparams)
             # edited_params.lr는 안바뀜. 현재 학습도는 optimizer의 값만 바뀜.
 
             """ 신규 추가 earlyStop : metric 기준
@@ -524,28 +658,54 @@ def get_evaluation_results_with_y(
                 break
 
             pred = feedforward_one_batch(model, batch_x_obs)
+
             # iteration 마다 detach, cpu하는게 병목임.
             # pre-allocation으로 한번에 가져오자
             # (output크기가 크면 메모리 부족해서 다른 방안 마련해야 함)
-            if output_concat is None:
-                output_cat_size = [
-                    output_num_instances,
-                    *list(pred.size()[1:]),
-                ]  # B x T x C
-                output_concat = torch.empty(  # B x T x 1
-                    output_cat_size, dtype=pred.dtype, device=pred.device
+            if pred.ndim == 4:
+                # [bs x n_vars x num_patch x patch_len]
+                if output_concat is None:
+                    output_cat_size = [
+                        output_num_instances,
+                        *list(pred.size()[1:]),
+                    ]  # [bs x n_vars x num_patch x patch_len]
+                    output_concat = torch.empty(  # B x T x 1
+                        output_cat_size, dtype=pred.dtype, device=pred.device
+                    )
+                    # detach: computation graph를 끊어서 gradient가 흘러들어가지 않게 함
+                    # clone: 새로운 메모리 덩어리를 만듦 detach안하면 gradient계산에 영향 줄수도 있음
+                    # detach().clone()이 clone().detach()보다 빠르다고 함
+                    # https://hongl.tistory.com/363
+                    y_concat = output_concat.detach().clone()
+
+                output_concat[idx * pred.shape[0] : (idx + 1) * pred.shape[0], :] = pred
+                y_concat[idx * pred.shape[0] : (idx + 1) * pred.shape[0], :] = (
+                    model.y_ssl_oneBatch
                 )
 
-                # FIXME output feature가 하나라는 가정
-                y_concat = torch.empty(  # B x T x 1
-                    output_cat_size[:-1], dtype=pred.dtype, device=pred.device
+            elif pred.ndim == 3:
+                if output_concat is None:
+                    output_cat_size = [
+                        output_num_instances,
+                        *list(pred.size()[1:]),
+                    ]  # B x T x C
+                    output_concat = torch.empty(  # B x T x 1
+                        output_cat_size, dtype=pred.dtype, device=pred.device
+                    )
+
+                    # FIXME output feature가 하나라는 가정
+                    y_concat = torch.empty(  # B x T x 1
+                        output_cat_size[:-1], dtype=pred.dtype, device=pred.device
+                    )
+                # pred_results.extend(pred.detach().cpu().numpy())
+                # cpu로 변환하는게 병목임. 이를 수정하면 1/10로 시간 단축 가능!
+                output_concat[idx * pred.shape[0] : (idx + 1) * pred.shape[0], :] = pred
+                y_concat[idx * pred.shape[0] : (idx + 1) * pred.shape[0], :] = (
+                    torch.Tensor(batch_y)
                 )
-            # pred_results.extend(pred.detach().cpu().numpy())
-            # cpu로 변환하는게 병목임. 이를 수정하면 1/10로 시간 단축 가능!
-            output_concat[idx * pred.shape[0] : (idx + 1) * pred.shape[0], :] = pred
-            y_concat[idx * pred.shape[0] : (idx + 1) * pred.shape[0], :] = torch.Tensor(
-                batch_y
-            )
+            else:
+                raise ValueError("output shape is not valid !")
+
             idx += 1
 
     assert output_concat is not None, "no output extracted !"
@@ -636,13 +796,20 @@ def run_and_save_result(
         f"{cfg.log_path}/{study.best_trial.number}/metrics_{cfg.site}.yaml",
         f"{cfg.log_path}/best_metrics_{cfg.site}.yaml",
     )
+
+    # deep learning best model 저장
     if cfg.is_deeplearning and os.path.exists(
-        f"{cfg.log_path}/{study.best_trial.number}/best_model_{cfg.site}.pt"
+        f"{cfg.log_path}/{study.best_trial.number}/best_model.pt"
     ):
         shutil.copy(
-            f"{cfg.log_path}/{study.best_trial.number}/best_model_{cfg.site}.pt",
+            f"{cfg.log_path}/{study.best_trial.number}/best_model.pt",
             f"{cfg.log_path}/best_model_{cfg.site}.pt",
         )
+        if cfg.is_selfsupervised:
+            shutil.copy(
+                f"{cfg.log_path}/{study.best_trial.number}/best_selfsupervised_model.pt",
+                f"{cfg.log_path}/best_selfsupervised_model.pt",
+            )
 
 
 def record_feature_importance(

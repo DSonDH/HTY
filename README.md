@@ -72,15 +72,24 @@ step 3. get final performance or visualize results
     - residual이상한값 혹은 TWH이상한 값 QC추가
 
     - TODO:
-      - 지점별 자료수집 방안이 통일되야할 것 같다고 하심. 
+      - 신규 10개지점 기사 11년치 수집해서 예보구역별 홍수 빈도 조사하기
+      - 모든지점 조사원부이 추가, 홍수통제소 추가... 일괄적으로 해야함
       - 조사원 부이 데이터 뺀 이유? ws 추세가 기상청과 다른것은 조사원자료가 이상하게 맞음. 겨울에 40m/s바람이 몇주동안 불 리가 없잖아. 그것도 간헐적으로 계속 이상한 값이 나왔었음.
 
+
+      SSL아닌걸로 overfitting없이 학습하도록 먼저해야함
+      SSL구현하고
+      그다음 SSL 구현
+      그다음 결측대체 구현
+      
       - FIXME: overfitting 방지계속: lr tuning done, regularization tuning중
            
     - self-superviesd learning
       1. TODO: model init에서 self-supervised learinng을 위한 head setting
       2. TODO: model forwarding과정에서 batch_x, batch_y 바꾸기
       3. TODO: utils_train에서 self_supervised learning끝나면 freezedFinetuning, wholeFinetuning 구현
+    
+
 
     - 딥러닝 장점부각용: FIXME: 결측값 생겨도 학습 및 테스트 할수 있다고 하기 (단, 정답라벨이 결측이면 안됨)
     - TODO: 다른 모델 후보 : LightTS모델에서 소개된 모든 방법들
