@@ -141,7 +141,9 @@ class PatchTST_backbone(nn.Module):
 
         # model
         z = self.backbone(z)  # z: [bs x nvars x d_model x patch_num]
-        z = self.head(z)  # z: [bs x nvars x target_window]
+        z = self.head(z)  
+        # SSL이면 z: [bs x patch_num x nvars x patch_len]
+        # SSL이 아니면 z: [bs x nvars x target_window]
 
         # denorm
         if self.revin:

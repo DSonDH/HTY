@@ -31,16 +31,14 @@ conda env create -f environment.yml
 conda activate hty
 pip install -r requirements.txt
 ```
-* conda-pack 으로 압축한 fotTotal.tar.gz 경로: /home/sdh/fogTotal/fogTotal.tar.gz
-
 step 1. Preprocess (.../src/Step1_preprocessing_sdh.py)
     - fog feature processing
     - fog generation labeling processing
     - statistical analysis
 
-step 2. do trainig / tuning
+step 2. (main) Step2_train_DL.py / Step2_train_ML.py (deprecated)
 
-step 3. get final performance or visualize results
+step 3. get final performance or visualize results (deprecated)
 
 
 ## 용어 정리
@@ -81,7 +79,7 @@ step 3. get final performance or visualize results
       SSL구현하고
       그다음 SSL 구현
       그다음 결측대체 구현
-      
+
       - FIXME: overfitting 방지계속: lr tuning done, regularization tuning중
            
     - self-superviesd learning

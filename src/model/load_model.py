@@ -19,13 +19,16 @@ from model import (
     patchTST,
 )
 from utils import DotDict
+from copy import deepcopy
 
 
-def get_estimator(cfg: OmegaConf, model_params: dict = None) -> object:
+def get_estimator(cfg: OmegaConf, _model_params: dict = None) -> object:
     """
     !!!!! 각 알고리즘의 document를 잘 읽어보고 (특히 class imbalance 부분의 옵션)
     weight 조절하는 argument를 잘 주어야지 예상치 못한 버그를 예방할 수 있음.
     """
+    model_params = deepcopy(_model_params)
+
     if model_params is None:
         model_params = {}
 
@@ -124,8 +127,7 @@ def get_estimator(cfg: OmegaConf, model_params: dict = None) -> object:
         assert cfg.is_regressor, "This model is only for regression task!"
         model_params.update({"pred_len": cfg.pred_len})
         model_params.update({"seq_len": cfg.seq_len})
-        if cfg.is_selfsupervised:
-            model_params["is_selfsupervised"] = True
+        if "is_selfsupervised" in model_params.keys() and model_params["is_selfsupervised"]:
             model_params.update({"mask_ratio": cfg.mask_ratio})
             # x에서 얼마만큼 masking해서 y를 만들지 비율
         return patchTST.Model(DotDict(model_params))

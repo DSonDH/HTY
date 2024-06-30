@@ -1,13 +1,13 @@
-exp_name: predict_end2end_patchTST_100%model_SSL_removeit
+exp_name: predict_end2end_patchTST_100%model_SSL_maskRatio0.4_preventOverfit
 # GPU
 use_gpu: true # use gpu
-gpu_index: 0 # FIXME:
+gpu_index: 5 # FIXME:
 use_multi_gpu: false # use multiple gpus
 devices: 0 # device ids of multile gpus
 random_seed: 2024
 
 # frequently changing parameters
-on_debug: true  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
+on_debug: false  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
 stations: [Incheon, Janghang, Tongyeong, ]  # FIXME:
 models: [patchtst] # FIXME: [lgb, patchtst, lstm]
 test_with_GT: true
@@ -42,7 +42,8 @@ data_path: data/model_input
 processed_obs_Xy_path: ./data/processed
 
 is_selfsupervised: true #FIXME:
-mask_ratio : 0.4
+epoch_mini : 10  #TODO:
+mask_ratio : 0.4  #FIXME:
 weight_decay: 0.001  # FIXME
 do_augmentation: true  # FIXME
 aug_target: true  # FIXME

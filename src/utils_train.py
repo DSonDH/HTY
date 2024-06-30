@@ -10,6 +10,7 @@ import torch.optim as optim
 import shutil
 import time
 
+from copy import deepcopy
 from torch.optim import lr_scheduler
 from omegaconf import OmegaConf
 from lightgbm import log_evaluation
@@ -45,7 +46,8 @@ def pipeline_self_supervised_learning(
     dataloader_val: callable,
 ) -> object:
     """
-    설계노트: pipeline_DL_kfoldCV 안에서 아래 training관련 object를 생성하고
+    설계노트: 이 함수, pipeline_turning_headOnly함수
+    pipeline_DL_kfoldCV 안에서 아래 training관련 object를 생성하고
     이 함수로 넘겨주는 방식은, 각 object / 의미단위별로 소스코드가 분리가 되지 않아서
     지저분해보이고 실수하기 쉬운 코드임. OOP개념의 encapsulation과 위배됨.
     내장을 외부에서 함부로 들고다니다가 다시 집어넣는 거지.
@@ -61,7 +63,7 @@ def pipeline_self_supervised_learning(
     # set loss function
     loss_fn = select_DL_loss(cfg.loss_fn, class_weights)
 
-    hparams = _hparams.copy()  # mutable이므로, copy하는게 안전함
+    hparams = deepcopy(_hparams)  # mutable이므로
     hparams["is_selfsupervised"] = True
 
     # load model
@@ -105,8 +107,6 @@ def pipeline_self_supervised_learning(
             # model forward과정에서 label y가 바뀌는거라 꼼수 씀
             batch_y = model.y_ssl_oneBatch
 
-            # training과정에서는 ML과 마찬가지로
-            # inverseTransformer를 적용하지 않은채 loss 계산함: 그러면 모델 학습이 이상하게 되려나 ?
             assert len(cfg.infer_hour_decoded) > 1, "timeseries prediction only"
             loss = loss_fn(infer_train.view(-1), batch_y.view(-1))
 
@@ -191,7 +191,7 @@ def pipeline_self_supervised_learning(
 
 
 def transfer_weights(model_SSL, model, exclude_head=True, device="cpu"):
-    new_state_dict = model_SSL.parameters()
+    new_state_dict = model_SSL.state_dict()
 
     matched_layers = 0
     unmatched_layers = []
@@ -217,6 +217,180 @@ def transfer_weights(model_SSL, model, exclude_head=True, device="cpu"):
             print(f"weights successfully transferred!\n")
     model = model.to(device)
     return model
+
+
+def freeze(model: object):
+    """
+    freeze the model head
+    require the model to have head attribute
+    """
+
+    if hasattr(model.model, "head"):
+        # print('model head is available')
+        for param in model.model.parameters():
+            param.requires_grad = False
+        for param in model.model.head.parameters():
+            param.requires_grad = True
+        # print('model is frozen except the head')
+
+
+def unfreeze(model: object):
+    for param in model.model.parameters():
+        param.requires_grad = True
+
+
+def pipeline_turning_headOnly(
+    cfg: OmegaConf,
+    model: object,
+    _hparams: dict,
+    dataloader_tr: callable,
+    dataloader_val: callable,
+    record: dict,
+) -> object:
+    time_now = time.time()
+
+    # get class weight by specified informations
+    class_weights = dataloader_tr.dataset.get_class_weight()
+
+    # set loss function
+    loss_fn = select_DL_loss(cfg.loss_fn, class_weights)
+
+    hparams = deepcopy(_hparams)  # mutable이므로
+
+    # automatic mixed precision training
+    if cfg.use_amp:
+        amp_scaler = torch.cuda.amp.GradScaler()
+
+    earlyStopChecker_by_loss = EarlyStopping(
+        patience=cfg.early_stop_rounds, checkLoss=True, verbose=cfg.earlyStopVerbose
+    )
+
+    optimizer = select_DL_optimizer(
+        cfg.optimizer, model, hparams["lr"], weight_decay=cfg.weight_decay
+    )
+
+    cols_3d = dataloader_tr.dataset.cols_3d
+    col_select_idx = cols_3d.index(cfg.infer_feature)
+    print("----- After Self-Supervised Learning, Turning Head Only -----")
+    for epoch in range(cfg.epoch_mini):
+
+        train_losses = []
+        model.train()
+        epoch_time = time.time()
+        for iter_idx, (batch_x, batch_y, accessories) in enumerate(dataloader_tr):
+
+            infer_train = feedforward_one_batch(model, batch_x)
+
+            if len(cfg.infer_hour_decoded) > 1:
+                loss = loss_fn(
+                    infer_train.flatten(),
+                    batch_y.view(-1).cuda(),
+                )
+            else:
+                loss = loss_fn(infer_train, batch_y.cuda())
+
+            assert loss.isnan() == False, "This model returns nan :( What a waste !"
+            train_losses.append(loss.item())
+
+            # print train status periodically
+            if (
+                cfg.print_per_iter is not None
+                and (iter_idx + 1) % cfg.print_per_iter == 0
+            ):
+                speed = (time.time() - time_now) / cfg.print_per_iter
+                print(
+                    f"HeadTuning)iters: {iter_idx + 1}, epoch: {epoch + 1} | loss: "
+                    f"{loss.item():.7f} | speed: {speed:.4f}s/iter"
+                )
+                time_now = time.time()
+
+            if cfg.use_amp:  # automatic mixed precision training
+                amp_scaler.scale(loss).backward()
+                amp_scaler.step(optimizer)
+                amp_scaler.update()
+            else:
+                loss.backward()
+                optimizer.step()
+
+            optimizer.zero_grad()
+
+        # when finished one epoch
+        train_loss = np.average(train_losses)
+
+        # do validation
+        print("HeadTuning)... validating")
+        infer_val, y_val = get_evaluation_results_with_y(
+            cfg, model, dataloader_val, flag="val"
+        )
+
+        # calc validation loss
+        if infer_val.ndim == 3 and infer_val.shape[2] > 1:  # many-to-many
+            infer_val = infer_val[..., col_select_idx]
+        else:
+            infer_val = infer_val[..., -1]
+
+        if len(cfg.infer_hour_decoded) > 1:
+            val_loss = loss_fn(
+                infer_val.flatten(end_dim=1),
+                y_val.view(-1).cuda(),
+            )
+        else:
+            val_loss = loss_fn(infer_val, batch_y.cuda())
+
+        print(f"HeadTuning)Epoch: {epoch + 1} time: {time.time() - epoch_time:.1f}sec")
+        print(
+            f"HeadTuning)Epoch: {epoch + 1}, Whole iteration: {len(dataloader_tr)} | "
+            f"Train Loss: {train_loss:.7f} valid Loss: {val_loss:.7f} | "
+        )
+
+        # 기존 earlyStop : loss 기준
+        earlyStopChecker_by_loss(val_loss)
+        if earlyStopChecker_by_loss.counter == 0:  # improved !
+            best_model = model
+            save_model(
+                epoch,
+                hparams["lr"],
+                model,
+                f"{cfg.params_save_dir}/best_selfsupervised_model.pt",
+            )
+        elif earlyStopChecker_by_loss.early_stop:
+            print("\n\nHeadTuning)!!! Early stopping \n\n")
+            break
+
+        # if cfg.model_name != "patchtst":
+        custom_learning_rate(optimizer, epoch + 1, cfg.lrAdjOpt, hparams)
+        # edited_params.lr는 안바뀜. 현재 학습도는 optimizer의 값만 바뀜.
+
+        # selec feature of interest
+        y_val_dummy = torch.zeros((len(y_val), cfg.pred_len, cfg.fixed_params.enc_in))
+        y_val_dummy[..., col_select_idx] = y_val
+        y_val = dataloader_val.dataset.inverse_transform(y_val_dummy)[
+            ..., col_select_idx
+        ]
+
+        if infer_val.ndim == 3 and infer_val.shape[2] > 1:
+            infer_val = dataloader_tr.dataset.inverse_transform(infer_val)[
+                ..., col_select_idx
+            ]
+        else:
+            infer_val_dummy = torch.zeros(
+                (len(y_val), cfg.pred_len, cfg.fixed_params.enc_in)
+            )
+            infer_val_dummy[..., col_select_idx] = infer_val
+            infer_val = dataloader_tr.dataset.inverse_transform(infer_val_dummy)[
+                ..., col_select_idx
+            ]
+
+        metrics_val = calculate_metrics_regression(y_val, infer_val)
+
+        # record loss, metrics of validation. (train metrics는 연산량 감소를 위해 생략함)
+        record["loss_tr"] += [train_loss]
+        record["loss_val"] += [float(val_loss.detach().cpu().numpy())]
+        record["metric_val"] += [metrics_val[cfg.best_criteria]]
+
+    torch.cuda.empty_cache()
+
+    return best_model, record
 
 
 def pipeline_DL_kfoldCV(
@@ -321,6 +495,13 @@ def pipeline_DL_kfoldCV(
             #     max_lr=hparams["lr"],
             # )
 
+        record = {
+            "loss_tr": [],
+            "loss_val": [],
+            "metric_tr": [],
+            "metric_val": [],
+        }
+
         # ⭐ self-supervised learning pipeline
         if cfg.is_selfsupervised:
             # do SSL first, then do fine-tuning
@@ -328,62 +509,24 @@ def pipeline_DL_kfoldCV(
                 cfg, hparams, dataloader_tr, dataloader_val
             )
             # model, _, _ = load_model(model_SSL, model_SSL_path)
-            # FIXME: 기존 모델에 SSL weight 적용하고
+
+            # 기존 모델에 SSL weight 적용
             transfer_weights(
                 model_SSL, model, exclude_head=True, device=hparams["device"]
             )
 
-            # head만 unfreeze하고 10이나 더 적은 epoch돌리고
-            pipeline_turning_headOnly(
-                cfg, model, hparams, dataloader_tr, dataloader_val, dataloader_te
+            # fintune the pretrained model.
+            # First, the entire model is freezed, only head is trained
+            # up to a freeze_epochs number.
+            # Then the model is unfreezed and the entire model is trained
+            print("Finetune only the head")
+            freeze(model)
+            model, record = pipeline_turning_headOnly(
+                cfg, model, hparams, dataloader_tr, dataloader_val, record
             )
-
-            # 마지막에 fine-tuning은 기존 코드로 돌아가게 하기
-            """
-            # code for freeze, unfreeze
-            def freeze(self):
-                # freeze the model head
-                # require the model to have head attribute
-                if hasattr(get_model(self.model), "head"):
-                    # print('model head is available')
-                    for param in get_model(self.model).parameters():
-                        param.requires_grad = False
-                    for param in get_model(self.model).head.parameters():
-                        param.requires_grad = True
-                    # print('model is frozen except the head')
-
-            def unfreeze(self):
-                for param in get_model(self.model).parameters():
-                    param.requires_grad = True
-
-                    
-            # fintune the pretrained model. First the entire model is freezed, only head is trained
-            # up to a freeze_epochs number. Then the model is unfreezed and the entire model is trained
-            assert (n_epochs > 0) | (
-                freeze_epochs > 0
-            ), "Either n_epochs or freeze_epochs has to be > 0"
-            if not base_lr:
-                base_lr = self.lr
-            # Finetune the head of freeze_epochs > 0:
-            if freeze_epochs > 0:
-                print("Finetune the head")
-                self.freeze()
-                self.fit_one_cycle(freeze_epochs, lr_max=base_lr, pct_start=pct_start)
-
-            # Finetune the entire network if n_epochs > 0
-            if n_epochs > 0:
-                print("Finetune the entire network")
-                self.unfreeze()
-                self.fit_one_cycle(n_epochs, lr_max=base_lr / 2, pct_start=pct_start)
-            """
+            unfreeze(model)
 
         time_now = time.time()
-        record = {
-            "loss_tr": [],
-            "loss_val": [],
-            "metric_tr": [],
-            "metric_val": [],
-        }
         cols_3d = dataloader_tr.dataset.cols_3d
         col_select_idx = cols_3d.index(cfg.infer_feature)
 
@@ -523,7 +666,7 @@ def pipeline_DL_kfoldCV(
             """
             # selec feature of interest
             y_val_dummy = torch.zeros(
-                (len(y_val), hparams["pred_len"], hparams["enc_in"])
+                (len(y_val), cfg.pred_len, cfg.fixed_params.enc_in)
             )
             y_val_dummy[..., col_select_idx] = y_val
             y_val = dataset_val.inverse_transform(y_val_dummy)[..., col_select_idx]
@@ -532,7 +675,7 @@ def pipeline_DL_kfoldCV(
                 infer_val = dataset_tr.inverse_transform(infer_val)[..., col_select_idx]
             else:
                 infer_val_dummy = torch.zeros(
-                    (len(y_val), hparams["pred_len"], hparams["enc_in"])
+                    (len(y_val), cfg.pred_len, cfg.fixed_params.enc_in)
                 )
                 infer_val_dummy[..., col_select_idx] = infer_val
                 infer_val = dataset_tr.inverse_transform(infer_val_dummy)[
@@ -578,13 +721,13 @@ def pipeline_DL_kfoldCV(
             infer_te = dataset_tr.inverse_transform(infer_te)[..., col_select_idx]
         else:
             infer_te_dummy = torch.zeros(
-                (len(y_te), hparams["pred_len"], hparams["enc_in"])
+                (len(y_te), cfg.pred_len, cfg.fixed_params.enc_in)
             )
             infer_te_dummy[..., col_select_idx] = infer_te
             infer_te = dataset_tr.inverse_transform(infer_te_dummy)[..., col_select_idx]
 
         # selec feature of interest
-        y_te_dummy = torch.zeros((len(y_te), hparams["pred_len"], hparams["enc_in"]))
+        y_te_dummy = torch.zeros((len(y_te), cfg.pred_len, cfg.fixed_params.enc_in))
         y_te_dummy[..., col_select_idx] = y_te
         y_te = dataset_tr.inverse_transform(y_te_dummy)[..., col_select_idx]
 
@@ -958,8 +1101,9 @@ class EarlyStopping:
         if self.checkLoss:
             is_improved = (score - self.best_score) < -self.delta
         else:
-            # FIXME: regression인 경우, score가 낮을수록 좋고
-            # TODO: classification인 경우, score가 높을수록 좋음
+            # regression인 경우, score가 낮을수록 좋고
+            # classification인 경우, score가 높을수록 좋음
+            assert False, "Write your elegant code here !"
             is_improved = (score - self.best_score) > self.delta
 
         if is_improved:  # good epoch
