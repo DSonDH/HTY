@@ -88,8 +88,6 @@ def pipeline_self_supervised_learning(
         "metric_tr": [],
         "metric_val": [],
     }
-    cols_3d = dataloader_tr.dataset.cols_3d
-    col_select_idx = cols_3d.index(cfg.infer_feature)
     print("~~~ Train Self-Supervised Learning First! ~~~")
     for epoch in range(cfg.train_epochs):
         if cfg.on_debug and epoch >= cfg.debug_N_epoch:
@@ -104,12 +102,10 @@ def pipeline_self_supervised_learning(
 
             infer_train = feedforward_one_batch(model, batch_x)
 
-            # model forward과정에서 label y가 바뀌는거라 꼼수 씀
+            # 꼼수: model forward과정에서 label y가 바뀌어야함
             batch_y = model.y_ssl_oneBatch
 
-            assert len(cfg.infer_hour_decoded) > 1, "timeseries prediction only"
             loss = loss_fn(infer_train.view(-1), batch_y.view(-1))
-
             assert loss.isnan() == False, "This model returns nan :( What a waste !"
             train_losses.append(loss.item())
 
@@ -125,6 +121,7 @@ def pipeline_self_supervised_learning(
                 )
                 time_now = time.time()
 
+            # weight update
             if cfg.use_amp:  # automatic mixed precision training
                 amp_scaler.scale(loss).backward()
                 amp_scaler.step(optimizer)
@@ -132,7 +129,6 @@ def pipeline_self_supervised_learning(
             else:
                 loss.backward()
                 optimizer.step()
-
             optimizer.zero_grad()
 
         # when finished one epoch
@@ -147,7 +143,7 @@ def pipeline_self_supervised_learning(
         # calc validation loss
         assert (
             infer_train.ndim == 4 and infer_val.ndim == 4
-        ), "Strange shape of output of SSL!"
+        ), "Strange output shape of SSL!"
         val_loss = loss_fn(infer_val.view(-1), y_val.view(-1))
 
         print(f"SSL)Epoch: {epoch + 1} time: {time.time() - epoch_time:.1f}sec")
@@ -156,7 +152,7 @@ def pipeline_self_supervised_learning(
             f"Train Loss: {train_loss:.7f} valid Loss: {val_loss:.7f} | "
         )
 
-        # 기존 earlyStop : loss 기준
+        # earlyStop : val loss 기준
         earlyStopChecker_by_loss(val_loss)
         if earlyStopChecker_by_loss.counter == 0:  # improved !
             best_model = model
@@ -172,7 +168,6 @@ def pipeline_self_supervised_learning(
 
         # if cfg.model_name != "patchtst":
         custom_learning_rate(optimizer, epoch + 1, cfg.lrAdjOpt, hparams)
-        # edited_params.lr는 안바뀜. 현재 학습도는 optimizer의 값만 바뀜.
 
         metrics_val = calculate_metrics_regression(
             y_val.detach().cpu().numpy(),
@@ -198,34 +193,28 @@ def transfer_weights(model_SSL, model, exclude_head=True, device="cpu"):
     for name, param in model.state_dict().items():
         if exclude_head and "head" in name:
             continue
-        if name in new_state_dict:
+
+        if name in new_state_dict and new_state_dict[name].shape == param.shape:
             matched_layers += 1
-            input_param = new_state_dict[name]
-            if input_param.shape == param.shape:
-                param.copy_(input_param)
-            else:
-                unmatched_layers.append(name)
+            param.copy_(new_state_dict[name])
         else:
             unmatched_layers.append(name)
-            pass  # these are weights that weren't in the original model, such as a new head
+            # these are weights that weren't in the original model, such as a new head
+
     if matched_layers == 0:
         raise Exception("No shared weight names were found between the models")
-    else:
-        if len(unmatched_layers) > 0:
-            print(f"check unmatched_layers: {unmatched_layers}")
-        else:
-            print(f"weights successfully transferred!\n")
+
+    if len(unmatched_layers) > 0:
+        print(f"check unmatched_layers: {unmatched_layers}")
+
+    print(f"weights successfully transferred!\n")
+
     model = model.to(device)
     return model
 
 
-def freeze(model: object):
-    """
-    freeze the model head
-    require the model to have head attribute
-    """
-
-    if hasattr(model.model, "head"):
+def freeze(model: object, freeze_where: str = "head"):
+    if hasattr(model.model, freeze_where):
         # print('model head is available')
         for param in model.model.parameters():
             param.requires_grad = False
@@ -272,8 +261,7 @@ def pipeline_turning_headOnly(
     cols_3d = dataloader_tr.dataset.cols_3d
     col_select_idx = cols_3d.index(cfg.infer_feature)
     print("----- After Self-Supervised Learning, Turning Head Only -----")
-    for epoch in range(cfg.epoch_mini):
-
+    for epoch in range(cfg.freeze_epochs):
         train_losses = []
         model.train()
         epoch_time = time.time()
@@ -282,10 +270,7 @@ def pipeline_turning_headOnly(
             infer_train = feedforward_one_batch(model, batch_x)
 
             if len(cfg.infer_hour_decoded) > 1:
-                loss = loss_fn(
-                    infer_train.flatten(),
-                    batch_y.view(-1).cuda(),
-                )
+                loss = loss_fn(infer_train.flatten(), batch_y.view(-1).cuda())
             else:
                 loss = loss_fn(infer_train, batch_y.cuda())
 
@@ -330,10 +315,7 @@ def pipeline_turning_headOnly(
             infer_val = infer_val[..., -1]
 
         if len(cfg.infer_hour_decoded) > 1:
-            val_loss = loss_fn(
-                infer_val.flatten(end_dim=1),
-                y_val.view(-1).cuda(),
-            )
+            val_loss = loss_fn(infer_val.flatten(end_dim=1), y_val.view(-1).cuda())
         else:
             val_loss = loss_fn(infer_val, batch_y.cuda())
 
@@ -400,9 +382,6 @@ def pipeline_DL_kfoldCV(
     # df_debug: pd.DataFrame,
 ) -> tuple:
     """
-    assert X_obs.ndim == 3, "DL input of HTY project is 3d (B x T x C)!"
-    assert y_obs.ndim == 2, "DL output of HTY project is 2d (B x T)!"
-
     # 3d deep learning input 만들려면
     # lagging order가 제대로 정리되었는지 확인하는 코드 필요
     # 3d reshape하는 멀티모달 함수 가져다 쓰기
@@ -418,8 +397,9 @@ def pipeline_DL_kfoldCV(
     else:
         # new suggested hparams는 cv밖에서 만들어서 cv별 동일하게 적용
         hparams = edit_params_to_optuna_style(trial, deepcopy(cfg.tuning_params))
+    hparams.update(cfg.fixed_params)
     hparams["device"] = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    
+
     """⭐ kfold cv evaluation start"""
     # iterate through cv k-split: test기간이 1년으로 잡히면 for loop 한번만 돈다.
     cv_idx = 0
@@ -455,6 +435,10 @@ def pipeline_DL_kfoldCV(
         obs_infer_allCV.index = dataloader_te.dataset.time_indices_final[
             : len(dataloader_te) * cfg.batch_size
         ]
+        if cfg.on_debug:
+            obs_infer_allCV = obs_infer_allCV[
+                : cfg.debug_N_trial * dataloader_te.batch_size
+            ]
 
         # get class weight by specified informations
         class_weights = dataset_tr.get_class_weight()
@@ -519,7 +503,7 @@ def pipeline_DL_kfoldCV(
             # up to a freeze_epochs number.
             # Then the model is unfreezed and the entire model is trained
             print("Finetune only the head")
-            freeze(model)
+            freeze(model, freeze_where="head")
             model, record = pipeline_turning_headOnly(
                 cfg, model, hparams, dataloader_tr, dataloader_val, record
             )
@@ -551,6 +535,8 @@ def pipeline_DL_kfoldCV(
 
                 # training과정에서는 ML과 마찬가지로
                 # inverseTransformer를 적용하지 않은채 loss 계산함: 그러면 모델 학습이 이상하게 되려나 ?
+                # FIXME: train, val도 scaler적용해서 inverse한 상태로 학습하면
+                # 조금 더 직접적인 도움이 되지 않을까?
                 if len(cfg.infer_hour_decoded) > 1:
                     loss = loss_fn(
                         infer_train.flatten(end_dim=1),
@@ -776,6 +762,10 @@ def feedforward_one_batch(model: callable, batch_x: torch.tensor) -> List[torch.
 def get_evaluation_results_with_y(
     cfg: OmegaConf, model: callable, dataLoader: callable, flag: str = None
 ) -> torch.tensor:
+    """설계노트:
+    iteration 마다 detach(), cpu()호출하는게 병목이니깐 pre-allocation으로 한번에 가져오자!
+    output크기가 크면 메모리 부족해서 다른 방안 마련해야 함.
+    """
     assert flag == "val" or flag == "test", "flag should be val or test !"
 
     # number of total instances
@@ -801,16 +791,9 @@ def get_evaluation_results_with_y(
 
             pred = feedforward_one_batch(model, batch_x_obs)
 
-            # iteration 마다 detach, cpu하는게 병목임.
-            # pre-allocation으로 한번에 가져오자
-            # (output크기가 크면 메모리 부족해서 다른 방안 마련해야 함)
-            if pred.ndim == 4:
-                # [bs x n_vars x num_patch x patch_len]
+            if pred.ndim == 4:  # [bs x n_vars x num_patch x patch_len]
                 if output_concat is None:
-                    output_cat_size = [
-                        output_num_instances,
-                        *list(pred.size()[1:]),
-                    ]  # [bs x n_vars x num_patch x patch_len]
+                    output_cat_size = [output_num_instances, *list(pred.size()[1:])]
                     output_concat = torch.empty(  # B x T x 1
                         output_cat_size, dtype=pred.dtype, device=pred.device
                     )
@@ -825,12 +808,12 @@ def get_evaluation_results_with_y(
                     model.y_ssl_oneBatch
                 )
 
-            elif pred.ndim == 3:
+            elif pred.ndim == 3:  # B x T x C
                 if output_concat is None:
                     output_cat_size = [
                         output_num_instances,
                         *list(pred.size()[1:]),
-                    ]  # B x T x C
+                    ]
                     output_concat = torch.empty(  # B x T x 1
                         output_cat_size, dtype=pred.dtype, device=pred.device
                     )

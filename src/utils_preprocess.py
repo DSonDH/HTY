@@ -68,6 +68,7 @@ class Dataset_HTY_trValTe(Dataset):
 
         self.cfg = cfg
         self.trValTe_idx = trValTe_idx
+        self.flag = flag
 
         # 순서주의!
         df = df.iloc[trValTe_idx]
@@ -80,7 +81,6 @@ class Dataset_HTY_trValTe(Dataset):
         self.columns = list(self.df.columns)
         self.cols_3d = None
         self.time_indices = df.index
-        self.flag = flag
 
         self.transforms = None
         # scaler아니고 augmentation용 transformation
@@ -125,7 +125,7 @@ class Dataset_HTY_trValTe(Dataset):
 
         self.__remove_nan()
 
-        # 미리 3d reshape하면 dataloader 빨라질듯
+        # 미리 3d reshape하는게 성능상 좋음
         X_obs_2d = self.x
         xarray = X_obs_2d.stack(dropna=False).to_xarray().to_array()
         X_obs_3d = np.transpose(xarray.values, [1, 2, 0])
@@ -141,10 +141,9 @@ class Dataset_HTY_trValTe(Dataset):
 
         if self.flag == "train":
             # class_weight를 target이면, non-target / target 비율만큼 target에 주도록하기
-            class_weight_regulator = 4  # FIXME: hardcoding
             self.class_weight[self.is_targetTime] = (
                 len(self.time_indices_final) - self.is_targetTime.sum()
-            ) / (self.is_targetTime.sum() * class_weight_regulator)
+            ) / (self.is_targetTime.sum() * self.cfg.class_weight_regulator)
 
         if self.cfg.is_diff_residual:
             # self.y become y_diff
@@ -181,6 +180,12 @@ class Dataset_HTY_trValTe(Dataset):
 
         self.outlier_value_based = idx_outlier
 
+        # residual은 미리 nan으로 변환해서 scaler구할 때 정상적인 범위만 선택하도록 함
+        # idx_outlier에 해당하는 모든 feature를 nan으로 바꾸는것은 나중에 진행함.
+        idx_outlier_tmp = self.df.index.intersection(idx_outlier)
+        self.df.loc[idx_outlier_tmp] = np.nan
+
+
     def __calc_class_weight(self, df: pd.DataFrame):
         """
         weight의 의미가 ml, dl 다름
@@ -202,7 +207,7 @@ class Dataset_HTY_trValTe(Dataset):
         df = df.filter(like="residual")
         df_target_value = pd.concat(
             [
-                df.shift(periods=-int(pred), freq="60T").add_suffix(
+                df.shift(periods=-int(pred), freq=self.cfg.time_interval).add_suffix(
                     f"_future{int(pred):02d}"
                 )
                 for pred in self.cfg.infer_hour_decoded
@@ -242,6 +247,11 @@ class Dataset_HTY_trValTe(Dataset):
         """get scaler using df_train"""
         assert self.flag == "train", "scaler should be set only in train flag!"
         scaler = get_scaler_transformer(self.cfg.scaler_type)
+
+        # 240701일 수정내역: nan있어도 scaler적용됨. self.outlier_value_based를
+        # 미리 nan처리해서 outlier없이 scaler를 만드는게 상식적임!
+        # before: residual의 mean, var : [2.627, 323.3]
+        # after:  residual의 mean, var : [2.616, 277.05]
         scaler.fit(self.df)
         self.scaler = scaler
 
@@ -328,7 +338,7 @@ class Dataset_HTY_trValTe(Dataset):
         self, y_diff: Union[pd.DataFrame, np.ndarray]
     ) -> np.ndarray:
         assert y_diff is not None
-        # tr / val / te 에서 drop_last로 인해 자료갯수가 살짝 짧아질 수 있으므로
+        # tr / val / te 에서 drop_last로 인해 자료갯수가 짧아질 수 있으므로
         # 이를 대처하기위해 실시간으로 길이 찾아야함.
         # dataloader에 의한 shuffle false이고, 마지막것만 없어진다고 가정!
         diff_base = self.diff_base.values[: len(y_diff)]
@@ -1025,7 +1035,7 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
 
     df_tidePred_TWH.rename(columns={"조위(cm)": "TWH"}, inplace=True)
 
-    # diff 절댓값이 200 이상인 값 nan처리 
+    # diff 절댓값이 200 이상인 값 nan처리
     # FIXME: 지점별로 histogram 파악한 뒤에 기준을 제시해야함. 여기에 기록하기!
     # 인천: []
     # 장항: []
@@ -1058,25 +1068,12 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
 
 
 class Custom_kfold_CV:
-    """Define kfold evaluation split points using StratifiedGroupKFold
-
-    Args:
-        ? (dtype, Optional): Number of splits.
-            Default: ?
-    Method:
-        split
-    """
+    """Define kfold evaluation split points using StratifiedGroupKFold"""
 
     def __init__(self, cfg: OmegaConf):
         self.cfg = cfg
         self.cv_periods = cfg.cv_periods
         self.split_method = KFold(n_splits=cfg.val_split_ratio)
-
-        # self.split_method = StratifiedGroupKFold(n_splits=cfg.val_split_ratio)
-        # for validation set extraction
-        # StratifiedGroupKFold attempts to create folds which preserve
-        # the percentage of samples for each class as much as possible
-        # given the constraint of non-overlapping groups between splits.
 
     def split_kfold(
         self,
@@ -1084,12 +1081,6 @@ class Custom_kfold_CV:
         X: pd.DataFrame = None,
         y_dummy: pd.DataFrame = None,
     ) -> Generator[list, list, list]:
-        """Drop nan values and get index of each split
-        주로 test할 때 정답모르는거 예측할 때 씀.
-        가끔 unsuperviesed learning에 쓸 때도 있음
-        X만 있을 때, test기간에 맞는 아이들 골라서 test수행할 수 있도록 함
-        X가 ndarray이면, 각 index에 맞는 시간이 뭔지 알 수 있는 meta정보가 있어야 함
-        """
         for period in self.cv_periods:
             test_mask = np.logical_and(period[0] < indices, indices <= period[1])
 

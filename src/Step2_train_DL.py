@@ -48,13 +48,12 @@ assert (
     "predict" in cfg_base.exp_name
 ), "In DL experiment, exp_name should contain 'predict'"
 
-cfg_base.use_gpu = True if torch.cuda.is_available() and cfg_base.use_gpu else False
-
-if cfg_base.use_gpu and cfg_base.use_multi_gpu:
-    cfg_base.dvices = cfg_base.devices.replace(" ", "")
-    device_ids = cfg_base.devices.split(",")
-    cfg_base.device_ids = [int(id_) for id_ in device_ids]
-    cfg_base.gpu = cfg_base.device_ids[0]
+# TODO multigpu쓰는 정확한 방법 공부해서 써야함
+# if cfg_base.use_gpu and cfg_base.use_multi_gpu:
+#     cfg_base.dvices = cfg_base.devices.replace(" ", "")
+#     device_ids = cfg_base.devices.split(",")
+#     cfg_base.device_ids = [int(id_) for id_ in device_ids]
+#     cfg_base.gpu = cfg_base.device_ids[0]
 
 # os.system(f'export CUDA_VISIBLE_DEVICES="{cfg_base.gpu_index}"')
 os.environ["CUDA_VISIBLE_DEVICES"] = f"{cfg_base.gpu_index}"
@@ -107,9 +106,6 @@ for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에�
                     cfg_model.fixed_params.abstract_nvars is not None
                 ), "abstract_nvar should not be used with Affine"
 
-        cfg_model.fixed_params.enc_in = cfg_model.fixed_params.enc_in[station]
-        cfg_model.fixed_params.dec_in = cfg_model.fixed_params.dec_in[station]
-
         cfg = OmegaConf.merge(cfg_base, cfg_model)
         cfg.station = station
         cfg.infer_feature = i_var.infer_feature
@@ -123,7 +119,7 @@ for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에�
             cfg.sites = ["allSite"]
         else:
             raise ValueError("Write your elegant code here!")
-        
+
         cfg.infer_hour = i_var.infer_hour
         cfg.infer_hour_decoded = convert_infer_hourStr(cfg.infer_hour)
         cfg.processed_obs_Xy_path += f"/{station}_{cfg.data_obs_suffix}.pkl"
@@ -140,6 +136,8 @@ for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에�
             print(f"{'=' * 60}")
 
             cfg.site = site
+            cfg.fixed_params.enc_in = cfg.fixed_params.enc_in[station]
+            cfg.fixed_params.dec_in = cfg.fixed_params.dec_in[station]
 
             # log path도 추가로 파고 그 아래에 저장하도록 설계해야함 !!
             log_prefix = (
