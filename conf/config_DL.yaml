@@ -1,17 +1,19 @@
-exp_name: predict_end2end_patchTST_100%model_SSL_maskRatio0.4_preventOverfit
+exp_name: predict_end2end_patchTST_removeit
+
 # GPU
 use_gpu: true # use gpu
-gpu_index: 5 # FIXME:
+gpu_index: 0 # FIXME:
 use_multi_gpu: false # use multiple gpus
 devices: 0 # device ids of multile gpus
 random_seed: 2024
 
 # frequently changing parameters
-on_debug: false  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
+on_debug: true  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
 stations: [Incheon, Janghang, Tongyeong, ]  # FIXME:
 models: [patchtst] # FIXME: [lgb, patchtst, lstm]
 test_with_GT: true
-n_trials: 5  # 튜닝 횟수 50번 해봤자 소숫점 셋째자리 차이정도밖에 없음
+n_trials: 5  # n_trials == 1 : single_trial
+# 튜닝 횟수 50번 해봤자 소숫점 셋째자리 차이정도밖에 없음
 
 # forecasting task setting
 infer_hours: [range(1_24_1)] # 0 / range(1_24_1)  # main에서 고치도록 함
@@ -27,15 +29,13 @@ each_input_feature: false  # true: target과 동일한 feature만 입력으로 �
 # experiment setting
 infer_features: [residual, ] # all, ap, ws, wh , residual  # wp, 
 for_loop_items: [infer_features, models, infer_hours]
+time_interval: 60T
 experiment_start_date: 2013-01-01 00:00
 experiment_end_date: 2023-01-01 00:00  # TODO: 2024로 업데이트 해야함
 val_split_ratio: 5 # 1/N 의 N을 뜻함. default: 5 (20%)
 cv_periods: [
   [2022-01-01 00:00, 2022-12-31 23:59],  # TODO 작년 실험과 비교하려고 test기간 고정
 ]
-save_obs_infer: true
-save_model: true
-is_singlerun: false
 
 # data loading related settings!
 data_path: data/model_input
@@ -47,7 +47,7 @@ mask_ratio : 0.4  #FIXME:
 weight_decay: 0.001  # FIXME
 do_augmentation: true  # FIXME
 aug_target: true  # FIXME
-aug_prob: 0.5
+aug_prob: 0.99  # FIXME
 
 is_diff_residual: true  # FIXME
 residual_outlier_threshold: 100  # (100cm 이상은 outlier로 처리)
@@ -84,7 +84,7 @@ give_weight_by:
 batch_size: 64 # 256  # 2048 for obs only
 num_workers: 10
 train_epochs: 100 # FIXME:
-print_per_iter: 50 # TODO 이것도 나중에 적당한 값으로 ...
+print_per_iter: 50
 valid_score_early_break_N_epoch: 10
 early_stop_rounds: 10  # ml에 적용안됨.
 regression_earlystop_score: 200  # FIXME 임의로 정한 값임
@@ -97,12 +97,9 @@ pct_start: 0.3 # pct_start; null or 0.3
 
 # tuning related settings
 is_deeplearning: true
-debug_N_trial: 4 # debug면 dl train, val 횟수 1회씩, n_trials 2회로 바꿈.
+debug_N_trial: 2 # debug면 dl train, val 횟수 1회씩, n_trials 2회로 바꿈.
 debug_N_epoch: 4
 debug_N_iter: 100
-save_tr_val_curve: true
-
-timeout: null  # python의 None
 
 input_features: [ap, ws, wh , residual, rain, solarRadiation, riverHeight]
 input_feature_kor: [기압, 풍속, 파고, 조위잔차, 강수량, 일사량, 강수위]
@@ -119,6 +116,12 @@ best_criteria:
   clsf: F1_macro
   rgrs: rmse
 save_dir: ./results/${exp_name}
+
+# utils
+timeout: null  # python의 None
+save_tr_val_curve: true
+save_obs_infer: true
+save_model: true
 
 # data analysis related settings
 check_obs_missing_ratio: false

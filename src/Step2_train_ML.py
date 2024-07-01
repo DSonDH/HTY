@@ -56,7 +56,7 @@ for station in cfg_base.stations:
         # iteration variable setting
         i_var = DotDict(dict(zip(var_names, item)))
 
-        run_mode = "singlerun" if cfg_base.is_singlerun else "multirun"
+        run_mode = "singlerun" if cfg_base.n_trials == 1 else "multirun"
         if cfg_base.on_debug:
             run_mode += "_debug"
 
@@ -167,7 +167,7 @@ if "predict" in cfg_base.exp_name and "Janghang" in cfg_base.stations:
     cfg.processed_obs_Xy_path = (
         cfg.processed_obs_Xy_path + f"/{cfg.station}_{cfg.data_obs_suffix}.pkl"
     )
-    run_mode = "singlerun" if cfg.is_singlerun else "multirun"
+    run_mode = "singlerun" if cfg.n_trials == 1 else "multirun"
     if cfg_base.on_debug:
         run_mode += "_debug"
     cfg.run_mode = run_mode

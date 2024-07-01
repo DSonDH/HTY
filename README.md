@@ -5,7 +5,7 @@ written by Doo-Hwan Son
 
 1. sea level(Strom Wave Height) prediction (time-series forecasting)
 Do prediction using observation features.
-24 hour with 1hour interval.
+24 hour with 1hour interval. The time interval can be changed in the future.
 
 # project structure
 1. conf 
@@ -31,95 +31,85 @@ conda env create -f environment.yml
 conda activate hty
 pip install -r requirements.txt
 ```
-step 1. Preprocess (.../src/Step1_preprocessing_sdh.py)
-    - fog feature processing
-    - fog generation labeling processing
-    - statistical analysis
+step 1. (main) Step2_train_DL.py / Step2_train_ML.py (deprecated)
+  - load data ( + preprocess if data merging is not implemented)
+  - split k-fold (usually k == 1 actually...)
+  - train model (vanilla training or with self-supervised learning)
+  - test model and record the GT and inference results to a csv file
+  - with the test scores, do tuning with Optuna module
 
-step 2. (main) Step2_train_DL.py / Step2_train_ML.py (deprecated)
-
-step 3. get final performance or visualize results (deprecated)
-
+step 2. visualize results (deprecated)
+  - with the result csv from step1, get figures for paper or presentations
+  
 
 ## 용어 정리
-  * 모델결과를 나타내는 pred -> infer
+  * 모델결과를 나타내는 pred -> infer (예측task가 아닌데 pred라고 하면 어색함)
   * 다만, 모델 서비스 측면에서 GT없이 예측 결과 뽑는 코드는 predict()라고 일반적으로 명칭하므로 그렇게 사용함
   * 예측조위 tide_pred -> tidePred
 
-## TODOs
-    What I have done:
-    - optimizer : Adam, AdamW 실험 -> 별반 차이 없음, SGD는 느려서 안쓰는게 좋은듯
-    - patch size: patch_len, stride 4배 줄여서 실험 -> 별반 차이 없음
-    - kernel_size: decomposition에서만 쓰는 것 같은데 decomposition == 0인 상태에서 무의미한게 맞음
-    - one-cycle learning rate adjustment: 이건 학습에 별로였음
-    - 모델크기는 default가 딱 적당함
-    - decomposition은 하는게 유리하고
-    - dropout은 쓰는게 좋고
-    - head dependent여부는 dependent한게 조금 더 좋은 듯?
-    - output layer feature를 1개로 줄여보기: TSTencoder output 뒤에서 특징 추상화 해보니 성능 올랐음. lstm보다 conv1d가 효율적임
-    - ouput layer를 LSTM이나 conv1d로 바꿔보니 성능 개선됨!
-    - weight 안주는게 은근 학습에 도움이 됬었음. 내가 생각하는대로 높은 residual 값이 있는 구간을 모델이 focusing하는게 아니라, 시계열 패턴 자체를 아직 헷갈려하는 느낌임
-    - lagging 길이 길면 길수록 성능 좋음
-    - diff: 성능 좋아지긴 함(처음 step값은 거의 알고 가는거니깐 rmse는 약간 줄고, corr는 꽤 향상되고)
-    - PL, stride에 따라서 시계열 패턴차이는 아직은 별 의미없더라 ...
-    - timeseries augmentation
-      - to all instances (별 의미없음)
-      - to target event instances (별 의미없음)
-
-    - 기상해일 기준이 24시간 사이 기압 15hPa떨어지고 파고 1m상승하는것임. 정량적인 기준이 있으니깐 항별로 전수조사해서 기간 새로 정함
-    - residual이상한값 혹은 TWH이상한 값 QC추가
-
-    - TODO:
-      - 신규 10개지점 기사 11년치 수집해서 예보구역별 홍수 빈도 조사하기
-      - 모든지점 조사원부이 추가, 홍수통제소 추가... 일괄적으로 해야함
-      - 조사원 부이 데이터 뺀 이유? ws 추세가 기상청과 다른것은 조사원자료가 이상하게 맞음. 겨울에 40m/s바람이 몇주동안 불 리가 없잖아. 그것도 간헐적으로 계속 이상한 값이 나왔었음.
-
-
-      SSL아닌걸로 overfitting없이 학습하도록 먼저해야함
-      SSL구현하고
-      그다음 SSL 구현
-      그다음 결측대체 구현
-
-      - FIXME: overfitting 방지계속: lr tuning done, regularization tuning중
-           
-    - self-superviesd learning
-      1. TODO: model init에서 self-supervised learinng을 위한 head setting
-      2. TODO: model forwarding과정에서 batch_x, batch_y 바꾸기
-      3. TODO: utils_train에서 self_supervised learning끝나면 freezedFinetuning, wholeFinetuning 구현
-    
-
-
-    - 딥러닝 장점부각용: FIXME: 결측값 생겨도 학습 및 테스트 할수 있다고 하기 (단, 정답라벨이 결측이면 안됨)
-    - TODO: 다른 모델 후보 : LightTS모델에서 소개된 모든 방법들
-
-
-    - swin에서 그러하듯 여러 resolution으로 시계열을 자르면 되지않을까 short-term, long-term을 따로 보는게 decomposition이고 그게 성능에 유리하다고 경험적으로 밝혀짐! 그러면 더 다양한 pathway를 만들 수 있지 않을까?
-
-    - 다양한 lr scheduler pattern들 실험해보기 ? (좀 파격적인 변화가 있어야 할듯)
-
-    - 물리적으로 해당 특징값이 크면 파고나 해수위에 어떤 영향을주는지 수식이 있다면 그거랑 연관해서 loss function / metric 만들면 좋을지도?
-
+## What I've done:
+  - optimizer : Adam, AdamW 실험 -> 별반 차이 없음, SGD는 느려서 안쓰는게 좋은듯
+  - patch size: patch_len, stride 4배 줄여서 실험 -> 별반 차이 없음
+  - kernel_size: decomposition에서만 쓰는 것 같은데 decomposition == 0인 상태에서 무의미한게 맞음
+  - one-cycle learning rate adjustment: 이건 학습에 별로였음
+  - 모델크기는 default가 딱 적당함
+  - decomposition은 하는게 유리하고
+  - dropout은 쓰는게 좋고
+  - head dependent여부는 dependent한게 조금 더 좋은 듯?
+  - output layer feature를 1개로 줄여보기: TSTencoder output 뒤에서 특징 추상화 해보니 성능 올랐음. lstm보다 conv1d가 효율적임
+  - ouput layer를 LSTM이나 conv1d로 바꿔보니 성능 개선됨!
+  - weight 안주는게 은근 학습에 도움이 됬었음. 내가 생각하는대로 높은 residual 값이 있는 구간을 모델이 focusing하는게 아니라, 시계열 패턴 자체를 아직 헷갈려하는 느낌임
+  - lagging 길이 길면 길수록 성능 좋음
+  - diff: 성능 좋아지긴 함(처음 step값은 거의 알고 가는거니깐 rmse는 약간 줄고, corr는 꽤 향상되고)
+  - PL, stride에 따라서 시계열 패턴차이는 아직은 별 의미없더라 ...
+  - timeseries augmentation
+    - to all instances (별 의미없음)
+    - to target event instances (별 의미없음)
+  - 기상해일 기준이 24시간 사이 기압 15hPa떨어지고 파고 1m상승하는것임. 정량적인 기준이 있으니깐 항별로 전수조사해서 기간 새로 정함
+  - residual이상한값 혹은 TWH이상한 값 QC추가
   
-  * 그 외 할일들
-  - 현업화: infer (predict) 함수 구현하기
-  - 결측치 있어도 다른 feature의 hidden feature가 대신해주는 코드 완성하기
+## TODOs
+  - TODO:
+  - 작년 qc로직: 태풍이나 주요 시기도 날리는게 아닐까 싶은데 .. 
+  outlier diff 기반 qc는 없애볼까 min / max가 이상하면 min / max scaler에 의해 큰 영향을 받을 수 있음. 그러나 standard scaler는 큰 영향 안받음.
+  - 작년 qc로직 없애고 학습해볼까 ...
+
+
+  - 기타 전처리, 학습 코드 살펴보고 이상한거 없는지 확인
+  - cfg.do_diff_input 이건 귀찮아서 구현안했는데 해야하나 ...
+  
+
+
+
+
+
+  - 학습, 검증기간 결측치 기록하기
+
+  - 모든지점 조사원부이 추가, 홍수통제소 추가... 일괄적으로 해야함: 논리는 한솔씨가 만드는중.
+
+  - 조사원 부이 데이터 뺀 이유? ws 추세가 기상청과 다른것은 조사원자료가 이상하게 맞음. 겨울에 40m/s바람이 몇주동안 불 리가 없잖아. 그것도 간헐적으로 계속 이상한 값이 나왔었음.
+
+  SSL아닌걸로 overfitting없이 학습하도록 먼저해야하나 ...
+  SSL이 지금(240701) 당장은 그리 쓸모없이 나옴
+  결측대체 구현해야함 (좀 후순위)   
+
+  - 시계열을 1시간이 아니라 10분간격으로하면 조금 더 정확한 모델링이 될려나
+  - 결측치에 민감하게되므로 결측대체 방안이 먼저 생겨야할듯
+  
+  - 딥러닝 장점부각용: FIXME: 결측값 생겨도 학습 및 테스트 할수 있다고 하기 (단, 정답라벨이 결측이면 안됨)
+  - TODO: 다른 모델 후보 : LightTS모델에서 소개된 모든 방법들
+
+  - swin에서 그러하듯 여러 resolution으로 시계열을 자르면 되지않을까 short-term, long-term을 따로 보는게 decomposition이고 그게 성능에 유리하다고 경험적으로 밝혀짐! 그러면 더 다양한 pathway를 만들 수 있지 않을까?
+
+  - 다양한 lr scheduler pattern들 실험해보기 ? (좀 파격적인 변화가 있어야 할듯)
+
+  - 물리적으로 해당 특징값이 크면 파고나 해수위에 어떤 영향을주는지 수식이 있다면 그거랑 연관해서 loss function / metric 만들면 좋을지도?
+  
+  - 현업화: infer (predict) 함수 구현
 
   * dataset size 관련 논문 조사
     Are_Transformers_Effective_for_Time_Series_Forecasting, Ailing Zeng et al.에서 한 실험에 따르면, 데이터셋 규모가 작아으면 성능이 더 좋은 경우도 있다고 함! 무작정 데이터가 많을수록 좋은거는 아닌 듯 함.  
 
-  1. 전처리 방안 수정 : 수치모델로 대체하는 qc에 의한 성능 변화 관찰
-    - 추가 데이터 : 수온도 팽창관련해서 수위에 영향을 주고, 선행연구들도 있는데 왜 안쓸까?
-    - 해일고의 정의 : 태풍해일 + 기상해일이고 나머지 조석 + 강유량 + 대기순환(강수량, 증방량)으로 우리가 정의했는데, 천문조만 뺐다고 해일고라고 하면 안됨. 강유량, 강수량, 증발량도 somehow 뺐어야 함. 근데 강수량, 증발량은 거의 영향력 없는 인자였고, 강유량은 장항은 주요했는데도 안뺏음. 왜?
-    그냥 해일고라는 단어를 안쓰면 안되나? 올해 과지서에 우리가 해일고를 정의해야한다는 내용은 없으니깐 총수위만 고려하면 문제없긴 함
-    - target인 residual의 qc: residual 절댓값이 2넘는것 날림: 태풍기간도 날리는건 
-    아닌지? 거의 없었던거 같긴한데, 다시 확인해볼 필요는 있음
-    - 학습용 태풍정보 추출하는게 파고기준인데, residual 높은거 기준으로하는게 조금더 연결설이 좋은듯? 결과 해석을 residual기준으로 많이하니까
-    - riverHeight 없으면 모든시간 1로 채움
-
-  2. 학습 방안 수정 : loss, optimizer 등등 수정에 의한 성능 변화 관찰
-    - Weather데이터셋 학습한 딥러닝 pre-trained모델 사용하면 성능좋지 않을까?
-
-  * 학습, 검증기간 결측치 기록하기
 
 ## 공부 / 고민한 내용
 

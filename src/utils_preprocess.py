@@ -43,6 +43,7 @@ RENAMER_KHOA = {
     "유의파주기(MOSE.HF)(sec)": "wp",
 }
 
+
 class Dataset_HTY_pred(Dataset):
     ...
 
@@ -80,7 +81,7 @@ class Dataset_HTY_trValTe(Dataset):
         self.cols_3d = None
         self.time_indices = df.index
         self.flag = flag
-        
+
         self.transforms = None
         # scaler아니고 augmentation용 transformation
         if self.flag == "train" and self.cfg.do_augmentation:
@@ -105,7 +106,6 @@ class Dataset_HTY_trValTe(Dataset):
                 ),
             ]
             self.transforms = transform_train
-
 
         # get class weight only from training set
         if self.flag == "train":
@@ -135,15 +135,16 @@ class Dataset_HTY_trValTe(Dataset):
 
         self.time_indices_final = X_obs_2d.index
         targetTimes = get_target_times(cfg)
-        testYear = int(cfg.cv_periods[cfg.cv_idx - 1][0].split('-')[0])
+        testYear = int(cfg.cv_periods[cfg.cv_idx - 1][0].split("-")[0])
         targetTimes = [item for item in targetTimes if item.year != testYear]
         self.is_targetTime = self.time_indices_final.isin(targetTimes)
 
         if self.flag == "train":
             # class_weight를 target이면, non-target / target 비율만큼 target에 주도록하기
+            class_weight_regulator = 4  # FIXME: hardcoding
             self.class_weight[self.is_targetTime] = (
-                (len(self.time_indices_final) - self.is_targetTime.sum()) / self.is_targetTime.sum()
-            )
+                len(self.time_indices_final) - self.is_targetTime.sum()
+            ) / (self.is_targetTime.sum() * class_weight_regulator)
 
         if self.cfg.is_diff_residual:
             # self.y become y_diff
@@ -383,16 +384,16 @@ class Dataset_HTY_trValTe(Dataset):
         y = self.y[idx]
 
         if self.flag == "train" and self.cfg.do_augmentation:
-            
+
             if self.cfg.aug_target and not self.is_targetTime[idx]:
                 return x, y, accessory
-            
+
             for transform in self.transforms:
                 # 모든 데이터가 아닌, 일부데이터에만 랜덤으로 적용하고싶음.
                 # vision에서 randomflip같은건 미리 확률을 init할 때 걸어두고,
                 # 함수 내부에서 call 될때 결정함!
                 x, y = transform.generate(x, y)
-                
+
         return x, y, accessory
 
     def __len__(self):
@@ -753,20 +754,17 @@ def prepare_X_meta(cfg: OmegaConf, X: pd.DataFrame) -> tuple:
 
 def preprocess_pipeline_HTY_columnWise_and_save(cfg: OmegaConf) -> None:
     """preprocessing whole procedures.
-    각각의 특징용 y는 여기서 pred_feature 필터하지 않고, step2 과정에서 뽑으니
-    여기서는 전체를 저장하고 반환하기만 하면 됨
+    y를 여기서 추출하지 않고, step2 과정에서 뽑는다. 여기서는 전체를 저장하고 반환.
     """
-    # 재료 준비
     df_obs = merge_observatories_and_qc(cfg)
 
-    # additional meta information processing block
     df_typhoon = get_typhoon_information(cfg, df_obs)
 
     assert (
         len(df_typhoon.index.difference(df_obs.index)) == 0
     ), "df_obs에는 없는 태풍정보 기간이 있으므로 추가처리 필요"
 
-    # update df_obs with typhoon information
+    # merge typhoon information
     for col in df_typhoon.columns:
         df_obs[col] = df_typhoon[col]
         mask = df_obs.index[df_obs[col].isna()]
@@ -787,17 +785,16 @@ def preprocess_pipeline_HTY_columnWise_and_save(cfg: OmegaConf) -> None:
 
 
 def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
-    """KMA, ASOS, KHOA, 홍수통제소 순서대로 자료 합치고, qc
+    """KMA, ASOS, KHOA, 홍수통제소 순서대로 자료 합치고, 간단한 QC진행.
     그냥 모든 폴더를 recursive하게 읽도록 하면 구현은 깔끔해지지만,
-    각 자료별로 예외처리 등이 달라서 각 자료별로, 각 항 별로 다르게 구현함
+    자료 별 예외처리 등이 달라서 구현 일일히 함
     """
-
     # main csv
     csv = pd.DataFrame(
         index=pd.date_range(
             cfg.experiment_start_date,
             cfg.experiment_end_date,
-            freq="60T",
+            freq=cfg.time_interval,
             inclusive="left",
         )
     )
@@ -808,6 +805,8 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
             f"{cfg.data_path}/{cfg.station}/해양기상부이/{csv_buoyKMA}",
             encoding="euc-kr",
         )
+
+        # rename columns
         new_name_buoyKMA = [
             item + "-buoyKMA" if item != "datetime" else item
             for item in RENAMER_KMA.values()
@@ -819,20 +818,24 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
             RENAMER_KMA.values()
         ]
         csv_buoyKMA_tmp = csv_buoyKMA_tmp.rename(columns=new_name_buoyKMA_dict)
+
+        # set index as datetime and sort ascending order
         csv_buoyKMA_tmp.datetime = pd.to_datetime(csv_buoyKMA_tmp.datetime)
         csv_buoyKMA_tmp = csv_buoyKMA_tmp.set_index("datetime")
         csv_buoyKMA_tmp.sort_index(inplace=True)
+
         csv_buoyKMA_tmp.drop_duplicates(keep="last", inplace=True)
 
         # column 별로 이름 다르게 csv에 합치기
+        # ex: KMAbuoy1, KMAbuoy2, ...
         for feat in new_name_buoyKMA[1:]:
             csv[f"{feat}{i + 1}"] = csv_buoyKMA_tmp[feat]
 
     # load ASOS
     csv_asos_dirs = os.listdir(f"{cfg.data_path}/{cfg.station}/종관기상관측")
     if len(csv_asos_dirs) == 0:
-        csv[f"rain"] = -1
-        csv[f"solarRadiation"] = -1
+        csv[f"rain"] = 0.0
+        csv[f"solarRadiation"] = 0.0
     else:
         for i, csv_asos in enumerate(csv_asos_dirs):
             csv_asos_tmp = pd.read_csv(
@@ -845,29 +848,33 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
             csv_asos_tmp = csv_asos_tmp.set_index("일시")
             csv_asos_tmp.sort_index(inplace=True)
 
-            if "강수량(mm)" in csv_asos_tmp.columns:
-                # matching index에만 강수량 추가되는거 확인함
-                csv[f"rain{i + 1}"] = csv_asos_tmp["강수량(mm)"]
-                csv[f"rain{i + 1}"] = csv[f"rain{i + 1}"].fillna(0.0)
-            else:
-                assert False, "Another string format is shown!"
+            assert (
+                "강수량(mm)" in csv_asos_tmp.columns
+            ), "Another string format is shown!"
+            csv[f"rain{i + 1}"] = csv_asos_tmp["강수량(mm)"]
+            # matching index에만 추가됨
             csv[f"rain{i + 1}"] = csv[f"rain{i + 1}"].fillna(0.0)
 
             if "일사량" in csv_asos_tmp.columns:
                 csv[f"solarRadiation{i + 1}"] = csv_asos_tmp["일사량"]
-                # matching index에만 강수량 추가되는거 확인함
+                # matching index에만 추가됨
             elif "일사(MJ/m2)" in csv_asos_tmp.columns:
                 csv[f"solarRadiation{i + 1}"] = csv_asos_tmp["일사(MJ/m2)"]
-                # matching index에만 강수량 추가되는거 확인함
+                # matching index에만 추가됨
             else:
-                assert False, "Another string format is shown!"
+                raise ValueError("일사량 column이 없음")
+
             csv[f"solarRadiation{i + 1}"] = csv[f"solarRadiation{i + 1}"].fillna(0.0)
 
     # load buoyKHOA
-    if cfg.station == "Tongyeong":
-        # 통영은 남해동부 하나로 fix되서 하드코딩함
+
+    csv_buoyKHOA_dirs = os.listdir(f"{cfg.data_path}/{cfg.station}/해양관측부이")
+    if len(csv_buoyKHOA_dirs) > 0:
+        assert len(csv_buoyKHOA_dirs) == 1, "해양관측부이는 하나라는 가정함"
+        csv_buoyKHOA = csv_buoyKHOA_dirs[0]
+
         csv_buoyKHOA = pd.read_csv(
-            f"{cfg.data_path}/{cfg.station}/해양관측부이/해양관측부이_남해동부.csv",
+            f"{cfg.data_path}/{cfg.station}/해양관측부이/{csv_buoyKHOA}",
             encoding="euc_kr",
             low_memory=False,
         )
@@ -875,16 +882,11 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
         csv_buoyKHOA = csv_buoyKHOA.set_index("관측시간")
         csv_buoyKHOA.index = csv_buoyKHOA.index.rename("datetime")
         csv_buoyKHOA.sort_index(inplace=True)
-        # 210901 00:00부터 염분이 사라지고 칼럼인덱스가 하나씩 줄어들어서, 예외처리해야함.
+
+        # 210901 00:00부터 염분이 사라지고 칼럼인덱스가 하나씩 줄어들어서 예외처리.
         index_debug = csv_buoyKHOA.index.get_loc("2021-09-01 00:00:00")
-
-        # new_name_buoyKHOA = [
-        #     item + "-buoyKHOA" if item != "datetime" else item
-        #     for item in RENAMER_KHOA.values()
-        # ]
-
-        csv_buoyKHOA_normal = csv_buoyKHOA.iloc[:index_debug]
         csv_buoyKHOA_error = csv_buoyKHOA[index_debug:]
+        csv_buoyKHOA_normal = csv_buoyKHOA.iloc[:index_debug]
 
         errorFix_column_index = [
             csv_buoyKHOA_normal.columns.get_loc(item) - 1
@@ -892,21 +894,17 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
         ]
 
         columns_after = csv_buoyKHOA_error.columns[errorFix_column_index]
-        # columns_before = csv_buoyKHOA_error.columns[
-        #     [item + 1 for item in errorFix_column_index]
-        # ]
         csv_buoyKHOA_error = csv_buoyKHOA_error.loc[:, columns_after]
-
         RENAMER_KHOA_error = {
             columns_after[i]: list(RENAMER_KHOA.values())[i]
             for i in range(len(RENAMER_KHOA))
         }
+        csv_buoyKHOA_error = csv_buoyKHOA_error.rename(columns=RENAMER_KHOA_error)[
+            RENAMER_KHOA_error.values()
+        ]
 
         csv_buoyKHOA_normal = csv_buoyKHOA_normal.rename(columns=RENAMER_KHOA)[
             RENAMER_KHOA.values()
-        ]
-        csv_buoyKHOA_error = csv_buoyKHOA_error.rename(columns=RENAMER_KHOA_error)[
-            RENAMER_KHOA_error.values()
         ]
 
         csv_buoyKHOA_refined = pd.concat(
@@ -919,7 +917,7 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
         csv_buoyKHOA_refined_resampleAvg = (
             csv_buoyKHOA_refined.replace("-", np.nan)
             .astype(float)
-            .resample("60T")
+            .resample(cfg.time_interval)
             .mean()
         )
 
@@ -959,7 +957,7 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
 
     # wh값 m를 cm로 변환
     csv[csv.filter(like="wh").columns] *= 100
-    
+
     # riverHeight m를 cm로 변환
     for feat in csv.filter(like="riverHeight").columns:
         csv[feat] *= 100
@@ -970,7 +968,7 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
     csv = csv.astype(float)
 
     assert is_equivalent_time_interval(
-        csv.index, pd.Timedelta("60T")
+        csv.index, pd.Timedelta(cfg.time_interval)
     ), "There is missing timepoint. diff method will lead to nonsensical value!"
 
     for feat in csv.filter(like="ap").columns:
@@ -1003,16 +1001,14 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
     # 조위관측소 값 추가하기
     csvs = os.listdir(f"{cfg.data_path}/{cfg.station}/조위관측소")
 
-    assert len(csvs) > 0, "no csv available !"
+    assert len(csvs) > 0, "no Tide observatory csv available !"
     items = []
     for csv_name in csvs:
         csv_path = f"{cfg.data_path}/{cfg.station}/조위관측소/{csv_name}"
         df_tmp = pd.read_csv(csv_path, encoding="euc-kr")
         df_tmp = df_tmp.set_index("Time")  # record_time
         df_tmp.index = pd.to_datetime(df_tmp.index)
-        df_tmp = (
-            df_tmp.sort_index()
-        )  # 뒤에서 일정 간격으로 리샘플링하므로 시간순서 맞춰야함
+        df_tmp = df_tmp.sort_index()
         # 1시간 간격 resampling
         # df = df.iloc[::INTERVAL]
         # df = df.resample(f"{INTERVAL}T").mean()
@@ -1024,29 +1020,38 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
     df_tidePred_TWH.rename(columns={"prd_tide": "predTide"}, inplace=True)
 
     assert is_equivalent_time_interval(
-        df_tidePred_TWH.index, pd.Timedelta("60T")
+        df_tidePred_TWH.index, pd.Timedelta(cfg.time_interval)
     ), "Invalid time interval!"
 
     df_tidePred_TWH.rename(columns={"조위(cm)": "TWH"}, inplace=True)
 
-    # diff 절댓값이 200 이상인 값 nan처리
+    # diff 절댓값이 200 이상인 값 nan처리 
+    # FIXME: 지점별로 histogram 파악한 뒤에 기준을 제시해야함. 여기에 기록하기!
+    # 인천: []
+    # 장항: []
+    # 통영: []
     _df = df_tidePred_TWH["TWH"]
     outlier_idx = _df.index[
         np.abs(_df.diff().values) > 2 * cfg.residual_outlier_threshold
     ]
-    
+
     df_tidePred_TWH.loc[outlier_idx, "TWH"] = np.nan
 
     # FIXME incheon 2019-09-07 16:00:00 근처에 빈 기간 interpolation해서 태풍기간
     if cfg.station == "Incheon":
         _tmp = df_tidePred_TWH.loc["2019-09-07 11:00:00":"2019-09-07 21:00:00"]["TWH"]
         _tmp = _tmp.interpolate(method="linear", limit_direction="forward")
-        df_tidePred_TWH.loc["2019-09-07 11:00:00":"2019-09-07 21:00:00", "TWH"] = _tmp.values
+        df_tidePred_TWH.loc["2019-09-07 11:00:00":"2019-09-07 21:00:00", "TWH"] = (
+            _tmp.values
+        )
 
-    # TWH -100 값 제거, 100m이상값 nan처리
-    df_tidePred_TWH.loc[df_tidePred_TWH["TWH"] == -100., "TWH"] = np.nan
-    df_tidePred_TWH.loc[df_tidePred_TWH["TWH"] >= 10000., "TWH"] = np.nan
+    # TWH -100 값 제거, 100m 이상값 nan처리
+    df_tidePred_TWH.loc[df_tidePred_TWH["TWH"] == -100.0, "TWH"] = np.nan
 
+    # FIXME: 절댓값 100m로하는건 어떰?
+    df_tidePred_TWH.loc[df_tidePred_TWH["TWH"] >= 10000.0, "TWH"] = np.nan
+
+    # TWH, predTide만 뽑아서 반환
     df_tidePred_TWH_select = df_tidePred_TWH[["TWH", "predTide"]]
     csv = pd.concat([csv, df_tidePred_TWH_select], axis=1)
     return csv
@@ -1172,37 +1177,6 @@ class Custom_kfold_CV:
             yield idices_train, idices_valid, indices_test
 
 
-def interpolate_csv(
-    csv: pd.DataFrame,
-    criteria_time_index_str: str,
-    items: list = ["typhoon_dist", "중심기압", "최대풍속"],
-) -> pd.DataFrame:
-    """태풍정보 일치하는곳 추출해서 그 정보를 바탕으로 1시간 간격 interpolate"""
-    bool_ = csv["분석시간"] == criteria_time_index_str
-    indices_ = csv.index[bool_]
-    csv_tmp = csv.iloc[indices_]
-
-    time_indices_interpolated_pred = pd.date_range(
-        csv_tmp["예측시간"].min(), csv_tmp["예측시간"].max(), freq="60T"
-    )
-
-    df_typhoon_pred_interped = pd.DataFrame(
-        index=time_indices_interpolated_pred,
-        columns=items,
-    )
-
-    for i, idx_ in enumerate(csv_tmp["예측시간"]):
-        df_typhoon_pred_interped.loc[idx_, :] = csv_tmp[items].iloc[i]
-
-    # csv_tmp를 보간해서 idx가 포함되는 시간 찾아서 정보 넣기
-    df_typhoon_pred_interped = df_typhoon_pred_interped.astype("float64")
-    df_typhoon_pred_interped = df_typhoon_pred_interped.interpolate(
-        method="linear", limit_direction="forward", axis=0
-    )
-
-    return df_typhoon_pred_interped
-
-
 def calc_typhoon_dist(latlon: tuple, lat: pd.Series, lon: pd.Series) -> list:
     dist = np.sqrt((latlon[0] - lat) ** 2 + (latlon[1] - lon) ** 2)
     return dist
@@ -1254,7 +1228,9 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
                 columns=cfg.typhoon_info_to_use,
             )
             time_indices_interpolated = pd.date_range(
-                csv_processed.index.min(), csv_processed.index.max(), freq="60T"
+                csv_processed.index.min(),
+                csv_processed.index.max(),
+                freq=cfg.time_interval,
             )
 
             # prepare one typhoon interpolation version
@@ -1347,7 +1323,7 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
             )
             assert sum(df_one_typhoon_interpolated.isna().any(axis=1)) == 0
             assert is_equivalent_time_interval(
-                df_one_typhoon_interpolated.index, pd.Timedelta("60T")
+                df_one_typhoon_interpolated.index, pd.Timedelta(cfg.time_interval)
             )
 
             # 일단 이렇게 산정함 이것도 엄밀한 기준은 아니긴 함
@@ -1366,7 +1342,7 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
                 toi_highWH = pd.date_range(
                     criteria_time - pd.Timedelta("12H"),
                     criteria_time + pd.Timedelta("12H"),
-                    freq="60T",
+                    freq=cfg.time_interval,
                 )
                 toi_highWH_all.extend(toi_highWH)
 
@@ -1426,7 +1402,7 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
     """index, column변경하기, lagging 변수 추가 등"""
 
     # assert is_equivalent_time_interval(
-    #     df.index, pd.Timedelta("60T")
+    #     df.index, pd.Timedelta(cfg.time_interval)
     # ), "There is missing timepoint. shift method will lead to nonsensical value!"
 
     idx_original = df.index.copy()
@@ -1442,7 +1418,9 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
 
     x_lag = pd.concat(
         [
-            df_lag.shift(periods=lag, freq="60T").add_suffix(f"_lag{lag:02d}")
+            df_lag.shift(periods=lag, freq=cfg.time_interval).add_suffix(
+                f"_lag{lag:02d}"
+            )
             for lag in range(cfg.seq_len - 1, -1, -1)
         ],  # 양수 shift는 현재 자료를 미래로 보냄 (미래 입장에서 과거 자료를 가지게 되므로 lagging임)
         axis=1,  # column이 늘어남
@@ -1451,7 +1429,7 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
     # 미래 자료는 양수에, 낮은 index부터 높은 index가 시간순서에 맞음
     x_future = pd.concat(
         [
-            df_lag.shift(periods=-int(pred), freq="60T").add_suffix(
+            df_lag.shift(periods=-int(pred), freq=cfg.time_interval).add_suffix(
                 f"_future{int(pred):02d}"
             )
             for pred in cfg.infer_hour_decoded
@@ -1524,18 +1502,18 @@ def get_TWHfuture(cfg: OmegaConf, df_TWH_tidePred: pd.DataFrame) -> tuple:
 
     # shift연산 전에 규칙적인 시간간격인지 반드시 check!
     assert is_equivalent_time_interval(
-        df_TWH_tidePred.index, pd.Timedelta("60T")
+        df_TWH_tidePred.index, pd.Timedelta(cfg.time_interval)
     ), "There is missing timepoint. shift method will lead to nonsensical value!"
 
     # assert is_equivalent_time_interval(
-    #     residual.index, pd.Timedelta("60T")
+    #     residual.index, pd.Timedelta(cfg.time_interval)
     # ), "There is missing timepoint. shift method will lead to nonsensical value!"
 
     idx_original = df_TWH_tidePred.index.copy()
     y_TWH = pd.concat(
         [
             df_TWH_tidePred.TWH.to_frame()
-            .shift(periods=-pred, freq="60T")
+            .shift(periods=-pred, freq=cfg.time_interval)
             .add_suffix(f"_future{pred:02d}")
             for pred in infer_hours
         ],
@@ -1544,7 +1522,7 @@ def get_TWHfuture(cfg: OmegaConf, df_TWH_tidePred: pd.DataFrame) -> tuple:
 
     # y_res = pd.concat(
     #     [
-    #         residual.shift(periods=-pred, freq="60T").add_suffix(
+    #         residual.shift(periods=-pred, freq=cfg.time_interval).add_suffix(
     #             f"_future{pred:02d}"
     #         )  # 미래의 정보를 현재로
     #         for pred in infer_hours
@@ -1561,7 +1539,7 @@ def get_TWHfuture(cfg: OmegaConf, df_TWH_tidePred: pd.DataFrame) -> tuple:
 
 
 # def get_tideRes_lag(
-#     df: pd.DataFrame, seq_len: int, freq: str = "60T", is_lag0_included: bool = False
+#     df: pd.DataFrame, seq_len: int, freq: str = cfg.time_interval, is_lag0_included: bool = False
 # ) -> pd.DataFrame:
 #     # 미래 1시간 부터 미래 k시간 까지 residual 정보 추가하기. 0은 정답이니까 넣으면 안됨
 #     if is_lag0_included:
@@ -1601,7 +1579,9 @@ def replace_Xy_with_numerical_model(
             nm_tmp.index = pd.to_datetime(nm_tmp.index)
 
             if feat == "wh":
-                new_idx = pd.date_range(nm_tmp.index[0], nm_tmp.index[-1], freq="60T")
+                new_idx = pd.date_range(
+                    nm_tmp.index[0], nm_tmp.index[-1], freq=cfg.time_interval
+                )
                 nm_tmp_interp = pd.DataFrame(index=new_idx, columns=nm_tmp.columns)
                 nm_tmp_interp.loc[nm_tmp.index] = nm_tmp.values
                 nm_tmp_interp = nm_tmp_interp.astype(float)

@@ -1,6 +1,9 @@
 import os
 import argparse
 import itertools
+import random
+import numpy as np
+import torch
 
 from datetime import datetime
 from omegaconf import OmegaConf
@@ -9,11 +12,11 @@ from utils_train import manage_folders, run_and_save_result
 
 
 """HTY training code for prediction and reproduction using Optuna.
-
 1. read / select config to read
     The config file contains all parameters needed for an experiments.
     Additionally read another config for each model.
-2. using values in the config, the training logic changes
+2. This code is mainly coupled with the Optuna framework.
+3. using values in the config, the training / validation / test behavior changes.
 """
 parser = argparse.ArgumentParser(description="HTY tuning code")
 parser.add_argument(
@@ -26,22 +29,38 @@ args = parser.parse_args()
 
 cfg_base = OmegaConf.load(f"./conf/{args.config_name}")
 
-assert (
-    "predict" in cfg_base.exp_name
-), "In DL experiment, exp_name should contain 'predict'"
-
-# os.system(f'export CUDA_VISIBLE_DEVICES="{cfg_base.gpu_index}"')
-os.environ["CUDA_VISIBLE_DEVICES"] = f"{cfg_base.gpu_index}"
+fix_seed = cfg_base.random_seed
+random.seed(fix_seed)
+torch.manual_seed(fix_seed)
+np.random.seed(fix_seed)
 
 # caching model configures
 model_cfgs_to_run = []
 for model_name in cfg_base.models:
+    assert (
+        model_name in cfg_base.model_ai_type["DL"]
+    ), "model name should be in the DL list!"
+
     _cfg_model = OmegaConf.load(f"./conf/model/{model_name}.yaml")
     model_cfgs_to_run.append(_cfg_model)
 
+assert (
+    "predict" in cfg_base.exp_name
+), "In DL experiment, exp_name should contain 'predict'"
+
+cfg_base.use_gpu = True if torch.cuda.is_available() and cfg_base.use_gpu else False
+
+if cfg_base.use_gpu and cfg_base.use_multi_gpu:
+    cfg_base.dvices = cfg_base.devices.replace(" ", "")
+    device_ids = cfg_base.devices.split(",")
+    cfg_base.device_ids = [int(id_) for id_ in device_ids]
+    cfg_base.gpu = cfg_base.device_ids[0]
+
+# os.system(f'export CUDA_VISIBLE_DEVICES="{cfg_base.gpu_index}"')
+os.environ["CUDA_VISIBLE_DEVICES"] = f"{cfg_base.gpu_index}"
 
 roc = "rgrs" if cfg_base.is_regressor else "clsf"
-cfg_base.roc = roc
+cfg_base.roc = roc  # regression or classification
 cfg_base.best_criteria = cfg_base.best_criteria[roc]
 cfg_base.is_lagging_used = True if cfg_base.seq_len > 0 else False
 cfg_base.is_deeplearning = True
@@ -57,15 +76,14 @@ if cfg_base.on_debug:
 
 var_names = [item[:-1] for item in cfg_base.for_loop_items]
 
-for station in cfg_base.stations:
-    # 항별로 예외가 있어서 itertool에서 빼냄
+for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에서 빼냄
 
     iteration_items = [cfg_base[item] for item in cfg_base.for_loop_items]
     for item in itertools.product(*iteration_items):
         # iteration variable setting
         i_var = DotDict(dict(zip(var_names, item)))
 
-        run_mode = "singlerun" if cfg_base.is_singlerun else "multirun"
+        run_mode = "singlerun" if cfg_base.n_trials == 1 else "multirun"
         if cfg_base.on_debug:
             run_mode += "_debug"
 
@@ -89,45 +107,30 @@ for station in cfg_base.stations:
                     cfg_model.fixed_params.abstract_nvars is not None
                 ), "abstract_nvar should not be used with Affine"
 
-        if station == "Incheon":
-            cfg_model.fixed_params.enc_in = 18
-            cfg_model.fixed_params.dec_in = 18
-
-        elif station == "Tongyeong":
-            cfg_model.fixed_params.enc_in = 21
-            cfg_model.fixed_params.dec_in = 21
-
-        elif station == "Janghang":
-            cfg_model.fixed_params.enc_in = 19
-            cfg_model.fixed_params.dec_in = 19
+        cfg_model.fixed_params.enc_in = cfg_model.fixed_params.enc_in[station]
+        cfg_model.fixed_params.dec_in = cfg_model.fixed_params.dec_in[station]
 
         cfg = OmegaConf.merge(cfg_base, cfg_model)
         cfg.station = station
         cfg.infer_feature = i_var.infer_feature
         cfg.model_name = i_var.model
 
-        # model에 따른 configure 자동 설정
-        assert (
-            cfg.model_name in cfg.model_ai_type["DL"]
-        ), "model name should be in the DL list!"
-
-        cfg.infer_features = ["residual"]
-        cfg.is_timeseries_forecast = True
-        cfg.do_diff_input = True
-        cfg.y_keyword = "residual"
-        if cfg.is_deeplearning and "predict" in cfg.exp_name:
+        if cfg.is_deeplearning:
+            cfg.is_timeseries_forecast = True
+            cfg.do_diff_input = True
+            cfg.y_keyword = "residual"
             cfg.data_obs_suffix = "predict_end2end"
+            cfg.sites = ["allSite"]
         else:
             raise ValueError("Write your elegant code here!")
+        
         cfg.infer_hour = i_var.infer_hour
         cfg.infer_hour_decoded = convert_infer_hourStr(cfg.infer_hour)
         cfg.processed_obs_Xy_path += f"/{station}_{cfg.data_obs_suffix}.pkl"
         cfg.run_mode = run_mode
-        sites = ["allSite"]
-        cfg.sites = sites
 
         # =================
-        for site in sites:
+        for site in cfg.sites:
             print(f"\n\n{'=' * 20} now experimenting {'=' * 20}")
             print(f"exp_name : {cfg.exp_name}")
             print(f"station : {cfg.station}")
@@ -160,13 +163,13 @@ for station in cfg_base.stations:
                 f"study_{cfg_base.exp_name}_{cfg.run_mode}.db"
             )
 
-            flag = manage_folders(cfg, log_prefix, study_name)
-            if flag == "skip_loop":
+            check = manage_folders(cfg, log_prefix, study_name)
+            if check == "skip_loop":
                 continue
 
             # run core function
             run_and_save_result(cfg, study_name)
-            
+
             # 아래는 학습 다 끝난 log바탕으로 testset가시화하는 코드
             # from utils_visualize import draw_timeseries_plots
             # import pandas as pd
@@ -183,4 +186,3 @@ for station in cfg_base.stations:
             #     obs_infer_allCV.index = pd.to_datetime(obs_infer_allCV.index)
             #     draw_timeseries_plots(cfg, obs_infer_allCV)
             #     print("done")
-

@@ -36,10 +36,16 @@ fixed_params:
   # 1: value embedding + temporal embedding + positional embedding
   # 2: value embedding + temporal embedding
   # 3: value embedding + positional embedding 4: value embedding
-  enc_in: 18 # encoder input size : main함수에서 station마다 다르게 자동설정하긴 함
   # DLinear with --individual, use this hyperparameter as the number of channels
-
-  # dec_in: 18 # decoder input size
+  enc_in:
+    Incheon : 18
+    Tongyeong : 21
+    Janghang : 19
+  dec_in:
+    Incheon : 18
+    Tongyeong : 21
+    Janghang : 19
+    
   # c_out: 1 # output size
   d_model: 512 # FIXME: dimension of model, 512, default: 128 or 16
   n_heads: 16 # FIXME: num of heads, default: 16, 작은 dataset은 4정도로 줄이기도 함

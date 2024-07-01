@@ -413,14 +413,13 @@ def pipeline_DL_kfoldCV(
 
     # deep learning model loading preparation
     hparams = {}
-    if cfg.is_singlerun:
+    if cfg.n_trials == 1:
         hparams = cfg.default_params
     else:
         # new suggested hparams는 cv밖에서 만들어서 cv별 동일하게 적용
-        hparams = edit_params_to_optuna_style(trial, cfg.tuning_params.copy())
-    hparams.update(cfg.fixed_params)
+        hparams = edit_params_to_optuna_style(trial, deepcopy(cfg.tuning_params))
     hparams["device"] = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-
+    
     """⭐ kfold cv evaluation start"""
     # iterate through cv k-split: test기간이 1년으로 잡히면 for loop 한번만 돈다.
     cv_idx = 0
@@ -863,7 +862,7 @@ def manage_folders(
     study_name: str,
 ) -> str:
     # log folder 관리
-    if cfg.is_singlerun:
+    if cfg.n_trials == 1:
         os.makedirs(cfg.log_path)
         return "it's singlerun"
 
@@ -907,7 +906,7 @@ def run_and_save_result(
     # save current running config.
     OmegaConf.save(cfg, f"{cfg.log_path}/config_params.yaml")
 
-    if cfg.is_singlerun:
+    if cfg.n_trials == 1:
         main_for_optuna(0, cfg)
         return
 
@@ -1022,7 +1021,6 @@ def record_feature_importance(
 #         best_params_str = f"{study_path_to_date}/best_params.yaml"
 #         best_params = OmegaConf.load(best_params_str)
 
-#         cfg.is_singlerun = True
 #         cfg.default_params = best_params
 
 #         # do training - test pipeline
@@ -1101,7 +1099,7 @@ class EarlyStopping:
         if self.checkLoss:
             is_improved = (score - self.best_score) < -self.delta
         else:
-            # regression인 경우, score가 낮을수록 좋고
+            #  regression인 경우, score가 낮을수록 좋고
             # classification인 경우, score가 높을수록 좋음
             assert False, "Write your elegant code here !"
             is_improved = (score - self.best_score) > self.delta
@@ -1205,7 +1203,7 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     if cfg.on_debug:  # trial number는 0아니라 1부터 시작함.
         print("\n\n###### running on debug mode ! ###### \n\n")
 
-    if cfg.is_singlerun:
+    if cfg.n_trials == 1:
         trial_number = trial
     else:
         trial_number = trial.number
@@ -1224,7 +1222,7 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
 
     suffix = f"_{cfg.site}"
     # result save 저장 위치 설정
-    if cfg.is_singlerun:
+    if cfg.n_trials == 1:
         metrics_save_path = f"{cfg.log_path}/metrics{suffix}.yaml"
     else:  # multirun mode
         metrics_save_path = f"{cfg.log_path}/{trial_number}/metrics{suffix}.yaml"
@@ -1243,7 +1241,7 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
         )
     # =====================================================
     # save results (metrics and updated params)
-    if not cfg.is_singlerun:
+    if not cfg.n_trials == 1:
         OmegaConf.save(trial.params, params_save_dir)
     OmegaConf.save(OmegaConf.create(scores_dict), metrics_save_path)
 
@@ -1373,7 +1371,7 @@ def pipeline_ML_kfoldCV(
     X_obs = X_obs[column_select]
 
     if trained_model is None:
-        if cfg.is_singlerun:
+        if cfg.n_trials == 1:
             edited_params = cfg.default_params
         else:
             # new suggested hparams는 cv밖에서 만들어서 cv별 동일하게 적용
