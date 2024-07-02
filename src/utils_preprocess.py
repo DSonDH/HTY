@@ -185,7 +185,6 @@ class Dataset_HTY_trValTe(Dataset):
         idx_outlier_tmp = self.df.index.intersection(idx_outlier)
         self.df.loc[idx_outlier_tmp] = np.nan
 
-
     def __calc_class_weight(self, df: pd.DataFrame):
         """
         weight의 의미가 ml, dl 다름
@@ -322,6 +321,7 @@ class Dataset_HTY_trValTe(Dataset):
         self.y = y_nonan
 
     def __make_diff_residual(self):
+        """nan값 걱정때문에 nan removal후에 처리함"""
         # x는 base는 필요없겠지만 .. 그럼 제일 과거 lag는 사라지게 됨.
         # ML모델때 처럼 y만 diff적용해보자.
 
@@ -371,6 +371,8 @@ class Dataset_HTY_trValTe(Dataset):
                 data = self.recover_diff_residual(data)
             return self.scaler.inverse_transform(data)
 
+    # def __getitems__(self, idices):  # 이 함수는 indices 한번에 받는 함수임.
+
     def __getitem__(self, idx):
         accessory = {}
         # X_obs_2d = pd.DataFrame(
@@ -393,18 +395,19 @@ class Dataset_HTY_trValTe(Dataset):
         x = self.x[idx, ...]
         y = self.y[idx]
 
-        if self.flag == "train" and self.cfg.do_augmentation:
-
-            if self.cfg.aug_target and not self.is_targetTime[idx]:
-                return x, y, accessory
-
+        if (
+            self.flag == "train"
+            and self.cfg.do_augmentation
+            and self.cfg.aug_target
+            and self.is_targetTime[idx]
+        ):
             for transform in self.transforms:
                 # 모든 데이터가 아닌, 일부데이터에만 랜덤으로 적용하고싶음.
                 # vision에서 randomflip같은건 미리 확률을 init할 때 걸어두고,
                 # 함수 내부에서 call 될때 결정함!
                 x, y = transform.generate(x, y)
 
-        return x, y, accessory
+        return x, y, accessory, idx
 
     def __len__(self):
         return len(self.x)

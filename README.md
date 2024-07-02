@@ -70,18 +70,11 @@ step 2. visualize results (deprecated)
   
 ## TODOs
   - TODO:
-  - FIXME: 그리고, train, val도 scaler적용해서 inverse한 상태로 학습하면 조금 더 직접적인 도움이 되지 않을까?
-
   - FIXME: SSL masking함수를 개선해서 연속구간을 짜르면 어떨까? 시작점, 끝점 사이가 cfg에 정한 비율만큼 masking되도록
 
   - 작년 qc로직: 태풍이나 주요 시기도 날리는게 아닐까 싶은데 .. 
   outlier diff 기반 qc는 없애볼까 min / max가 이상하면 min / max scaler에 의해 큰 영향을 받을 수 있음. 그러나 standard scaler는 큰 영향 안받음.
-  - 작년 qc로직 없애고 학습해볼까 ...
-
-
-  - 기타 전처리, 학습 코드 살펴보고 이상한거 없는지 확인
-  - cfg.do_diff_input 이건 귀찮아서 구현안했는데 해야하나 ...
-
+  - 작년 qc로직 없애고 학습해볼까 ... : utils_preprocess.py 1040째줄에 diff의 histogram기반으로 적정성을 평가하고나서 해야함. diff말고 원랫값의 histogram도 확인해볼 필요가 있을듯.
 
 
 

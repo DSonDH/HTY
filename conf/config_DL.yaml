@@ -1,8 +1,8 @@
-exp_name: predict_end2end_patchTST_fixedScaler_aug0.5_noSSL
+exp_name: predict_end2end_patchTST_fixedScaler_aug0.5_noSSL_noDiff_customLoss
 
 # GPU
 use_gpu: true # use gpu
-gpu_index: 1 # FIXME:
+gpu_index: 0 # FIXME:
 use_multi_gpu: false # use multiple gpus
 # devices: 0 # device ids of multile gpus
 random_seed: 2024
@@ -49,7 +49,7 @@ do_augmentation: true  # FIXME
 aug_target: true  # FIXME
 aug_prob: 0.5  # FIXME
 
-is_diff_residual: true  # FIXME
+is_diff_residual: False  # FIXME:
 residual_outlier_threshold: 100  # (100cm 이상은 outlier로 처리)
 preprocess_ws_window_in_hour: 6
 min_periods: 1
@@ -82,8 +82,8 @@ class_weight_regulator: 4  # FIXME:
 
 # -----------------------  deep learning setting
 # deep learning augmentation setting
-batch_size: 64 # 256  # 2048 for obs only
-num_workers: 10
+batch_size: 96 # 64(250701), 256, 2048
+num_workers: 15
 train_epochs: 100
 print_per_iter: 50
 valid_score_early_break_N_epoch: 10
@@ -92,7 +92,7 @@ regression_earlystop_score: 200  # FIXME 임의로 정한 값임
 earlyStopVerbose: false
 use_amp: true # automatic mixed precision training.
 lrAdjOpt: 1 # learning rate adjust two option (1st: ratio, 2nd: designated value)
-loss_fn: mse # cross_entropy
+loss_fn: mse_custom # mse, cross_entropy
 optimizer: Adam # Adam, AdamW, SGD(비추)
 pct_start: 0.3 # pct_start; null or 0.3
 

@@ -61,7 +61,8 @@ def pipeline_self_supervised_learning(
     class_weights = dataloader_tr.dataset.get_class_weight()
 
     # set loss function
-    loss_fn = select_DL_loss(cfg.loss_fn, class_weights)
+    loss_fn = select_DL_loss(cfg, class_weights, dataloader=dataloader_tr)  # FIXME:
+    loss_fn_val = select_DL_loss(cfg, class_weights, dataloader=dataloader_val)
 
     hparams = deepcopy(_hparams)  # mutable이므로
     hparams["is_selfsupervised"] = True
@@ -96,7 +97,11 @@ def pipeline_self_supervised_learning(
         train_losses = []
         model.train()
         epoch_time = time.time()
-        for iter_idx, (batch_x, batch_y, accessories) in enumerate(dataloader_tr):
+        for iter_idx, (batch_x, batch_y, accessories, indices_minibatch) in enumerate(
+            dataloader_tr
+        ):
+            indices_minibatch = indices_minibatch.detach().cpu().numpy()
+
             if cfg.on_debug and iter_idx > cfg.debug_N_iter:
                 break
 
@@ -105,7 +110,9 @@ def pipeline_self_supervised_learning(
             # 꼼수: model forward과정에서 label y가 바뀌어야함
             batch_y = model.y_ssl_oneBatch
 
-            loss = loss_fn(infer_train.view(-1), batch_y.view(-1))
+            loss = calculate_loss(
+                cfg, loss_fn, infer_train, batch_y, indices_minibatch, dataloader_tr
+            )
             assert loss.isnan() == False, "This model returns nan :( What a waste !"
             train_losses.append(loss.item())
 
@@ -136,7 +143,7 @@ def pipeline_self_supervised_learning(
 
         # do validation
         print("SSL)... validating")
-        infer_val, y_val = get_evaluation_results_with_y(
+        infer_val, y_val, accessories_val, indices_val = get_evaluation_results_with_y(
             cfg, model, dataloader_val, flag="val"
         )
 
@@ -144,7 +151,10 @@ def pipeline_self_supervised_learning(
         assert (
             infer_train.ndim == 4 and infer_val.ndim == 4
         ), "Strange output shape of SSL!"
-        val_loss = loss_fn(infer_val.view(-1), y_val.view(-1))
+
+        val_loss = calculate_loss(
+            cfg, loss_fn_val, infer_val, y_val, indices_val, dataloader_val
+        )
 
         print(f"SSL)Epoch: {epoch + 1} time: {time.time() - epoch_time:.1f}sec")
         print(
@@ -242,7 +252,8 @@ def pipeline_turning_headOnly(
     class_weights = dataloader_tr.dataset.get_class_weight()
 
     # set loss function
-    loss_fn = select_DL_loss(cfg.loss_fn, class_weights)
+    loss_fn = select_DL_loss(cfg, class_weights, dataloader=dataloader_tr)  # FIXME:
+    loss_fn_val = select_DL_loss(cfg, class_weights, dataloader=dataloader_val)
 
     hparams = deepcopy(_hparams)  # mutable이므로
 
@@ -265,14 +276,16 @@ def pipeline_turning_headOnly(
         train_losses = []
         model.train()
         epoch_time = time.time()
-        for iter_idx, (batch_x, batch_y, accessories) in enumerate(dataloader_tr):
+        for iter_idx, (batch_x, batch_y, accessories, indices_minibatch) in enumerate(
+            dataloader_tr
+        ):
+            indices_minibatch = indices_minibatch.detach().cpu().numpy()
 
             infer_train = feedforward_one_batch(model, batch_x)
 
-            if len(cfg.infer_hour_decoded) > 1:
-                loss = loss_fn(infer_train.flatten(), batch_y.view(-1).cuda())
-            else:
-                loss = loss_fn(infer_train, batch_y.cuda())
+            loss = calculate_loss(
+                cfg, loss_fn, infer_train, batch_y, indices_minibatch, dataloader_tr
+            )
 
             assert loss.isnan() == False, "This model returns nan :( What a waste !"
             train_losses.append(loss.item())
@@ -304,7 +317,7 @@ def pipeline_turning_headOnly(
 
         # do validation
         print("HeadTuning)... validating")
-        infer_val, y_val = get_evaluation_results_with_y(
+        infer_val, y_val, accessories_val, indices_val = get_evaluation_results_with_y(
             cfg, model, dataloader_val, flag="val"
         )
 
@@ -314,10 +327,9 @@ def pipeline_turning_headOnly(
         else:
             infer_val = infer_val[..., -1]
 
-        if len(cfg.infer_hour_decoded) > 1:
-            val_loss = loss_fn(infer_val.flatten(end_dim=1), y_val.view(-1).cuda())
-        else:
-            val_loss = loss_fn(infer_val, batch_y.cuda())
+        val_loss = calculate_loss(
+            cfg, loss_fn_val, infer_val, y_val, indices_val, dataloader_val  # FIXME:
+        )
 
         print(f"HeadTuning)Epoch: {epoch + 1} time: {time.time() - epoch_time:.1f}sec")
         print(
@@ -460,7 +472,10 @@ def pipeline_DL_kfoldCV(
             cfg.optimizer, model, hparams["lr"], weight_decay=cfg.weight_decay
         )
 
-        loss_fn = select_DL_loss(cfg.loss_fn, class_weights)
+        loss_fn = select_DL_loss(cfg, class_weights, dataloader=dataloader_tr)
+        loss_fn_val = select_DL_loss(
+            cfg, class_weights, dataloader=dataloader_val
+        )  # FIXME:
 
         # automatic mixed precision training
         if cfg.use_amp:
@@ -487,6 +502,7 @@ def pipeline_DL_kfoldCV(
 
         # ⭐ self-supervised learning pipeline
         if cfg.is_selfsupervised:
+            print(f"{cfg.exp_name}, {cfg.station} ongoing...")
             # do SSL first, then do fine-tuning
             model_SSL = pipeline_self_supervised_learning(
                 cfg, hparams, dataloader_tr, dataloader_val
@@ -521,7 +537,12 @@ def pipeline_DL_kfoldCV(
             model.train()
             epoch_time = time.time()
             print(f"********** start training an epoch of cv {cv_idx} **********")
-            for iter_idx, (batch_x, batch_y, accessories) in enumerate(dataloader_tr):
+            for iter_idx, (
+                batch_x,
+                batch_y,
+                accessories,
+                indices_minibatch,
+            ) in enumerate(dataloader_tr):
                 if cfg.on_debug and iter_idx > cfg.debug_N_iter:
                     break
 
@@ -535,15 +556,11 @@ def pipeline_DL_kfoldCV(
 
                 # training과정에서는 ML과 마찬가지로
                 # inverseTransformer를 적용하지 않은채 loss 계산함: 그러면 모델 학습이 이상하게 되려나 ?
-                # FIXME: train, val도 scaler적용해서 inverse한 상태로 학습하면
-                # 조금 더 직접적인 도움이 되지 않을까?
-                if len(cfg.infer_hour_decoded) > 1:
-                    loss = loss_fn(
-                        infer_train.flatten(end_dim=1),
-                        batch_y.view(-1).cuda(),
-                    )
-                else:
-                    loss = loss_fn(infer_train, batch_y.cuda())
+                # MSE수식 상 diff는 전혀 차이가 없고, inverse standard scaling는 sigma^2 값의 차이만 존재함.
+                indices_minibatch = indices_minibatch.detach().cpu().numpy()
+                loss = calculate_loss(
+                    cfg, loss_fn, infer_train, batch_y, indices_minibatch, dataloader_tr
+                )
 
                 # loss.isnan()이면 return trash results and skip tuning trial
                 if loss.isnan():
@@ -587,8 +604,8 @@ def pipeline_DL_kfoldCV(
 
             # do validation
             print("... validating")
-            infer_val, y_val = get_evaluation_results_with_y(
-                cfg, model, dataloader_val, flag="val"
+            infer_val, y_val, accessories_val, indices_val = (
+                get_evaluation_results_with_y(cfg, model, dataloader_val, flag="val")
             )
 
             if infer_val.isnan().any():
@@ -605,21 +622,20 @@ def pipeline_DL_kfoldCV(
                 }
                 return trashScore_dict, obs_infer_allCV, model
 
-            # selec feature of interest
-
-            # calc validation loss
+            # select feature of interest
             if infer_val.ndim == 3 and infer_val.shape[2] > 1:  # many-to-many
                 infer_val = infer_val[..., col_select_idx]
             else:
                 infer_val = infer_val[..., -1]
 
-            if len(cfg.infer_hour_decoded) > 1:
-                val_loss = loss_fn(
-                    infer_val.flatten(end_dim=1),
-                    y_val.view(-1).cuda(),
-                )
-            else:
-                val_loss = loss_fn(infer_val, batch_y.cuda())
+            val_loss = calculate_loss(
+                cfg,
+                loss_fn_val,
+                infer_val,
+                y_val,
+                indices_val,
+                dataloader_val,  # FIXME:
+            )
 
             print(f"Epoch: {epoch + 1} time: {time.time() - epoch_time:.1f}sec")
             print(
@@ -693,7 +709,7 @@ def pipeline_DL_kfoldCV(
         # get 3fold cv test_score
         print(f"\n--------start evaluation of cv {cv_idx}--------")
         model = best_model  # best모델로 평가해야지, 마지막 모델로 하면 엉터리 결과임 !!
-        infer_te, y_te = get_evaluation_results_with_y(
+        infer_te, y_te, accessories_te, indices_te = get_evaluation_results_with_y(
             cfg, model, dataloader_te, flag="test"
         )
 
@@ -715,6 +731,8 @@ def pipeline_DL_kfoldCV(
         y_te_dummy = torch.zeros((len(y_te), cfg.pred_len, cfg.fixed_params.enc_in))
         y_te_dummy[..., col_select_idx] = y_te
         y_te = dataset_tr.inverse_transform(y_te_dummy)[..., col_select_idx]
+
+        # TODO: target 시기별로 성능 계산하기?
 
         metrics_test = calculate_metrics_regression(y_te, infer_te)
         y_te = pd.DataFrame(
@@ -782,10 +800,16 @@ def get_evaluation_results_with_y(
 
     output_concat = None
     y_concat = None
+    accessories_concat = {}
+    indices_concat = []
+
     model.eval()
     with torch.no_grad():
         idx = 0
-        for batch_x_obs, batch_y, accessories in dataLoader:
+        for batch_x_obs, batch_y, accessories, indices in dataLoader:
+            accessories_concat.update(accessories)
+            indices_concat.extend(indices.detach().cpu().numpy())
+
             if cfg.on_debug and idx == cfg.debug_N_trial:
                 break
 
@@ -836,7 +860,7 @@ def get_evaluation_results_with_y(
     assert output_concat is not None, "no output extracted !"
     assert y_concat is not None, "no y extracted !"
 
-    return output_concat, y_concat
+    return output_concat, y_concat, accessories_concat, indices_concat
 
 
 def manage_folders(
@@ -1119,34 +1143,6 @@ def select_optimizer(optimizer_name: str, model: callable, lr: float):
     return model_optim
 
 
-def select_loss(loss_fn_name: str, class_weight: list):
-    """set deep learning loss functions"""
-    class_weight = torch.Tensor(class_weight).cuda()
-
-    if loss_fn_name == "cross_entropy":
-        criterion = nn.CrossEntropyLoss(weight=class_weight)
-
-    elif loss_fn_name == "nll_loss":
-        criterion = nn.NLLLoss(weight=class_weight)
-
-    elif loss_fn_name == "mae":
-        criterion = nn.L1Loss()  # TODO weight=class_weight ... ?
-
-    elif loss_fn_name == "mse":
-        criterion = nn.MSELoss()  # TODO weight=class_weight ... ?
-
-    elif loss_fn_name == "custum_loss":
-        loss = None
-        # TODO write your own loss code
-        # TODO weight=class_weight ... ?
-        assert loss is not None, "Write your own loss function somewhere"
-
-    else:
-        raise ValueError
-
-    return criterion
-
-
 def custom_learning_rate(
     optimizer: object,
     epoch: int,
@@ -1284,32 +1280,78 @@ def select_DL_optimizer(
     return model_optim
 
 
-def select_DL_loss(loss_fn_name: str, class_weight: list):
+def calculate_loss(
+    cfg: OmegaConf,
+    loss_fn: callable,
+    infer_train: torch.tensor,
+    batch_y: torch.tensor,
+    indices: List[int],
+    dataloader: object = None,
+):
+    """calculate loss in various cases"""
+    if len(cfg.infer_hour_decoded) > 1:
+        if cfg.loss_fn == "mse_custom":
+            timeIndices_minibatch = dataloader.dataset.time_indices_final[indices]
+            return loss_fn(infer_train, batch_y, timeIndices_minibatch)
+        else:
+            return loss_fn(infer_train.view(-1), batch_y.view(-1).cuda())
+            # return loss_fn(infer_train.flatten(end_dim=1), batch_y.view(-1).cuda())
+
+    return loss_fn(infer_train, batch_y.cuda())
+
+
+class CustomMSELoss(nn.Module):
+    def __init__(self, target_indices: list):
+        super(CustomMSELoss, self).__init__()
+        self.target_indices = target_indices
+
+    def forward(
+        self, y_pred: torch.Tensor, y_true: torch.Tensor, indices: list
+    ) -> torch.Tensor:
+        """
+        Custom MSE loss that calculates values from only selected index.
+        Args:
+            y_pred (torch.Tensor): Predicted values.
+            y_true (torch.Tensor): True values.
+        Returns:
+            torch.Tensor: Calculated MSE loss.
+        """
+        # TODO select걸리면 target_indices에서 제외하면 찾을 범위가 계속 줄어들어서
+        # 최적화 가능해짐 다만, epoch마다 계속 리셋해줘야함.
+        selects = [i for i, item in enumerate(indices) if item in self.target_indices]
+        if len(selects) == 0:
+            return torch.mean((y_pred.view(-1) - y_true.view(-1).cuda()) ** 2)
+
+        y_pred_reshape = y_pred[selects].view(-1)
+        y_true_reshape = y_true[selects].view(-1).cuda()
+        return torch.mean((y_pred_reshape - y_true_reshape) ** 2)
+
+
+def select_DL_loss(cfg: OmegaConf, class_weight: list, dataloader: object = None):
     """set deep learning loss functions"""
     class_weight = torch.Tensor(class_weight).cuda()
 
-    if loss_fn_name == "cross_entropy":
-        criterion = nn.CrossEntropyLoss(weight=class_weight)
+    if cfg.loss_fn == "cross_entropy":
+        return nn.CrossEntropyLoss(weight=class_weight)
 
-    elif loss_fn_name == "nll_loss":
-        criterion = nn.NLLLoss(weight=class_weight)
+    elif cfg.loss_fn == "nll_loss":
+        return nn.NLLLoss(weight=class_weight)
 
-    elif loss_fn_name == "mae":
-        criterion = nn.L1Loss()  # TODO weight=class_weight ... ?
+    elif cfg.loss_fn == "mae":
+        return nn.L1Loss()
 
-    elif loss_fn_name == "mse":
-        criterion = nn.MSELoss()  # TODO weight=class_weight ... ?
+    elif cfg.loss_fn == "mse":
+        return nn.MSELoss()
 
-    elif loss_fn_name == "custum_loss":
-        loss = None
-        # TODO write your own loss code
-        # TODO weight=class_weight ... ?
-        assert loss is not None, "Write your own loss function somewhere"
+    elif cfg.loss_fn == "mse_custom":
+        assert dataloader is not None, "dataloader_tr should not be None!"
 
+        target_indices = dataloader.dataset.time_indices_final[
+            dataloader.dataset.is_targetTime
+        ]
+        return CustomMSELoss(target_indices)
     else:
         raise ValueError
-
-    return criterion
 
 
 def pipeline_ML_kfoldCV(
@@ -1344,244 +1386,244 @@ def pipeline_ML_kfoldCV(
         assert pd.isnull(X_obs).any().sum() == 0, "nan wasn't removed in X_obs!"
         assert pd.isnull(y_obs).any().sum() == 0, "nan wasn't removed in y_obs!"
 
-    # filter X_obs
-    column_select = []
-    for col in X_obs.columns:
-        for item in cfg.input_features:
-            if item in col:
-                column_select.append(col)
-                break
-    X_obs = X_obs[column_select]
+    # # filter X_obs
+    # column_select = []
+    # for col in X_obs.columns:
+    #     for item in cfg.input_features:
+    #         if item in col:
+    #             column_select.append(col)
+    #             break
+    # X_obs = X_obs[column_select]
 
-    if trained_model is None:
-        if cfg.n_trials == 1:
-            edited_params = cfg.default_params
-        else:
-            # new suggested hparams는 cv밖에서 만들어서 cv별 동일하게 적용
-            edited_params = edit_params_to_optuna_style(trial, cfg.tuning_params.copy())
+    # if trained_model is None:
+    #     if cfg.n_trials == 1:
+    #         edited_params = cfg.default_params
+    #     else:
+    #         # new suggested hparams는 cv밖에서 만들어서 cv별 동일하게 적용
+    #         edited_params = edit_params_to_optuna_style(trial, cfg.tuning_params.copy())
 
-        edited_params.update(cfg.fixed_params)
-        edited_params["num_outputs"] = cfg.num_outputs
-        edited_params["is_regressor"] = cfg.is_regressor
+    #     edited_params.update(cfg.fixed_params)
+    #     edited_params["num_outputs"] = cfg.num_outputs
+    #     edited_params["is_regressor"] = cfg.is_regressor
 
-    class_weight = get_class_weight(cfg, y_obs)
+    # class_weight = get_class_weight(cfg, y_obs)
 
-    fit_params = {}
-    obs_infer_allCV = pd.DataFrame()
-    scores_cv_list = []
-    # iterate over split
-    cv_idx = 0
-    for train_idx, valid_idx, test_idx in cv.split_using_Xy(X_obs, y_obs):
-        cv_idx += 1
+    # fit_params = {}
+    # obs_infer_allCV = pd.DataFrame()
+    # scores_cv_list = []
+    # # iterate over split
+    # cv_idx = 0
+    # for train_idx, valid_idx, test_idx in cv.split_using_Xy(X_obs, y_obs):
+    #     cv_idx += 1
 
-        if cfg.is_regressor or ("xgb" in cfg.model_name):
-            X_tr = X_obs.iloc[train_idx].values
-            y_tr = y_obs.iloc[train_idx].values
-            X_val = X_obs.iloc[valid_idx].values
-            y_val = y_obs.iloc[valid_idx].values
-            X_te = X_obs.iloc[test_idx].values
-            y_te = y_obs.iloc[test_idx].values
-        else:
-            X_tr = X_obs.iloc[train_idx]
-            y_tr = y_obs.iloc[train_idx]
-            X_val = X_obs.iloc[valid_idx]
-            y_val = y_obs.iloc[valid_idx]
-            X_te = X_obs.iloc[test_idx]
-            y_te = y_obs.iloc[test_idx]
+    #     if cfg.is_regressor or ("xgb" in cfg.model_name):
+    #         X_tr = X_obs.iloc[train_idx].values
+    #         y_tr = y_obs.iloc[train_idx].values
+    #         X_val = X_obs.iloc[valid_idx].values
+    #         y_val = y_obs.iloc[valid_idx].values
+    #         X_te = X_obs.iloc[test_idx].values
+    #         y_te = y_obs.iloc[test_idx].values
+    #     else:
+    #         X_tr = X_obs.iloc[train_idx]
+    #         y_tr = y_obs.iloc[train_idx]
+    #         X_val = X_obs.iloc[valid_idx]
+    #         y_val = y_obs.iloc[valid_idx]
+    #         X_te = X_obs.iloc[test_idx]
+    #         y_te = y_obs.iloc[test_idx]
 
-        # extra original test label with timestamp, label name informations
-        y_te_dummy = y_obs.iloc[test_idx]
-        y_tr_dummy = y_obs.iloc[train_idx]
+    #     # extra original test label with timestamp, label name informations
+    #     y_te_dummy = y_obs.iloc[test_idx]
+    #     y_tr_dummy = y_obs.iloc[train_idx]
 
-        # distribution conversion
-        # transform도 cv evaluation loop 안에서 진행해야 독립적으로 생성됨.
-        assert X_tr.ndim == 2, "only 2d obs data is considered for ml"
+    #     # distribution conversion
+    #     # transform도 cv evaluation loop 안에서 진행해야 독립적으로 생성됨.
+    #     assert X_tr.ndim == 2, "only 2d obs data is considered for ml"
 
-        transformer_stack = []  # scaler, distribution transformer
-        if cfg.scaler_type is not None:
-            scaler_path = f"{cfg.log_path}/scaler_X_cv{cv_idx}.h5"
-            is_scaler_exist = os.path.exists(scaler_path)
+    #     transformer_stack = []  # scaler, distribution transformer
+    #     if cfg.scaler_type is not None:
+    #         scaler_path = f"{cfg.log_path}/scaler_X_cv{cv_idx}.h5"
+    #         is_scaler_exist = os.path.exists(scaler_path)
 
-            if is_scaler_exist:
-                fn_scale = joblib.load(scaler_path)
+    #         if is_scaler_exist:
+    #             fn_scale = joblib.load(scaler_path)
 
-            columns_X = list(X_obs.columns)
-            columns_y = list(y_obs.columns)
-            (fn_scale, X_tr, y_tr) = apply_Scaler_timeSeries_2D(
-                cfg,
-                X_tr,
-                columns_X,
-                y_tr,
-                columns_y,
-                given_scaler=fn_scale if is_scaler_exist else None,
-            )
-            (fn_scale, X_val, y_val) = apply_Scaler_timeSeries_2D(
-                cfg, X_val, columns_X, y_val, columns_y, given_scaler=fn_scale
-            )
-            (fn_scale, X_te, y_te) = apply_Scaler_timeSeries_2D(
-                cfg, X_te, columns_X, y_te, columns_y, given_scaler=fn_scale
-            )
-            transformer_stack.append(fn_scale)
-            if not is_scaler_exist:
-                joblib.dump(fn_scale, scaler_path)
+    #         columns_X = list(X_obs.columns)
+    #         columns_y = list(y_obs.columns)
+    #         (fn_scale, X_tr, y_tr) = apply_Scaler_timeSeries_2D(
+    #             cfg,
+    #             X_tr,
+    #             columns_X,
+    #             y_tr,
+    #             columns_y,
+    #             given_scaler=fn_scale if is_scaler_exist else None,
+    #         )
+    #         (fn_scale, X_val, y_val) = apply_Scaler_timeSeries_2D(
+    #             cfg, X_val, columns_X, y_val, columns_y, given_scaler=fn_scale
+    #         )
+    #         (fn_scale, X_te, y_te) = apply_Scaler_timeSeries_2D(
+    #             cfg, X_te, columns_X, y_te, columns_y, given_scaler=fn_scale
+    #         )
+    #         transformer_stack.append(fn_scale)
+    #         if not is_scaler_exist:
+    #             joblib.dump(fn_scale, scaler_path)
 
-        # 전 step과의 차이를 입력/출력값으로 설정
-        if cfg.do_diff_input:
-            assert "reproduce" not in cfg.exp_name, "Non sensical experiment setting!"
-            idx = [
-                i
-                for i, item in enumerate(X_obs.filter(like="lag00").columns)
-                if cfg.infer_feature in item
-            ][0]
+    #     # 전 step과의 차이를 입력/출력값으로 설정
+    #     if cfg.do_diff_input:
+    #         assert "reproduce" not in cfg.exp_name, "Non sensical experiment setting!"
+    #         idx = [
+    #             i
+    #             for i, item in enumerate(X_obs.filter(like="lag00").columns)
+    #             if cfg.infer_feature in item
+    #         ][0]
 
-            base_tr = np.expand_dims(X_tr[:, idx], axis=1)
-            base_val = np.expand_dims(X_val[:, idx], axis=1)
-            base_te = np.expand_dims(X_te[:, idx], axis=1)
+    #         base_tr = np.expand_dims(X_tr[:, idx], axis=1)
+    #         base_val = np.expand_dims(X_val[:, idx], axis=1)
+    #         base_te = np.expand_dims(X_te[:, idx], axis=1)
 
-            # y_tr_pad = np.pad(y_tr, ((0, 0), (1, 0)), constant_values=0)  # 위, 아래, 좌, 우
-            y_tr_pad = np.concatenate([base_tr, y_tr], axis=1)
-            y_tr = np.diff(y_tr_pad, axis=1)
+    #         # y_tr_pad = np.pad(y_tr, ((0, 0), (1, 0)), constant_values=0)  # 위, 아래, 좌, 우
+    #         y_tr_pad = np.concatenate([base_tr, y_tr], axis=1)
+    #         y_tr = np.diff(y_tr_pad, axis=1)
 
-            y_val_pad = np.concatenate([base_val, y_val], axis=1)
-            y_val = np.diff(y_val_pad, axis=1)
+    #         y_val_pad = np.concatenate([base_val, y_val], axis=1)
+    #         y_val = np.diff(y_val_pad, axis=1)
 
-            """ TODO 나중에 프로젝트 구현할 때 필요한 정보
-            time series forecasting : 
-                X_tr, y_tr, X_val, y_val, X_te, y_te 모두 diff 계산.
-            multi-output regression :
-                lagging 변수만 diff 계산
-            """
-        else:
-            y_tr = y_tr.squeeze()
-            y_val = y_val.squeeze()
+    #         """ TODO 나중에 프로젝트 구현할 때 필요한 정보
+    #         time series forecasting :
+    #             X_tr, y_tr, X_val, y_val, X_te, y_te 모두 diff 계산.
+    #         multi-output regression :
+    #             lagging 변수만 diff 계산
+    #         """
+    #     else:
+    #         y_tr = y_tr.squeeze()
+    #         y_val = y_val.squeeze()
 
-        # typhoon 정보 나중에 합침. 시계열 처리 편할려고 빼놨으니
-        # 이 정보는 scaler적용이 안되야 하므로 scaler 작업 이후에 여기서 추가함.
-        typhoon_cols = [item for item in meta.keys() if "typhoon" in item]
-        for typhoon_col in typhoon_cols:
-            X_tr = np.append(
-                X_tr,
-                np.expand_dims(meta[typhoon_col].iloc[train_idx].values, axis=1),
-                axis=1,
-            )
-            X_val = np.append(
-                X_val,
-                np.expand_dims(meta[typhoon_col].iloc[valid_idx].values, axis=1),
-                axis=1,
-            )
-            X_te = np.append(
-                X_te,
-                np.expand_dims(meta[typhoon_col].iloc[test_idx].values, axis=1),
-                axis=1,
-            )
+    #     # typhoon 정보 나중에 합침. 시계열 처리 편할려고 빼놨으니
+    #     # 이 정보는 scaler적용이 안되야 하므로 scaler 작업 이후에 여기서 추가함.
+    #     typhoon_cols = [item for item in meta.keys() if "typhoon" in item]
+    #     for typhoon_col in typhoon_cols:
+    #         X_tr = np.append(
+    #             X_tr,
+    #             np.expand_dims(meta[typhoon_col].iloc[train_idx].values, axis=1),
+    #             axis=1,
+    #         )
+    #         X_val = np.append(
+    #             X_val,
+    #             np.expand_dims(meta[typhoon_col].iloc[valid_idx].values, axis=1),
+    #             axis=1,
+    #         )
+    #         X_te = np.append(
+    #             X_te,
+    #             np.expand_dims(meta[typhoon_col].iloc[test_idx].values, axis=1),
+    #             axis=1,
+    #         )
 
-            typhoon_info = pd.Series(
-                index=X_obs.index,
-                data=meta[typhoon_col].copy().values,
-                name=typhoon_col,
-            )  # returning-a-view-versus-a-copy warining없애려고 이짓 함...
-            X_obs = pd.concat([X_obs, typhoon_info], axis=1)
+    #         typhoon_info = pd.Series(
+    #             index=X_obs.index,
+    #             data=meta[typhoon_col].copy().values,
+    #             name=typhoon_col,
+    #         )  # returning-a-view-versus-a-copy warining없애려고 이짓 함...
+    #         X_obs = pd.concat([X_obs, typhoon_info], axis=1)
 
-        # fit 과정에 사용할 값들 적용
-        fit_params["sample_weight"] = class_weight[train_idx]
-        fit_params["eval_set"] = [(X_val, y_val)]
-        if not cfg.watch_validation_log_ml:
-            if cfg.model_name == "lgb":
-                fit_params["callbacks"] = [log_evaluation(-1)]
-            elif cfg.model_name == "xgb":
-                fit_params[f"verbose"] = False
+    #     # fit 과정에 사용할 값들 적용
+    #     fit_params["sample_weight"] = class_weight[train_idx]
+    #     fit_params["eval_set"] = [(X_val, y_val)]
+    #     if not cfg.watch_validation_log_ml:
+    #         if cfg.model_name == "lgb":
+    #             fit_params["callbacks"] = [log_evaluation(-1)]
+    #         elif cfg.model_name == "xgb":
+    #             fit_params[f"verbose"] = False
 
-        # load model and try training from scratch!
-        if cfg.head_mechanism == "iterative":
-            model = load_iterative_ML(cfg.model_name, edited_params)
+    #     # load model and try training from scratch!
+    #     if cfg.head_mechanism == "iterative":
+    #         model = load_iterative_ML(cfg.model_name, edited_params)
 
-        elif cfg.head_mechanism == "chain":
-            model = load_chain_ML(cfg.model_name, edited_params)
+    #     elif cfg.head_mechanism == "chain":
+    #         model = load_chain_ML(cfg.model_name, edited_params)
 
-        elif (
-            cfg.num_outputs > 1 or isinstance(cfg.infer_hour, str)
-        ) and cfg.head_mechanism == "once":
-            model = load_multioutput_ML(cfg.model_name, edited_params)
+    #     elif (
+    #         cfg.num_outputs > 1 or isinstance(cfg.infer_hour, str)
+    #     ) and cfg.head_mechanism == "once":
+    #         model = load_multioutput_ML(cfg.model_name, edited_params)
 
-        else:
-            model = get_estimator(cfg.model_name, edited_params)
-            # model = load_pipe(cfg.model_name, edited_params)
+    #     else:
+    #         model = get_estimator(cfg.model_name, edited_params)
+    #         # model = load_pipe(cfg.model_name, edited_params)
 
-        # multi-output은 단순히 output별로 모델 만들어 한번에 가지고 있다가 병렬처리하는 개념임
-        try:
-            model.fit(X_tr, y_tr, **fit_params)
-        except:
-            # error message
-            # File "/home/sdh/miniconda3/envs/hty/lib/python3.9/site-packages/lightgbm/basic.py", line 237, in _safe_call
-            # raise LightGBMError(_LIB.LGBM_GetLastError().decode('utf-8'))
-            # lightgbm.basic.LightGBMError: Check failed: (best_split_info.left_count) > (0) at /__w/1/s/lightgbm-python/src/treelearner/serial_tree_learner.cpp, line 845 .
-            print("ML learning got error! skip this case")
-            return df_debug, {cfg.best_criteria: np.inf}, obs_infer_allCV, model
+    #     # multi-output은 단순히 output별로 모델 만들어 한번에 가지고 있다가 병렬처리하는 개념임
+    #     try:
+    #         model.fit(X_tr, y_tr, **fit_params)
+    #     except:
+    #         # error message
+    #         # File "/home/sdh/miniconda3/envs/hty/lib/python3.9/site-packages/lightgbm/basic.py", line 237, in _safe_call
+    #         # raise LightGBMError(_LIB.LGBM_GetLastError().decode('utf-8'))
+    #         # lightgbm.basic.LightGBMError: Check failed: (best_split_info.left_count) > (0) at /__w/1/s/lightgbm-python/src/treelearner/serial_tree_learner.cpp, line 845 .
+    #         print("ML learning got error! skip this case")
+    #         return df_debug, {cfg.best_criteria: np.inf}, obs_infer_allCV, model
 
-        if cfg.check_feature_importance:
-            record_feature_importance(cfg, X_obs, model, typhoon_cols)
+    #     if cfg.check_feature_importance:
+    #         record_feature_importance(cfg, X_obs, model, typhoon_cols)
 
-        if cfg.analyze_trainSet:
-            # training이라도 제대로 됬는지 확인하기위해
-            infer_te = model.predict(np.concatenate([X_tr, X_val], axis=0))
-            y_te = np.concatenate([y_tr, y_val], axis=0)
-            y_te_dummy = y_obs.iloc[np.concatenate([train_idx, valid_idx])]
-            # !! 이거 train, valid 합치면서 instance의 시간순서는 꼬이게 됨.
-            # 그래서 나중에 시간 순서 조심해야함
-            if cfg.do_diff_input:
-                base_te = np.concatenate([base_tr, base_val], axis=0)
-        else:
-            infer_te = model.predict(X_te)
+    #     if cfg.analyze_trainSet:
+    #         # training이라도 제대로 됬는지 확인하기위해
+    #         infer_te = model.predict(np.concatenate([X_tr, X_val], axis=0))
+    #         y_te = np.concatenate([y_tr, y_val], axis=0)
+    #         y_te_dummy = y_obs.iloc[np.concatenate([train_idx, valid_idx])]
+    #         # !! 이거 train, valid 합치면서 instance의 시간순서는 꼬이게 됨.
+    #         # 그래서 나중에 시간 순서 조심해야함
+    #         if cfg.do_diff_input:
+    #             base_te = np.concatenate([base_tr, base_val], axis=0)
+    #     else:
+    #         infer_te = model.predict(X_te)
 
-        # test result sanity check
-        if cfg.is_timeseries_forecast:
-            assert (
-                infer_te.ndim == 3 if cfg.num_outputs > 1 else 2
-            ), "Invalid test result shape!"
-        else:
-            assert (
-                infer_te.ndim == 2 if cfg.num_outputs > 1 else 1
-            ), "Invalid test result shape!"
+    #     # test result sanity check
+    #     if cfg.is_timeseries_forecast:
+    #         assert (
+    #             infer_te.ndim == 3 if cfg.num_outputs > 1 else 2
+    #         ), "Invalid test result shape!"
+    #     else:
+    #         assert (
+    #             infer_te.ndim == 2 if cfg.num_outputs > 1 else 1
+    #         ), "Invalid test result shape!"
 
-        if cfg.do_diff_input:
-            infer_te_dummy = infer_te
-            infer_te_cumsum = np.cumsum(infer_te_dummy, axis=1)
-            infer_te = infer_te_cumsum + base_te
+    #     if cfg.do_diff_input:
+    #         infer_te_dummy = infer_te
+    #         infer_te_cumsum = np.cumsum(infer_te_dummy, axis=1)
+    #         infer_te = infer_te_cumsum + base_te
 
-        # inverse transform scaler 먼저, dist_transform 나중에 하도록 구현하기
-        for _ in range(len(transformer_stack)):
-            # y 가 single feature이고, X안에 있는 특징이라는 가정.
-            # FIXME y_obs라는 dataFrame을 가지고 있어서 망정이지,
-            # 원래는 y_te를 inverse_scaling해서 써야함.
-            # 그리고, 현재 y_te는 스케일링된 상태임. 다시 돌려놔야함
-            infer_te = apply_inverse_transform_each_feature(
-                transformer_stack.pop(-1), infer_te, y_obs.columns
-            )
+    #     # inverse transform scaler 먼저, dist_transform 나중에 하도록 구현하기
+    #     for _ in range(len(transformer_stack)):
+    #         # y 가 single feature이고, X안에 있는 특징이라는 가정.
+    #         # FIXME y_obs라는 dataFrame을 가지고 있어서 망정이지,
+    #         # 원래는 y_te를 inverse_scaling해서 써야함.
+    #         # 그리고, 현재 y_te는 스케일링된 상태임. 다시 돌려놔야함
+    #         infer_te = apply_inverse_transform_each_feature(
+    #             transformer_stack.pop(-1), infer_te, y_obs.columns
+    #         )
 
-        obs = y_te_dummy.values
-        # calculate metrics of one CV
-        # 학습과정에서는 GT가 있는 학습이라는 가정하에 돌아감!
-        scores = calculate_metrics_regression(gt=obs, infer=infer_te)
-        scores_cv_list.append(scores)
+    #     obs = y_te_dummy.values
+    #     # calculate metrics of one CV
+    #     # 학습과정에서는 GT가 있는 학습이라는 가정하에 돌아감!
+    #     scores = calculate_metrics_regression(gt=obs, infer=infer_te)
+    #     scores_cv_list.append(scores)
 
-        # update df_debug of one CV
-        for_debug_record = {"name": f"{cfg.station}_{cfg.infer_hour}H_cv{cv_idx}"}
-        for_debug_record.update(scores)
-        df_debug = pd.concat(
-            [df_debug, pd.DataFrame([for_debug_record])], ignore_index=True
-        )
+    #     # update df_debug of one CV
+    #     for_debug_record = {"name": f"{cfg.station}_{cfg.infer_hour}H_cv{cv_idx}"}
+    #     for_debug_record.update(scores)
+    #     df_debug = pd.concat(
+    #         [df_debug, pd.DataFrame([for_debug_record])], ignore_index=True
+    #     )
 
-        obs_infer_allCV = record_obs_infer_allCV(
-            cfg, y_te_dummy, infer_te, obs_infer_allCV, cv_idx
-        )
+    #     obs_infer_allCV = record_obs_infer_allCV(
+    #         cfg, y_te_dummy, infer_te, obs_infer_allCV, cv_idx
+    #     )
 
-        # kfold를 더 이상 돌지 않음. 1fold 돌기로 되어있으면 달라지는건 없음.
-        if scores["mae"] >= 100.0:
-            print("performance not good !! do ML early stop !!")
-            break
+    #     # kfold를 더 이상 돌지 않음. 1fold 돌기로 되어있으면 달라지는건 없음.
+    #     if scores["mae"] >= 100.0:
+    #         print("performance not good !! do ML early stop !!")
+    #         break
 
-    # k fold evaluation done. merge cross validation results.
-    scores_allCV_dict = merge_scores_allCV(list(scores.keys()), scores_cv_list, cfg)
+    # # k fold evaluation done. merge cross validation results.
+    # scores_allCV_dict = merge_scores_allCV(list(scores.keys()), scores_cv_list, cfg)
 
-    # 조금 지저분하긴한데, 이렇게 쓰는게 함수 재활용 측면에서 좋음
-    return df_debug, scores_allCV_dict, obs_infer_allCV, model
+    # # 조금 지저분하긴한데, 이렇게 쓰는게 함수 재활용 측면에서 좋음
+    # return df_debug, scores_allCV_dict, obs_infer_allCV, model
