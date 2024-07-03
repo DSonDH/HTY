@@ -63,6 +63,8 @@ class Model(nn.Module):
         abstract_nvars = configs.abstract_nvars
         mask_ratio_or_None = None
 
+        pe = configs.pe
+
         if configs.is_selfsupervised is not None:
             is_selfsupervised = configs.is_selfsupervised
             mask_ratio_or_None = configs.mask_ratio

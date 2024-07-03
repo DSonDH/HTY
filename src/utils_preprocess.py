@@ -162,17 +162,20 @@ class Dataset_HTY_trValTe(Dataset):
 
     def __check_outlier_by_residual(self):
         df = self.df
+        idx_outlier = []
 
-        # residual 값 자체가 이상한 경우
-        criteria = df["residual"].abs() > 2 * self.cfg.residual_outlier_threshold
-        idx_outlier = list(df.index[criteria])
+        if self.cfg.do_codeBasedQC:
+            # residual 값 자체가 이상한 경우
+            criteria = df["residual"].abs() > 2 * self.cfg.residual_outlier_threshold
+            idx_outlier = list(df.index[criteria])
 
-        # residual 값 변화가 이상한 경우
-        idx_outlier.extend(
-            df.residual[
-                np.abs(df.residual.diff().values) > self.cfg.residual_outlier_threshold
-            ].index
-        )
+            # residual 값 변화가 이상한 경우
+            idx_outlier.extend(
+                df.residual[
+                    np.abs(df.residual.diff().values)
+                    > self.cfg.residual_outlier_threshold
+                ].index
+            )
 
         # 이상한 시기를 사람이 지정해준 경우
         mask2 = DATES_QC_RESIDUAL[self.cfg.station]
@@ -1038,31 +1041,27 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
 
     df_tidePred_TWH.rename(columns={"조위(cm)": "TWH"}, inplace=True)
 
-    # diff 절댓값이 200 이상인 값 nan처리
-    # FIXME: 지점별로 histogram 파악한 뒤에 기준을 제시해야함. 여기에 기록하기!
-    # 인천: []
-    # 장항: []
-    # 통영: []
-    _df = df_tidePred_TWH["TWH"]
-    outlier_idx = _df.index[
-        np.abs(_df.diff().values) > 2 * cfg.residual_outlier_threshold
-    ]
-
-    df_tidePred_TWH.loc[outlier_idx, "TWH"] = np.nan
+    # diff 절댓값이 200 이상인 값 nan처리: 그당시 시계열을보니깐 
+    # 어떤건 날려도되고 어떤건 날리면 안될거같은 시계열이 섞였음.
+    # 결국은 수동QC를 13개지점 11년치를 수행해야할거같음.
+    if cfg.do_codeBasedQC:
+        _df = df_tidePred_TWH["TWH"]
+        outlier_idx = _df.index[
+            np.abs(_df.diff().values) > 2 * cfg.residual_outlier_threshold
+        ]
+        df_tidePred_TWH.loc[outlier_idx, "TWH"] = np.nan
 
     # FIXME incheon 2019-09-07 16:00:00 근처에 빈 기간 interpolation해서 태풍기간
     if cfg.station == "Incheon":
         _tmp = df_tidePred_TWH.loc["2019-09-07 11:00:00":"2019-09-07 21:00:00"]["TWH"]
         _tmp = _tmp.interpolate(method="linear", limit_direction="forward")
         df_tidePred_TWH.loc["2019-09-07 11:00:00":"2019-09-07 21:00:00", "TWH"] = (
-            _tmp.values
+            np.expand_dims(_tmp.values, -1)
         )
 
     # TWH -100 값 제거, 100m 이상값 nan처리
     df_tidePred_TWH.loc[df_tidePred_TWH["TWH"] == -100.0, "TWH"] = np.nan
-
-    # FIXME: 절댓값 100m로하는건 어떰?
-    df_tidePred_TWH.loc[df_tidePred_TWH["TWH"] >= 10000.0, "TWH"] = np.nan
+    df_tidePred_TWH.loc[np.abs(df_tidePred_TWH["TWH"]) >= 10000.0, "TWH"] = np.nan
 
     # TWH, predTide만 뽑아서 반환
     df_tidePred_TWH_select = df_tidePred_TWH[["TWH", "predTide"]]

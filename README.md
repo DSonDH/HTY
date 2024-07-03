@@ -70,32 +70,35 @@ step 2. visualize results (deprecated)
   
 ## TODOs
   - TODO:
-  - FIXME: SSL masking함수를 개선해서 연속구간을 짜르면 어떨까? 시작점, 끝점 사이가 cfg에 정한 비율만큼 masking되도록
+  - best모델 하나 정해서, 
+  주요 기간별 성능 확인 (22년 test기간), 작년 보고서 성능대비 개선여부 확인
+
+
+  - give GEOLOGICAL positional encoding to the model ... 관측소별로 다른 위치정보를 encoding해서 입력으로 넣어주면 좋을거같다. 선행연구 조사, 구현가능한지?
+
+  - 딥러닝 장점부각용: FIXME: 결측값 생겨도 학습 및 테스트 할수 있다고 하기 (단, 정답라벨이 결측이면 안됨)
+
+  - FIXME: TWH관련 (residual관련)해서는 수동qc를 꼭 해야할거같다. qc하고나서 가시화도 필수!!!
+
+  - channel independence는 왜 안먹히는지 잘 모르겠네
+  - seasonality decomposition도 왜 안먹히는지 잘 모르겠네
+
+
+  - TODO: 다른 모델 후보 : LightTS모델에서 소개된 모든 방법들
+
+
 
   - 작년 qc로직: 태풍이나 주요 시기도 날리는게 아닐까 싶은데 .. 
   outlier diff 기반 qc는 없애볼까 min / max가 이상하면 min / max scaler에 의해 큰 영향을 받을 수 있음. 그러나 standard scaler는 큰 영향 안받음.
   - 작년 qc로직 없애고 학습해볼까 ... : utils_preprocess.py 1040째줄에 diff의 histogram기반으로 적정성을 평가하고나서 해야함. diff말고 원랫값의 histogram도 확인해볼 필요가 있을듯.
 
-
-
-
-
   - 학습, 검증기간 결측치 기록하기
 
-  - 모든지점 조사원부이 추가, 홍수통제소 추가... 일괄적으로 해야함: 논리는 한솔씨가 만드는중.
-
   - 조사원 부이 데이터 뺀 이유? ws 추세가 기상청과 다른것은 조사원자료가 이상하게 맞음. 겨울에 40m/s바람이 몇주동안 불 리가 없잖아. 그것도 간헐적으로 계속 이상한 값이 나왔었음.
-
-  SSL아닌걸로 overfitting없이 학습하도록 먼저해야하나 ...
-  SSL이 지금(240701) 당장은 그리 쓸모없이 나옴
-  결측대체 구현해야함 (좀 후순위)   
 
   - 시계열을 1시간이 아니라 10분간격으로하면 조금 더 정확한 모델링이 될려나
   - 결측치에 민감하게되므로 결측대체 방안이 먼저 생겨야할듯
   
-  - 딥러닝 장점부각용: FIXME: 결측값 생겨도 학습 및 테스트 할수 있다고 하기 (단, 정답라벨이 결측이면 안됨)
-  - TODO: 다른 모델 후보 : LightTS모델에서 소개된 모든 방법들
-
   - swin에서 그러하듯 여러 resolution으로 시계열을 자르면 되지않을까 short-term, long-term을 따로 보는게 decomposition이고 그게 성능에 유리하다고 경험적으로 밝혀짐! 그러면 더 다양한 pathway를 만들 수 있지 않을까?
 
   - 다양한 lr scheduler pattern들 실험해보기 ? (좀 파격적인 변화가 있어야 할듯)

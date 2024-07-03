@@ -294,14 +294,15 @@ def get_typhoon_TOHT_times():
     return list(set(total))
 
 
-def get_target_times(cfg: OmegaConf):
+def get_target_times(cfg: OmegaConf, station_or_None: str = None):
+    station = cfg.station if station_or_None is None else station_or_None
 
     target_dates = []
     target_dates.extend(TYPHOON)
-    target_dates.extend(METEO[cfg.station])
+    target_dates.extend(METEO[station])
     target_dates.extend(TOHT)
 
-    if cfg.station == "Janghang":
+    if station == "Janghang":
         target_dates.extend(RIVER_HIGH)
 
     total = []
@@ -310,3 +311,23 @@ def get_target_times(cfg: OmegaConf):
         total.extend(times)
 
     return list(set(total))
+
+
+def get_target_times_dict(cfg: OmegaConf, station_or_None: str = None) -> dict:
+    station = cfg.station if station_or_None is None else station_or_None
+
+    targets = {"TYPHOON": TYPHOON, "METEO": METEO[station], "TOHT": TOHT}
+
+    if station == "Janghang":
+        targets.update({"RIVER_HIGH": RIVER_HIGH})
+
+    dict = {}
+
+    for target_name, target_areas in targets.items():
+        records = []
+        for target_area in target_areas:
+            times = pd.date_range(target_area[0], target_area[1], freq="H")
+            records.extend(times)
+        dict[target_name] = list(set(records))
+
+    return dict

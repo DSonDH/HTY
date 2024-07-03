@@ -1,8 +1,8 @@
-exp_name: predict_end2end_patchTST_fixedScaler_aug0.5_noSSL_noDiff_customLoss
+exp_name: predict_end2end_patchTST_aug0.5_noSSL_noDiff_lessQC
 
 # GPU
 use_gpu: true # use gpu
-gpu_index: 0 # FIXME:
+gpu_index: 7 # FIXME:
 use_multi_gpu: false # use multiple gpus
 # devices: 0 # device ids of multile gpus
 random_seed: 2024
@@ -41,6 +41,7 @@ cv_periods: [
 data_path: data/model_input
 processed_obs_Xy_path: ./data/processed
 
+do_codeBasedQC: false # FIXME:
 is_selfsupervised: false # FIXME:
 freeze_epochs : 10
 mask_ratio : 0.6  # FIXME:
@@ -92,7 +93,7 @@ regression_earlystop_score: 200  # FIXME 임의로 정한 값임
 earlyStopVerbose: false
 use_amp: true # automatic mixed precision training.
 lrAdjOpt: 1 # learning rate adjust two option (1st: ratio, 2nd: designated value)
-loss_fn: mse_custom # mse, cross_entropy
+loss_fn: mse # FIXME: mse, cross_entropy
 optimizer: Adam # Adam, AdamW, SGD(비추)
 pct_start: 0.3 # pct_start; null or 0.3
 

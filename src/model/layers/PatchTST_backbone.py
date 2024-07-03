@@ -160,14 +160,11 @@ class PatchTST_backbone(nn.Module):
 
         len_keep = int(num_p * (1 - mask_ratio))
 
-        noise = torch.rand(
-            bs, num_p, nvars, device=xb.device
-        )  # noise in [0, 1], bs x L x nvars
+        # noise in [0, 1], bs x L x nvars
+        noise = torch.rand(bs, num_p, nvars, device=xb.device)  
 
         # sort noise for each sample
-        ids_shuffle = torch.argsort(
-            noise, dim=1
-        )  # ascend: small is keep, large is remove
+        ids_shuffle = torch.argsort(noise, dim=1)  # ascend: small is keep, large is removed
         ids_restore = torch.argsort(ids_shuffle, dim=1)  # ids_restore: [bs x L x nvars]
 
         # keep the first subset
@@ -177,9 +174,8 @@ class PatchTST_backbone(nn.Module):
         )  # x_kept: [bs x len_keep x nvars  x patch_len]
 
         # removed x
-        x_removed = torch.zeros(
-            bs, num_p - len_keep, nvars, pl, device=xb.device
-        )  # x_removed: [bs x (L-len_keep) x nvars x patch_len]
+        # x_removed: [bs x (L-len_keep) x nvars x patch_len]
+        x_removed = torch.zeros(bs, num_p - len_keep, nvars, pl, device=xb.device)  
         x_ = torch.cat([x_kept, x_removed], dim=1)  # x_: [bs x L x nvars x patch_len]
 
         # combine the kept part and the removed one
@@ -188,13 +184,12 @@ class PatchTST_backbone(nn.Module):
         )  # x_masked: [bs x num_patch x nvars x patch_len]
 
         # generate the binary mask: 0 is keep, 1 is remove
-        mask = torch.ones(
-            [bs, num_p, nvars], device=x.device
-        )  # mask: [bs x num_patch x nvars]
+        mask = torch.ones([bs, num_p, nvars], device=x.device)  # mask: [bs x num_patch x nvars]
         mask[:, :len_keep, :] = 0
         # unshuffle to get the binary mask
         mask = torch.gather(mask, dim=1, index=ids_restore)  # [bs x num_patch x nvars]
         return x_masked, x_kept, mask.bool(), ids_restore
+
 
 class Head(nn.Module):
     def __init__(
@@ -367,7 +362,7 @@ class TSTiEncoder(nn.Module):  # i means channel-independent
             x, (x.shape[0] * x.shape[1], x.shape[2], x.shape[3])
         )  # u: [bs * nvars x patch_num x d_model]
         u = self.dropout(u + self.W_pos)  # u: [bs * nvars x patch_num x d_model]
-
+        
         # Encoder
         z = self.encoder(u)  # z: [bs * nvars x patch_num x d_model]
         z = torch.reshape(

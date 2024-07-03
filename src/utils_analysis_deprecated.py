@@ -9,7 +9,6 @@ from sklearn import linear_model
 from utils_preprocess import replace_Xy_with_numerical_model
 from utils import is_df_column_sorted_in_timeOrder, get_best_model_results
 from utils_load_data import (
-    load_and_filter_y,
     get_meteoTsunami_indices,
     get_riverHeight_indices,
     get_TOHT_indices,
@@ -737,7 +736,7 @@ def visualize_using_log(
 
     # X 불러오기
     X_input = joblib.load(cfg.processed_obs_Xy_path)["x"]
-    y_input = load_and_filter_y(cfg)
+    y_input = ...
 
     names = []
     for c1, c2 in X_input.columns:
