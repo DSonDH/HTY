@@ -73,10 +73,9 @@ step 2. visualize results (deprecated)
   - best모델 하나 정해서, 
   주요 기간별 성능 확인 (22년 test기간), 작년 보고서 성능대비 개선여부 확인
 
-
   - give GEOLOGICAL positional encoding to the model ... 관측소별로 다른 위치정보를 encoding해서 입력으로 넣어주면 좋을거같다. 선행연구 조사, 구현가능한지?
 
-  - 딥러닝 장점부각용: FIXME: 결측값 생겨도 학습 및 테스트 할수 있다고 하기 (단, 정답라벨이 결측이면 안됨)
+  - SHAP value추출 구현
 
   - FIXME: TWH관련 (residual관련)해서는 수동qc를 꼭 해야할거같다. qc하고나서 가시화도 필수!!!
 

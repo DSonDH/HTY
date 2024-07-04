@@ -52,15 +52,13 @@ for site in sites:
 
         # select target times
         df_obsInfer_tmp = df_obsInfer.loc[times_select]
+        gt = df_obsInfer_tmp.filter(like="obs")
+        infer = df_obsInfer_tmp.filter(like="infer")
 
         # calculate metrics
-        metrics = calculate_metrics_regression(
-            gt=df_obsInfer_tmp.filter(like="obs").values,
-            infer=df_obsInfer_tmp.filter(like="infer").values,
-        )
+        metrics = calculate_metrics_regression(gt=gt.values, infer=infer.values)
 
         print(f"{target_name}, metrics: {metrics}")
 
         # Visualize the results
         # select_targets_and_draw_various_plots()
-
