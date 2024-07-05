@@ -77,6 +77,9 @@ var_names = [item[:-1] for item in cfg_base.for_loop_items]
 
 for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에서 빼냄
 
+    if station == "Incheon":
+        cfg_base.do_codeBasedQC = True
+
     iteration_items = [cfg_base[item] for item in cfg_base.for_loop_items]
     for item in itertools.product(*iteration_items):
         # iteration variable setting
@@ -122,8 +125,10 @@ for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에�
 
         cfg.infer_hour = i_var.infer_hour
         cfg.infer_hour_decoded = convert_infer_hourStr(cfg.infer_hour)
-        # cfg.processed_obs_Xy_path += f"/{station}_{cfg.data_obs_suffix}.pkl"
-        cfg.processed_obs_Xy_path += f"/{station}_{cfg.data_obs_suffix}_lessQC.pkl"  #FIXME:
+        if cfg.do_codeBasedQC:  # FIXME:
+            cfg.processed_obs_Xy_path += f"/{station}_{cfg.data_obs_suffix}.pkl"
+        else:
+            cfg.processed_obs_Xy_path += f"/{station}_{cfg.data_obs_suffix}_lessQC.pkl"
         cfg.run_mode = run_mode
 
         # =================

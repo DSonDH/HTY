@@ -70,10 +70,9 @@ step 2. visualize results (deprecated)
   
 ## TODOs
   - TODO:
-  - best모델 하나 정해서, 
-  주요 기간별 성능 확인 (22년 test기간), 작년 보고서 성능대비 개선여부 확인
-
   - give GEOLOGICAL positional encoding to the model ... 관측소별로 다른 위치정보를 encoding해서 입력으로 넣어주면 좋을거같다. 선행연구 조사, 구현가능한지?
+
+  - weightd_loss 조금더 고도화하려면, 학습 초반에는 기준치 낮게, 나중에 점점 높여갈 수 있을듯
 
   - SHAP value추출 구현
 
@@ -82,9 +81,7 @@ step 2. visualize results (deprecated)
   - channel independence는 왜 안먹히는지 잘 모르겠네
   - seasonality decomposition도 왜 안먹히는지 잘 모르겠네
 
-
   - TODO: 다른 모델 후보 : LightTS모델에서 소개된 모든 방법들
-
 
 
   - 작년 qc로직: 태풍이나 주요 시기도 날리는게 아닐까 싶은데 .. 

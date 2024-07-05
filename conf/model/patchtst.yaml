@@ -15,8 +15,8 @@ default_params:
 fixed_params:
   # PatchTST
   head_dropout: 0. # head dropout 0.0이 0.05보다 성능좋음
-  patch_len: 4 # patch length 4 FIXME:
-  stride: 2 # stride 2 FIXME: 
+  patch_len: 4 # patch length 4 FIXME
+  stride: 2 # stride 2 FIXME 
   padding_patch: end # None: None; end: padding on the end
   revin: 0 # RevIN; default: 1
   affine: 0 # RevIN-affine; default: 0
@@ -24,11 +24,11 @@ fixed_params:
 
   subtract_last: 0 # 0: subtract mean; 1: subtract last
   decomposition: 0 # decomposition; , default: 0 (0이 일단은 성능이 더 좋음)
-  kernel_size: 5 # FIXME: decomposition-kernel (for moving average for long-term trend extraction)
+  kernel_size: 5 # FIXME decomposition-kernel (for moving average for long-term trend extraction)
   individual: 0 # individual head; default: 0
 
   # positional encoding
-  pe: zero # FIXME: zero(default), normal, lin1d, sincos
+  pe: sincos # FIXME zero(default), normal, lin1d, sincos
 
   # params for DLinear
   # individual: false # DLinear: a linear layer for each variate(channel) individually'
@@ -52,11 +52,11 @@ fixed_params:
     Janghang : 19
     
   # c_out: 1 # output size
-  d_model: 512 # FIXME: dimension of model, 512, default: 128 or 16
-  n_heads: 16 # FIXME: num of heads, default: 16, 작은 dataset은 4정도로 줄이기도 함
+  d_model: 512 # FIXME dimension of model, 512, default: 128 or 16
+  n_heads: 16 # FIXME num of heads, default: 16, 작은 dataset은 4정도로 줄이기도 함
   e_layers: 3 # FIXME num of encoder layers, default: 3
   d_layers: 1 # num of decoder layers
-  d_ff: 2048 # FIXME: dimension of fcn, default: 2048
+  d_ff: 2048 # FIXME dimension of fcn, default: 2048
   # moving_avg: 25 # window size of moving average 이거 안쓰는 것 같아서 일단 없앰
   # factor: 1 # attn factor # Informer, VanillaTransformer에서 쓰는듯
   # distil: true # whether to use distilling in encoder, using this argument means not using distilling', # Informer, VanillaTransformer에서 쓰는듯

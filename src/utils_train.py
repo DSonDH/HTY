@@ -61,8 +61,7 @@ def pipeline_self_supervised_learning(
     class_weights = dataloader_tr.dataset.get_class_weight()
 
     # set loss function
-    loss_fn = select_DL_loss(cfg, class_weights, dataloader=dataloader_tr)  # FIXME:
-    loss_fn_val = select_DL_loss(cfg, class_weights, dataloader=dataloader_val)
+    loss_fn = select_DL_loss(cfg, class_weights)
 
     hparams = deepcopy(_hparams)  # mutable이므로
     hparams["is_selfsupervised"] = True
@@ -110,9 +109,7 @@ def pipeline_self_supervised_learning(
             # 꼼수: model forward과정에서 label y가 바뀌어야함
             batch_y = model.y_ssl_oneBatch
 
-            loss = calculate_loss(
-                cfg, loss_fn, infer_train, batch_y, indices_minibatch, dataloader_tr
-            )
+            loss = calculate_loss(cfg, loss_fn, infer_train, batch_y)
             assert loss.isnan() == False, "This model returns nan :( What a waste !"
             train_losses.append(loss.item())
 
@@ -152,9 +149,7 @@ def pipeline_self_supervised_learning(
             infer_train.ndim == 4 and infer_val.ndim == 4
         ), "Strange output shape of SSL!"
 
-        val_loss = calculate_loss(
-            cfg, loss_fn_val, infer_val, y_val, indices_val, dataloader_val
-        )
+        val_loss = calculate_loss(cfg, loss_fn, infer_val, y_val)
 
         print(f"SSL)Epoch: {epoch + 1} time: {time.time() - epoch_time:.1f}sec")
         print(
@@ -252,8 +247,7 @@ def pipeline_turning_headOnly(
     class_weights = dataloader_tr.dataset.get_class_weight()
 
     # set loss function
-    loss_fn = select_DL_loss(cfg, class_weights, dataloader=dataloader_tr)  # FIXME:
-    loss_fn_val = select_DL_loss(cfg, class_weights, dataloader=dataloader_val)
+    loss_fn = select_DL_loss(cfg, class_weights)
 
     hparams = deepcopy(_hparams)  # mutable이므로
 
@@ -283,9 +277,7 @@ def pipeline_turning_headOnly(
 
             infer_train = feedforward_one_batch(model, batch_x)
 
-            loss = calculate_loss(
-                cfg, loss_fn, infer_train, batch_y, indices_minibatch, dataloader_tr
-            )
+            loss = calculate_loss(cfg, loss_fn, infer_train, batch_y)
 
             assert loss.isnan() == False, "This model returns nan :( What a waste !"
             train_losses.append(loss.item())
@@ -327,9 +319,7 @@ def pipeline_turning_headOnly(
         else:
             infer_val = infer_val[..., -1]
 
-        val_loss = calculate_loss(
-            cfg, loss_fn_val, infer_val, y_val, indices_val, dataloader_val  # FIXME:
-        )
+        val_loss = calculate_loss(cfg, loss_fn, infer_val, y_val)
 
         print(f"HeadTuning)Epoch: {epoch + 1} time: {time.time() - epoch_time:.1f}sec")
         print(
@@ -472,10 +462,7 @@ def pipeline_DL_kfoldCV(
             cfg.optimizer, model, hparams["lr"], weight_decay=cfg.weight_decay
         )
 
-        loss_fn = select_DL_loss(cfg, class_weights, dataloader=dataloader_tr)
-        loss_fn_val = select_DL_loss(
-            cfg, class_weights, dataloader=dataloader_val
-        )  # FIXME:
+        loss_fn = select_DL_loss(cfg, class_weights)
 
         # automatic mixed precision training
         if cfg.use_amp:
@@ -529,6 +516,13 @@ def pipeline_DL_kfoldCV(
         cols_3d = dataloader_tr.dataset.cols_3d
         col_select_idx = cols_3d.index(cfg.infer_feature)
 
+        # weighted loss setting
+        if cfg.loss_fn == "mse_weighted":
+            weight_threshold = (
+                cfg.mse_weight_criteria - dataset_tr.scaler.mean_[col_select_idx]
+            ) / dataset_tr.scaler.var_[col_select_idx]
+            loss_fn.weight_threshold = weight_threshold
+
         for epoch in range(cfg.train_epochs):
             if cfg.on_debug and epoch >= cfg.debug_N_epoch:
                 break
@@ -558,10 +552,7 @@ def pipeline_DL_kfoldCV(
                 # inverseTransformer를 적용하지 않은채 loss 계산함: 그러면 모델 학습이 이상하게 되려나 ?
                 # MSE수식 상 diff는 전혀 차이가 없고, inverse standard scaling는 sigma^2 값의 차이만 존재함.
                 indices_minibatch = indices_minibatch.detach().cpu().numpy()
-                loss = calculate_loss(
-                    cfg, loss_fn, infer_train, batch_y, indices_minibatch, dataloader_tr
-                )
-
+                loss = calculate_loss(cfg, loss_fn, infer_train, batch_y)
                 # loss.isnan()이면 return trash results and skip tuning trial
                 if loss.isnan():
                     print("This model returns nan :( What a waste !\n\n")
@@ -628,14 +619,7 @@ def pipeline_DL_kfoldCV(
             else:
                 infer_val = infer_val[..., -1]
 
-            val_loss = calculate_loss(
-                cfg,
-                loss_fn_val,
-                infer_val,
-                y_val,
-                indices_val,
-                dataloader_val,  # FIXME:
-            )
+            val_loss = calculate_loss(cfg, loss_fn, infer_val, y_val)
 
             print(f"Epoch: {epoch + 1} time: {time.time() - epoch_time:.1f}sec")
             print(
@@ -1285,17 +1269,15 @@ def calculate_loss(
     loss_fn: callable,
     infer_train: torch.tensor,
     batch_y: torch.tensor,
-    indices: List[int],
-    dataloader: object = None,
 ):
     """calculate loss in various cases"""
     if len(cfg.infer_hour_decoded) > 1:
-        if cfg.loss_fn == "mse_custom":
-            timeIndices_minibatch = dataloader.dataset.time_indices_final[indices]
-            return loss_fn(infer_train, batch_y, timeIndices_minibatch)
-        else:
-            return loss_fn(infer_train.view(-1), batch_y.view(-1).cuda())
-            # return loss_fn(infer_train.flatten(end_dim=1), batch_y.view(-1).cuda())
+        # if cfg.loss_fn == "mse_custom":
+        #     timeIndices_minibatch = dataloader.dataset.time_indices_final[indices]
+        #     return loss_fn(infer_train, batch_y, timeIndices_minibatch)
+        # else:
+        return loss_fn(infer_train.view(-1), batch_y.view(-1).cuda())
+        # return loss_fn(infer_train.flatten(end_dim=1), batch_y.view(-1).cuda())
 
     return loss_fn(infer_train, batch_y.cuda())
 
@@ -1327,7 +1309,30 @@ class CustomMSELoss(nn.Module):
         return torch.mean((y_pred_reshape - y_true_reshape) ** 2)
 
 
-def select_DL_loss(cfg: OmegaConf, class_weight: list, dataloader: object = None):
+class CustomWeightedMSELoss(nn.Module):
+    """
+    CustomWeightedMSELoss class that gives more weight to the instances
+    that is over a threshold value
+    """
+
+    def __init__(self, weight: float):
+        super(CustomWeightedMSELoss, self).__init__()
+
+        self.weight_threshold = 2  # it can be controlled before epoch for loop
+        self.weight = weight
+
+    def forward(self, y_pred: torch.Tensor, y_true: torch.Tensor) -> torch.Tensor:
+        y_pred_flatten = y_pred.view(-1)
+        y_true_flatten = y_true.view(-1).cuda()
+
+        diff = y_pred_flatten - y_true_flatten
+
+        mask = torch.abs(diff) > self.weight_threshold
+        diff[mask] *= self.weight
+        return torch.mean(diff**2)
+
+
+def select_DL_loss(cfg: OmegaConf, class_weight: list):
     """set deep learning loss functions"""
     class_weight = torch.Tensor(class_weight).cuda()
 
@@ -1343,13 +1348,17 @@ def select_DL_loss(cfg: OmegaConf, class_weight: list, dataloader: object = None
     elif cfg.loss_fn == "mse":
         return nn.MSELoss()
 
-    elif cfg.loss_fn == "mse_custom":
-        assert dataloader is not None, "dataloader_tr should not be None!"
+    # elif cfg.loss_fn == "mse_custom":
+    #     assert dataloader is not None, "dataloader_tr should not be None!"
 
-        target_indices = dataloader.dataset.time_indices_final[
-            dataloader.dataset.is_targetTime
-        ]
-        return CustomMSELoss(target_indices)
+    #     target_indices = dataloader.dataset.time_indices_final[
+    #         dataloader.dataset.is_targetTime
+    #     ]
+    #     return CustomMSELoss(target_indices)
+
+    elif cfg.loss_fn == "mse_weighted":
+        return CustomWeightedMSELoss(weight=cfg.mse_weight)
+
     else:
         raise ValueError
 
