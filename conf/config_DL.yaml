@@ -1,8 +1,8 @@
-exp_name: predict_end2end_patchTST_aug0.5_PEsincos_weightedLoss
+exp_name: predict_end2end_patchTST_aug0.5_PEsincos_weightedLoss1.5
 
 # GPU
 use_gpu: true # use gpu
-gpu_index: 5 # FIXME:
+gpu_index: 7 # FIXME:
 use_multi_gpu: false # use multiple gpus
 # devices: 0 # device ids of multile gpus
 random_seed: 2024
@@ -94,7 +94,7 @@ earlyStopVerbose: false
 use_amp: true # automatic mixed precision training.
 lrAdjOpt: 1 # learning rate adjust two option (1st: ratio, 2nd: designated value)
 loss_fn: mse_weighted # FIXME: mse, cross_entropy, mse_custom, mse_weighted
-mse_weight: 2  # FIXME: mse니까 제곱배로 적용됨
+mse_weight: 1.5  # FIXME: mse니까 제곱배로 적용됨
 mse_weight_criteria: 40  #TODO: 실제 몇 cm이상 차이나면 가중치 줄건지?
 # 코드 내에서 scaler적용해서 사용함
 

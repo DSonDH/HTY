@@ -11,7 +11,7 @@ from data.recorded_dates import get_target_times_dict
 
 # Define the three sites
 sites = ["Incheon", "Janghang", "Tongyeong"]
-exp_name = "log_predict_end2end_patchTST_aug0.5_noSSL_noDiff_lessQC"
+exp_name = "log_predict_end2end_patchTST_aug0.5_PEsincos_weightedLoss2"
 
 # Analyze test results for each site
 for site in sites:

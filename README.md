@@ -70,11 +70,11 @@ step 2. visualize results (deprecated)
   
 ## TODOs
   - TODO:
-  - give GEOLOGICAL positional encoding to the model ... 관측소별로 다른 위치정보를 encoding해서 입력으로 넣어주면 좋을거같다. 선행연구 조사, 구현가능한지?
+  - SHAP value추출 구현
+  
+  - 결측보간 pre-module구현 및 geological encoding 추가
 
   - weightd_loss 조금더 고도화하려면, 학습 초반에는 기준치 낮게, 나중에 점점 높여갈 수 있을듯
-
-  - SHAP value추출 구현
 
   - FIXME: TWH관련 (residual관련)해서는 수동qc를 꼭 해야할거같다. qc하고나서 가시화도 필수!!!
 
