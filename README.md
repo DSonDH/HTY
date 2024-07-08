@@ -70,7 +70,12 @@ step 2. visualize results (deprecated)
   
 ## TODOs
   - TODO:
+
+  - residual을 입력자료에서 빼면 성능 어떻게 바뀌는지 실험해야함. 이게 잘 되야지 나중에 residual빼고 수치모델같은걸로만 모델링할 수 있음.
+
   - SHAP value추출 구현
+ 
+  - Training set visualization
   
   - 결측보간 pre-module구현 및 geological encoding 추가
 
