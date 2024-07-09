@@ -1,325 +1,236 @@
 import os
-import argparse
-import itertools
-import joblib
+import sys
+
+sys.path.append("/home/sdh/HTY")
+import torch
 import pandas as pd
+import joblib
+import numpy as np
+import matplotlib.pyplot as plt
 
-from utils import DotDict
 from pathlib import Path
-from omegaconf import OmegaConf
-from utils_infer import pipeline_test_kfoldCV_ML
-from utils_preprocess import prepare_X_y_meta, prepare_X_meta
-from utils_metrics import calculate_metrics_regression
+from torch.utils.data import DataLoader
+from omegaconf import DictConfig, OmegaConf
+from utils_train import get_evaluation_results_with_y, load_model
+from model.load_model import get_estimator
+from data.recorded_dates import get_target_times_dict
 
-def infer_ML():
-    """KHOA fog prediction, classification test code
-    outputs/log에 모델이랑 파라미터 잘 저장되어 있다는 가정하에 작성한 코드
-    특히, best parameter를 가지고 있어서, 일일히 best model찾지 않아도 되는 코드!
-    가정: 모든 테스트는 cfg파일을 가지고, 이전 학습한 파라미터를 cfg로 따로 가진다
-    """
-    parser = argparse.ArgumentParser(description="Test code")
-    parser.add_argument(
-        "--config_name",
-        type=str,
-        default=f"config_test.yaml",
-        help="config for an experiment",
-    )
-    args = parser.parse_args()
 
-    cfg_base = OmegaConf.load(f"./conf/{args.config_name}")
+def select_and_inverseTransform(cfg, infer, gt, dataset):
+    # many-to-one이지만 마지막 차원이 살아있음
+    infer = infer[..., -1]
 
-    if "reproduce" in cfg_base.exp_name:
-        assert (
-            not cfg_base.each_input_feature
-        ), "일단은 모든 4가지 input feature 쓰기로 함"
-        assert cfg_base.head_mechanism == "once", (
-            "reproduce 과정은 N가지 특징으로 1가지 특징 예측하는건데, "
-            + "iter / chain 방식으로는 불가능함 ! 즉 each model로 Nto1만 상식적인 구현"
+    # inverse transform
+    gt_dummy = torch.zeros((len(gt), cfg.pred_len, cfg.fixed_params.enc_in))
+    gt_dummy[..., -1] = infer
+    infer_rescaled = dataset.inverse_transform(gt_dummy)[..., -1]
+
+    # selec feature of interest
+    y_te_dummy = torch.zeros((len(gt), cfg.pred_len, cfg.fixed_params.enc_in))
+    y_te_dummy[..., -1] = gt
+    gt_rescaled = dataset.inverse_transform(y_te_dummy)[..., -1]
+
+    return infer_rescaled, gt_rescaled
+
+
+def visualize(df_infer, df_gt, input_x_tr, exp_name, site, trValTe, target_dict):
+    for i, time in enumerate(df_infer.index):
+        if time in target_dict["TYPHOON"]:
+            suffix = "TYPHOON"
+        elif time in target_dict["METEO"]:
+            suffix = "METEO"
+        elif time in target_dict["TOHT"]:
+            suffix = "TOHT"
+        else:
+            suffix = ""
+
+        residual_x = input_x_tr[i, :, -1]
+        infer = df_infer.loc[time]
+        gt = df_gt.loc[time]
+
+        residual_x_pad = np.append(residual_x, [np.nan] * 24)
+        infer_pad = np.append([np.nan] * 49, infer)
+        gt_pad = np.append([np.nan] * 49, gt)
+        x = np.arange(len(residual_x_pad))
+        x_ticks = np.arange(0, len(x), 8)
+        x_tick_labels = np.arange(-48, 25, 1)[x_ticks]
+
+        fig, axs = plt.subplots(nrows=1, figsize=(5, 3))  # , sharex=True
+
+        axs.plot(x, residual_x_pad, label=f"input residual", c="k")
+        axs.plot(x, infer_pad, label=f"AImodel", c="b")
+        axs.plot(x, gt_pad, label=f"ground truth", c="r")
+
+        axs.set_ylabel("Residual", fontdict={"fontsize": 15})
+
+        axs.set_title(f"{site} {time}", fontdict={"fontsize": 15})
+
+        axs.set_xticks(x_ticks)
+        axs.set_xticklabels(x_tick_labels, fontsize=15)
+        axs.legend(loc="upper left")
+        axs.grid(which="major", linestyle="-", linewidth="1.", color="gray")
+        axs.grid(which="minor", linestyle=":", linewidth="0.1", color="black")
+        axs.minorticks_on()
+
+        plt.tight_layout()
+        plt.savefig(
+            f"results/AllYearPlot/{exp_name}/{site}/{time}_{trValTe}_{suffix}.jpg"
         )
-        cfg_base.infer_hours = [0]
-        cfg_base.infer_features = ["residual"]
-        cfg_base.is_timeseries_forecast = False
-        cfg_base.do_diff_input = False
-        cfg_base.y_keyword = "residual"
-        cfg_base.data_obs_suffix += "_reproduce"
+        plt.close()
 
-    else:  # prediction
-        cfg_base.infer_hours = ["range(1_24_1)"]
-        cfg_base.infer_features = ["ap", "wh", "ws", "residual"]
-        cfg_base.is_timeseries_forecast = True
-        cfg_base.do_diff_input = True
-        cfg_base.y_keyword = "buoyKMA"
-        cfg_base.data_obs_suffix += "_predict"
 
-    # os.system(f'export CUDA_VISIBLE_DEVICES="{cfg_base_base.gpu_index}"')
-    os.environ["CUDA_VISIBLE_DEVICES"] = f"{cfg_base.gpu_index}"
+# Define the three sites
+sites = ["Tongyeong"]  # "Incheon", "Janghang", "Tongyeong" #FIXME:
+exp_name = "log_predict_end2end_patchTST_aug0.5_PEsincos_weightedLoss2"
 
-    """ model configure pre-loading
-        불러올 cfg_base들 미리 불러와서 iterable 개체에 넣어두면, 
-        나중에 남이 cfg_base수정해도 내꺼는 유지됨!
-    """
-    model_cfgs_to_run = []
-    for model_name in cfg_base.models:
-        _cfg_model = OmegaConf.load(f"./conf/model/{model_name}.yaml")
-        model_cfgs_to_run.append(_cfg_model)
+# Analyze test results for each site
+for site in sites:
+    if not os.path.exists(f"./data/Step3/{exp_name}_Step3Meta.pkl"):
+        _log_path = f"outputs/{exp_name}/{site}/allSite/range(1_24_1)/residual/patchtst_rgrs/multirun/"
 
-    roc = "rgrs" if cfg_base.is_regressor else "clsf"
-    cfg_base.roc = roc
-    cfg_base.best_criteria = cfg_base.best_criteria[roc]
+        files = [
+            config_file
+            for config_file in Path(_log_path).glob(
+                "**/obs_infer_allCV_best_allSite.csv"
+            )
+        ]
+        assert len(files) == 1, f"Multiple or no files found"
 
-    var_names = [item[:-1] for item in cfg_base.for_loop_items]
+        log_path = files[0].parent
 
-    for station in cfg_base.stations:
-        # 항별로 예외가 있어서 itertool에서 빼냄
+        # load configs
+        cfg = OmegaConf.load(f"{log_path}/config_params.yaml")
 
-        # main code for iterative run
-        # 모든 모델 조합에 대해서 test돌리는 코드지, 하이퍼파라미터 옵션들 중 가장 좋았던거 찾는 코드가 아님!!!
-        iteration_items = [cfg_base[item] for item in cfg_base.for_loop_items]
-        for item in itertools.product(*iteration_items):
-            # iteration variable setting
-            i_var = DotDict(dict(zip(var_names, item)))
+        # TODO 모델관련 튜닝 파라미터 업데이트할게 없으니깐 비워둠.
+        hparams = {}
+        hparams.update(cfg.default_params)
+        hparams.update(cfg.fixed_params)
+        hparams.update(
+            {"device": torch.device("cuda" if torch.cuda.is_available() else "cpu")}
+        )
 
-            # training에 돌렸던 모든 모델 후보들 중에서 고름
-            # TODO 나중에 여러 모델을 돌리는 거였으면 그 중에서 하나 고르는 로직을
-            # 구현해야함. 지금은 하나만 돌리는 걸로 가정
-            model_idx = cfg_base.models.index(i_var.model)
-            cfg_model = model_cfgs_to_run[model_idx]
+        # load model
+        model = get_estimator(cfg, hparams)
+        model, lr, epoch = load_model(model, f"{log_path}/best_model_allSite.pt")
+        model = model.to(hparams["device"])
 
-            cfg = OmegaConf.merge(cfg_base, cfg_model)
-            cfg.station = station
-            cfg.infer_feature = i_var.infer_feature
-            cfg.model_name = i_var.model
-            cfg.infer_hour = i_var.infer_hour
-            cfg.processed_obs_Xy_path = (
-                cfg.processed_obs_Xy_path + f"/{station}_{cfg.data_obs_suffix}.pkl"
+        # load dataset and dataloader
+        _data = joblib.load(f"{log_path}/data_providers_cv1.h5")
+        dataset_tr = _data["dataset_tr"]
+        dataset_val = _data["dataset_val"]
+        dataset_te = _data["dataset_te"]
+        dataloader_tr = _data["dataloader_tr"]
+        dataloader_val = _data["dataloader_val"]
+        dataloader_te = _data["dataloader_te"]
+
+        # testset results
+        df_obsInfer_testSet = pd.read_csv(files[0], index_col="Unnamed: 0")
+        df_obsInfer_testSet.index = pd.to_datetime(df_obsInfer_testSet.index)
+        df_infer_te = df_obsInfer_testSet.filter(like="infer")
+        df_gt_te = df_obsInfer_testSet.filter(like="obs")
+
+        # get trainset results
+        # random suffling 되선 안됨!
+        _dataloader_tr = DataLoader(
+            dataset_tr,
+            sampler=None,
+            batch_size=cfg.batch_size,
+            shuffle=False,
+            drop_last=True,
+            persistent_workers=True,
+            pin_memory=True,
+            num_workers=cfg.num_workers,
+        )
+
+        infer_tr, y_tr, accessories_te, indices_tr = get_evaluation_results_with_y(
+            cfg, model, _dataloader_tr, flag="test"
+        )
+
+        # get validationset results
+        infer_val, y_val, accessories_te, indices_val = get_evaluation_results_with_y(
+            cfg, model, dataloader_val, flag="test"
+        )
+
+        # 후처리
+        infer_tr, gt_tr = select_and_inverseTransform(cfg, infer_tr, y_tr, dataset_tr)
+        infer_val, gt_val = select_and_inverseTransform(
+            cfg, infer_val, y_val, dataset_val
+        )
+
+        # 입력자료 원본 복원
+        input_x_tr = dataset_tr.x[indices_tr]
+        for i in range(input_x_tr.shape[1]):
+            input_x_tr[:, i, :] = dataset_tr.scaler.inverse_transform(
+                input_x_tr[:, i, :]
             )
 
-            if "reproduce" in cfg.exp_name or cfg.infer_feature == "residual":
-                # predict인데 residual인 경우는 따로 항별로 하나씩만 모델링 가능 ~
-                sites = ["allSite"]
-            else:
-                csvs = os.listdir(f"{cfg.data_path}/{cfg.station}/해양기상부이")
-                sites = [item.split("_")[-1][:-4] for item in csvs]
+        input_x_val = dataset_val.x[indices_val]
+        for i in range(input_x_val.shape[1]):
+            input_x_val[:, i, :] = dataset_val.scaler.inverse_transform(
+                input_x_val[:, i, :]
+            )
 
-            # =================
-            cfg.sites = sites
-            for site in sites:
-                cfg.site = site
-                # get model object
-                path = (
-                    f"./outputs/log_{cfg.exp_name}/{cfg.station}/{cfg.site}/"
-                    + f"{cfg.infer_hour}/{cfg.infer_feature}/{cfg.model_name}_{cfg.roc}/multirun"
-                )
+        input_x_te = dataset_te.x[: len(df_obsInfer_testSet)]
 
-                best_params_yaml = list(
-                    (Path(path)).glob(f"**/best_params_{cfg.site}.yaml")
-                )
-                assert (
-                    len(best_params_yaml) == 1
-                ), "number of best parameters should be 1"
+        # 인덱스 선택 및 dataframe화
+        time_indices_tr = dataset_tr.time_indices_final[indices_tr]
+        # df_X_tr = pd.DataFrame(input_x_tr.reshape(-1, input_x_tr.shape[-1]), index=time_indices_tr)
+        df_infer_tr = pd.DataFrame(infer_tr, index=time_indices_tr)
+        df_gt_tr = pd.DataFrame(
+            gt_tr.reshape(-1, gt_tr.shape[-1]), index=time_indices_tr
+        )
 
-                # model parameter setting
-                best_params = OmegaConf.load(best_params_yaml[0])
-                cfg.default_params.update(best_params)
+        time_indices_val = dataset_val.time_indices_final[indices_val]
+        # df_X_val = pd.DataFrame(input_x_val.reshape(-1, input_x_val.shape[-1]), index=time_indices_val)
+        df_infer_val = pd.DataFrame(infer_val, index=time_indices_val)
+        df_gt_val = pd.DataFrame(
+            gt_val.reshape(-1, gt_val.shape[-1]), index=time_indices_val
+        )
 
-                print(f"\n\n{'=' * 20} Step3: Test {'=' * 20}")
-                print(f"exp_name : {cfg.exp_name}")
-                print(f"station : {cfg.station}")
-                for k, v in i_var.items():
-                    print(f"{k} : {v}")
-                print(f"site : {site}")
-                print(f"{'=' * 54}")
-
-                log_path = f"{str(best_params_yaml[0].parent)}"
-                cfg.log_path = log_path
-
-                # load datasets
-                # TODO 추후 정답 없이 예측하는 코드도 작성하면 좋을듯!
-                if not cfg.test_with_GT:
-                    X_obs, cv, meta = prepare_X_meta(cfg)
-                    y_obs = None
-                else:
-                    X_obs, y_obs, cv, meta = prepare_X_y_meta(cfg)
-
-                # load trained model
-                model = joblib.load(f"{cfg.log_path}/model_{cfg.site}.h5")
-
-                testOutputs_allCV = pipeline_test_kfoldCV_ML(
-                    cfg, X_obs, y_obs, meta, cv, model
-                )
-
-                print(testOutputs_allCV)
-                if not cfg.test_with_GT:
-                    continue
-
-                scores_cv_list = []
-                df_debug = pd.DataFrame()
-                for cv_idx in range(1, len(cfg.cv_periods) + 1):
-                    # GT가 있는 과정이라는 가정하에만!
-                    obs = testOutputs_allCV.filter(like="obs")
-                    infer_test = testOutputs_allCV.filter(like="infer")
-                    scores = calculate_metrics_regression(gt=obs, infer=infer_test)
-
-                    # update df_debug
-                    for_debug_record = {
-                        "name": f"{cfg.station}_{cfg.infer_hour}H_cv{cv_idx}"
-                    }
-                    for_debug_record.update(scores)
-                    df_debug = pd.concat(
-                        [df_debug, pd.DataFrame([for_debug_record])], ignore_index=True
-                    )
-
-                    # cv 별 성능 모아서 나중에 합침
-                    scores_cv_list.append(scores)
-
-                print(scores_cv_list)
-                print(df_debug)
-                print(testOutputs_allCV)
-
-
-
-if __name__ == "__main__":
-    # code for inference of DL models
-
-    """HTY training code for prediction and reproduction using Optuna.
-    1. read / select config to read
-        The config file contains all parameters needed for an experiments.
-        Additionally read another config for each model.
-    2. using values in the config, the training logic changes
-    """
-    parser = argparse.ArgumentParser(description="HTY tuning code")
-    parser.add_argument(
-        "--config_name",
-        type=str,
-        default=f"config_DL.yaml",
-        help="config for an experiment",
-    )
-    args = parser.parse_args()
-
-    cfg_base = OmegaConf.load(f"./conf/{args.config_name}")
-
-    assert (
-        "predict" in cfg_base.exp_name
-    ), "In DL experiment, exp_name should contain 'predict'"
-
-    # os.system(f'export CUDA_VISIBLE_DEVICES="{cfg_base.gpu_index}"')
-    os.environ["CUDA_VISIBLE_DEVICES"] = f"{cfg_base.gpu_index}"
-
-    roc = "rgrs" if cfg_base.is_regressor else "clsf"
-    cfg_base.roc = roc
-    cfg_base.best_criteria = cfg_base.best_criteria[roc]
-    cfg_base.is_lagging_used = True if cfg_base.seq_len > 0 else False
-    cfg_base.is_deeplearning = True
-
-    if cfg_base.best_criteria in ["mae", "mse", "rmse"]:
-        cfg_base.direction = "minimize"
+        # save tr, val, te meta as pkl
+        joblib.dump(
+            {
+                "df_infer_tr": df_infer_tr,
+                "df_gt_tr": df_gt_tr,
+                "df_infer_val": df_infer_val,
+                "df_gt_val": df_gt_val,
+                "df_infer_te": df_infer_te,
+                "df_gt_te": df_gt_te,
+                "input_x_tr": input_x_tr,
+                "input_x_val": input_x_val,
+                "input_x_te": input_x_te,
+                "dataset_tr": dataset_tr,
+                "dataset_val": dataset_val,
+                "dataset_te": dataset_te,
+            },
+            f"./data/Step3/{exp_name}_Step3Meta.pkl",
+        )
     else:
-        cfg_base.direction = "maximize"
+        # load tr, val, te meta as pkl
+        meta = joblib.load(f"./data/Step3/{exp_name}_Step3Meta.pkl")
+        df_infer_tr = meta["df_infer_tr"]
+        df_gt_tr = meta["df_gt_tr"]
+        df_infer_val = meta["df_infer_val"]
+        df_gt_val = meta["df_gt_val"]
+        df_infer_te = meta["df_infer_te"]
+        df_gt_te = meta["df_gt_te"]
+        input_x_tr = meta["input_x_tr"]
+        input_x_val = meta["input_x_val"]
+        input_x_te = meta["input_x_te"]
+        dataset_tr = meta["dataset_tr"]
+        dataset_val = meta["dataset_val"]
+        dataset_te = meta["dataset_te"]
 
-    for station in cfg_base.stations:
-        # 항별로 예외가 있어서 itertool에서 빼냄
+    # 시각화 시작
+    if not os.path.exists(f"results/AllYearPlot/{exp_name}/{site}"):
+        os.makedirs(f"results/AllYearPlot/{exp_name}/{site}")
 
-        cfg_model = OmegaConf.load(f"./conf/model/{cfg_base.model_name}.yaml")
-        
-        if station == "Incheon":
-            cfg_model.fixed_params.enc_in = 18
-            cfg_model.fixed_params.dec_in = 18
+    target_dict = get_target_times_dict(None, station_or_None=site)
 
-        elif station == "Tongyeong":
-            cfg_model.fixed_params.enc_in = 21
-            cfg_model.fixed_params.dec_in = 21
+    visualize(df_infer_tr, df_gt_tr, input_x_tr, exp_name, site, "tr", target_dict)
+    visualize(df_infer_val, df_gt_val, input_x_val, exp_name, site, "val", target_dict)
+    visualize(df_infer_te, df_gt_te, input_x_te, exp_name, site, "te", target_dict)
 
-        elif station == "Janghang":
-            cfg_model.fixed_params.enc_in = 19
-            cfg_model.fixed_params.dec_in = 19
-
-        cfg = OmegaConf.merge(cfg_base, cfg_model)
-        cfg.station = station
-
-        # model에 따른 configure 자동 설정
-        assert (
-            cfg.model_name in cfg.model_ai_type["DL"]
-        ), "model name should be in the DL list!"
-
-        cfg.infer_features = ["residual"]
-        cfg.is_timeseries_forecast = True
-        cfg.do_diff_input = True
-        cfg.y_keyword = "residual"
-        cfg.data_obs_suffix += "predict_end2end"
-        cfg.infer_hour_decoded = convert_infer_hourStr(cfg.infer_hour)
-        cfg.processed_obs_Xy_path += f"/{station}_{cfg.data_obs_suffix}.pkl"
-        sites = ["allSite"]
-        cfg.sites = sites
-
-        # =================
-        for site in sites:
-            print(f"\n\n{'=' * 20} now experimenting {'=' * 20}")
-            print(f"exp_name : {cfg.exp_name}")
-            print(f"station : {cfg.station}")
-            for k, v in i_var.items():
-                print(f"{k} : {v}")
-            print(f"site : {site}")
-            print(f"{'=' * 60}")
-
-            cfg.site = site
-
-            # log path도 추가로 파고 그 아래에 저장하도록 설계해야함 !!
-            log_prefix = (
-                f"./outputs/log_{cfg.exp_name}/{cfg.station}/{cfg.site}/"
-                + f"{cfg.infer_hour}"
-            )
-
-            # 학습의 시간 흐름을 보기 위해서 for loop 안에서 시간 측정 !
-            criteria_time = datetime.today()
-            str_YMD = criteria_time.strftime("%Y-%m-%d")
-            str_HMS = criteria_time.strftime("%H-%M-%S")
-
-            log_path = (
-                f"{log_prefix}/{cfg.infer_feature}/{cfg.model_name}_{cfg.roc}/"
-                + f"{cfg.run_mode}/{str_YMD}/{str_HMS}"
-            )
-            cfg.log_path = log_path
-
-            # ============================================================
-            # load datasets
-            # TODO 추후 정답 없이 예측하는 코드도 작성하면 좋을듯!
-            if not cfg.test_with_GT:
-                X_obs, cv, meta = prepare_X_meta(cfg)
-                y_obs = None
-            else:
-                X_obs, y_obs, cv, meta = prepare_X_y_meta(cfg)
-
-            # load trained model
-            model = joblib.load(f"{cfg.log_path}/model_{cfg.site}.h5")
-
-            testOutputs_allCV = pipeline_test_kfoldCV_ML(
-                cfg, X_obs, y_obs, meta, cv, model
-            )
-
-            print(testOutputs_allCV)
-            if not cfg.test_with_GT:
-                continue
-
-            scores_cv_list = []
-            df_debug = pd.DataFrame()
-            for cv_idx in range(1, len(cfg.cv_periods) + 1):
-                # GT가 있는 과정이라는 가정하에만!
-                obs = testOutputs_allCV.filter(like="obs")
-                infer_test = testOutputs_allCV.filter(like="infer")
-                scores = calculate_metrics_regression(gt=obs, infer=infer_test)
-
-                # update df_debug
-                for_debug_record = {
-                    "name": f"{cfg.station}_{cfg.infer_hour}H_cv{cv_idx}"
-                }
-                for_debug_record.update(scores)
-                df_debug = pd.concat(
-                    [df_debug, pd.DataFrame([for_debug_record])], ignore_index=True
-                )
-
-                # cv 별 성능 모아서 나중에 합침
-                scores_cv_list.append(scores)
-
-            print(scores_cv_list)
-            print(df_debug)
-            print(testOutputs_allCV)
+    # 입력자료 residual도 가시화할수있으면 한다.
+    # target time이면 suffix와 타이틀에 명시한다.
+    # 그러고는 항별로 병렬로 이미지 뽑는다

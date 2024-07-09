@@ -74,6 +74,8 @@ step 2. visualize results (deprecated)
   - residual을 입력자료에서 빼면 성능 어떻게 바뀌는지 실험해야함. 이게 잘 되야지 나중에 residual빼고 수치모델같은걸로만 모델링할 수 있음.
 
   - SHAP value추출 구현
+
+  - 주요시기인지 classification할 수 있는지, 성능이 어느정도 확보되는게 증명되면 주요시기일때마다 추가모듈이 발동해서 추가로 residual 높여줄 수 있게 해야할듯
  
   - Training set visualization
   
@@ -86,7 +88,7 @@ step 2. visualize results (deprecated)
   - channel independence는 왜 안먹히는지 잘 모르겠네
   - seasonality decomposition도 왜 안먹히는지 잘 모르겠네
 
-  - TODO: 다른 모델 후보 : LightTS모델에서 소개된 모든 방법들
+  - TODO: 다른 모델 후보 : Persistence 
 
 
   - 작년 qc로직: 태풍이나 주요 시기도 날리는게 아닐까 싶은데 .. 
