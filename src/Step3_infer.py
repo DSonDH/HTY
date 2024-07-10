@@ -85,7 +85,7 @@ exp_name = "log_predict_end2end_patchTST_aug0.5_PEsincos_weightedLoss2"
 
 # Analyze test results for each site
 for site in sites:
-    if not os.path.exists(f"./data/Step3/{exp_name}_Step3Meta.pkl"):
+    if not os.path.exists(f"./data/Step3/{exp_name}_Step3Meta_{site}.pkl"):
         _log_path = f"outputs/{exp_name}/{site}/allSite/range(1_24_1)/residual/patchtst_rgrs/multirun/"
 
         files = [
@@ -203,11 +203,11 @@ for site in sites:
                 "dataset_val": dataset_val,
                 "dataset_te": dataset_te,
             },
-            f"./data/Step3/{exp_name}_Step3Meta.pkl",
+            f"./data/Step3/{exp_name}_Step3Meta_{site}.pkl",
         )
     else:
         # load tr, val, te meta as pkl
-        meta = joblib.load(f"./data/Step3/{exp_name}_Step3Meta.pkl")
+        meta = joblib.load(f"./data/Step3/{exp_name}_Step3Meta_{site}.pkl")
         df_infer_tr = meta["df_infer_tr"]
         df_gt_tr = meta["df_gt_tr"]
         df_infer_val = meta["df_infer_val"]

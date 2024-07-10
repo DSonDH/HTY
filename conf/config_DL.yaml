@@ -1,8 +1,8 @@
-exp_name: predict_end2end_patchTST_aug0.5_PEsincos_weightedLoss1.5
+exp_name: predict_end2end_patchTST_aug0.5_PEsincos_weightedLoss2_72hours
 
 # GPU
 use_gpu: true # use gpu
-gpu_index: 7 # FIXME:
+gpu_index: 3 # FIXME:
 use_multi_gpu: false # use multiple gpus
 # devices: 0 # device ids of multile gpus
 random_seed: 2024
@@ -16,10 +16,9 @@ n_trials: 3  # n_trials == 1 : single_trial
 # 튜닝 횟수 50번 해봤자 소숫점 셋째자리 차이정도밖에 없음
 
 # forecasting task setting
-infer_hours: [range(1_24_1)] # 0 / range(1_24_1)  # main에서 고치도록 함
+infer_hours: [range(1_72_1)] # FIXME: 0 / range(1_24_1)
 seq_len: 49 # input sequence length (lagging 포함 24 + 1)
 label_len: 12 # start token length # vanilla transformer에서 사용하는 파라미터
-pred_len: 24 # prediction sequence length
 is_regressor: true
 num_class: 1
 num_outputs: 1 # chain, iter모드에서 multi-output이면 1초과

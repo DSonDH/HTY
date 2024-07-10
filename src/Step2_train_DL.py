@@ -125,7 +125,8 @@ for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에�
 
         cfg.infer_hour = i_var.infer_hour
         cfg.infer_hour_decoded = convert_infer_hourStr(cfg.infer_hour)
-        if cfg.do_codeBasedQC:  # FIXME:
+        cfg.pred_len = len(cfg.infer_hour_decoded)
+        if cfg.do_codeBasedQC:
             cfg.processed_obs_Xy_path += f"/{station}_{cfg.data_obs_suffix}.pkl"
         else:
             cfg.processed_obs_Xy_path += f"/{station}_{cfg.data_obs_suffix}_lessQC.pkl"
