@@ -134,10 +134,24 @@ class Dataset_HTY_trValTe(Dataset):
         X_obs_3d = X_obs_3d.squeeze()
 
         self.time_indices_final = X_obs_2d.index
+
+        _targetTimes = get_target_times(cfg)
+        targets = []
+        for item in _targetTimes:
+            _time = [item - pd.Timedelta(hours=i) for i in range(1, 25)]
+            targets.extend(_time)
+        targets = sorted(list(set(targets)))
+       
+        _bool = pd.DatetimeIndex(targets).isin(self.time_indices_final)  # 학습데이터에 있는 시간인지
+        targets = [item for i, item in enumerate(targets) if _bool[i]]
+
+        self.is_targetTime = self.time_indices_final.isin(targets)
+        """ y가 target인걸 못살리는 코드임
         targetTimes = get_target_times(cfg)
-        testYear = int(cfg.cv_periods[cfg.cv_idx - 1][0].split("-")[0])
+        testYear = int(cfg.cv_periods[cfg.cv_idx - 1][0].split('-')[0])
         targetTimes = [item for item in targetTimes if item.year != testYear]
         self.is_targetTime = self.time_indices_final.isin(targetTimes)
+        """
 
         if self.flag == "train":
             # class_weight를 target이면, non-target / target 비율만큼 target에 주도록하기
@@ -1041,7 +1055,7 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
 
     df_tidePred_TWH.rename(columns={"조위(cm)": "TWH"}, inplace=True)
 
-    # diff 절댓값이 200 이상인 값 nan처리: 그당시 시계열을보니깐 
+    # diff 절댓값이 200 이상인 값 nan처리: 그당시 시계열을보니깐
     # 어떤건 날려도되고 어떤건 날리면 안될거같은 시계열이 섞였음.
     # 결국은 수동QC를 13개지점 11년치를 수행해야할거같음.
     if cfg.do_codeBasedQC:

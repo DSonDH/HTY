@@ -33,7 +33,7 @@ plt.rcParams["font.family"] = FONT_NAME
 def draw_timeseries_plots(cfg: OmegaConf, obs_pred_allCV: pd.DataFrame):
     from utils_visualize import draw_time_series_data_and_save
 
-    x_name = [f"{i}h" for i in range(1, 25)]
+    x_name = [f"{i}h" for i in range(1, cfg.pred_len + 1)]
 
     def draw_one_type(
         times: list, str_event: str, save_path: str, exp_name: str = None
