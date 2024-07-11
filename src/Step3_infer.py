@@ -175,6 +175,10 @@ if __name__ == "__main__":
                 )
 
             input_x_te = dataset_te.x[: len(df_obsInfer_testSet)]
+            for i in range(input_x_te.shape[1]):
+                input_x_te[:, i, :] = dataset_te.scaler.inverse_transform(
+                    input_x_te[:, i, :]
+                )
 
             # 인덱스 선택 및 dataframe화
             time_indices_tr = dataset_tr.time_indices_final[indices_tr]
