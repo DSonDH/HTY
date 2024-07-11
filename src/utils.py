@@ -20,6 +20,15 @@ from sklearn.preprocessing import (
 # miscellaneous util files
 
 
+def get_index_of_matching_substring(keywords: List[str], pool: List[str]) -> List[int]:
+    indices = []
+    for name in keywords:
+        for i, name_pool in enumerate(pool):
+            if name in name_pool:
+                indices.append(i)
+    
+    return indices
+
 def function_for_transferring_data(
     X_tr: np.ndarray,
     X_val: np.ndarray,

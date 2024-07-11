@@ -146,6 +146,10 @@ for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에�
             cfg.fixed_params.enc_in = cfg.fixed_params.enc_in[station]
             cfg.fixed_params.dec_in = cfg.fixed_params.dec_in[station]
 
+            if len(cfg.do_not_use_features) > 0:
+                cfg.fixed_params.enc_in -= len(cfg.do_not_use_features)
+                cfg.fixed_params.dec_in -= len(cfg.do_not_use_features)
+
             # log path도 추가로 파고 그 아래에 저장하도록 설계해야함 !!
             log_prefix = (
                 f"./outputs/log_{cfg.exp_name}/{cfg.station}/{cfg.site}/"

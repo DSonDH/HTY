@@ -23,6 +23,7 @@ from utils import (
     is_equivalent_time_interval,
     get_multiColName_from_sinlgeCol,
     get_singleColName_from_multiCol,
+    get_index_of_matching_substring,
 )
 
 pd.options.mode.copy_on_write = True
@@ -135,23 +136,29 @@ class Dataset_HTY_trValTe(Dataset):
 
         self.time_indices_final = X_obs_2d.index
 
-        _targetTimes = get_target_times(cfg)
-        targets = []
-        for item in _targetTimes:
-            _time = [item - pd.Timedelta(hours=i) for i in range(1, 25)]
-            targets.extend(_time)
-        targets = sorted(list(set(targets)))
-       
-        _bool = pd.DatetimeIndex(targets).isin(self.time_indices_final)  # 학습데이터에 있는 시간인지
-        targets = [item for i, item in enumerate(targets) if _bool[i]]
+        if self.cfg.is_targetOfY:
+            _targetTimes = get_target_times(cfg)
+            targets = []
+            for item in _targetTimes:
+                _time = [
+                    item - pd.Timedelta(hours=i)
+                    for i in range(1, self.cfg.pred_len + 1)
+                ]
+                targets.extend(_time)
+            targets = sorted(list(set(targets)))
 
-        self.is_targetTime = self.time_indices_final.isin(targets)
-        """ y가 target인걸 못살리는 코드임
-        targetTimes = get_target_times(cfg)
-        testYear = int(cfg.cv_periods[cfg.cv_idx - 1][0].split('-')[0])
-        targetTimes = [item for item in targetTimes if item.year != testYear]
-        self.is_targetTime = self.time_indices_final.isin(targetTimes)
-        """
+            _bool = pd.DatetimeIndex(targets).isin(
+                self.time_indices_final
+            )  # 학습데이터에 있는 시간인지
+            targets = [item for i, item in enumerate(targets) if _bool[i]]
+
+            self.is_targetTime = self.time_indices_final.isin(targets)
+        else:
+            # y가 target인걸 못살리는 코드임
+            targetTimes = get_target_times(cfg)
+            testYear = int(cfg.cv_periods[cfg.cv_idx - 1][0].split("-")[0])
+            targetTimes = [item for item in targetTimes if item.year != testYear]
+            self.is_targetTime = self.time_indices_final.isin(targetTimes)
 
         if self.flag == "train":
             # class_weight를 target이면, non-target / target 비율만큼 target에 주도록하기
@@ -301,6 +308,11 @@ class Dataset_HTY_trValTe(Dataset):
             TWH_future = TWH_future.iloc[:, ::-1]
 
         assert len(x_lag) == len(y), "x_lag, y의 길이가 다름!"
+
+        # residual 입력자료에서 빼면 어떨지 궁금해서 넣어봄
+        for col in self.cfg.do_not_use_features:
+            if col in x_lag.columns:
+                x_lag = x_lag.drop(columns=col, level=0)  # multi-index이므로 
 
         self.x = x_lag
         self.y = y
@@ -1414,14 +1426,11 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
 
     idx_original = df.index.copy()
 
-    col_select = []
-    for col in df.columns:
-        for col_ in cfg.input_features:
-            if col_ in col:
-                col_select.append(col)
+    col_select = get_index_of_matching_substring(cfg.input_features, df.columns)
 
-    df_lag = df.drop(columns=df.columns.drop(col_select))
-    df_nolag = df.drop(columns=col_select)
+    # lagging 들어가는게 있고, lagging 안하는게 있고, 아예 빼는게 있고
+    df_lag = df.drop(columns=df.columns.drop(df.columns[col_select]))
+    df_nolag = df.drop(columns=df.columns[col_select])
 
     x_lag = pd.concat(
         [

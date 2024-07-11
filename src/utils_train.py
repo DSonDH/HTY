@@ -18,6 +18,7 @@ from utils import (
     DotDict,
     logging_callback,
     edit_params_to_optuna_style,
+    get_index_of_matching_substring,
 )
 from utils_preprocess import (
     Custom_kfold_CV,
@@ -513,14 +514,33 @@ def pipeline_DL_kfoldCV(
             unfreeze(model)
 
         time_now = time.time()
-        cols_3d = dataloader_tr.dataset.cols_3d
-        col_select_idx = cols_3d.index(cfg.infer_feature)
+
+        # 기존 가정: many-to-many라면, input feature에 infer_feature가 포함되야함
+        # 새로운 가정: 그걸 깨면 scaler는 input feature, output feature 모두 가지곤 있어야함
+        # col_input_idx, col_output_idx로 나눔
+        col_input_idx = get_index_of_matching_substring(
+            cfg.input_features, dataset_tr.df.columns
+        )
+        # remove features not to use
+        if len(cfg.do_not_use_features) > 0:
+            col_input_idx = [
+                i
+                for i in col_input_idx
+                if dataset_tr.df.columns[i] not in cfg.do_not_use_features
+            ]
+        col_output_idx = get_index_of_matching_substring(
+            cfg.infer_features, dataset_tr.df.columns
+        )
+
+        assert len(col_output_idx) < 2, "many to many 실질적 구현은 아직 안됨"
+        if isinstance(col_output_idx, list):
+            col_output_idx = col_output_idx[0]
 
         # weighted loss setting
         if cfg.loss_fn == "mse_weighted":
             weight_threshold = (
-                cfg.mse_weight_criteria - dataset_tr.scaler.mean_[col_select_idx]
-            ) / dataset_tr.scaler.var_[col_select_idx]
+                cfg.mse_weight_criteria - dataset_tr.scaler.mean_[col_output_idx]
+            ) / dataset_tr.scaler.var_[col_output_idx]
             loss_fn.weight_threshold = weight_threshold
 
         for epoch in range(cfg.train_epochs):
@@ -544,7 +564,7 @@ def pipeline_DL_kfoldCV(
 
                 # if many-to-many, selec feature of interest
                 if infer_train.ndim == 3 and infer_train.shape[2] > 1:
-                    infer_train = infer_train[..., col_select_idx]
+                    infer_train = infer_train[..., col_output_idx]
                 else:
                     infer_train = infer_train[..., -1]
 
@@ -615,7 +635,7 @@ def pipeline_DL_kfoldCV(
 
             # select feature of interest
             if infer_val.ndim == 3 and infer_val.shape[2] > 1:  # many-to-many
-                infer_val = infer_val[..., col_select_idx]
+                infer_val = infer_val[..., col_output_idx]
             else:
                 infer_val = infer_val[..., -1]
 
@@ -651,20 +671,20 @@ def pipeline_DL_kfoldCV(
             """
             # selec feature of interest
             y_val_dummy = torch.zeros(
-                (len(y_val), cfg.pred_len, cfg.fixed_params.enc_in)
+                (len(y_val), cfg.pred_len, dataset_tr.df.shape[1])
             )
-            y_val_dummy[..., col_select_idx] = y_val
-            y_val = dataset_val.inverse_transform(y_val_dummy)[..., col_select_idx]
+            y_val_dummy[..., col_output_idx] = y_val
+            y_val = dataset_val.inverse_transform(y_val_dummy)[..., col_output_idx]
 
             if infer_val.ndim == 3 and infer_val.shape[2] > 1:
-                infer_val = dataset_tr.inverse_transform(infer_val)[..., col_select_idx]
+                infer_val = dataset_tr.inverse_transform(infer_val)[..., col_output_idx]
             else:
                 infer_val_dummy = torch.zeros(
-                    (len(y_val), cfg.pred_len, cfg.fixed_params.enc_in)
+                    (len(y_val), cfg.pred_len, dataset_tr.df.shape[1])
                 )
-                infer_val_dummy[..., col_select_idx] = infer_val
+                infer_val_dummy[..., col_output_idx] = infer_val
                 infer_val = dataset_tr.inverse_transform(infer_val_dummy)[
-                    ..., col_select_idx
+                    ..., col_output_idx
                 ]
 
             metrics_val = calculate_metrics_regression(y_val, infer_val)
@@ -698,23 +718,23 @@ def pipeline_DL_kfoldCV(
         )
 
         if infer_te.ndim == 3 and infer_te.shape[2] > 1:  # many-to-many
-            infer_te = infer_te[..., col_select_idx]
+            infer_te = infer_te[..., col_output_idx]
         else:
             infer_te = infer_te[..., -1]
 
         if infer_te.ndim == 3 and infer_te.shape[2] > 1:
-            infer_te = dataset_tr.inverse_transform(infer_te)[..., col_select_idx]
+            infer_te = dataset_tr.inverse_transform(infer_te)[..., col_output_idx]
         else:
             infer_te_dummy = torch.zeros(
                 (len(y_te), cfg.pred_len, cfg.fixed_params.enc_in)
             )
-            infer_te_dummy[..., col_select_idx] = infer_te
-            infer_te = dataset_tr.inverse_transform(infer_te_dummy)[..., col_select_idx]
+            infer_te_dummy[..., col_output_idx] = infer_te
+            infer_te = dataset_tr.inverse_transform(infer_te_dummy)[..., col_output_idx]
 
         # selec feature of interest
         y_te_dummy = torch.zeros((len(y_te), cfg.pred_len, cfg.fixed_params.enc_in))
-        y_te_dummy[..., col_select_idx] = y_te
-        y_te = dataset_tr.inverse_transform(y_te_dummy)[..., col_select_idx]
+        y_te_dummy[..., col_output_idx] = y_te
+        y_te = dataset_tr.inverse_transform(y_te_dummy)[..., col_output_idx]
 
         # TODO: target 시기별로 성능 계산하기?
 
