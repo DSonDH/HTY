@@ -4,24 +4,50 @@ import shap
 import joblib
 import numpy as np
 
-# 관심기간 (태풍, 기압점프, 강수위)
-# TODO 관심 기간을 어떻게 입력할 것인지 정해야 함
-typhoon = pd.read_csv("...", header=None)  # 태풍 기간 입력된 csv 파일
-typhoon = typhoon.iloc[:, :].values.tolist()
-meteo = pd.read_csv("...", header=None)  # 기압점프 기간 입력된 csv 파일
-meteo = meteo.iloc[:, :].values.tolist()
+
+# load tr, val, te meta as pkl
+exp_name = "log_predict_end2end_patchTST_aug0.5_PEsincos_weightedLoss2"
+site = "Tongyeong"
+
+meta = joblib.load(f"./data/Step3/{exp_name}_Step3Meta_{site}.pkl")
+df_infer_tr = meta["df_infer_tr"]
+df_gt_tr = meta["df_gt_tr"]
+df_infer_val = meta["df_infer_val"]
+df_gt_val = meta["df_gt_val"]
+df_infer_te = meta["df_infer_te"]
+df_gt_te = meta["df_gt_te"]
+
+input_x_tr = meta["input_x_tr"]
+input_x_val = meta["input_x_val"]
+input_x_te = meta["input_x_te"]
+dataset_tr = meta["dataset_tr"]
+dataset_val = meta["dataset_val"]
+dataset_te = meta["dataset_te"]
+
+
+df_infer_tr.columns = df_infer_te.columns
+df_infer_val.columns = df_infer_te.columns
+
+df_gt_tr.columns = df_gt_te.columns
+df_gt_val.columns = df_gt_te.columns
+
+df_infer_whole = pd.concat([df_infer_tr, df_infer_val, df_infer_te])
+df_gt_whole = pd.concat([df_gt_tr, df_gt_val, df_gt_te])
+df_obsInfer = pd.concat([df_gt_whole, df_infer_whole], axis=1)
+
 
 # Load reproduction data and prediction output
 # future 24개 데이터를 고려한 feature 개수 37x 개
 # TODO 로드할 파일의 경로와 이름(포맷) 지정해야함
-data = pd.read_csv("...")  #
+data = df_obsInfer
 
 # Load reproduction model
 # TODO 로드할 모델의 경로와 이름 지정
-model_path = "..."
+model_path = "outputs/log_predict_HeadOnce_noWP_weightThresh30_typhoonV2/Tongyeong/allSite/range(1_24_1)/residual/lgb_rgrs/multirun/2023-11-24/21-05-38/model_allSite.h5"
 model = joblib.load(model_path)
 
-period = typhoon + meteo
+
+
 for start, end in period:
     # 해당 기간 결측값 여부를 status로 표시
     # TODO Reproduction data 와 Prediction output에서 결측값을 빼지 않았다면 어떻게 처리할 것인지 정해야 함

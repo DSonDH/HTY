@@ -1,3 +1,4 @@
+import os
 import sys
 import shap
 
@@ -5,6 +6,8 @@ sys.path.append("/home/sdh/HTY")
 import torch
 import pandas as pd
 import joblib
+import numpy as np
+import time
 
 from pathlib import Path
 from torch.utils.data import DataLoader
@@ -28,9 +31,13 @@ def model_predict(input_data):
 # Define the three sites
 sites = ["Tongyeong"]  # "Incheon", "Janghang", "Tongyeong" #FIXME:
 exp_name = "log_predict_end2end_patchTST_aug0.5_PEsincos_weightedLoss2"
+# os.environ["CUDA_VISIBLE_DEVICES"] = '3'
+device = "cpu"  # torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
 
 # Analyze test results for each site
 for site in sites:
+    tic = time.time()
 
     _log_path = f"outputs/{exp_name}/{site}/allSite/range(1_24_1)/residual/patchtst_rgrs/multirun/"
 
@@ -49,9 +56,7 @@ for site in sites:
     hparams = {}
     hparams.update(cfg.default_params)
     hparams.update(cfg.fixed_params)
-    hparams.update(
-        {"device": torch.device("cuda" if torch.cuda.is_available() else "cpu")}
-    )
+    hparams.update({"device": device})
 
     # load model
     model = get_estimator(cfg, hparams)
@@ -90,64 +95,61 @@ for site in sites:
     # model.load_state_dict(torch.load('model_weights.pth'))
     # model.eval()
 
-    # Get one batch from the dataloader
-    sb_x, sb_y, accecory, idx = next(iter(dataloader_te))
-    sb_x = sb_x.to(hparams["device"])
-
-    FIXME: explainer 초기화할때 넣는 입력값이랑
-    SHAP값 뽑을 때 넣는 입력값이랑 뭐가 다른지 알아야함
-
-    딥러닝의 경우에 3차원, 4차원 ... 이렇게 입력값 들어가고 나오는데
-    이를 어떻게 쓴다는건지?
-    !!! 시간축에 따라서 일일히 잘라야하나 ... ???
-    explainer = shap.KernelExplainer(model, sb_x)
-
-    # test dataset:
-    X_new = input_tensor2
-
-    # Get SHAP values
-    shap_values = explainer.shap_values(X_new)
-
-    # Plot the SHAP values
-    shap.summary_plot(shap_values, X_new)
-
-    """
-    infer_tr, y_tr, accessories_te, indices_tr = get_evaluation_results_with_y(
-        cfg, model, _dataloader_tr, flag="test"
-    )
-
-    # get validationset results
-    infer_val, y_val, accessories_te, indices_val = get_evaluation_results_with_y(
-        cfg, model, dataloader_val, flag="test"
-    )
-
-    # 후처리
-    infer_tr, gt_tr = select_and_inverseTransform(cfg, infer_tr, y_tr, dataset_tr)
-    infer_val, gt_val = select_and_inverseTransform(cfg, infer_val, y_val, dataset_val)
-
-    # 입력자료 원본 복원
-    input_x_tr = dataset_tr.x[indices_tr]
-    for i in range(input_x_tr.shape[1]):
-        input_x_tr[:, i, :] = dataset_tr.scaler.inverse_transform(input_x_tr[:, i, :])
-
-    input_x_val = dataset_val.x[indices_val]
-    for i in range(input_x_val.shape[1]):
-        input_x_val[:, i, :] = dataset_val.scaler.inverse_transform(
-            input_x_val[:, i, :]
-        )
-
+    # Create a DeepExplainer object
     input_x_te = dataset_te.x[: len(df_obsInfer_testSet)]
+    input_x_te = torch.from_numpy(input_x_te).to(device).float()
 
-    # 인덱스 선택 및 dataframe화
-    time_indices_tr = dataset_tr.time_indices_final[indices_tr]
-    # df_X_tr = pd.DataFrame(input_x_tr.reshape(-1, input_x_tr.shape[-1]), index=time_indices_tr)
-    df_infer_tr = pd.DataFrame(infer_tr, index=time_indices_tr)
-    df_gt_tr = pd.DataFrame(gt_tr.reshape(-1, gt_tr.shape[-1]), index=time_indices_tr)
+    explainer = shap.DeepExplainer(model, input_x_te[:100])
 
-    time_indices_val = dataset_val.time_indices_final[indices_val]
-    # df_X_val = pd.DataFrame(input_x_val.reshape(-1, input_x_val.shape[-1]), index=time_indices_val)
-    df_infer_val = pd.DataFrame(infer_val, index=time_indices_val)
-    df_gt_val = pd.DataFrame(
-        gt_val.reshape(-1, gt_val.shape[-1]), index=time_indices_val
-    )
-    """
+    # FIXME: explainer에 100개 넣어두고 그 중에서 하나의 영향력을 보는게 무슨의미지!
+    # 아마도 None으로 넣고해도 무관할듯
+
+    # FIXME: model output이 flatten, dense를 적용한한 결과같음 그러니까 patch block들만 뽑은듯?
+    # 모델 끝까지 적용하도록 코드수정하기!!!
+
+    shap_values = explainer.shap_values(
+        input_x_te[100].unsqueeze(dim=0),
+        check_additivity=False,
+    )  # Num_input_x, lagging, num_feature, pred_hours
+
+    shap_values[0][..., 0]
+    shap_values[0][..., 1]
+    # FIXME: lagging시간별로 중요도가 있는데 이를 그냥 평균내는게 의미가 있는지?
+    shap_values.shape  # 1, 49, 21, 24
+
+    # get unique feature names
+    _feature_unique = list(set([name.split("-")[0] for name in dataset_te.columns]))
+    feature_unique = []
+    for item in _feature_unique:
+        if "typhoon" in item:
+            feature_unique.append("typhoon")
+            continue
+
+        if item[-1] == "1" or item[-1] == "2":
+            feature_unique.append(item[:-1])
+        else:
+            feature_unique.append(item)
+    feature_unique = list(set(feature_unique))
+
+    shap_df = pd.DataFrame(columns=[f"{i}h" for i in range(1, 25)])
+    for feat in feature_unique:
+        cols = [i for i, col in enumerate(dataset_te.columns) if feat in col]
+        impact_feat_avg = shap_values[..., cols, :].mean(axis=(1, 2))
+        shap_df.loc[feat, :] = np.abs(impact_feat_avg.squeeze())
+
+    # 시간별 모든특징 중요도 백분위화!!
+    for col in shap_df.columns:
+        shap_df[col] = shap_df[col] / shap_df[col].sum() * 100
+
+    # TODO: 근데 조위값은 그대로 넣고 residual 내에서만 백분위 나누어야할수도 있음
+    # FIXME: residual 안에 또 residual이 중요도로 가시화되면 좀 웃기지않니?
+
+    # Print the SHAP values
+    print(shap_df)
+    toc = time.time()
+    print(f"Time taken: {toc - tic:.2f} s")
+    # 22.19초 gpu 사용해서 100샘플을 init으로 주고 1개 샘플씩 봤음
+    # 238.09초 cpu 사용해서 100샘플을 init으로 주고 1개 샘플씩 봤음 (10배!!!)
+    # TODO:FIXME: 다른거 처리까지 넉넉잡아 10분잡으면.
+    # 모든 지점 까지 10분씩이니깐 130분걸림. 병렬화 혹은 최적화가 반드시 필요함!!
+    

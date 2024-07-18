@@ -347,6 +347,7 @@ def pipeline_turning_headOnly(
         # edited_params.lr는 안바뀜. 현재 학습도는 optimizer의 값만 바뀜.
 
         # selec feature of interest
+        # FIXME dataloader_te.dataset.df.shape[1] 를 써야할수도 있음
         y_val_dummy = torch.zeros((len(y_val), cfg.pred_len, cfg.fixed_params.enc_in))
         y_val_dummy[..., col_select_idx] = y_val
         y_val = dataloader_val.dataset.inverse_transform(y_val_dummy)[
@@ -360,6 +361,7 @@ def pipeline_turning_headOnly(
         else:
             infer_val_dummy = torch.zeros(
                 (len(y_val), cfg.pred_len, cfg.fixed_params.enc_in)
+                # FIXME dataloader_te.dataset.df.shape[1] 를 써야할수도 있음
             )
             infer_val_dummy[..., col_select_idx] = infer_val
             infer_val = dataloader_tr.dataset.inverse_transform(infer_val_dummy)[
@@ -726,13 +728,15 @@ def pipeline_DL_kfoldCV(
             infer_te = dataset_tr.inverse_transform(infer_te)[..., col_output_idx]
         else:
             infer_te_dummy = torch.zeros(
-                (len(y_te), cfg.pred_len, cfg.fixed_params.enc_in)
+                (len(y_te), cfg.pred_len, dataloader_te.dataset.df.shape[1])
             )
             infer_te_dummy[..., col_output_idx] = infer_te
             infer_te = dataset_tr.inverse_transform(infer_te_dummy)[..., col_output_idx]
 
         # selec feature of interest
-        y_te_dummy = torch.zeros((len(y_te), cfg.pred_len, cfg.fixed_params.enc_in))
+        y_te_dummy = torch.zeros(
+            (len(y_te), cfg.pred_len, dataloader_te.dataset.df.shape[1])
+        )
         y_te_dummy[..., col_output_idx] = y_te
         y_te = dataset_tr.inverse_transform(y_te_dummy)[..., col_output_idx]
 

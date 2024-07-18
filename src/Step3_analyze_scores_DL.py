@@ -13,6 +13,8 @@ from data.recorded_dates import get_target_times_dict
 sites = ["Incheon", "Janghang", "Tongyeong"]
 exp_name = "log_predict_end2end_patchTST_aug0.5_PEsincos_weightedLoss2"
 
+is_test_year_only = False
+
 # Analyze test results for each site
 for site in sites:
     _log_path = f"outputs/{exp_name}/{site}/allSite/range(1_24_1)/residual/patchtst_rgrs/multirun/"
@@ -25,8 +27,38 @@ for site in sites:
 
     log_path = files[0].parent
 
-    df_obsInfer = pd.read_csv(files[0], index_col="Unnamed: 0")
-    df_obsInfer.index = pd.to_datetime(df_obsInfer.index)
+    if is_test_year_only:
+        df_obsInfer = pd.read_csv(files[0], index_col="Unnamed: 0")
+        df_obsInfer.index = pd.to_datetime(df_obsInfer.index)
+    else:
+        # load tr, val, te meta as pkl
+        meta = joblib.load(f"./data/Step3/{exp_name}_Step3Meta_{site}.pkl")
+        df_infer_tr = meta["df_infer_tr"]
+        df_gt_tr = meta["df_gt_tr"]
+        df_infer_val = meta["df_infer_val"]
+        df_gt_val = meta["df_gt_val"]
+        df_infer_te = meta["df_infer_te"]
+        df_gt_te = meta["df_gt_te"]
+        
+        input_x_tr = meta["input_x_tr"]
+        input_x_val = meta["input_x_val"]
+        input_x_te = meta["input_x_te"]
+        dataset_tr = meta["dataset_tr"]
+        dataset_val = meta["dataset_val"]
+        dataset_te = meta["dataset_te"]
+
+
+        df_infer_tr.columns = df_infer_te.columns
+        df_infer_val.columns = df_infer_te.columns
+
+        df_gt_tr.columns = df_gt_te.columns
+        df_gt_val.columns = df_gt_te.columns
+
+        df_infer_whole = pd.concat([df_infer_tr, df_infer_val, df_infer_te])
+        df_gt_whole = pd.concat([df_gt_tr, df_gt_val, df_gt_te])
+        df_obsInfer = pd.concat([df_gt_whole, df_infer_whole], axis=1)
+
+
 
     # # Read YAML file
     # metrics_config = OmegaConf.load(f"{log_path}/best_metrics_allSite.yaml")

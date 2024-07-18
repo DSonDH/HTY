@@ -22,11 +22,15 @@ def select_and_inverseTransform(cfg, infer, gt, dataset):
 
     # inverse transform
     gt_dummy = torch.zeros((len(gt), cfg.pred_len, cfg.fixed_params.enc_in))
+    # FIXME dataloader_te.dataset.df.shape[1] 를 써야할수도 있음
+    # cfg.fixed_params.enc_in은 output이 input에 모두 포함된다고 가정하고 쓴거거든...
+
     gt_dummy[..., -1] = infer
     infer_rescaled = dataset.inverse_transform(gt_dummy)[..., -1]
 
     # selec feature of interest
     y_te_dummy = torch.zeros((len(gt), cfg.pred_len, cfg.fixed_params.enc_in))
+    # FIXME dataloader_te.dataset.df.shape[1] 를 써야할수도 있음
     y_te_dummy[..., -1] = gt
     gt_rescaled = dataset.inverse_transform(y_te_dummy)[..., -1]
 
