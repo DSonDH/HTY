@@ -37,7 +37,15 @@ def select_and_inverseTransform(cfg, infer, gt, dataset):
     return infer_rescaled, gt_rescaled
 
 
-def visualize(df_infer, df_gt, input_x_tr, exp_name, site, trValTe, target_dict):
+def visualize(
+    df_infer: pd.DataFrame,
+    df_gt: pd.DataFrame,
+    input_x_tr: np.ndarray,
+    exp_name: str,
+    site: str,
+    trValTe: str,
+    target_dict: dict,
+) -> None:
     for i, time in enumerate(df_infer.index):
         if time in target_dict["TYPHOON"]:
             suffix = "TYPHOON"
@@ -86,7 +94,11 @@ def visualize(df_infer, df_gt, input_x_tr, exp_name, site, trValTe, target_dict)
 if __name__ == "__main__":
 
     # Define the three sites
-    sites = ["Tongyeong"]  # "Incheon", "Janghang", "Tongyeong" #FIXME:
+    sites = [
+        "Incheon",
+        "Janghang",
+        "Tongyeong",
+    ]  # "Incheon", "Janghang", "Tongyeong" #FIXME:
     exp_name = "log_predict_end2end_patchTST_aug0.5_PEsincos_weightedLoss2"
 
     # Analyze test results for each site
@@ -137,6 +149,12 @@ if __name__ == "__main__":
 
             # get trainset results
             # random suffling 되선 안됨!
+            # trian / val에 설정되있을 수 있는 조작을 다시 풀어야함
+            dataset_tr.flag = "test"
+            dataset_val.flag = "test"
+            dataloader_tr.dataset.flag = "test"
+            dataloader_val.dataset.flag = "test"
+
             _dataloader_tr = DataLoader(
                 dataset_tr,
                 sampler=None,
@@ -150,6 +168,9 @@ if __name__ == "__main__":
 
             infer_tr, y_tr, accessories_te, indices_tr = get_evaluation_results_with_y(
                 cfg, model, _dataloader_tr, flag="test"
+            )
+            infer_val, y_val, accessories_te, indices_val = (
+                get_evaluation_results_with_y(cfg, model, dataloader_tr, flag="test")
             )
 
             # get validationset results

@@ -542,6 +542,7 @@ class GaussianNoise:
 
     def generate(self, X: Tensor, y: Optional[Tensor] = None) -> Tuple[Tensor, Tensor]:
         # probabilistic early exit
+        
         if np.random.rand() > self.p:
             return X, y
 

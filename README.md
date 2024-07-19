@@ -73,13 +73,11 @@ step 2. visualize results (deprecated)
   - 수치모델을 올포에서한것처럼 정규화 해줘야할까? 아니! 올포에서는 계절별로 나눠서도 하고, 어떤 수치모델자료는 아예 적용안함. 일반적인 방법이 아님...
 
 ## TODOs
-  - TODO:
+  - TODO: 주의할점 : dataset_tr으로 샘플 뽑아서 성능평가하거나 가시화할때는 augmentation이 적용될 수 있으므로, flag를 test로 바꿔야함!!
 
   - SHAP value추출 공부
 
   - solarRadiation 없애고 학습
-
-  - 가시화해보니 뭔가 이상함. 1시간 간격인데 값이 shift되는게 아니라 먼가 바뀌는데??  ppt 22page
 
   - 파주기가 feature importance가 높은데, 딥러닝에도 써보자. 인자별 예측이 작년에 잘 안되서 뺀건데, 올해는 그거 안하니깐 넣도 괜찮을듯!!
 
