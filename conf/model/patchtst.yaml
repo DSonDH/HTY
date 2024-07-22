@@ -42,14 +42,8 @@ fixed_params:
   # 4: value embedding
 
   # DLinear with --individual, use this hyperparameter as the number of channels
-  enc_in:
-    Incheon : 18
-    Tongyeong : 21
-    Janghang : 19
-  dec_in:
-    Incheon : 18
-    Tongyeong : 21
-    Janghang : 19
+  enc_in: 0  # it will be changed during runtime
+  dec_in: 0  # it will be changed during runtime
     
   # c_out: 1 # output size
   d_model: 512 # FIXME dimension of model, 512, default: 128 or 16

@@ -136,29 +136,34 @@ class Dataset_HTY_trValTe(Dataset):
 
         self.time_indices_final = X_obs_2d.index
 
-        if self.cfg.is_targetOfY:
+        targetTime_whole = []
+        if "Y" in self.cfg.target_to_XorY:
             _targetTimes = get_target_times(cfg)
-            targets = []
+            targets1 = []
             for item in _targetTimes:
                 _time = [
                     item - pd.Timedelta(hours=i)
                     for i in range(1, self.cfg.pred_len + 1)
                 ]
-                targets.extend(_time)
-            targets = sorted(list(set(targets)))
+                targets1.extend(_time)
+            targets1 = sorted(list(set(targets1)))
 
-            _bool = pd.DatetimeIndex(targets).isin(
+            _bool = pd.DatetimeIndex(targets1).isin(
                 self.time_indices_final
             )  # 학습데이터에 있는 시간인지
-            targets = [item for i, item in enumerate(targets) if _bool[i]]
+            targets1 = [item for i, item in enumerate(targets1) if _bool[i]]
+            targetTime_whole.extend(targets1)
 
-            self.is_targetTime = self.time_indices_final.isin(targets)
-        else:
+        if "X" in self.cfg.target_to_XorY:
             # y가 target인걸 못살리는 코드임
-            targetTimes = get_target_times(cfg)
+            targetTimes2 = get_target_times(cfg)
             testYear = int(cfg.cv_periods[cfg.cv_idx - 1][0].split("-")[0])
-            targetTimes = [item for item in targetTimes if item.year != testYear]
-            self.is_targetTime = self.time_indices_final.isin(targetTimes)
+            targetTimes2 = [item for item in targetTimes2 if item.year != testYear]
+            targetTime_whole.extend(targetTimes2)
+
+        targetTime_whole = list(set(targetTime_whole))
+        self.is_targetTime = self.time_indices_final.isin(targetTime_whole)
+        self.is_targetTime.sum()
 
         if self.flag == "train":
             # class_weight를 target이면, non-target / target 비율만큼 target에 주도록하기
@@ -309,10 +314,11 @@ class Dataset_HTY_trValTe(Dataset):
 
         assert len(x_lag) == len(y), "x_lag, y의 길이가 다름!"
 
-        # residual 입력자료에서 빼면 어떨지 궁금해서 넣어봄
+        # 입력자료에서 빼내기
         for col in self.cfg.do_not_use_features:
-            if col in x_lag.columns:
-                x_lag = x_lag.drop(columns=col, level=0)  # multi-index이므로 
+            for _col in x_lag.columns:
+                if col in _col[0]:
+                    x_lag = x_lag.drop(columns=_col[0], level=0)  # multi-index이므로
 
         self.x = x_lag
         self.y = y
@@ -542,7 +548,7 @@ class GaussianNoise:
 
     def generate(self, X: Tensor, y: Optional[Tensor] = None) -> Tuple[Tensor, Tensor]:
         # probabilistic early exit
-        
+
         if np.random.rand() > self.p:
             return X, y
 
@@ -994,9 +1000,9 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
 
     assert len(csv) > 0, "recorded csv has no informations !"
 
-    # wp는 안쓰니깐 미리 버림!
-    col_wp = csv.filter(like="wp").columns
-    csv = csv.drop(columns=col_wp)
+    # # wp는 안쓰니깐 미리 버림!
+    # col_wp = csv.filter(like="wp").columns
+    # csv = csv.drop(columns=col_wp)
 
     # wh값 m를 cm로 변환
     csv[csv.filter(like="wh").columns] *= 100
@@ -1381,41 +1387,6 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
     bool_unique = ~output.index.duplicated(keep="first")
     output = output[bool_unique]
     return output
-
-
-def get_x_from_AImodel_pred_output(cfg: OmegaConf) -> pd.DataFrame:
-    df_all_features = []
-    for feature in cfg.input_features:
-        target = (
-            f"./outputs/log_{cfg.reproduce.csv_as_input_exp_name}/{cfg.station}/"
-            + f"{cfg.infer_hour}/{feature}/{cfg.model_name}_{cfg.roc}"
-        )
-        csv_path = list((Path(target)).glob("**/obs_infer_allCV_best.csv"))[0]
-        csv = pd.read_csv(str(csv_path))
-        assert len(csv) > 0, "recorded csv has no informations !"
-
-        csv = csv.set_index(pd.to_datetime(csv.datetime))
-        csv = csv.drop(columns=["datetime"])
-
-        feature_pred = csv.filter(like=f"{feature}").filter(like="pred")
-        # feature_obs = feature_tmp.filter(like="obs")
-
-        if not is_df_column_sorted_in_timeOrder(cfg, feature_pred, is_future=True):
-            feature_pred = feature_pred.iloc[:, ::-1]
-
-        df_all_features.append(feature_pred)
-
-    for i, feat in enumerate(df_all_features):
-        # num_sites.append(len(get_timeIndexSiteBoundary(item.index)))
-        if i == 0:
-            merged_df = feat
-        else:
-            merged_df = get_intersect_df_of_timeIndexSiteBoundary(merged_df, feat)
-
-    assert merged_df is not None, "None of x information was available !"
-
-    # 시간순서는 합치는 도중에는 안바뀌니깐 추가 체크는 안함
-    return merged_df
 
 
 def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:

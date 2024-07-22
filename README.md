@@ -75,11 +75,21 @@ step 2. visualize results (deprecated)
 ## TODOs
   - TODO: 주의할점 : dataset_tr으로 샘플 뽑아서 성능평가하거나 가시화할때는 augmentation이 적용될 수 있으므로, flag를 test로 바꿔야함!!
 
-  - SHAP value추출 공부
+  
+  - FIXME: target of X and Y 해서 주요시기를 예측해야될 때, 예측시기가 입력값으로나와서 신호가 안정되는것도 학습할 수 있게 해보면 성능이 어떻게 될려나?
 
   - solarRadiation 없애고 학습
 
   - 파주기가 feature importance가 높은데, 딥러닝에도 써보자. 인자별 예측이 작년에 잘 안되서 뺀건데, 올해는 그거 안하니깐 넣도 괜찮을듯!!
+
+
+ 
+  - FIXME: target augmentation을 피크를 약간만 낮게, 높은것 위주로 뽑게하고싶음
+
+
+
+
+  - SHAP value추출 공부
 
   - Transformer모델이 bias위주로 줄이는 녀석이라면, variance에 민감한 conv1d path를 추가하면 ... ? 대신 이 path는 전체 loss를 받는게 아니라, global trend를 뺀 loss만 받는거지 진짜 분산만 학습하게 ...
 

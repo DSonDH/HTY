@@ -437,6 +437,12 @@ def pipeline_DL_kfoldCV(
             f"{cfg.log_path}/data_providers_cv{cv_idx}.h5",
         )
 
+        # input feature 있고 없고에 따라서 달라지므로 여기서 확인하기로 함
+        cfg.enc_in = dataset_tr.x.shape[-1]
+        cfg.dec_in = dataset_tr.x.shape[-1]
+        hparams["enc_in"] = cfg.enc_in
+        hparams["dec_in"] = cfg.dec_in
+
         obs_infer_allCV.index = dataloader_te.dataset.time_indices_final[
             : len(dataloader_te) * cfg.batch_size
         ]
