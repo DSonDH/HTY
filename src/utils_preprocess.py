@@ -1000,10 +1000,6 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
 
     assert len(csv) > 0, "recorded csv has no informations !"
 
-    # # wp는 안쓰니깐 미리 버림!
-    # col_wp = csv.filter(like="wp").columns
-    # csv = csv.drop(columns=col_wp)
-
     # wh값 m를 cm로 변환
     csv[csv.filter(like="wh").columns] *= 100
 

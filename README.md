@@ -71,25 +71,19 @@ step 2. visualize results (deprecated)
   - 조위잔차가 예측에 굉장히 중요한 인자임. 수치모델을 입력값으로 한다고해도 이거는 꼭 들어가야함. 없으면 성능 절반으로 떨어짐 ㅠㅠ (글로벌 추세도 절반정도로 맞힘. 튀는 분산은 엄두도 못냄)
 
   - 수치모델을 올포에서한것처럼 정규화 해줘야할까? 아니! 올포에서는 계절별로 나눠서도 하고, 어떤 수치모델자료는 아예 적용안함. 일반적인 방법이 아님...
+  - target in X, Y 둘다 하니깐 성능이 더 좋아짐. 주요 시기가 예측대상일 때, 학습대상일 때 모두 다 반영되야지 유효한듯
+  - solarRadiation을 빼니깐 성능이 약간 개선됨. 쓸모없는 특징은 가능한 빼는게 좋긴함.
+  - 파주기(wave period, WP)를 추가했더니 성능개선에는 거의 차이가 없었음. 넣어도 효과가 없으니 안넣는게 맞을듯.
+
 
 ## TODOs
   - TODO: 주의할점 : dataset_tr으로 샘플 뽑아서 성능평가하거나 가시화할때는 augmentation이 적용될 수 있으므로, flag를 test로 바꿔야함!!
 
-  
-  - FIXME: target of X and Y 해서 주요시기를 예측해야될 때, 예측시기가 입력값으로나와서 신호가 안정되는것도 학습할 수 있게 해보면 성능이 어떻게 될려나?
+  - TODO: 다른 모델 후보 : Deformtime, Tide
 
-  - solarRadiation 없애고 학습
+  - target augmentation을 피크를 약간만 낮게, 높은것 위주로 뽑게하고싶음
 
-  - 파주기가 feature importance가 높은데, 딥러닝에도 써보자. 인자별 예측이 작년에 잘 안되서 뺀건데, 올해는 그거 안하니깐 넣도 괜찮을듯!!
-
-
- 
-  - FIXME: target augmentation을 피크를 약간만 낮게, 높은것 위주로 뽑게하고싶음
-
-
-
-
-  - SHAP value추출 공부
+  - SHAP value추출 해석 및 속도 최적화 고민해야함. 딥러닝으로 하나 뽑는데 gpu 사용해서 100샘플을 init으로 주고 1개 샘플씩 보면 22.19초, cpu 사용해서 100샘플을 init으로 주고 1개 샘플씩 보면 238.09초: 다른거 처리까지 넉넉잡아 10분잡으면. 모든 지점 까지 10분씩이니깐 130분걸림. 병렬화 혹은 최적화가 반드시 필요함!!
 
   - Transformer모델이 bias위주로 줄이는 녀석이라면, variance에 민감한 conv1d path를 추가하면 ... ? 대신 이 path는 전체 loss를 받는게 아니라, global trend를 뺀 loss만 받는거지 진짜 분산만 학습하게 ...
 
@@ -105,10 +99,8 @@ step 2. visualize results (deprecated)
 
   - FIXME: TWH관련 (residual관련)해서는 수동qc를 꼭 해야할거같다. qc하고나서 가시화도 필수!!!
 
-  - channel independence는 왜 안먹히는지 잘 모르겠네
+  - channel independence는 왜 안먹히는지 잘 모르겠네. 근데 다른 특징들간의 시공간적 관계를 모델이 보는거라면 independence 안쓰는게 나음
   - seasonality decomposition도 왜 안먹히는지 잘 모르겠네
-
-  - TODO: 다른 모델 후보 : Persistence 
 
 
   - 작년 qc로직: 태풍이나 주요 시기도 날리는게 아닐까 싶은데 .. 

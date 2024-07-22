@@ -1,0 +1,40 @@
+model_name: deformtime
+# hyper-parameters for multirun
+tuning_params: {
+  # FIXME:
+  lr: {
+    suggest_float: {low: 0.0001, high: 0.0009}
+    # suggest_float: {low: 0.00001, high: 0.001}
+  },
+}
+
+# hyper-parameters for singlerun
+default_params:
+  lr: 0.0005 # optimizer learning rate
+
+fixed_params:
+  # DLinear with --individual, use this hyperparameter as the number of channels
+  enc_in: 0  # it will be changed during runtime
+  dec_in: 0  # it will be changed during runtime
+  
+  stride: 4 # stride 4 FIXME 
+  patch_len: 24 # patch length, default: 24
+
+  # c_out: 1 # output size
+  d_model: 196 # FIXME dimension of model, default: 32
+
+  n_heads: 4 # FIXME num of heads, default: 4
+  e_layers: 2 # num of encoder layers, default: 2
+  d_layers: 2 # num of decoder layers, default: 2
+  layer_dropout: 0. #  default: 0.
+  dropout: 0.0 # default: 0.0
+
+  d_ff: 2048 # dimension of fcn, default=2048
+  n_reshape: 12  # number of reshaping, default: 12
+  kernel: 9  # kernel size, default: 9
+
+  moving_avg: 25 # window size of moving average, default=25
+  factor: 1 # attn factor, default=1
+  embed: timeF # default=timeF 'time features encoding, options:[timeF, fixed, learned]'
+  activation: gelu # activation, default='gelu'
+  output_attention: store_true # whether to output attention in ecoder

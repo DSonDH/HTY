@@ -201,6 +201,8 @@ class Head(nn.Module):
         head_dropout=0,
         abstract_nvars: str = None,
     ):
+        """ output feature 갯수는 c_out으로 제어 안하고 무조건 1로 고정해둠 ..."""
+
         super().__init__()
 
         self.individual = individual

@@ -1,20 +1,19 @@
-exp_name: predict_end2end_patchTST_aug0.5_Pesincos_weightedLoss2_targetOfXY
+exp_name: predict_end2end_deformtime_aug0.5_Pesincos_weightedLoss2_targetOfXY
 
 # GPU
 use_gpu: true # use gpu
-gpu_index: 1 # FIXME:
+gpu_index: 3 # FIXME:
 use_multi_gpu: false # use multiple gpus
 # devices: 0 # device ids of multile gpus
 random_seed: 2024
 
 # frequently changing parameters
-do_not_use_features: []  # FIXME: wp, solar, rain, residual
-
+do_not_use_features: [wp, solar]  # FIXME: wp, solar, rain, residual
 target_to_XorY: XY  # X, Y, XY, null FIXME:
 on_debug: false  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
 stations: [Incheon, Janghang, Tongyeong, ]  # FIXME:
 infer_hours: [range(1_48_1)] # FIXME: 0 / range(1_24_1)
-models: [patchtst] # FIXME [lgb, patchtst, lstm]
+models: [deformtime] # FIXME: [lgb, patchtst, lstm, deformtime]
 test_with_GT: true
 n_trials: 3  # n_trials == 1 : single_trial
 # 튜닝 횟수 50번 해봤자 소숫점 셋째자리 차이정도밖에 없음
@@ -95,9 +94,9 @@ regression_earlystop_score: 200  # FIXME 임의로 정한 값임
 earlyStopVerbose: false
 use_amp: true # automatic mixed precision training.
 lrAdjOpt: 1 # learning rate adjust two option (1st: ratio, 2nd: designated value)
-loss_fn: mse_weighted # FIXME: mse, cross_entropy, mse_custom, mse_weighted
-mse_weight: 1.5  # FIXME: mse니까 제곱배로 적용됨
-mse_weight_criteria: 40  #TODO: 실제 몇 cm이상 차이나면 가중치 줄건지?
+loss_fn: mse_weighted # FIXME mse, cross_entropy, mse_custom, mse_weighted
+mse_weight: 1.5  # FIXME mse니까 제곱배로 적용됨
+mse_weight_criteria: 40  #TODO 실제 몇 cm이상 차이나면 가중치 줄건지?
 # 코드 내에서 scaler적용해서 사용함
 
 optimizer: Adam # Adam, AdamW, SGD(비추)
@@ -113,7 +112,7 @@ input_features: [ap, ws, wh , rain, riverHeight, residual]
 input_feature_kor: [기압, 풍속, 파고, 강수량, 일사량, 강수위, residual]
 model_ai_type:
   ML: [cb, lgb, rf, xgb]
-  DL: [lstm, patchtst, transformer, lightts, dlinear]
+  DL: [lstm, patchtst, transformer, lightts, dlinear, deformtime]
 
 metrics: 
   clsf: [ACC, PAG_macro, POD_macro, F1_macro]

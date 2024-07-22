@@ -15,8 +15,9 @@ from model import (
     lstm,
     multimodal_fusion,
     ImageNetwork_using_torch_vision_backbone,
-    Xception,
+    # Xception,
     patchTST,
+    DeformTime
 )
 from utils import DotDict
 from copy import deepcopy
@@ -131,6 +132,12 @@ def get_estimator(cfg: OmegaConf, _model_params: dict = None) -> object:
             model_params.update({"mask_ratio": cfg.mask_ratio})
             # x에서 얼마만큼 masking해서 y를 만들지 비율
         return patchTST.Model(DotDict(model_params))
+
+    elif cfg.model_name == "deformtime":
+        assert cfg.is_regressor, "This model is only for regression task!"
+        model_params.update({"pred_len": cfg.pred_len})
+        model_params.update({"seq_len": cfg.seq_len})
+        return DeformTime.Model(DotDict(model_params))
 
     else:
         assert 0, "Error in model.load_model.py: no such model name !"
