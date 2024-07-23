@@ -53,7 +53,21 @@ class Dataset_HTY_pred(Dataset):
 
 
 class Dataset_HTY_trValTe(Dataset):
-    """Dataset object class optimized for HTY project deep learning task!"""
+    """Dataset object class optimized for HTY project deep learning task!
+    Args:
+        cfg (OmegaConf): config file
+        df (pd.DataFrame): input dataframe
+        trValTe_idx (list): train, val, test index
+        flag (str): train, val, test flag
+        scaler_from_tr (object): scaler object from training set
+
+    Procedure:
+        1. split data into tr, val, te
+        2. apply scaler
+        3. apply lagging and future data
+        4. remove nan
+        5. make 3d data
+    """
 
     def __init__(
         self,
@@ -63,7 +77,6 @@ class Dataset_HTY_trValTe(Dataset):
         flag: str = None,
         scaler_from_tr: object = None,
     ):
-        # split data into tr, val, te
         assert df.ndim == 2, "X_tr_obs dimension is retricted only 2d! not 3d!"
         assert flag is not None, "flag should be set!"
 
@@ -79,9 +92,7 @@ class Dataset_HTY_trValTe(Dataset):
         self.df = df.drop(columns=["TWH", "predTide"])
         self.__check_outlier_by_residual()
 
-        self.columns = list(self.df.columns)
         self.cols_3d = None
-        self.time_indices = df.index
 
         self.transforms = None
         # scaler아니고 augmentation용 transformation
@@ -177,6 +188,7 @@ class Dataset_HTY_trValTe(Dataset):
             # which is using self.diff_base
             self.__make_diff_residual()
 
+        # 마무리: dataset에 쓸만한 property들 저장
         if isinstance(self.x, pd.DataFrame):
             self.cols_3d = cols_3d
             self.x = X_obs_3d.astype(np.float32)
@@ -287,8 +299,8 @@ class Dataset_HTY_trValTe(Dataset):
         """apply scaler to the df of matching flag"""
         self.df = pd.DataFrame(
             self.scaler.transform(self.df),
-            columns=self.columns,
-            index=self.time_indices,
+            columns=self.df.columns,
+            index=self.df.index,
         )
 
     def __set_lag_future_data(self):
@@ -304,7 +316,10 @@ class Dataset_HTY_trValTe(Dataset):
         TWH_future.loc[nan_mask] = np.nan
 
         TWH_future.drop(columns="TWH_future00", inplace=True)
-        y = x_future.filter(like="residual")
+        # TODO 일단은 단일 예측변수만 지원하는 코딩을 했는데, 일반화 되야하면 어떡하지?
+        # 그냥 단순히 many-to-many로 입력자료 그대로 예측하는 경우가 대부분일것 같음
+        # 그렇다면 단순히 timeIndex만 잘 조정하면 됨
+        y = x_future.filter(like=self.cfg.infer_features[0])
 
         if self.cfg.is_timeseries_forecast and not is_df_column_sorted_in_timeOrder(
             self.cfg, y, is_future=True

@@ -278,15 +278,11 @@ class DeformAtten1D(nn.Module):
                 self.n_groups,
                 x_sampled.shape[1],
                 x_sampled.shape[2],
-            )
-            x_sampled = x_sampled.reshape(x_sampled.shape[0], -1, x_sampled.shape[2])
+            )  # 96, 4, 8, 49
+            x_sampled = x_sampled.reshape(x_sampled.shape[0], -1, x_sampled.shape[3])
             # x_sampled = rearrange(x_sampled, "(b g) d n -> b (g d) n", g=self.n_groups)
 
         q = q.reshape(B * self.n_heads, self.n_head_channels, L)
-
-        # FIXME: RuntimeError: Given groups=1, weight of size [32, 32, 1],
-        # expected input[96, 196, 8] to have 32 channels, but got 196 channels instead
-        # TODO: 그냥 d_model 파라미터 바꾸면 되나 ... ?
         k = self.proj_k(x_sampled).reshape(B * self.n_heads, self.n_head_channels, L)
 
         if self.rpb:
@@ -435,15 +431,19 @@ class DeformAtten2D(nn.Module):
             )[:, :, :H, :W]
 
         if not self.no_off:
-            dfsgl;jkj;sdfgjgsd
-            sdfg
-            sdgf
-            sdfg
-            sd
-            
-            x_sampled = rearrange(
-                x_sampled, "(b g) c h w -> b (g c) h w", g=self.n_groups
+            # x_sampled = rearrange(
+            #     x_sampled, "(b g) c h w -> b (g c) h w", g=self.n_groups
+            # )
+            x_sampled = x_sampled.reshape(
+                x_sampled.shape[0] // self.n_groups,
+                -1,
+                x_sampled.shape[1],
+                x_sampled.shape[2],
+                x_sampled.shape[3],
             )
+            x_sampled = x_sampled.permute(0, 2, 1, 3, 4)
+            x_sampled = x_sampled.reshape(x_sampled.shape[0], -1, *x_sampled.shape[3:])
+
         q = q.reshape(B * self.n_heads, H, W)
         k = self.proj_k(x_sampled).reshape(B * self.n_heads, H, W)
         if self.rpb:
@@ -567,7 +567,7 @@ class CrossDeformAttn(nn.Module):
             x_padded.shape[0], x_padded.shape[1] // n_day, n_day, x_padded.shape[2]
         )
         x_1d = x_1d.permute(0, 2, 1, 3)
-        x_1d = x_1d.view(-1, x_1d.shape[2], x_1d.shape[3])
+        x_1d = x_1d.reshape(-1, x_1d.shape[2], x_1d.shape[3])
 
         # attn on 1D
         for d, attn_layer in enumerate(self.attn_layers1d):
@@ -583,7 +583,7 @@ class CrossDeformAttn(nn.Module):
         # )[:, :L, :]
         x_1d = x_1d.view(x_1d.shape[0] // n_day, n_day, x_1d.shape[1], x_1d.shape[2])
         x_1d = x_1d.permute(0, 2, 1, 3)
-        x_1d = x_1d.view(x_1d.shape[0], -1, x_1d.shape[-1])[:, :L, :]
+        x_1d = x_1d.reshape(x_1d.shape[0], -1, x_1d.shape[-1])[:, :L, :]
 
         # Patch attn on 2D
         x_unfold = x.unfold(dimension=-2, size=self.patch_len, step=self.stride)
@@ -606,7 +606,10 @@ class CrossDeformAttn(nn.Module):
         # x_2d = rearrange(x_2d, "b h w c -> b c h w")
         x_2d = x_2d.permute(0, 3, 1, 2)
 
-        x_2d = rearrange(x_2d, "(b n) 1 l c -> b (n l) c", b=B)
+        # x_2d = rearrange(x_2d, "(b n) 1 l c -> b (n l) c", b=B)
+        x_2d = x_2d.view(B, x_2d.shape[0] // B, *x_2d.shape[1:])
+        x_2d = x_2d.reshape(B, -1, x_2d.shape[-1])
+
         x_2d = self.write_out(x_2d.permute(0, 2, 1)).permute(0, 2, 1)
 
         x = torch.concat([x_1d, x_2d], dim=-1)

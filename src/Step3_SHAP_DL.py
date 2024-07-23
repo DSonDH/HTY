@@ -118,7 +118,7 @@ for site in sites:
     shap_values.shape  # 1, 49, 21, 24
 
     # get unique feature names
-    _feature_unique = list(set([name.split("-")[0] for name in dataset_te.columns]))
+    _feature_unique = list(set([name.split("-")[0] for name in dataset_te.df.columns]))
     feature_unique = []
     for item in _feature_unique:
         if "typhoon" in item:
@@ -133,7 +133,7 @@ for site in sites:
 
     shap_df = pd.DataFrame(columns=[f"{i}h" for i in range(1, 25)])
     for feat in feature_unique:
-        cols = [i for i, col in enumerate(dataset_te.columns) if feat in col]
+        cols = [i for i, col in enumerate(dataset_te.df.columns) if feat in col]
         impact_feat_avg = shap_values[..., cols, :].mean(axis=(1, 2))
         shap_df.loc[feat, :] = np.abs(impact_feat_avg.squeeze())
 

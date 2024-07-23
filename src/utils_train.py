@@ -527,17 +527,10 @@ def pipeline_DL_kfoldCV(
         # 새로운 가정: 그걸 깨면 scaler는 input feature, output feature 모두 가지곤 있어야함
         # col_input_idx, col_output_idx로 나눔
         col_input_idx = get_index_of_matching_substring(
-            cfg.input_features, dataset_tr.df.columns
+            keywords=dataset_tr.cols_3d, pool=dataset_tr.cols_3d
         )
-        # remove features not to use
-        if len(cfg.do_not_use_features) > 0:
-            col_input_idx = [
-                i
-                for i in col_input_idx
-                if dataset_tr.df.columns[i] not in cfg.do_not_use_features
-            ]
         col_output_idx = get_index_of_matching_substring(
-            cfg.infer_features, dataset_tr.df.columns
+            keywords=cfg.infer_features, pool=dataset_tr.cols_3d
         )
 
         assert len(col_output_idx) < 2, "many to many 실질적 구현은 아직 안됨"

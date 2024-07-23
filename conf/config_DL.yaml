@@ -2,7 +2,7 @@ exp_name: predict_end2end_deformtime_aug0.5_Pesincos_weightedLoss2_targetOfXY
 
 # GPU
 use_gpu: true # use gpu
-gpu_index: 3 # FIXME:
+gpu_index: 1 # FIXME:
 use_multi_gpu: false # use multiple gpus
 # devices: 0 # device ids of multile gpus
 random_seed: 2024
