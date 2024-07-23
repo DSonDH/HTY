@@ -93,13 +93,11 @@ def visualize(
 
 if __name__ == "__main__":
 
-    # Define the three sites
-    sites = [
-        "Incheon",
-        "Janghang",
-        "Tongyeong",
-    ]  # "Incheon", "Janghang", "Tongyeong" #FIXME:
-    exp_name = "log_predict_end2end_patchTST_aug0.5_PEsincos_weightedLoss2"
+    # "Incheon", "Janghang", "Tongyeong" #FIXME:
+    sites = ["Incheon", "Janghang", "Tongyeong"]
+
+    # FIXME: experiment log name
+    exp_name = "log_predict_end2end_patchTST_aug0.5_Pesincos_weightedLoss2_targetOfXY_48h"
 
     # Analyze test results for each site
     for site in sites:

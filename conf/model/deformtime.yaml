@@ -17,14 +17,14 @@ fixed_params:
   enc_in: 0  # it will be changed during runtime
   dec_in: 0  # it will be changed during runtime
   
-  stride: 4 # stride 4 FIXME 
-  patch_len: 24 # patch length, default: 24
+  stride: 2 # FIXME: stride 4 
+  patch_len: 4 # FIXME: patch length, default: 24
 
   # c_out: 1 # output size
-  d_model: 32 # dimension of model, default: 32
+  d_model: 512 # FIXME: dimension of model, default: 32
 
-  n_heads: 4 # FIXME num of heads, default: 4
-  e_layers: 2 # num of encoder layers, default: 2
+  n_heads: 16 # FIXME: num of heads, default: 4
+  e_layers: 3 # FIXME: num of encoder layers, default: 2
   d_layers: 2 # num of decoder layers, default: 2
   layer_dropout: 0. #  default: 0.
   dropout: 0.0 # default: 0.0
@@ -33,7 +33,7 @@ fixed_params:
   n_reshape: 12  # number of reshaping, default: 12
   kernel: 9  # kernel size, default: 9
 
-  moving_avg: 25 # window size of moving average, default=25
+  # moving_avg: 25 # window size of moving average, default=25, 이거 안쓰는 것 같아서 일단 주석처리함
   factor: 1 # attn factor, default=1
   embed: timeF # default=timeF 'time features encoding, options:[timeF, fixed, learned]'
   activation: gelu # activation, default='gelu'

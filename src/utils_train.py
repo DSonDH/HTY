@@ -176,8 +176,8 @@ def pipeline_self_supervised_learning(
         custom_learning_rate(optimizer, epoch + 1, cfg.lrAdjOpt, hparams)
 
         metrics_val = calculate_metrics_regression(
-            y_val.detach().cpu().numpy(),
-            infer_val.detach().cpu().numpy(),
+            gt=y_val.detach().cpu().numpy(),
+            infer=infer_val.detach().cpu().numpy(),
             is_selfsupervised=True,
         )
 
@@ -368,7 +368,7 @@ def pipeline_turning_headOnly(
                 ..., col_select_idx
             ]
 
-        metrics_val = calculate_metrics_regression(y_val, infer_val)
+        metrics_val = calculate_metrics_regression(gt=y_val, infer=infer_val)
 
         # record loss, metrics of validation. (train metrics는 연산량 감소를 위해 생략함)
         record["loss_tr"] += [train_loss]
@@ -455,6 +455,20 @@ def pipeline_DL_kfoldCV(
         class_weights = dataset_tr.get_class_weight()
 
         # load model
+
+
+
+
+        deformtime 모델 파라미터가 필요한게 모두 들어갔는지
+        논문에서 제안하는 비법들이 적용되고 있는지
+        under-estimate되고있는 것 같은데 어떤 하이퍼파라미터를 건드리는게 좋을지
+        논문 읽으면서 고민고민해보기
+
+
+
+
+
+
         model = get_estimator(cfg, hparams)
         model = model.cuda()
 
@@ -688,7 +702,7 @@ def pipeline_DL_kfoldCV(
                     ..., col_output_idx
                 ]
 
-            metrics_val = calculate_metrics_regression(y_val, infer_val)
+            metrics_val = calculate_metrics_regression(gt=y_val, infer=infer_val)
 
             # record loss, metrics of validation. (train metrics는 연산량 감소를 위해 생략함)
             record["loss_tr"] += [train_loss]
@@ -740,8 +754,7 @@ def pipeline_DL_kfoldCV(
         y_te = dataset_tr.inverse_transform(y_te_dummy)[..., col_output_idx]
 
         # TODO: target 시기별로 성능 계산하기?
-
-        metrics_test = calculate_metrics_regression(y_te, infer_te)
+        metrics_test = calculate_metrics_regression(gt=y_te, infer=infer_te, calc_for_each24h=True)
         y_te = pd.DataFrame(
             y_te,
             columns=[f"{cfg.infer_feature}_future{i}" for i in cfg.infer_hour_decoded],
