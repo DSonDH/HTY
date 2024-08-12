@@ -73,19 +73,22 @@ class Dataset_HTY_trValTe(Dataset):
         self,
         cfg: OmegaConf,
         df: pd.DataFrame,
-        trValTe_idx: list,
+        idx_TrValTe: list,
         flag: str = None,
         scaler_from_tr: object = None,
     ):
+        """
+        idx_TrValTe: index indicating one of train or val or test set
+        """
         assert df.ndim == 2, "X_tr_obs dimension is retricted only 2d! not 3d!"
         assert flag is not None, "flag should be set!"
 
         self.cfg = cfg
-        self.trValTe_idx = trValTe_idx
+        self.trValTe_idx = idx_TrValTe
         self.flag = flag
 
         # 순서주의!
-        df = df.iloc[trValTe_idx]
+        df = df.iloc[idx_TrValTe]
         self.df_TWH_predTide = df.loc[:, ["TWH", "predTide"]]
 
         df["residual"] = df["TWH"] - df["predTide"]
@@ -137,7 +140,8 @@ class Dataset_HTY_trValTe(Dataset):
 
         self.__remove_nan()
 
-        # 미리 3d reshape하는게 성능상 좋음
+        # ================ 미리 3d reshape하는게 성능상 좋음 ================
+        # nan은 이미 제거했으므로 바로 진행
         X_obs_2d = self.x
         xarray = X_obs_2d.stack(dropna=False).to_xarray().to_array()
         X_obs_3d = np.transpose(xarray.values, [1, 2, 0])
@@ -473,7 +477,7 @@ class Dataset_HTY_trValTe(Dataset):
 def data_provider(
     cfg: OmegaConf,
     data_df: pd.DataFrame,
-    trValTe_idx: list,
+    idx_TrValTe: list,
     flag: str = None,
     scaler_from_tr: object = None,
 ):
@@ -482,7 +486,7 @@ def data_provider(
     assert flag is not None, "flag should be set! [train, val, test, pred]"
 
     if flag == "train":
-        data_set = Dataset_HTY_trValTe(cfg, data_df, trValTe_idx, flag)
+        data_set = Dataset_HTY_trValTe(cfg, data_df, idx_TrValTe, flag)
         weight_for_sampler = data_set.get_class_weight()
         sampler = WeightedRandomSampler(
             weight_for_sampler, len(weight_for_sampler), replacement=True
@@ -501,7 +505,7 @@ def data_provider(
 
     elif flag == "val":
         data_set = Dataset_HTY_trValTe(
-            cfg, data_df, trValTe_idx, flag, scaler_from_tr=scaler_from_tr
+            cfg, data_df, idx_TrValTe, flag, scaler_from_tr=scaler_from_tr
         )
         data_loader = DataLoader(
             data_set,
@@ -516,14 +520,14 @@ def data_provider(
 
     elif flag == "test":
         data_set = Dataset_HTY_trValTe(
-            cfg, data_df, trValTe_idx, flag, scaler_from_tr=scaler_from_tr
+            cfg, data_df, idx_TrValTe, flag, scaler_from_tr=scaler_from_tr
         )
         data_loader = DataLoader(
             data_set,
             sampler=None,
-            batch_size=cfg.batch_size,
+            batch_size=1,
             shuffle=False,
-            drop_last=True,
+            drop_last=False,
             persistent_workers=True,
             pin_memory=True,
             num_workers=cfg.num_workers,

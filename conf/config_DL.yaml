@@ -1,17 +1,17 @@
-# exp_name: predict_end2end_deformtime_aug0.5_weightedLoss2_targetOfXY_dmodel512_pl4st2_heads16_elayer3
-exp_name: predict_end2end_deformtime_removeit
+exp_name: predict_end2end_deformtime_debug
+# exp_name: predict_end2end_deformtime_removeit
 
 # GPU
 use_gpu: true # use gpu
-gpu_index: 0 # FIXME:
+gpu_index: 1 # FIXME:
 use_multi_gpu: false # use multiple gpus
 # devices: 0 # device ids of multile gpus
 random_seed: 2024
 
 # frequently changing parameters
+on_debug: true  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
 do_not_use_features: [wp, solar]  # FIXME: wp, solar, rain, residual
 target_to_XorY: XY  # X, Y, XY, null FIXME:
-on_debug: true  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
 stations: [Incheon, Janghang, Tongyeong, ]  # FIXME:
 infer_hours: [range(1_48_1)] # FIXME: 0 / range(1_24_1)
 models: [deformtime] # FIXME: [lgb, patchtst, lstm, deformtime]

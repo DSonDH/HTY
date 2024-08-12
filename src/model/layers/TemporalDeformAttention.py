@@ -575,7 +575,8 @@ class CrossDeformAttn(nn.Module):
             x_1d = attn_layer(x_1d)
             x_1d = self.drop_path1d[d](x_1d) + x0
             x0 = x_1d
-            x_1d = self.mlps1d[d](self.layer_norm(x_1d))
+            x_1d = self.layer_norm(x_1d)
+            x_1d = self.mlps1d[d](x_1d)
             x_1d = self.drop_path1d[d](x_1d) + x0
 
         # x_1d = rearrange(
@@ -599,9 +600,8 @@ class CrossDeformAttn(nn.Module):
             x_2d = attn_layer(x_2d)
             x_2d = self.drop_path2d[d](x_2d) + x0
             x0 = x_2d
-            x_2d = self.mlps2d[d](self.layer_norm(x_2d.permute(0, 1, 3, 2))).permute(
-                0, 1, 3, 2
-            )
+            x_2d = self.layer_norm(x_2d.permute(0, 1, 3, 2))
+            x_2d = self.mlps2d[d](x_2d).permute(0, 1, 3, 2)
             x_2d = self.drop_path2d[d](x_2d) + x0
         # x_2d = rearrange(x_2d, "b h w c -> b c h w")
         x_2d = x_2d.permute(0, 3, 1, 2)

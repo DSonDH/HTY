@@ -79,10 +79,18 @@ step 2. visualize results (deprecated)
 
   - 48시간 예측도 24시간 예측까지는 24시간 모델과 유사하게 예측함을 경험적으로 보임 따라서 앞으로 쭉 48시간 모델을 돌리고자 함
   
-
-
 ## TODOs
   - TODO: 주의할점 : dataset_tr으로 샘플 뽑아서 성능평가하거나 가시화할때는 augmentation이 적용될 수 있으므로, flag를 test로 바꿔야함!!
+
+  - patchtst, deformtime 같은거 실험해보고, 원본값이랑 시계열 그림이랑 같은지 확인, 주요 가중치 적용이 다시 잘 되는지 확인해보기
+
+  
+  - TODO: 주요기간 별 fine tuning으로 주요 시기 별 특화된 모델 만들어보기? 
+
+
+  
+
+  - FIXME: forward랑 forecast의 차이가 뭘까?
 
   - target augmentation을 피크를 약간만 낮게, 높은것 위주로 뽑게하고싶음
 

@@ -68,6 +68,7 @@ def draw_timeseries_plots(cfg: OmegaConf, obs_pred_allCV: pd.DataFrame):
     save_path = f"./results/{cfg.exp_name}"
     if not os.path.exists(save_path):
         os.makedirs(save_path)
+
     for period in TYPHOON:
         date_range = pd.date_range(start=period[0], end=period[1], freq="H")
         draw_one_type(date_range, "typhoon", save_path)
@@ -1802,10 +1803,10 @@ def draw_time_series_data_and_save(
     label_other_name3: str = None,
     figsize: tuple = (10, 3),
     draw_legend: bool = True,
-    legend_bbox_to_anchor: tuple = (0.5, 1.04),
-    legend_ncols: int = 1,
+    legend_bbox_to_anchor: tuple = (0.5, 0.9),  # 가로 세로
+    legend_ncols: int = 2,
     legend_mode: str = None,
-    legend_loc: str = "center left",
+    legend_loc: str = "center",
     legend_fontsize: int = 15,
     x_ticks: list = None,
     xticklabels: list = None,
@@ -1897,6 +1898,7 @@ def draw_time_series_data_and_save(
         axs.set_xticks(x_ticks)
     if xticklabels is not None:
         axs.set_xticklabels(xticklabels)  # fontsize=12
+    
     if draw_legend:
         axs.legend(
             bbox_to_anchor=legend_bbox_to_anchor,

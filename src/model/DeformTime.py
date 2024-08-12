@@ -36,7 +36,7 @@ class Model(nn.Module):
                 self.f_dim, self.d_model, freq="d"
             )
         else:
-            self.s_group = 4
+            self.s_group = 4  # FIXME: 하드코딩했네? 
             assert self.d_model % self.s_group == 0
             # Embedding local patches
             self.pad_in_len = ceil(1.0 * configs.enc_in / self.s_group) * self.s_group
@@ -126,5 +126,7 @@ class Model(nn.Module):
         return out
 
     def forward(self, x_enc, x_mark_enc=None, x_dec=None, x_mark_dec=None, mask=None):
+        # FIXME: forward랑 forecast의 차이가 뭘까?
+
         dec_out = self.forecast(x_enc, x_mark_enc, x_dec, x_mark_dec)
         return dec_out[:, -self.pred_len :, :]

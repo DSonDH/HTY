@@ -266,6 +266,8 @@ def pipeline_turning_headOnly(
 
     cols_3d = dataloader_tr.dataset.cols_3d
     col_select_idx = cols_3d.index(cfg.infer_feature)
+    # FIXME: col_for_scaler 이렇게 분리해서 써야함
+
     print("----- After Self-Supervised Learning, Turning Head Only -----")
     for epoch in range(cfg.freeze_epochs):
         train_losses = []
@@ -456,18 +458,11 @@ def pipeline_DL_kfoldCV(
 
         # load model
 
-
-
-
-        deformtime 모델 파라미터가 필요한게 모두 들어갔는지
-        논문에서 제안하는 비법들이 적용되고 있는지
-        under-estimate되고있는 것 같은데 어떤 하이퍼파라미터를 건드리는게 좋을지
-        논문 읽으면서 고민고민해보기
-
-
-
-
-
+        # TODO:FIXME:
+        # deformtime 모델 파라미터가 필요한게 모두 들어갔는지
+        # 논문에서 제안하는 비법들이 적용되고 있는지
+        # under-estimate되고있는 것 같은데 어떤 하이퍼파라미터를 건드리는게 좋을지
+        # 논문 읽으면서 고민고민해보기
 
         model = get_estimator(cfg, hparams)
         model = model.cuda()
@@ -540,22 +535,28 @@ def pipeline_DL_kfoldCV(
         # 기존 가정: many-to-many라면, input feature에 infer_feature가 포함되야함
         # 새로운 가정: 그걸 깨면 scaler는 input feature, output feature 모두 가지곤 있어야함
         # col_input_idx, col_output_idx로 나눔
-        col_input_idx = get_index_of_matching_substring(
+        idx_col_input = get_index_of_matching_substring(
             keywords=dataset_tr.cols_3d, pool=dataset_tr.cols_3d
         )
-        col_output_idx = get_index_of_matching_substring(
+        idx_col_output = get_index_of_matching_substring(
             keywords=cfg.infer_features, pool=dataset_tr.cols_3d
         )
+        idx_for_scaler = get_index_of_matching_substring(
+            keywords=cfg.infer_features, pool=dataset_tr.df.columns
+        )
 
-        assert len(col_output_idx) < 2, "many to many 실질적 구현은 아직 안됨"
-        if isinstance(col_output_idx, list):
-            col_output_idx = col_output_idx[0]
+        assert len(idx_col_output) < 2, "many to many 실질적 구현은 아직 안됨"
+        if isinstance(idx_col_output, list):
+            idx_col_output = idx_col_output[0]
+
+        if isinstance(idx_for_scaler, list):
+            idx_for_scaler = idx_for_scaler[0]
 
         # weighted loss setting
         if cfg.loss_fn == "mse_weighted":
             weight_threshold = (
-                cfg.mse_weight_criteria - dataset_tr.scaler.mean_[col_output_idx]
-            ) / dataset_tr.scaler.var_[col_output_idx]
+                cfg.mse_weight_criteria - dataset_tr.scaler.mean_[idx_for_scaler]
+            ) / dataset_tr.scaler.var_[idx_for_scaler]
             loss_fn.weight_threshold = weight_threshold
 
         for epoch in range(cfg.train_epochs):
@@ -579,7 +580,7 @@ def pipeline_DL_kfoldCV(
 
                 # if many-to-many, selec feature of interest
                 if infer_train.ndim == 3 and infer_train.shape[2] > 1:
-                    infer_train = infer_train[..., col_output_idx]
+                    infer_train = infer_train[..., idx_col_output]
                 else:
                     infer_train = infer_train[..., -1]
 
@@ -650,7 +651,7 @@ def pipeline_DL_kfoldCV(
 
             # select feature of interest
             if infer_val.ndim == 3 and infer_val.shape[2] > 1:  # many-to-many
-                infer_val = infer_val[..., col_output_idx]
+                infer_val = infer_val[..., idx_col_output]
             else:
                 infer_val = infer_val[..., -1]
 
@@ -688,19 +689,16 @@ def pipeline_DL_kfoldCV(
             y_val_dummy = torch.zeros(
                 (len(y_val), cfg.pred_len, dataset_tr.df.shape[1])
             )
-            y_val_dummy[..., col_output_idx] = y_val
-            y_val = dataset_val.inverse_transform(y_val_dummy)[..., col_output_idx]
+            y_val_dummy[..., idx_for_scaler] = y_val  # N x time x n_features
+            y_val = dataset_val.inverse_transform(y_val_dummy)[..., idx_for_scaler]
 
-            if infer_val.ndim == 3 and infer_val.shape[2] > 1:
-                infer_val = dataset_tr.inverse_transform(infer_val)[..., col_output_idx]
-            else:
-                infer_val_dummy = torch.zeros(
-                    (len(y_val), cfg.pred_len, dataset_tr.df.shape[1])
-                )
-                infer_val_dummy[..., col_output_idx] = infer_val
-                infer_val = dataset_tr.inverse_transform(infer_val_dummy)[
-                    ..., col_output_idx
-                ]
+            infer_val_dummy = torch.zeros(
+                (len(y_val), cfg.pred_len, dataset_tr.df.shape[1])
+            )
+            infer_val_dummy[..., idx_for_scaler] = infer_val
+            infer_val = dataset_tr.inverse_transform(infer_val_dummy)[
+                ..., idx_for_scaler
+            ]
 
             metrics_val = calculate_metrics_regression(gt=y_val, infer=infer_val)
 
@@ -732,29 +730,28 @@ def pipeline_DL_kfoldCV(
             cfg, model, dataloader_te, flag="test"
         )
 
-        if infer_te.ndim == 3 and infer_te.shape[2] > 1:  # many-to-many
-            infer_te = infer_te[..., col_output_idx]
+        if infer_te.ndim == 3 and infer_te.shape[2] > 1:
+            infer_te = infer_te[..., idx_col_output]
         else:
             infer_te = infer_te[..., -1]
 
-        if infer_te.ndim == 3 and infer_te.shape[2] > 1:
-            infer_te = dataset_tr.inverse_transform(infer_te)[..., col_output_idx]
-        else:
-            infer_te_dummy = torch.zeros(
-                (len(y_te), cfg.pred_len, dataloader_te.dataset.df.shape[1])
-            )
-            infer_te_dummy[..., col_output_idx] = infer_te
-            infer_te = dataset_tr.inverse_transform(infer_te_dummy)[..., col_output_idx]
+        infer_te_dummy = torch.zeros(
+            (len(y_te), cfg.pred_len, dataloader_te.dataset.df.shape[1])
+        )
+        infer_te_dummy[..., idx_for_scaler] = infer_te
+        infer_te = dataset_tr.inverse_transform(infer_te_dummy)[..., idx_for_scaler]
 
         # selec feature of interest
         y_te_dummy = torch.zeros(
             (len(y_te), cfg.pred_len, dataloader_te.dataset.df.shape[1])
         )
-        y_te_dummy[..., col_output_idx] = y_te
-        y_te = dataset_tr.inverse_transform(y_te_dummy)[..., col_output_idx]
+        y_te_dummy[..., idx_for_scaler] = y_te
+        y_te = dataset_tr.inverse_transform(y_te_dummy)[..., idx_for_scaler]
 
-        # TODO: target 시기별로 성능 계산하기?
-        metrics_test = calculate_metrics_regression(gt=y_te, infer=infer_te, calc_for_each24h=True)
+        # TODO target 시기별로 성능 계산하기?
+        metrics_test = calculate_metrics_regression(
+            gt=y_te, infer=infer_te, calc_for_each24h=True
+        )
         y_te = pd.DataFrame(
             y_te,
             columns=[f"{cfg.infer_feature}_future{i}" for i in cfg.infer_hour_decoded],
