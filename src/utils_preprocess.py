@@ -15,7 +15,11 @@ from omegaconf import OmegaConf
 from typing import List, Union
 from sklearn.model_selection import StratifiedGroupKFold, KFold
 from data.recorded_latlon import LAT_LON_DICT_tideObservatory
-from data.recorded_dates import DATES_QC_RESIDUAL, get_target_times
+from data.recorded_dates import (
+    DATES_QC_RESIDUAL,
+    get_target_times,
+    get_target_times_dict,
+)
 from utils import (
     get_scaler_transformer,
     is_df_column_sorted_in_timeOrder,
@@ -178,13 +182,47 @@ class Dataset_HTY_trValTe(Dataset):
 
         targetTime_whole = list(set(targetTime_whole))
         self.is_targetTime = self.time_indices_final.isin(targetTime_whole)
-        self.is_targetTime.sum()
+
+        # # threshold넘은 인덱스랑, targetTime인 인덱스의 교집합, 차집합의 크기를 세어보자.
+        # # 아니면 residual이랑 시계열 가시화 하던지.
+
+        # self.class_weight
+        # self.is_targetTime
+        # test = self.time_indices_final
+        # targetTime_dict = get_target_times_dict(cfg)
+
+        # import matplotlib.pyplot as plt
+
+        # plt.figure(figsize=(20, 10))
+        # plt.plot(self.time_indices_final, self.class_weight)
+        # plt.plot(
+        #     self.time_indices_final,
+        #     self.time_indices_final.isin(targetTime_dict["TYPHOON"]),
+        # )
+        # plt.plot(
+        #     self.time_indices_final,
+        #     self.time_indices_final.isin(targetTime_dict["METEO"]),
+        # )
+        # plt.plot(
+        #     self.time_indices_final,
+        #     self.time_indices_final.isin(targetTime_dict["TOHT"]),
+        # )
+
+        # # plt.plot(self.time_indices_final, self.is_targetTime)
+        # plt.legend(["class_weight", "TYPHOON", "METEO", "TOHT"])
+        # plt.savefig(f"class_weight_targetTime_{cfg.station}.png")
+        # plt.close()
 
         if self.flag == "train":
             # class_weight를 target이면, non-target / target 비율만큼 target에 주도록하기
-            self.class_weight[self.is_targetTime] = (
-                len(self.time_indices_final) - self.is_targetTime.sum()
-            ) / (self.is_targetTime.sum() * self.cfg.class_weight_regulator)
+            magnitude = (len(self.time_indices_final) - self.is_targetTime.sum()) / (
+                self.is_targetTime.sum() * self.cfg.class_weight_regulator
+            )
+
+            if cfg.give_weight_by.weight_style != "noWeight":
+                self.class_weight[self.is_targetTime] *= magnitude
+            else:
+                self.class_weight[self.is_targetTime] = magnitude
 
         if self.cfg.is_diff_residual:
             # self.y become y_diff
@@ -246,7 +284,7 @@ class Dataset_HTY_trValTe(Dataset):
             "constant",
             "noWeight",
         ], "weight style is given wrong!"
-        # FIXME 하드코딩: residual만을 대상으로 코딩함.
+        # FIXME: 하드코딩: residual만을 대상으로 코딩함.
         # 미래 24시간의 residual 최댓값을 가중치 대상으로 삼음!
         df = df.filter(like="residual")
         df_target_value = pd.concat(
