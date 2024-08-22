@@ -77,10 +77,11 @@ var_names = [item[:-1] for item in cfg_base.for_loop_items]
 
 for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에서 빼냄
 
+    # FIXME: hard coded options
     if station == "Incheon":
         cfg_base.do_codeBasedQC = True
 
-    # weight threshold 조정
+    # FIXME: weight threshold 조정
     if station == "Incheon":
         cfg_base.give_weight_by.thresh_dict.residual = 50
     elif station == "Janghang":

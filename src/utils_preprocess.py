@@ -19,6 +19,7 @@ from data.recorded_dates import (
     DATES_QC_RESIDUAL,
     get_target_times,
     get_target_times_dict,
+    get_endOfMonth_and_fifteenthDayOfMonth,
 )
 from utils import (
     get_scaler_transformer,
@@ -183,46 +184,78 @@ class Dataset_HTY_trValTe(Dataset):
         targetTime_whole = list(set(targetTime_whole))
         self.is_targetTime = self.time_indices_final.isin(targetTime_whole)
 
-        # # threshold넘은 인덱스랑, targetTime인 인덱스의 교집합, 차집합의 크기를 세어보자.
-        # # 아니면 residual이랑 시계열 가시화 하던지.
+        # 대조기 : 그믐ㆍ보름으로부터 2~4일간  (약 15일을 주기로)
+        # 4일까지 기간을 range 잡고 매년 가시화해서 residual 튀는거랑 얼마나 일치하는지
+        dict_springTide = get_endOfMonth_and_fifteenthDayOfMonth(
+            date_start="2013-01-01 00:00", date_last="2024-12-31 23:59"
+        )
+        dates_springTide = dict_springTide["EoM"]
+        dates_springTide.extend(dict_springTide["fifteenthDoLM"])
 
-        # self.class_weight
-        # self.is_targetTime
-        # test = self.time_indices_final
-        # targetTime_dict = get_target_times_dict(cfg)
+        merged_springTide = []
+        for date in dates_springTide:
+            end_date = pd.to_datetime(date) + pd.Timedelta(days=5)
+            merged_springTide.extend(pd.date_range(date, end_date, freq="H"))
+        merged_springTide = sorted(list(set(merged_springTide)))
+        time_indices_springTide = pd.DatetimeIndex(merged_springTide)
+        self.is_springTide = self.time_indices_final.isin(time_indices_springTide)
 
-        # import matplotlib.pyplot as plt
+        """
+        # residual 시계열이랑 주요시기 함께 가시화
+        targetTime_dict = get_target_times_dict(cfg)
 
-        # plt.figure(figsize=(20, 10))
-        # plt.plot(self.time_indices_final, self.class_weight)
-        # plt.plot(
-        #     self.time_indices_final,
-        #     self.time_indices_final.isin(targetTime_dict["TYPHOON"]),
-        # )
-        # plt.plot(
-        #     self.time_indices_final,
-        #     self.time_indices_final.isin(targetTime_dict["METEO"]),
-        # )
-        # plt.plot(
-        #     self.time_indices_final,
-        #     self.time_indices_final.isin(targetTime_dict["TOHT"]),
-        # )
+        import matplotlib.pyplot as plt
 
-        # # plt.plot(self.time_indices_final, self.is_targetTime)
-        # plt.legend(["class_weight", "TYPHOON", "METEO", "TOHT"])
-        # plt.savefig(f"class_weight_targetTime_{cfg.station}.png")
-        # plt.close()
+        plt.figure(figsize=(20, 10))
+        plt.plot(self.time_indices_final, self.class_weight, label="class_weight")
+        plt.plot(
+            self.time_indices_final,
+            self.time_indices_final.isin(targetTime_dict["TYPHOON"]),
+            label="TYPHOON",
+        )
+        plt.plot(
+            self.time_indices_final,
+            self.time_indices_final.isin(targetTime_dict["METEO"]),
+            label="METEO",
+        )
+        plt.plot(
+            self.time_indices_final,
+            self.time_indices_final.isin(targetTime_dict["TOHT"]),
+            label="TOHT",
+        )
+        plt.plot(
+            self.time_indices_final,
+            self.is_springTide,
+            label="SpringTide",
+        )
+
+        # plt.plot(self.time_indices_final, self.is_targetTime)
+        plt.legend(fontsize=10)
+        plt.savefig(f"class_weight_targetTime_{cfg.station}.png")
+        plt.close()
+        """
 
         if self.flag == "train":
-            # class_weight를 target이면, non-target / target 비율만큼 target에 주도록하기
-            magnitude = (len(self.time_indices_final) - self.is_targetTime.sum()) / (
-                self.is_targetTime.sum() * self.cfg.class_weight_regulator
-            )
+            # class_weight를 target이면, non-target / target 비율만큼 준다.
+            magnitude = (
+                (len(self.time_indices_final) - self.is_targetTime.sum())
+                / (self.is_targetTime.sum())
+            ) * self.cfg.class_weight_regulator
+            print(f"magnitude : {magnitude}")
 
             if cfg.give_weight_by.weight_style != "noWeight":
+                # residual높은거에 가중치 적용됬는데, target이면 배로 가중치 먹음
+                # FIXME: residual기반 가중치가 안높으면 magnitude안주고 1로 고정하고싶은데
                 self.class_weight[self.is_targetTime] *= magnitude
-            else:
-                self.class_weight[self.is_targetTime] = magnitude
+
+            # FIXME: springTide이면서 residual높아서 가중치 먹어야하면?
+            # FIXME: springTide이면서 targetTime이면서 residual높으면 더더 가중치!
+            # FIXME: residual기반 가중치가 안높으면 magnitude안주고 1로 고정하고싶은데
+            if self.cfg.give_weight_by.weight_to_springTide:
+                self.class_weight[self.is_springTide] += magnitude
+
+                is_targetTime_and_springTide = self.is_targetTime & self.is_springTide
+                self.class_weight[is_targetTime_and_springTide] += magnitude
 
         if self.cfg.is_diff_residual:
             # self.y become y_diff
