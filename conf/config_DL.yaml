@@ -1,6 +1,5 @@
 # exp_name: predict_end2end_patchTST_weightSampling_class_weight_regulator100
-exp_name: predict_end2end_deformtime_addSpringTide
-
+exp_name: predict_end2end_deformtime_addSpringTide_class_weightV3_100
 
 # GPU
 use_gpu: true # use gpu
@@ -10,7 +9,7 @@ use_multi_gpu: false # use multiple gpus
 random_seed: 2024
 
 # frequently changing parameters
-on_debug: true  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
+on_debug: false  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
 do_not_use_features: [wp, solar]  # FIXME: wp, solar, rain, residual
 target_to_XorY: XY  # X, Y, XY, null FIXME:
 stations: [Incheon, Janghang, Tongyeong, ]  # FIXME:

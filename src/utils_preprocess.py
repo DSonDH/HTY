@@ -243,19 +243,21 @@ class Dataset_HTY_trValTe(Dataset):
             ) * self.cfg.class_weight_regulator
             print(f"magnitude : {magnitude}")
 
-            if cfg.give_weight_by.weight_style != "noWeight":
+            if not cfg.give_weight_by.weight_style == "noWeight":
                 # residual높은거에 가중치 적용됬는데, target이면 배로 가중치 먹음
-                # FIXME: residual기반 가중치가 안높으면 magnitude안주고 1로 고정하고싶은데
-                self.class_weight[self.is_targetTime] *= magnitude
-
-            # FIXME: springTide이면서 residual높아서 가중치 먹어야하면?
-            # FIXME: springTide이면서 targetTime이면서 residual높으면 더더 가중치!
-            # FIXME: residual기반 가중치가 안높으면 magnitude안주고 1로 고정하고싶은데
+                mask = self.class_weight > 1
+                mask = mask & self.is_targetTime
+                self.class_weight[mask] *= magnitude
+            
             if self.cfg.give_weight_by.weight_to_springTide:
-                self.class_weight[self.is_springTide] += magnitude
+                # springTide이면서 residual높으면 더 가중치!
+                mask = self.class_weight > 1
+                mask = mask & self.is_springTide
+                self.class_weight[mask] += magnitude
 
-                is_targetTime_and_springTide = self.is_targetTime & self.is_springTide
-                self.class_weight[is_targetTime_and_springTide] += magnitude
+                # springTide이면서 targetTime이면서 residual높으면 더더 가중치!
+                mask_ultamite = mask & self.is_targetTime
+                self.class_weight[mask_ultamite] += magnitude
 
         if self.cfg.is_diff_residual:
             # self.y become y_diff
@@ -269,6 +271,7 @@ class Dataset_HTY_trValTe(Dataset):
             self.x = X_obs_3d.astype(np.float32)
             # self.columns_xlag = self.x.columns
             # self.x = self.x.values.astype(np.float32)
+
         if isinstance(self.y, pd.DataFrame):
             self.columns_ylag = self.y.columns
             self.y = self.y.values.astype(np.float32)
