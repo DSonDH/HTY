@@ -24,6 +24,7 @@ class Model(nn.Module):
         self.pred_len = configs.pred_len
         self.e_layers = configs.e_layers
         self.d_layers = configs.d_layers
+        self.d_input = configs.d_input
         self.d_model = configs.d_model
         self.f_dim = configs.enc_in
         # self.c_out = configs.c_out
@@ -33,11 +34,11 @@ class Model(nn.Module):
         # Embedding
         if configs.enc_in == 1:
             self.enc_value_embedding = Deform_Temporal_Embedding(
-                self.f_dim, self.d_model, freq="d"
+                self.f_dim, self.d_input, freq="d"
             )
         else:
             self.s_group = 4  # FIXME: 하드코딩했네? 
-            assert self.d_model % self.s_group == 0
+            assert self.d_input % self.s_group == 0
             # Embedding local patches
             self.pad_in_len = ceil(1.0 * configs.enc_in / self.s_group) * self.s_group
             self.enc_value_embedding = Local_Temporal_Embedding(

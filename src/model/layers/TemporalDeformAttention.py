@@ -496,6 +496,7 @@ class CrossDeformAttn(nn.Module):
         # 1D
         self.ff1 = nn.Linear(d_model, d_model, bias=True)
         self.ff2 = nn.Linear(self.subseq_len, self.subseq_len, bias=True)
+
         # Deform attention
         self.deform_attn = DeformAtten1D(
             self.subseq_len,

@@ -1,9 +1,10 @@
-# exp_name: predict_end2end_patchTST_weightSampling_class_weight_regulator100
-exp_name: predict_end2end_deformtime_addSpringTide_class_weightV3_100
+# exp_name: predict_end2end_patchTST_addSpringTide_class_weightV3_10
+# exp_name: predict_end2end_deformtime_addSpringTide_class_weightV3_1_dInput64
+exp_name: predict_end2end_lightts_addSpringTide_class_weightV3_1_chunkSize4
 
 # GPU
 use_gpu: true # use gpu
-gpu_index: 0 # FIXME:
+gpu_index: 7 # FIXME:
 use_multi_gpu: false # use multiple gpus
 # devices: 0 # device ids of multile gpus
 random_seed: 2024
@@ -14,7 +15,7 @@ do_not_use_features: [wp, solar]  # FIXME: wp, solar, rain, residual
 target_to_XorY: XY  # X, Y, XY, null FIXME:
 stations: [Incheon, Janghang, Tongyeong, ]  # FIXME:
 infer_hours: [range(1_48_1)] # FIXME: 0 / range(1_24_1)
-models: [deformtime] # FIXME: [lgb, patchtst, lstm, deformtime]
+models: [lightts] # FIXME: [lgb, patchtst, lstm, deformtime, lightts]
 # FIXME: Step2_train_DL.py에서 하드코딩한 파라미터들도 있음
 
 test_with_GT: true
@@ -84,7 +85,7 @@ give_weight_by:
   weight: 10 # 3  FIXME 높게 잡아봤자 성능이 안좋아지기만 했었음.
   weight_typhoon: 100
   weight_to_springTide: true
-class_weight_regulator: 100 # FIXME: default: 4
+class_weight_regulator: 1 # FIXME: default: 4
 
 # -----------------------  deep learning setting
 # deep learning augmentation setting
@@ -116,7 +117,7 @@ input_features: [ap, ws, wh , rain, riverHeight, residual]
 input_feature_kor: [기압, 풍속, 파고, 강수량, 일사량, 강수위, residual]
 model_ai_type:
   ML: [cb, lgb, rf, xgb]
-  DL: [lstm, patchtst, transformer, lightts, dlinear, deformtime]
+  DL: [lstm, patchtst, transformer, lightts, deformtime]
 
 metrics: 
   clsf: [ACC, PAG_macro, POD_macro, F1_macro]

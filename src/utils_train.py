@@ -1276,7 +1276,9 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
 
     # do visualize some time series results
     if cfg.draw_timeseries_plots:
+        print("drawing timeseries plots start")
         draw_timeseries_plots(cfg, obs_infer_allCV)
+        print("drawing timeseries plots done")
 
     return scores_dict[cfg.best_criteria]
 
@@ -1309,9 +1311,11 @@ def calculate_loss(
         #     timeIndices_minibatch = dataloader.dataset.time_indices_final[indices]
         #     return loss_fn(infer_train, batch_y, timeIndices_minibatch)
         # else:
-        return loss_fn(infer_train.view(-1), batch_y.view(-1).cuda())
+        return loss_fn(infer_train.reshape(-1), batch_y.reshape(-1).cuda())
+        
+        # return loss_fn(infer_train.view(-1), batch_y.view(-1).cuda())
         # return loss_fn(infer_train.flatten(end_dim=1), batch_y.view(-1).cuda())
-
+        
     return loss_fn(infer_train, batch_y.cuda())
 
 

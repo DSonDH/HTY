@@ -17,7 +17,8 @@ from model import (
     ImageNetwork_using_torch_vision_backbone,
     # Xception,
     patchTST,
-    DeformTime
+    DeformTime,
+    LightTS,
 )
 from utils import DotDict
 from copy import deepcopy
@@ -138,6 +139,13 @@ def get_estimator(cfg: OmegaConf, _model_params: dict = None) -> object:
         model_params.update({"pred_len": cfg.pred_len})
         model_params.update({"seq_len": cfg.seq_len})
         return DeformTime.Model(DotDict(model_params))
+
+    elif cfg.model_name == "lightts":
+        assert cfg.is_regressor, "This model is only for regression task!"
+        model_params.update({"pred_len": cfg.pred_len})
+        model_params.update({"seq_len": cfg.seq_len})
+        
+        return LightTS.Model(DotDict(model_params))
 
     else:
         assert 0, "Error in model.load_model.py: no such model name !"
