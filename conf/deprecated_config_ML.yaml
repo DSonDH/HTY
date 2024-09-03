@@ -22,7 +22,7 @@ timeout: null  # python의 None
 give_weight_by:
   # default_dist: -100
   weight_style: function # function, constant, noWeight
-  thresh_dict: {ap: 995, ws: 15, wh: 4, wp: 999, residual: 30, riverHeight: 3.5}
+  thresh_dict: {ap: 995, ws: 15, wh: 4, wp: 999, residual: 30, river: 3.5}
   thresh_NMresidual_dict: {ap: 0.9, ws: 2, wh: 0.17}
   weight: 20 # 30  FIXME
   weight_typhoon: 100
@@ -36,7 +36,7 @@ check_feature_importance: false
 # 항별로 infer_features에 예외가 생겨서 station는 따로 for loop 돌림
 for_loop_items: [infer_features, models, infer_hours]
 infer_features: [ap, ws, wh , residual, ] # ap, ws, wh , residual  # wp, 
-input_features: [ap, ws, wh , residual, rain, solarRadiation, riverHeight]
+input_features: [ap, ws, wh , residual, rain, solarRadiation, river]
 input_feature_kor: [기압, 풍속, 파고, 조위잔차, 강수량, 일사량, 강수위]
 model_ai_type:
   ML: [cb, lgb, rf, xgb]
@@ -72,7 +72,7 @@ draw_performance_eachTime_bargraph: true
 draw_performance_bargraph: false
 draw_hist2d: false
 
-draw_target_keywords: [typhoon, meteo, riverHeight, TOHT]
+draw_target_keywords: [typhoon, meteo, river, TOHT]
 analyze_trainSet: false
 refit: false
 
@@ -92,12 +92,12 @@ typhoon_by: KMA  # KMA or RSMC
 typhoon_period_by: waveheight  # distance
 typhoon_csv_path: ./data/typhoon_10year_forecast
 typhoon_info_to_use: [
-  typhoonAP-00,
-  typhoonAP-12,
-  typhoonAP-24,
-  typhoonWS-00,
-  typhoonWS-12,
-  typhoonWS-24,
+  typhoon-AP00,
+  typhoon-AP12,
+  typhoon-AP24,
+  typhoon-WS00,
+  typhoon-WS12,
+  typhoon-WS24,
 ]
 
 # input distribution changing / normalizing

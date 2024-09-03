@@ -153,7 +153,7 @@ for station in cfg_base.stations:
 
 # 예외처리 : 장항 강수위
 if "predict" in cfg_base.exp_name and "Janghang" in cfg_base.stations:
-    # run riverheight trainnig.
+    # run river trainnig.
     # site의 정의가 KMA가 아니라 river관측소 2군데로 바뀜
     model_idx = cfg_base.models.index("lgb")
     cfg_model = model_cfgs_to_run[model_idx]
@@ -163,7 +163,7 @@ if "predict" in cfg_base.exp_name and "Janghang" in cfg_base.stations:
     cfg.infer_hour = "range(1_24_1)"
 
     cfg.station = "Janghang"
-    cfg.infer_feature = "riverHeight"
+    cfg.infer_feature = "river"
     cfg.processed_obs_Xy_path = (
         cfg.processed_obs_Xy_path + f"/{cfg.station}_{cfg.data_obs_suffix}.pkl"
     )
@@ -184,7 +184,7 @@ if "predict" in cfg_base.exp_name and "Janghang" in cfg_base.stations:
         print(f"{'=' * 60}")
 
         cfg.site = site
-        cfg.riverHeightIdx = cfg.sites.index(cfg.site) + 1
+        cfg.riverIdx = cfg.sites.index(cfg.site) + 1
 
         # log path도 추가로 파고 그 아래에 저장하도록 설계해야함 !!
         log_prefix = (

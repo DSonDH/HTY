@@ -42,7 +42,7 @@ def convert_feature_value(
         tmp = feat
         feat_convert = (tmp - tmp.min()) / (tmp.max() - tmp.min())
 
-    elif feature_name == "riverHeight":
+    elif feature_name == "river":
         if len(feat) == 0:
             feat_convert = np.zeros(24)
         else:
@@ -89,7 +89,7 @@ def visualize_TWH_with_each_elements(cfg: OmegaConf):
     sites = df_x.site.unique()
     nrows = 1
     FIG_SIZE = (15, nrows * 4)
-    all_features = ["tidePred", "ap", "ws", "wh", "wp", "riverHeight", "is_typhoon"]
+    all_features = ["tidePred", "ap", "ws", "wh", "wp", "river", "is_typhoon"]
 
     for site in sites:
         df_y_tmp = df_y[df_x.site == site]

@@ -349,7 +349,7 @@ def select_targets_and_draw_various_plots(
             )
 
     # is_typhoon는 딱히 지점별로 중복이랄 것 없이 태풍 정보 가져옴.
-    is_typhoon = meta["typhoonAP-00"] > 0
+    is_typhoon = meta["typhoon-AP00"] > 0
     # meta["is_typhoon"],
     # meta[f"weight_by_{cfg.infer_feature}"],
 

@@ -172,130 +172,16 @@ def autocorrelation_plot(cfg: OmegaConf):
     obs = joblib.load(
         f"/home/sdh/HTY/data/processed/{cfg.station}_lag6_predict_TyphoonV2.pkl"
     )["y"]
-    obs_select = obs.filter(like="riverHeight2")
+    obs_select = obs.filter(like="river")
 
     acf_plot(
         # df_whole.filter(like="residual_gt").iloc[:, 0].dropna(),
         obs_select.iloc[:, 0].dropna(),
         save_path=(
             f"results/step4_weightThresh30_typhoonV2/autocorrelation/"
-            + f"autocorrelation_{cfg.station}_riverHeight02.jpg"
+            + f"autocorrelation_{cfg.station}_river.jpg"
         ),
     )
-
-
-def plot_model_out_with_obs_paper_version_janghang_riverHeight(
-    twh_gt: pd.DataFrame,
-    twh_infer: pd.DataFrame,
-    residual_gt: pd.DataFrame = None,
-    residual_infer: pd.DataFrame = None,
-    x: np.ndarray = None,
-    x_ticks: list = None,
-    xticklabels: list = None,
-    xtick_rotation: int = 0,
-    title: str = "",
-    y_range_tide: list = None,
-    y_range_riverHeight1: list = None,
-    y_range_riverHeight2: list = None,
-    label_name1: str = None,
-    label_name2: str = None,
-    label_fontsize: int = 15,
-    data_riverHeight1: list = None,
-    data_riverHeight2: list = None,
-    figsize: tuple = (10, 3),
-    draw_legend: bool = True,
-    legend_bbox_to_anchor: tuple = (0.5, 1.04),
-    legend_ncols: int = 1,
-    legend_mode: str = None,
-    legend_loc: str = "center left",
-    legend_fontsize: int = 15,
-    save_path: str = "./default_image_name.jpg",
-) -> None:
-    # interpolation quality check
-    fig, axs = plt.subplots(nrows=3, figsize=figsize)
-
-    # TWH, TWH_ai, residual, residual_ai
-    axs[0].set_title(title)
-    axs[0].scatter(
-        x, twh_gt, label="TWH_obs", c="k", alpha=0.7, zorder=0.1, s=8
-    )  # 관측 총수위
-    axs[0].plot(x, twh_infer, label="TWH_AI", c="gray")  # AI 총수위
-    axs[0].scatter(
-        x, residual_gt, label="residual_obs", c="r", alpha=0.7, zorder=0.1, s=8
-    )  # 관측 잔차
-    axs[0].plot(x, residual_infer, label="residual_AI", c="pink")  # AI 잔차
-    axs[0].set_ylabel("Tide (cm)")
-    axs[0].legend(
-        bbox_to_anchor=legend_bbox_to_anchor,
-        loc=legend_loc,
-        ncol=4,
-        mode=legend_mode,
-        fontsize=legend_fontsize,
-    )
-    axs[0].set_ylim(y_range_tide)
-    axs[0].tick_params(axis="both", labelsize=label_fontsize)
-    axs[0].grid(which="major", linestyle="-", linewidth="0.5", color="gray")
-    axs[0].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
-    axs[0].minorticks_on()
-    axs[0].set_xticks(x_ticks)
-    axs[0].set_xticklabels([])  # fontsize=12
-
-    # wave height, wind speed
-    # axs[1].set_title(f"wind speed, wave height")
-    axs[1].scatter(
-        x,
-        data_riverHeight1,
-        label="river height_청양군(백제보상)",
-        c="k",
-        alpha=0.7,
-        zorder=0.1,
-        s=8,
-    )  # 풍속
-    axs[1].set_ylim(y_range_riverHeight1)
-    axs[1].set_ylabel("River height (cm)")
-    axs[1].legend(
-        bbox_to_anchor=legend_bbox_to_anchor,
-        loc=legend_loc,
-        ncol=1,
-        mode=legend_mode,
-        fontsize=legend_fontsize,
-    )
-    axs[1].tick_params(axis="both", labelsize=label_fontsize)
-    axs[1].grid(which="major", linestyle="-", linewidth="0.5", color="gray")
-    axs[1].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
-    axs[1].minorticks_on()
-    axs[1].set_xticks(x_ticks)
-    axs[1].set_xticklabels([])  # fontsize=12
-
-    # ap
-    # axs[2].set_title("Atmospheric pressure")
-    axs[2].scatter(
-        x, data_riverHeight2, label="river height_서천군(옥포리)", c="k", s=8
-    )
-    axs[2].set_ylabel("River height (cm)")
-    axs[2].legend(
-        bbox_to_anchor=legend_bbox_to_anchor,
-        loc=legend_loc,
-        ncol=1,
-        mode=legend_mode,
-        fontsize=legend_fontsize,
-    )
-    axs[2].set_ylim(y_range_riverHeight2)
-    axs[2].tick_params(axis="both", labelsize=label_fontsize)
-    axs[2].grid(which="major", linestyle="-", linewidth="0.5", color="gray")
-    axs[2].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
-    axs[2].minorticks_on()
-    axs[2].set_xticks(x_ticks)
-    axs[2].set_xticklabels(xticklabels, rotation=xtick_rotation)  # fontsize=12
-    # axs.set_xticklabels(
-    #     xticklabels,
-    #     fontsize=xtick_fontsize,
-    #     rotation=xtick_rotation,
-    #     fontweight=fontweight,
-    # )
-    plt.tight_layout()
-    plt.savefig(save_path, dpi=100)
-    plt.close()
 
 
 def plot_model_out_with_obs_paper_version(

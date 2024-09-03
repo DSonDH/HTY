@@ -80,6 +80,7 @@ step 2. visualize results (deprecated)
   - 48시간 예측도 24시간 예측까지는 24시간 모델과 유사하게 예측함을 경험적으로 보임 따라서 앞으로 쭉 48시간 모델을 돌리고자 함
   
 ## TODOs
+  - TODO: 23년 태풍 csv 업데이트 해야함 (data/typhoon_10year_forecast)
   - TODO: 주의할점 : dataset_tr으로 샘플 뽑아서 성능평가하거나 가시화할때는 augmentation이 적용될 수 있으므로, flag를 test로 바꿔야함!!
   
   - DL모델로 올해 현업화하는 코드 (step1이후 코드 바꾸면 될 듯)
@@ -87,6 +88,8 @@ step 2. visualize results (deprecated)
   - TODO: 주요기간 별 fine tuning으로 주요 시기 별 특화된 모델 만들어보기? 
   - 대조기 시간을 추가하던, residual높은 대조기를 추가하던지 그려보고 고민하기
 
+  - TODO: 태풍정보를 거리가 어느정도 있으면 아예 없애는게 좋지 않을까? 그리고 현업화 코드에서 태풍정보를 거리에 따른 가공된 값을 받는데 이후에 또다시 같은 전처리를 적용하는게 아닌지 확인은 해보기
+  
 
   - FIXME: forward랑 forecast의 차이가 뭘까?
 
@@ -103,8 +106,6 @@ step 2. visualize results (deprecated)
   - 결측보간 pre-module구현 및 geological encoding 추가 : 시공간적 예측이 중요해보임! 3차원 예측이 좋아보이는데 이건 future work...
 
   - weightd_loss 조금더 고도화하려면, 학습 초반에는 기준치 낮게, 나중에 점점 높여갈 수 있을듯
-
-  - FIXME: TWH관련 (residual관련)해서는 수동qc를 꼭 해야할거같다. qc하고나서 가시화도 필수!!!
 
   - channel independence는 왜 안먹히는지 잘 모르겠네. 근데 다른 특징들간의 시공간적 관계를 모델이 보는거라면 independence 안쓰는게 나음
   - seasonality decomposition도 왜 안먹히는지 잘 모르겠네
@@ -161,6 +162,7 @@ step 2. visualize results (deprecated)
     - featName_lag00로 정하자...
     - featName안에서는 ws-buoyKMA 처럼 -로 구분하도록
     - featName_futured00로 정하자...
+    {기관영문: khoa나 kma 등}-{관측소 약자: tideObs나 asos나 buoy등}-{code숫자}-{feature약자:  ap나 ws 등}{기타 번호 혹은 시간}
 
   ### 모델 결과 pre/suffix 이름 규칙
     - pred 라고 하면 예측obs랑 헷갈림

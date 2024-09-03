@@ -406,6 +406,7 @@ def pipeline_DL_kfoldCV(
         hparams = edit_params_to_optuna_style(trial, deepcopy(cfg.tuning_params))
     hparams.update(cfg.fixed_params)
     hparams["device"] = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    cfg.class_weight_regulator = hparams["class_weight_regulator"]
 
     """⭐ kfold cv evaluation start"""
     # iterate through cv k-split: test기간이 1년으로 잡히면 for loop 한번만 돈다.

@@ -15,6 +15,13 @@ from omegaconf import OmegaConf
 from typing import List, Union
 from sklearn.model_selection import StratifiedGroupKFold, KFold
 from data.recorded_latlon import LAT_LON_DICT_tideObservatory
+from data.recorded_station_codes import (
+    kma_asos_kr2code,
+    kma_buoy_kr2code,
+    khoa_buoy_kr2code,
+    khoa_tideObs_kr2code,
+    hrfco_river_kr2code,
+)
 from data.recorded_dates import (
     DATES_QC_RESIDUAL,
     get_target_times,
@@ -32,22 +39,6 @@ from utils import (
 )
 
 pd.options.mode.copy_on_write = True
-
-RENAMER_KMA = {
-    "일시": "datetime",
-    "풍속(m/s)": "ws",
-    "현지기압(hPa)": "ap",
-    "유의파고(m)": "wh",  # 단위 체크
-    "파주기(sec)": "wp",
-}
-
-RENAMER_KHOA = {
-    # "관측시간": "datetime",
-    "풍속(m/s)": "ws",
-    "기압(hPa)": "ap",
-    "유의파고(MOSE.HF)(m)": "wh",
-    "유의파주기(MOSE.HF)(sec)": "wp",
-}
 
 
 class Dataset_HTY_pred(Dataset):
@@ -248,7 +239,7 @@ class Dataset_HTY_trValTe(Dataset):
                 mask = self.class_weight > 1
                 mask = mask & self.is_targetTime
                 self.class_weight[mask] *= magnitude
-            
+
             if self.cfg.give_weight_by.weight_to_springTide:
                 # springTide이면서 residual높으면 더 가중치!
                 mask = self.class_weight > 1
@@ -931,6 +922,13 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
     그냥 모든 폴더를 recursive하게 읽도록 하면 구현은 깔끔해지지만,
     자료 별 예외처리 등이 달라서 구현 일일히 함
     """
+    RENAMER_KMA = {
+        "일시": "datetime",
+        "풍속(m/s)": "ws",
+        "현지기압(hPa)": "ap",
+        "유의파고(m)": "wh",  # 단위 체크
+        "파주기(sec)": "wp",
+    }
     # main csv
     csv = pd.DataFrame(
         index=pd.date_range(
@@ -942,7 +940,10 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
     )
     # laod buoyKMA
     csv_buoyKMA_dirs = os.listdir(f"{cfg.data_path}/{cfg.station}/해양기상부이")
-    for i, csv_buoyKMA in enumerate(csv_buoyKMA_dirs):
+    for csv_buoyKMA in csv_buoyKMA_dirs:
+        site_kr = csv_buoyKMA.split("_")[1].split(".")[0]
+        code = kma_buoy_kr2code[site_kr]
+
         csv_buoyKMA_tmp = pd.read_csv(
             f"{cfg.data_path}/{cfg.station}/해양기상부이/{csv_buoyKMA}",
             encoding="euc-kr",
@@ -950,7 +951,7 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
 
         # rename columns
         new_name_buoyKMA = [
-            item + "-buoyKMA" if item != "datetime" else item
+            f"KMA-buoy-{code}-{item}" if item != "datetime" else item
             for item in RENAMER_KMA.values()
         ]
         new_name_buoyKMA_dict = {
@@ -971,7 +972,7 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
         # column 별로 이름 다르게 csv에 합치기
         # ex: KMAbuoy1, KMAbuoy2, ...
         for feat in new_name_buoyKMA[1:]:
-            csv[f"{feat}{i + 1}"] = csv_buoyKMA_tmp[feat]
+            csv[f"{feat}"] = csv_buoyKMA_tmp[feat]
 
     # load ASOS
     csv_asos_dirs = os.listdir(f"{cfg.data_path}/{cfg.station}/종관기상관측")
@@ -980,6 +981,9 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
         csv[f"solarRadiation"] = 0.0
     else:
         for i, csv_asos in enumerate(csv_asos_dirs):
+            site_kr = csv_asos.split("_")[1].split(".")[0]
+            code = kma_asos_kr2code[site_kr]
+
             csv_asos_tmp = pd.read_csv(
                 f"{cfg.data_path}/{cfg.station}/종관기상관측/{csv_asos}",
                 encoding="euc_kr",
@@ -993,27 +997,35 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
             assert (
                 "강수량(mm)" in csv_asos_tmp.columns
             ), "Another string format is shown!"
-            csv[f"rain{i + 1}"] = csv_asos_tmp["강수량(mm)"]
+            csv[f"KMA-asos-{code}-rain"] = csv_asos_tmp["강수량(mm)"]
             # matching index에만 추가됨
-            csv[f"rain{i + 1}"] = csv[f"rain{i + 1}"].fillna(0.0)
+            csv[f"KMA-asos-{code}-rain"] = csv[f"KMA-asos-{code}-rain"].fillna(0.0)
 
             if "일사량" in csv_asos_tmp.columns:
-                csv[f"solarRadiation{i + 1}"] = csv_asos_tmp["일사량"]
+                csv[f"KMA-asos-{code}-solarRadiation"] = csv_asos_tmp["일사량"]
                 # matching index에만 추가됨
             elif "일사(MJ/m2)" in csv_asos_tmp.columns:
-                csv[f"solarRadiation{i + 1}"] = csv_asos_tmp["일사(MJ/m2)"]
+                csv[f"KMA-asos-{code}-solarRadiation"] = csv_asos_tmp["일사(MJ/m2)"]
                 # matching index에만 추가됨
             else:
                 raise ValueError("일사량 column이 없음")
 
-            csv[f"solarRadiation{i + 1}"] = csv[f"solarRadiation{i + 1}"].fillna(0.0)
+            csv[f"KMA-asos-{code}-solarRadiation"] = csv[
+                f"KMA-asos-{code}-solarRadiation"
+            ].fillna(0.0)
 
     # load buoyKHOA
-
+    RENAMER_KHOA = {
+        # "관측시간": "datetime",
+        "풍속(m/s)": "ws",
+        "기압(hPa)": "ap",
+        "유의파고(MOSE.HF)(m)": "wh",
+        "유의파주기(MOSE.HF)(sec)": "wp",
+    }
     csv_buoyKHOA_dirs = os.listdir(f"{cfg.data_path}/{cfg.station}/해양관측부이")
-    if len(csv_buoyKHOA_dirs) > 0:
-        assert len(csv_buoyKHOA_dirs) == 1, "해양관측부이는 하나라는 가정함"
-        csv_buoyKHOA = csv_buoyKHOA_dirs[0]
+    for csv_buoyKHOA in csv_buoyKHOA_dirs:
+        site_kr = csv_buoyKHOA.split("_")[1].split(".")[0]
+        code = khoa_buoy_kr2code[site_kr]
 
         csv_buoyKHOA = pd.read_csv(
             f"{cfg.data_path}/{cfg.station}/해양관측부이/{csv_buoyKHOA}",
@@ -1024,6 +1036,8 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
         csv_buoyKHOA = csv_buoyKHOA.set_index("관측시간")
         csv_buoyKHOA.index = csv_buoyKHOA.index.rename("datetime")
         csv_buoyKHOA.sort_index(inplace=True)
+
+        # FIXME: 이거 일반화되면 이런 예외처리는 없어져야함.
 
         # 210901 00:00부터 염분이 사라지고 칼럼인덱스가 하나씩 줄어들어서 예외처리.
         index_debug = csv_buoyKHOA.index.get_loc("2021-09-01 00:00:00")
@@ -1066,38 +1080,38 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
         intersection = csv.index.intersection(csv_buoyKHOA_refined_resampleAvg.index)
 
         for feature in ["ap", "wh", "ws", "wp"]:
-            csv[f"{feature}-buoyKHOA"] = np.nan
-            csv.loc[intersection, f"{feature}-buoyKHOA"] = (
+            csv[f"KHOA-buoy-{code}-{feature}"] = np.nan
+            csv.loc[intersection, f"KHOA-buoy-{code}-{feature}"] = (
                 csv_buoyKHOA_refined_resampleAvg.loc[intersection, f"{feature}"]
             )
 
             # 통영 ws가 이상한 값이므로, -1 값으로 채우기
             if "ws" in feature:
-                csv[f"{feature}-buoyKHOA"] = -1
+                csv[f"KHOA-buoy-{code}-{feature}"] = -1
 
     # load 홍수통제소
-    csv_hongsu_dirs = os.listdir(f"{cfg.data_path}/{cfg.station}/홍수통제소")
-    if len(csv_hongsu_dirs) > 0:
-        for i, csv_hongsu in enumerate(csv_hongsu_dirs):
-            csv_hongsu_tmp = pd.read_csv(
-                f"{cfg.data_path}/{cfg.station}/홍수통제소/{csv_hongsu}",
-                encoding="euc_kr",
-                index_col="시간",
-            )
-            csv_hongsu_tmp.index = pd.to_datetime(csv_hongsu_tmp.index)
-            csv_hongsu_tmp.sort_index(inplace=True)
-            csv_hongsu_tmp = csv_hongsu_tmp.replace(" ", np.nan).astype(float)
-            csv[f"riverHeight{i + 1}"] = csv_hongsu_tmp.수위
-    else:
-        csv[f"riverHeight"] = 1
+    csv_hongsu_dirs = os.listdir(f"{cfg.data_path}/Janghang/홍수통제소")
+    for csv_hongsu in csv_hongsu_dirs:
+        site_kr = csv_hongsu.split("_")[1].split(".")[0]
+        code = hrfco_river_kr2code[site_kr]
+
+        csv_hongsu_tmp = pd.read_csv(
+            f"{cfg.data_path}/Janghang/홍수통제소/{csv_hongsu}",
+            encoding="euc_kr",
+            index_col="시간",
+        )
+        csv_hongsu_tmp.index = pd.to_datetime(csv_hongsu_tmp.index)
+        csv_hongsu_tmp.sort_index(inplace=True)
+        csv_hongsu_tmp = csv_hongsu_tmp.replace(" ", np.nan).astype(float)
+        csv[f"hrfco-riverObs-{code}-river"] = csv_hongsu_tmp.수위
 
     assert len(csv) > 0, "recorded csv has no informations !"
 
     # wh값 m를 cm로 변환
     csv[csv.filter(like="wh").columns] *= 100
 
-    # riverHeight m를 cm로 변환
-    for feat in csv.filter(like="riverHeight").columns:
+    # river m를 cm로 변환
+    for feat in csv.filter(like="river").columns:
         csv[feat] *= 100
 
     # =========== qc ===========
@@ -1377,10 +1391,10 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
                 tmp_time_index = pd.to_datetime(csv.loc[idx, "분석시간"])
 
                 # record 0h data
-                csv_processed.loc[tmp_time_index, "typhoonAP-00"] = csv.loc[
+                csv_processed.loc[tmp_time_index, "typhoon-AP00"] = csv.loc[
                     idx, "중심기압"
                 ]
-                csv_processed.loc[tmp_time_index, "typhoonWS-00"] = csv.loc[
+                csv_processed.loc[tmp_time_index, "typhoon-WS00"] = csv.loc[
                     idx, "최대풍속"
                 ]
 
@@ -1390,15 +1404,15 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
                     and csv.loc[idx_12h_or_None, "분석예측"] == 1
                     and csv.loc[idx_12h_or_None, "예측간격"] == 12
                 ):
-                    csv_processed.loc[tmp_time_index, "typhoonAP-12"] = csv.loc[
+                    csv_processed.loc[tmp_time_index, "typhoon-AP12"] = csv.loc[
                         idx_12h_or_None, "중심기압"
                     ]
-                    csv_processed.loc[tmp_time_index, "typhoonWS-12"] = csv.loc[
+                    csv_processed.loc[tmp_time_index, "typhoon-WS12"] = csv.loc[
                         idx_12h_or_None, "최대풍속"
                     ]
                 else:
-                    csv_processed.loc[tmp_time_index, "typhoonAP-12"] = 0  # 결측값
-                    csv_processed.loc[tmp_time_index, "typhoonWS-12"] = 0  # 결측값
+                    csv_processed.loc[tmp_time_index, "typhoon-AP12"] = 0  # 결측값
+                    csv_processed.loc[tmp_time_index, "typhoon-WS12"] = 0  # 결측값
 
                 # record 24h data
                 if (
@@ -1406,15 +1420,15 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
                     and csv.loc[idx_24h_or_None, "분석예측"] == 1
                     and csv.loc[idx_24h_or_None, "예측간격"] == 24
                 ):
-                    csv_processed.loc[tmp_time_index, "typhoonAP-24"] = csv.loc[
+                    csv_processed.loc[tmp_time_index, "typhoon-AP24"] = csv.loc[
                         idx_24h_or_None, "중심기압"
                     ]
-                    csv_processed.loc[tmp_time_index, "typhoonWS-24"] = csv.loc[
+                    csv_processed.loc[tmp_time_index, "typhoon-WS24"] = csv.loc[
                         idx_24h_or_None, "최대풍속"
                     ]
                 else:
-                    csv_processed.loc[tmp_time_index, "typhoonAP-24"] = 0  # 결측값
-                    csv_processed.loc[tmp_time_index, "typhoonWS-24"] = 0  # 결측값
+                    csv_processed.loc[tmp_time_index, "typhoon-AP24"] = 0  # 결측값
+                    csv_processed.loc[tmp_time_index, "typhoon-WS24"] = 0  # 결측값
 
             # WS와 AP는 크고 작음에 따른 물리적 의미가 반대이므로 다르게 처리
             APs = csv_processed.filter(like="AP").columns

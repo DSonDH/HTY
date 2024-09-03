@@ -50,7 +50,7 @@ def get_TOHT_indices() -> list:  # code 일반화 가능
     return indices
 
 
-def get_riverHeight_indices() -> list:  # code 일반화 가능
+def get_river_indices() -> list:  # code 일반화 가능
     indices = []
     for i in range(len(RIVER_HIGH)):
         start, end = RIVER_HIGH[i]
