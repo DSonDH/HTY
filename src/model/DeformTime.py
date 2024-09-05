@@ -37,7 +37,7 @@ class Model(nn.Module):
                 self.f_dim, self.d_input, freq="d"
             )
         else:
-            self.s_group = 4  # FIXME: 하드코딩했네? 
+            self.s_group = 4  # FIXME: 하드코딩했네?
             assert self.d_input % self.s_group == 0
             # Embedding local patches
             self.pad_in_len = ceil(1.0 * configs.enc_in / self.s_group) * self.s_group
@@ -92,7 +92,10 @@ class Model(nn.Module):
         )
 
         # Projection layer
-        self.projection = nn.Linear(self.d_model, self.f_dim)
+        # self.projection = nn.Linear(self.d_model, self.f_dim)
+
+        # FIXME
+        self.projection = nn.Linear(self.d_model, 1)  # output channel 1로 고정
 
     def forecast(self, x_enc, x_mark_enc, x_dec, x_mark_dec):
         assert x_enc.shape[-1] == self.f_dim
@@ -122,7 +125,10 @@ class Model(nn.Module):
 
         # Projection
         out = self.projection(out)
-        out = out * std_enc + mean_enc
+        # out = out * std_enc + mean_enc
+        out = out * std_enc[..., -1].unsqueeze(dim=2) + mean_enc[..., -1].unsqueeze(
+            dim=2
+        )  # FIXME channel outpout 1로 고정할려고
 
         return out
 

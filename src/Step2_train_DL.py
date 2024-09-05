@@ -81,11 +81,11 @@ for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에�
     if station == "Incheon":
         cfg_base.do_codeBasedQC = True
 
-    # FIXME: weight threshold 조정
-    if station == "Incheon":
-        cfg_base.give_weight_by.thresh_dict.residual = 50
-    elif station == "Janghang":
-        cfg_base.give_weight_by.thresh_dict.residual = 60
+    # # FIXME weight threshold 조정 ... 했었는데 완전 잘 안나오고있었음
+    # if station == "Incheon":
+    #     cfg_base.give_weight_by.thresh_dict.residual = 50
+    # elif station == "Janghang":
+    #     cfg_base.give_weight_by.thresh_dict.residual = 60
 
     iteration_items = [cfg_base[item] for item in cfg_base.for_loop_items]
     for item in itertools.product(*iteration_items):

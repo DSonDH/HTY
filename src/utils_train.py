@@ -33,11 +33,178 @@ from model.load_model import (
 )
 from utils_metrics import (
     calculate_metrics_regression,
+    calculate_metrics_classification,
     record_obs_infer_allCV,
     merge_scores_allCV,
     is_improved_score,
 )
 from utils_visualize import draw_tr_val_curve, draw_timeseries_plots
+
+
+def pipeline_clsfPretrain(
+    cfg: OmegaConf,
+    _hparams: dict,
+    data_df: pd.DataFrame,
+    train_idx: list,
+    valid_idx: list,
+) -> object:
+    """
+    설계노트: 이 함수, pipeline_turning_headOnly함수
+    pipeline_DL_kfoldCV 안에서 아래 training관련 object를 생성하고
+    이 함수로 넘겨주는 방식은, 각 object / 의미단위별로 소스코드가 분리가 되지 않아서
+    지저분해보이고 실수하기 쉬운 코드임. OOP개념의 encapsulation과 위배됨.
+    내장을 외부에서 함부로 들고다니다가 다시 집어넣는 거지.
+
+    DL tuning logic처럼, 중간에 validation score나 test score가 나쁘면
+    early return하지는 않음
+    """
+    time_now = time.time()
+    cfg = deepcopy(cfg)
+    cfg.clsfPretrain_gen_dataloader = True
+
+    dataset_tr, dataloader_tr = data_provider(cfg, data_df, train_idx, "train")
+    dataset_val, dataloader_val = data_provider(
+        cfg, data_df, valid_idx, "val", scaler_from_tr=dataset_tr.scaler
+    )
+
+    # get class weight by specified informations
+    class_weights = dataloader_tr.dataset.get_class_weight()
+    class_weights_clsf = []
+    for i in range(len(np.unique(dataset_tr.class_label))):
+        mask = dataset_tr.class_label == i
+        val = class_weights[mask].mean()
+        class_weights_clsf.append(val)
+    # normal, moon, typhoon, meteo, toht, (river)
+
+    # each sample weight가 아니라 class wise weight를 줘야함
+
+    # set loss function
+    cfg.loss_fn = "cross_entropy"
+    loss_fn = select_DL_loss(cfg, class_weights_clsf)
+
+    hparams = deepcopy(_hparams)  # mutable이므로
+    hparams["is_clsfPretrain"] = True
+    hparams["num_class"] = len(np.unique(dataset_tr.class_label))
+
+    # load model
+    model = get_estimator(cfg, hparams)
+    model = model.cuda()
+
+    # automatic mixed precision training
+    if cfg.use_amp:
+        amp_scaler = torch.cuda.amp.GradScaler()
+
+    earlyStopChecker_by_loss = EarlyStopping(
+        patience=cfg.early_stop_rounds, checkLoss=True, verbose=cfg.earlyStopVerbose
+    )
+
+    optimizer = select_DL_optimizer(
+        cfg.optimizer, model, hparams["lr"], weight_decay=cfg.weight_decay
+    )
+
+    record = {
+        "loss_tr": [],
+        "loss_val": [],
+        "metric_tr": [],
+        "metric_val": [],
+    }
+    print("~~~ Train Classification-PreTraining First! ~~~")
+    for epoch in range(cfg.train_epochs):
+        if cfg.on_debug and epoch >= cfg.debug_N_epoch:
+            break
+
+        train_losses = []
+        model.train()
+        epoch_time = time.time()
+        for iter_idx, (batch_x, batch_y, accessories, indices_minibatch) in enumerate(
+            dataloader_tr
+        ):
+            indices_minibatch = indices_minibatch.detach().cpu().numpy()
+
+            if cfg.on_debug and iter_idx > cfg.debug_N_iter:
+                break
+
+            infer_train = feedforward_one_batch(model, batch_x)
+            loss = calculate_loss(cfg, loss_fn, infer_train, batch_y.long())
+
+            assert loss.isnan() == False, "This model returns nan :( What a waste !"
+            train_losses.append(loss.item())
+
+            # print train status periodically
+            if (
+                cfg.print_per_iter is not None
+                and (iter_idx + 1) % cfg.print_per_iter == 0
+            ):
+                speed = (time.time() - time_now) / cfg.print_per_iter
+                print(
+                    f"ClsfPreTr)iters: {iter_idx + 1}, epoch: {epoch + 1} | loss: "
+                    f"{loss.item():.7f} | speed: {speed:.4f}s/iter"
+                )
+                time_now = time.time()
+
+            # weight update
+            if cfg.use_amp:  # automatic mixed precision training
+                amp_scaler.scale(loss).backward()
+                amp_scaler.step(optimizer)
+                amp_scaler.update()
+            else:
+                loss.backward()
+                optimizer.step()
+            optimizer.zero_grad()
+
+        # when finished one epoch
+        train_loss = np.average(train_losses)
+
+        # do validation
+        print("ClsfPreTr)... validating")
+        infer_val, y_val, accessories_val, indices_val = get_evaluation_results_with_y(
+            cfg, model, dataloader_val, flag="val"
+        )
+
+        # calc validation loss
+        assert (
+            infer_train.ndim == 2 and infer_val.ndim == 2
+        ), "Strange output shape of ClsfPreTr!"
+
+        val_loss = calculate_loss(cfg, loss_fn, infer_val, y_val.long())
+
+        print(f"ClsfPreTr)Epoch: {epoch + 1} time: {time.time() - epoch_time:.1f}sec")
+        print(
+            f"ClsfPreTr)Epoch: {epoch + 1}, Whole iteration: {len(dataloader_tr)} | "
+            f"Train Loss: {train_loss:.7f} valid Loss: {val_loss:.7f} | "
+        )
+
+        # earlyStop : val loss 기준
+        earlyStopChecker_by_loss(val_loss)
+        if earlyStopChecker_by_loss.counter == 0:  # improved !
+            best_model = model
+            save_model(
+                epoch,
+                hparams["lr"],
+                model,
+                f"{cfg.params_save_dir}/best_clsfPreTr_model.pt",
+            )
+        elif earlyStopChecker_by_loss.early_stop:
+            print("\n\nClsfPreTr)!!! Early stopping \n\n")
+            break
+
+        # if cfg.model_name != "patchtst":
+        custom_learning_rate(optimizer, epoch + 1, cfg.lrAdjOpt, hparams)
+
+        metrics_val = calculate_metrics_classification(
+            obs=y_val.detach().cpu().numpy(),
+            infer=infer_val.argmax(dim=1).detach().cpu().numpy(),
+            num_class=hparams["num_class"],
+        )
+
+        # record loss, metrics of validation. (train metrics는 연산량 감소를 위해 생략함)
+        record["loss_tr"] += [train_loss]
+        record["loss_val"] += [float(val_loss.detach().cpu().numpy())]
+        record["metric_val"] += [metrics_val["F1_macro"]]
+    print(record)
+    torch.cuda.empty_cache()
+
+    return best_model
 
 
 def pipeline_self_supervised_learning(
@@ -191,8 +358,8 @@ def pipeline_self_supervised_learning(
     return best_model
 
 
-def transfer_weights(model_SSL, model, exclude_head=True, device="cpu"):
-    new_state_dict = model_SSL.state_dict()
+def transfer_weights(model_preTrain, model, exclude_head=True, device="cpu"):
+    new_state_dict = model_preTrain.state_dict()
 
     matched_layers = 0
     unmatched_layers = []
@@ -264,9 +431,20 @@ def pipeline_turning_headOnly(
         cfg.optimizer, model, hparams["lr"], weight_decay=cfg.weight_decay
     )
 
-    cols_3d = dataloader_tr.dataset.cols_3d
-    col_select_idx = cols_3d.index(cfg.infer_feature)
-    # FIXME: col_for_scaler 이렇게 분리해서 써야함
+    # dummy index for scaling work
+    idx_col_output = get_index_of_matching_substring(
+        keywords=cfg.infer_features, pool=dataloader_tr.dataset.cols_3d
+    )
+    idx_for_scaler = get_index_of_matching_substring(
+        keywords=cfg.infer_features, pool=dataloader_tr.dataset.df.columns
+    )
+
+    assert len(idx_col_output) < 2, "many to many 실질적 구현은 아직 안됨"
+    if isinstance(idx_col_output, list):
+        idx_col_output = idx_col_output[0]
+
+    if isinstance(idx_for_scaler, list):
+        idx_for_scaler = idx_for_scaler[0]
 
     print("----- After Self-Supervised Learning, Turning Head Only -----")
     for epoch in range(cfg.freeze_epochs):
@@ -318,7 +496,7 @@ def pipeline_turning_headOnly(
 
         # calc validation loss
         if infer_val.ndim == 3 and infer_val.shape[2] > 1:  # many-to-many
-            infer_val = infer_val[..., col_select_idx]
+            infer_val = infer_val[..., idx_col_output]
         else:
             infer_val = infer_val[..., -1]
 
@@ -351,23 +529,23 @@ def pipeline_turning_headOnly(
         # selec feature of interest
         # FIXME dataloader_te.dataset.df.shape[1] 를 써야할수도 있음
         y_val_dummy = torch.zeros((len(y_val), cfg.pred_len, cfg.fixed_params.enc_in))
-        y_val_dummy[..., col_select_idx] = y_val
+        y_val_dummy[..., idx_for_scaler] = y_val
         y_val = dataloader_val.dataset.inverse_transform(y_val_dummy)[
-            ..., col_select_idx
+            ..., idx_for_scaler
         ]
 
         if infer_val.ndim == 3 and infer_val.shape[2] > 1:
             infer_val = dataloader_tr.dataset.inverse_transform(infer_val)[
-                ..., col_select_idx
+                ..., idx_col_output
             ]
         else:
             infer_val_dummy = torch.zeros(
                 (len(y_val), cfg.pred_len, cfg.fixed_params.enc_in)
                 # FIXME dataloader_te.dataset.df.shape[1] 를 써야할수도 있음
             )
-            infer_val_dummy[..., col_select_idx] = infer_val
+            infer_val_dummy[..., idx_for_scaler] = infer_val
             infer_val = dataloader_tr.dataset.inverse_transform(infer_val_dummy)[
-                ..., col_select_idx
+                ..., idx_for_scaler
             ]
 
         metrics_val = calculate_metrics_regression(gt=y_val, infer=infer_val)
@@ -458,7 +636,6 @@ def pipeline_DL_kfoldCV(
         class_weights = dataset_tr.get_class_weight()
 
         # load model
-
         # TODO:FIXME:
         # deformtime 모델 파라미터가 필요한게 모두 들어갔는지
         # 논문에서 제안하는 비법들이 적용되고 있는지
@@ -507,29 +684,37 @@ def pipeline_DL_kfoldCV(
         }
 
         # ⭐ self-supervised learning pipeline
-        if cfg.is_selfsupervised:
+        if cfg.is_selfsupervised or cfg.is_clsfPretrain:
             print(f"{cfg.exp_name}, {cfg.station} ongoing...")
-            # do SSL first, then do fine-tuning
-            model_SSL = pipeline_self_supervised_learning(
-                cfg, hparams, dataloader_tr, dataloader_val
-            )
-            # model, _, _ = load_model(model_SSL, model_SSL_path)
+
+            if cfg.is_selfsupervised:
+                # do SSL first, then do fine-tuning
+                model_meta = pipeline_self_supervised_learning(
+                    cfg, hparams, dataloader_tr, dataloader_val
+                )
+            elif cfg.is_clsfPretrain:
+                # 얘는 regressor classification 이런식으로 task가 다르므로
+                # dataloader도 달라져야함 ...
+                model_meta = pipeline_clsfPretrain(
+                    cfg, hparams, data_df, train_idx, valid_idx
+                )
 
             # 기존 모델에 SSL weight 적용
             transfer_weights(
-                model_SSL, model, exclude_head=True, device=hparams["device"]
+                model_meta, model, exclude_head=True, device=hparams["device"]
             )
 
             # fintune the pretrained model.
             # First, the entire model is freezed, only head is trained
             # up to a freeze_epochs number.
             # Then the model is unfreezed and the entire model is trained
-            print("Finetune only the head")
-            freeze(model, freeze_where="head")
-            model, record = pipeline_turning_headOnly(
-                cfg, model, hparams, dataloader_tr, dataloader_val, record
-            )
-            unfreeze(model)
+
+            # print("Finetune only the head")
+            # freeze(model, freeze_where="head")
+            # model, record = pipeline_turning_headOnly(
+            #     cfg, model, hparams, dataloader_tr, dataloader_val, record
+            # )
+            # unfreeze(model)
 
         time_now = time.time()
 
@@ -871,7 +1056,23 @@ def get_evaluation_results_with_y(
                     torch.Tensor(batch_y)
                 )
             else:
-                raise ValueError("output shape is not valid !")
+                if cfg.is_clsfPretrain:
+                    if output_concat is None:
+                        output_cat_size = [output_num_instances, pred.size()[1]]
+                        output_concat = torch.empty(  # B x C
+                            output_cat_size, dtype=pred.dtype, device=pred.device
+                        )
+                        y_concat = torch.empty(  # B (label들이 1d로 쭉...)
+                            output_cat_size[0], dtype=pred.dtype, device=pred.device
+                        )
+                    output_concat[
+                        idx * pred.shape[0] : (idx + 1) * pred.shape[0], :
+                    ] = pred
+                    y_concat[idx * pred.shape[0] : (idx + 1) * pred.shape[0]] = (
+                        torch.Tensor(batch_y)
+                    )
+                else:
+                    raise ValueError("output shape is not valid !")
 
             idx += 1
 
@@ -1307,16 +1508,19 @@ def calculate_loss(
     batch_y: torch.tensor,
 ):
     """calculate loss in various cases"""
+    if hasattr(cfg, "clsfPretrain_gen_dataloader") and cfg.clsfPretrain_gen_dataloader:
+        return loss_fn(infer_train, batch_y.cuda())
+
     if len(cfg.infer_hour_decoded) > 1:
         # if cfg.loss_fn == "mse_custom":
         #     timeIndices_minibatch = dataloader.dataset.time_indices_final[indices]
         #     return loss_fn(infer_train, batch_y, timeIndices_minibatch)
         # else:
         return loss_fn(infer_train.reshape(-1), batch_y.reshape(-1).cuda())
-        
+
         # return loss_fn(infer_train.view(-1), batch_y.view(-1).cuda())
         # return loss_fn(infer_train.flatten(end_dim=1), batch_y.view(-1).cuda())
-        
+
     return loss_fn(infer_train, batch_y.cuda())
 
 

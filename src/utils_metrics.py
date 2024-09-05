@@ -2,7 +2,15 @@ import numpy as np
 import pandas as pd
 from typing import Union, Tuple
 from omegaconf import OmegaConf
-from sklearn.metrics import r2_score
+from sklearn.metrics import (
+    r2_score,
+    f1_score,
+    accuracy_score,
+    f1_score,
+    jaccard_score,
+    precision_score,
+    recall_score,
+)
 
 
 def calculate_correlation(obs: np.ndarray, infer: np.ndarray) -> float:
@@ -173,6 +181,180 @@ def calculate_metrics_regression(
         result_dict[k] = np.round(v, rgrs_decimal_limit)
 
     return result_dict
+
+
+def _append_each_scores(scores: Union[dict, None], new_scores: dict) -> dict:
+    """모든 성능과 confusion matrix 성분값 append"""
+    assert new_scores is not None, "None dictionary cannot be updated!"
+
+    if scores is None:
+        for k, v in new_scores.items():
+            new_scores[k] = [v]
+        return new_scores
+
+    for k, v in new_scores.items():
+        scores[k].append(v)
+
+    return scores
+
+
+def calculate_metrics_classification(
+    obs: pd.Series = None, infer: np.ndarray = None, num_class: int = 2
+):
+    """calculate classification metric
+    각각의 time-step, output별로 각각 모든 instance들을 모아서 성능계산후
+    # 이들을 모두 더함.
+
+    # CAUTION !!!
+    1. input obs, infer는 모두 round된 결과만 받음.
+        (확률이 아닌, 라벨을 받음, float아닌 integer)
+        함수 안에서 round, argmax 처리 안함 !
+        assert obs.dtype() is np.int64 해서 제한 하기에는 ...
+        np.float64나 다른 dtype으로 라벨 되어있는것도 허용하고 싶음.
+        다만 확률을 가져다 쓰는거는 user가 알아서 피해야함.
+
+    2. zero_division=1.로 설정함.
+        즉 infer, gt 전부 0이면 f1-score는 100%인것임.
+        다르게 설정해야되면 코드 바꿔야 함.
+
+    3. class성분이 적어서 confusion matrix 일부 성분만 나와도 억지로 성분 채우도록 함.
+    """
+
+    assert obs is not None, "give observation (ground truth) data"
+    assert infer is not None, "give inference data"
+    assert len(obs) == len(infer), "obs, infer length do not same !"
+
+    scores = None
+
+    if obs.ndim == 1:  # batchSize
+        scores = _calc_clasf_an_column(
+            obs,
+            infer,
+            num_class=num_class,
+        )
+
+    elif obs.ndim == 2:  # batchSize x pred_hours (or num_features)
+        for i in range(obs.shape[1]):
+            scores = _append_each_scores(
+                scores,
+                _calc_clasf_an_column(obs[:, i], infer[:, i], num_class=num_class),
+            )
+
+    elif obs.ndim == 3:  # batchSize x pred_hours x num_features
+        for i in range(obs.shape[1]):
+            for j in range(obs.shape[2]):
+                scores = _append_each_scores(
+                    scores,
+                    _calc_clasf_an_column(
+                        obs[:, i, j],
+                        infer[:, i, j],
+                        num_class=num_class,
+                    ),
+                )
+    else:
+        raise ValueError
+
+    # 평균낸 값도 기록
+    scores_avg = {f"{k}-avg": np.mean(v) for k, v in scores.items()}
+    scores.update(scores_avg)
+    return scores
+
+
+def _calc_clasf_an_column(
+    obs: pd.Series = None, infer: np.ndarray = None, num_class: int = 2
+) -> dict:
+    """calculate classification scores
+    # CAUTION !!!
+    0. obs, infer 모두 1d 벡터만 받음.
+
+    1. input obs, infer는 모두 round된 결과만 받음.
+        (확률이 아닌, 라벨을 받음, float아닌 integer)
+        함수 안에서 round, argmax 처리 안함 !
+        assert obs.dtype() is np.int64 해서 제한 하기에는 ...
+        np.float64나 다른 dtype으로 라벨 되어있는것도 허용하고 싶음.
+        다만 확률을 가져다 쓰는거는 user가 알아서 피해야함.
+
+    2. zero_division은 infer, gt모두 0만 있으면 1.0, 나머지는 0.임.
+        즉 infer, gt 전부 0이면 f1-score는 100%인것임.
+        gt는 0먄 있는데 1이나 2를 infer해버리면 POD처리 곤란한데, 0%로 처리
+        infer는 0만 있는데 실제 1이나 2가 있으면 PAG 처리 곤란한데, 0%로 처리
+
+    3. class성분이 적어서 confusion matrix 일부 성분만 나와도 억지로 성분 채우도록 함.
+        confusion matrix row는 obs, column은 infer로 정한다.
+    """
+    assert obs.ndim == 1, "This function only accepts one dimesion obs"
+    assert infer.ndim == 1, "This function only accepts one dimesion obs"
+
+    real_classes = set(np.unique(obs)) | set(np.unique(infer))
+
+    if len(real_classes) == 1 and list(real_classes)[0] == 0:
+        zero_division = 1.0
+    else:
+        zero_division = 0.0
+
+    # actually, using average="macro" in binary classification is not an ordinary way.
+    metrics = dict(
+        ACC=accuracy_score(y_true=obs, y_pred=infer),
+        CSI_macro=jaccard_score(
+            y_true=obs, y_pred=infer, average="macro", zero_division=zero_division
+        ),
+        PAG_macro=precision_score(
+            y_true=obs, y_pred=infer, average="macro", zero_division=zero_division
+        ),
+        POD_macro=recall_score(
+            y_true=obs, y_pred=infer, average="macro", zero_division=zero_division
+        ),
+        F1_macro=f1_score(
+            y_true=obs, y_pred=infer, average="macro", zero_division=zero_division
+        ),
+    )
+    if num_class <= 2:
+        _metrics = dict(
+            CSI=jaccard_score(
+                y_true=obs, y_pred=infer, average="binary", zero_division=zero_division
+            ),
+            PAG=precision_score(
+                y_true=obs, y_pred=infer, average="binary", zero_division=zero_division
+            ),
+            POD=recall_score(
+                y_true=obs, y_pred=infer, average="binary", zero_division=zero_division
+            ),
+            F1=f1_score(
+                y_true=obs, y_pred=infer, average="binary", zero_division=zero_division
+            ),
+        )
+    else:
+        _metrics = dict(
+            CSI_micro=jaccard_score(
+                y_true=obs, y_pred=infer, average="micro", zero_division=zero_division
+            ),
+            PAG_micro=precision_score(
+                y_true=obs, y_pred=infer, average="micro", zero_division=zero_division
+            ),
+            POD_micro=recall_score(
+                y_true=obs, y_pred=infer, average="micro", zero_division=zero_division
+            ),
+            F1_micro=f1_score(
+                y_true=obs, y_pred=infer, average="micro", zero_division=zero_division
+            ),
+        )
+    metrics.update(_metrics)
+
+    # confusion matrix 추가
+    # confusion_matrix함수 안쓰고 직접 cm작성하는게 모든 경우 대처하며 심플하고 빠름
+    # row : obs, column : infer
+    _cm = np.zeros([num_class, num_class])
+    for i in range(len(obs)):
+        _cm[int(obs[i]), infer[i]] += 1
+
+    cm = _cm.flatten()
+    # cm1, cm2, cm3, cm4, cm5, cm6, cm7, cm8, cm9 = cm
+    # row1(col1, col2, col3), row2, row3 순서
+
+    # KxK class 모두 반영!
+    metrics.update({f"cm{i + 1}": cm[i] for i in range(len(cm))})
+
+    return metrics
 
 
 def record_obs_infer_allCV(

@@ -82,6 +82,10 @@ class Dataset_HTY_trValTe(Dataset):
         self.cfg = cfg
         self.trValTe_idx = idx_TrValTe
         self.flag = flag
+        if hasattr(cfg, "clsfPretrain_gen_dataloader"):
+            self.clsfPretrain_gen_dataloader = cfg.clsfPretrain_gen_dataloader
+        else:
+            self.clsfPretrain_gen_dataloader = False
 
         # 순서주의!
         df = df.iloc[idx_TrValTe]
@@ -225,7 +229,6 @@ class Dataset_HTY_trValTe(Dataset):
         plt.savefig(f"class_weight_targetTime_{cfg.station}.png")
         plt.close()
         """
-
         if self.flag == "train":
             # class_weight를 target이면, non-target / target 비율만큼 준다.
             magnitude = (
@@ -235,15 +238,13 @@ class Dataset_HTY_trValTe(Dataset):
             print(f"magnitude : {magnitude}")
 
             if not cfg.give_weight_by.weight_style == "noWeight":
-                # residual높은거에 가중치 적용됬는데, target이면 배로 가중치 먹음
-                mask = self.class_weight > 1
-                mask = mask & self.is_targetTime
-                self.class_weight[mask] *= magnitude
+                # residual높은거에 가중치 적용됬는데, target이면 추가 가중치 먹음
+                mask = (self.class_weight > 1) & self.is_targetTime
+                self.class_weight[mask] += magnitude
 
             if self.cfg.give_weight_by.weight_to_springTide:
                 # springTide이면서 residual높으면 더 가중치!
-                mask = self.class_weight > 1
-                mask = mask & self.is_springTide
+                mask = (self.class_weight > 1) & self.is_springTide
                 self.class_weight[mask] += magnitude
 
                 # springTide이면서 targetTime이면서 residual높으면 더더 가중치!
@@ -266,6 +267,16 @@ class Dataset_HTY_trValTe(Dataset):
         if isinstance(self.y, pd.DataFrame):
             self.columns_ylag = self.y.columns
             self.y = self.y.values.astype(np.float32)
+
+        # clsfPretrain_gen_dataloader이면 class종류별로 0~4 매기기
+        if self.clsfPretrain_gen_dataloader:
+            self.class_label = np.zeros(len(self.x), dtype=np.float32)
+            self.class_label[self.is_targetTime] = 1
+            dict_targets = get_target_times_dict(cfg)
+            label = 2
+            for item in dict_targets.values():
+                self.class_label[self.time_indices_final.isin(item)] = label
+                label += 1
 
     def __check_outlier_by_residual(self):
         df = self.df
@@ -312,7 +323,7 @@ class Dataset_HTY_trValTe(Dataset):
             "noWeight",
         ], "weight style is given wrong!"
         # FIXME: 하드코딩: residual만을 대상으로 코딩함.
-        # 미래 24시간의 residual 최댓값을 가중치 대상으로 삼음!
+        # 미래 예측시간대의 residual 최댓값을 가중치 대상으로 삼음!
         df = df.filter(like="residual")
         df_target_value = pd.concat(
             [
@@ -512,8 +523,12 @@ class Dataset_HTY_trValTe(Dataset):
         # X_obs_3d = X_obs_3d.squeeze().copy()
         # # copy() 안하면 dataloader에서 에러띄움. 원본을 참조하고말고 이런 차이로 에러 뜨나봄.
         x = self.x[idx, ...]
-        y = self.y[idx]
 
+        if self.clsfPretrain_gen_dataloader:
+            y = self.class_label[idx]
+            return x, y, accessory, idx
+
+        y = self.y[idx]
         if (
             self.flag == "train"
             and self.cfg.do_augmentation
@@ -1090,13 +1105,13 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
                 csv[f"KHOA-buoy-{code}-{feature}"] = -1
 
     # load 홍수통제소
-    csv_hongsu_dirs = os.listdir(f"{cfg.data_path}/Janghang/홍수통제소")
+    csv_hongsu_dirs = os.listdir(f"{cfg.data_path}/{cfg.station}/홍수통제소")
     for csv_hongsu in csv_hongsu_dirs:
         site_kr = csv_hongsu.split("_")[1].split(".")[0]
         code = hrfco_river_kr2code[site_kr]
 
         csv_hongsu_tmp = pd.read_csv(
-            f"{cfg.data_path}/Janghang/홍수통제소/{csv_hongsu}",
+            f"{cfg.data_path}/{cfg.station}/홍수통제소/{csv_hongsu}",
             encoding="euc_kr",
             index_col="시간",
         )

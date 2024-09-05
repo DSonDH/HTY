@@ -131,9 +131,9 @@ def get_estimator(cfg: OmegaConf, _model_params: dict = None) -> object:
         model_params.update({"pred_len": cfg.pred_len})
         model_params.update({"seq_len": cfg.seq_len})
         if (
-            "is_selfsupervised" in model_params.keys()
+            hasattr(model_params, "is_selfsupervised")
             and model_params["is_selfsupervised"]
-        ):
+        ):  # TODO 왜 이 함수 안에서 만들었지 ? 
             model_params.update({"mask_ratio": cfg.mask_ratio})
             # x에서 얼마만큼 masking해서 y를 만들지 비율
         return patchTST.Model(DotDict(model_params))

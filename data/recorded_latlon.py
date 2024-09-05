@@ -15,7 +15,6 @@ latlon = {
     },
 }
 
-
 LAT_LON_DICT = {
     "Namhae": (34.41, 127.59),
     "Geoje": (34.46, 128.54),
@@ -25,7 +24,7 @@ LAT_LON_DICT = {
 }
 
 LAT_LON_DICT_tideObservatory = {
-    "Incheon": (37.27, 126.35),
-    "Janghang": (36.00, 126.41),
-    "Tongyeong": (34.49, 128.26),
+    "Incheon": (37.451, 126.592),
+    "Janghang": (36.006, 126.687),
+    "Tongyeong": (34.827, 128.434),
 }
