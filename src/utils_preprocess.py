@@ -242,14 +242,14 @@ class Dataset_HTY_trValTe(Dataset):
                 mask = (self.class_weight > 1) & self.is_targetTime
                 self.class_weight[mask] += magnitude
 
-            if self.cfg.give_weight_by.weight_to_springTide:
-                # springTide이면서 residual높으면 더 가중치!
-                mask = (self.class_weight > 1) & self.is_springTide
-                self.class_weight[mask] += magnitude
+                if self.cfg.give_weight_by.weight_to_springTide:
+                    # springTide이면서 residual높으면 더 가중치!
+                    mask = (self.class_weight > 1) & self.is_springTide
+                    self.class_weight[mask] += magnitude
 
-                # springTide이면서 targetTime이면서 residual높으면 더더 가중치!
-                mask_ultamite = mask & self.is_targetTime
-                self.class_weight[mask_ultamite] += magnitude
+                    # springTide이면서 targetTime이면서 residual높으면 더더 가중치!
+                    mask_ultamite = mask & self.is_targetTime
+                    self.class_weight[mask_ultamite] += magnitude
 
         if self.cfg.is_diff_residual:
             # self.y become y_diff

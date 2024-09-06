@@ -1,10 +1,11 @@
-exp_name: predict_end2end_patchTST_tuneWeightReg_residualTresh25
+exp_name: predict_end2end_fits
+# exp_name: predict_end2end_patchTST_tuneWeightReg_noWeight
 # exp_name: predict_end2end_deformtime_tuneWeightReg_1channelOut
 # exp_name: predict_end2end_lightts_tuneWeightReg_1channelOut_clsfPretrain
 
 # GPU
 use_gpu: true # use gpu
-gpu_index: 0 # FIXME:
+gpu_index: 3 # FIXME:
 use_multi_gpu: false # use multiple gpus
 # devices: 0 # device ids of multile gpus
 random_seed: 2024
@@ -12,12 +13,12 @@ random_seed: 2024
 is_clsfPretrain: false # TODO:FIXME:
 
 # frequently changing parameters
-on_debug: false  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
+on_debug: true  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
 do_not_use_features: [wp, solar]  # FIXME wp, solar, rain, residual
 target_to_XorY: XY  # X, Y, XY, null FIXME
-stations: [Incheon, Janghang, Tongyeong,]  # FIXME: Incheon, Janghang, Tongyeong,
+stations: [Incheon, Janghang, Tongyeong, ]  # FIXME: Incheon, Janghang, Tongyeong,
 infer_hours: [range(1_48_1)] # FIXME: 0 / range(1_24_1)
-models: [patchtst] # FIXME: [lgb, patchtst, lstm, deformtime, lightts, tide]
+models: [fits] # FIXME: [lgb, patchtst, lstm, deformtime, lightts, tide, fits]
 # FIXME: Step2_train_DL.py에서 하드코딩한 파라미터들도 있음
 
 test_with_GT: true
@@ -80,8 +81,8 @@ meta_types: [typhoon, datetime]  # site는 TWH - column 방향 stack에선 의�
 # weight_by_... 는 전처리에서 수행하지 않고 step2_kfoldCV에서 수행하기로 함
 give_weight_by:
   # default_dist: -100
-  weight_style: function # FIXME function, constant, noWeight
-  thresh_dict: {ap: 995, ws: 15, wh: 4, wp: 999, residual: 25, river: 3.5}  # FIXME:
+  weight_style: noWeight # FIXME: function, constant, noWeight
+  thresh_dict: {ap: 995, ws: 15, wh: 4, wp: 999, residual: 30, river: 3.5}  # FIXME:
   thresh_NMresidual_dict: {ap: 0.9, ws: 2, wh: 0.17}
   weight: 10 # 3  FIXME 높게 잡아봤자 성능이 안좋아지기만 했었음.
   weight_typhoon: 100
@@ -100,9 +101,12 @@ regression_earlystop_score: 200  # FIXME 임의로 정한 값임
 earlyStopVerbose: false
 use_amp: true # automatic mixed precision training.
 lrAdjOpt: 1 # learning rate adjust two option (1st: ratio, 2nd: designated value)
-loss_fn: mse_weighted # FIXME mse, cross_entropy, mse_custom, mse_weighted
+
+loss_fn: mse # TODO:FIXME: mse, cross_entropy, mse_custom, mse_weighted
 mse_weight: 2  # FIXME mse니까 제곱배로 적용됨
 mse_weight_criteria: 40  #TODO 실제 몇 cm이상 차이나면 가중치 줄건지?
+# 40으로 해도 꽤 많은 배치가 적용되더라. 그리고 하나의 개체때문에 batch 전체가 영향을
+# 받으니 이는 평상시도 크게 영향을 미칠 수 있어 안쓰는게 좋았던거같음.
 # 코드 내에서 scaler적용해서 사용함
 
 optimizer: Adam # Adam, AdamW, SGD(비추)
@@ -118,7 +122,7 @@ input_features: [ap, ws, wh , rain, river, residual]
 input_feature_kor: [기압, 풍속, 파고, 강수량, 일사량, 강수위, residual]
 model_ai_type:
   ML: [cb, lgb, rf, xgb]
-  DL: [lstm, patchtst, transformer, lightts, deformtime, tide]
+  DL: [lstm, patchtst, transformer, lightts, deformtime, tide, fits]
 
 metrics: 
   clsf: [ACC, PAG_macro, POD_macro, F1_macro]

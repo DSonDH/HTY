@@ -20,6 +20,7 @@ from model import (
     DeformTime,
     LightTS,
     TiDE,
+    FITS,
 )
 from utils import DotDict
 from copy import deepcopy
@@ -133,7 +134,7 @@ def get_estimator(cfg: OmegaConf, _model_params: dict = None) -> object:
         if (
             hasattr(model_params, "is_selfsupervised")
             and model_params["is_selfsupervised"]
-        ):  # TODO 왜 이 함수 안에서 만들었지 ? 
+        ):  # TODO 왜 이 함수 안에서 만들었지 ?
             model_params.update({"mask_ratio": cfg.mask_ratio})
             # x에서 얼마만큼 masking해서 y를 만들지 비율
         return patchTST.Model(DotDict(model_params))
@@ -157,6 +158,13 @@ def get_estimator(cfg: OmegaConf, _model_params: dict = None) -> object:
         model_params.update({"seq_len": cfg.seq_len})
 
         return TiDE.Model(DotDict(model_params))
+
+    elif cfg.model_name == "fits":
+        assert cfg.is_regressor, "This model is only for regression task!"
+        model_params.update({"pred_len": cfg.pred_len})
+        model_params.update({"seq_len": cfg.seq_len})
+
+        return FITS.Model(DotDict(model_params))
 
     else:
         assert 0, "Error in model.load_model.py: no such model name !"

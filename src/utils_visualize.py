@@ -131,6 +131,11 @@ def draw_tr_val_curve(cfg: OmegaConf, record: dict) -> None:
     ax[1].yaxis.set_tick_params(labelsize=tick_size)
     ax[1].xaxis.set_tick_params(labelsize=tick_size)
 
+    plt.suptitle(
+        f"Trial#{cfg.trial_number} {cfg.exp_name} {cfg.station}",
+        fontsize=font_size,
+        weight=weight,
+    )
     plt.savefig(
         f"{cfg.params_save_dir}/loss_metric_plot.jpg",
     )
@@ -1784,7 +1789,7 @@ def draw_time_series_data_and_save(
         axs.set_xticks(x_ticks)
     if xticklabels is not None:
         axs.set_xticklabels(xticklabels)  # fontsize=12
-    
+
     if draw_legend:
         axs.legend(
             bbox_to_anchor=legend_bbox_to_anchor,

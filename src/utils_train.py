@@ -201,7 +201,9 @@ def pipeline_clsfPretrain(
         record["loss_tr"] += [train_loss]
         record["loss_val"] += [float(val_loss.detach().cpu().numpy())]
         record["metric_val"] += [metrics_val["F1_macro"]]
-    print(record)
+    
+    record_df = pd.DataFrame(record)
+    record_df.to_csv(f"{cfg.params_save_dir}/validation_record_clsfPreTr.csv", index=False)
     torch.cuda.empty_cache()
 
     return best_model
@@ -1162,7 +1164,7 @@ def run_and_save_result(
     )
     shutil.copy(
         f"{cfg.log_path}/{study.best_trial.number}/metrics_{cfg.site}.yaml",
-        f"{cfg.log_path}/best_metrics_{cfg.site}.yaml",
+        f"{cfg.log_path}/best_metrics_{cfg.site}_bestNumber({study.best_trial.number}).yaml",
     )
 
     # deep learning best model 저장
@@ -1405,6 +1407,7 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
         trial_number = trial
     else:
         trial_number = trial.number
+    cfg.trial_number = trial_number
 
     if not os.path.exists(f"{cfg.log_path}/{trial_number}"):
         os.makedirs(f"{cfg.log_path}/{trial_number}")
@@ -1570,9 +1573,10 @@ class CustomWeightedMSELoss(nn.Module):
         diff = y_pred_flatten - y_true_flatten
 
         mask = torch.abs(diff) > self.weight_threshold
+        # note 240906: weight threshold 40으로 했는데 꽤 많은 batch에서 적용됨.
         diff[mask] *= self.weight
         return torch.mean(diff**2)
-
+     
 
 def select_DL_loss(cfg: OmegaConf, class_weight: list):
     """set deep learning loss functions"""

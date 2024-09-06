@@ -77,9 +77,9 @@ var_names = [item[:-1] for item in cfg_base.for_loop_items]
 
 for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에서 빼냄
 
-    # FIXME: hard coded options
-    if station == "Incheon":
-        cfg_base.do_codeBasedQC = True
+    # # FIXME hard coded options
+    # if station == "Incheon":
+    #     cfg_base.do_codeBasedQC = True
 
     # # FIXME weight threshold 조정 ... 했었는데 완전 잘 안나오고있었음
     # if station == "Incheon":
