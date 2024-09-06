@@ -81,6 +81,7 @@ step 2. visualize results (deprecated)
   
 ## TODOs
   - best param으로 다시학습하는 코드 만들어야하나?
+  
   - TODO: best score yaml로 나오는거 csv로 자동저장되게 하기, 주요기간 전체 가시화, 주요기간 성능 yaml로 추가로 나오게하기?
   - TODO: 23년 태풍 csv 업데이트 해야함 (data/typhoon_10year_forecast)
   - TODO: 주의할점 : dataset_tr으로 샘플 뽑아서 성능평가하거나 가시화할때는 augmentation이 적용될 수 있으므로, flag를 test로 바꿔야함!!
