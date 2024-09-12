@@ -105,7 +105,6 @@ def pipeline_clsfPretrain(
     record = {
         "loss_tr": [],
         "loss_val": [],
-        "metric_tr": [],
         "metric_val": [],
     }
     print("~~~ Train Classification-PreTraining First! ~~~")
@@ -569,9 +568,10 @@ def pipeline_DL_kfoldCV(
     # df_debug: pd.DataFrame,
 ) -> tuple:
     """
-    # 3d deep learning input 만들려면
-    # lagging order가 제대로 정리되었는지 확인하는 코드 필요
-    # 3d reshape하는 멀티모달 함수 가져다 쓰기
+    입력자료 단순 합쳐진 2d dataframe을 받아서
+    dataloader 생성하면서 전처리도 같이 진행함.
+    dataloader.dataset안에 웬만한 정보들 다 저장해서 쓰는 중.
+    원본 dataframe, scaler, column 정보, time index 등등
     """
     if data_df is not None:
         assert data_df.dtypes.value_counts().size > 0, "No any feature is remained !"
@@ -638,12 +638,6 @@ def pipeline_DL_kfoldCV(
         class_weights = dataset_tr.get_class_weight()
 
         # load model
-        # TODO:FIXME:
-        # deformtime 모델 파라미터가 필요한게 모두 들어갔는지
-        # 논문에서 제안하는 비법들이 적용되고 있는지
-        # under-estimate되고있는 것 같은데 어떤 하이퍼파라미터를 건드리는게 좋을지
-        # 논문 읽으면서 고민고민해보기
-
         model = get_estimator(cfg, hparams)
         model = model.cuda()
 

@@ -6,18 +6,13 @@ import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.font_manager
-import folium
-import asyncio
 
 sys.path.append("/home/sdh/HTY")
 from data.recorded_dates import TYPHOON, TOHT, METEO
 from omegaconf import OmegaConf
 from utils_metrics import calculate_metrics_regression
 from utils import is_df_column_sorted_in_timeOrder
-from folium import utilities
-from pyppeteer import launch
 from mpl_toolkits.basemap import Basemap
-
 
 FONT_NAME = "Time_New_Roman"
 fe = matplotlib.font_manager.FontEntry(
@@ -554,48 +549,48 @@ def draw_scatter_map_using_mplToolkits(
     plt.close()
 
 
-# 만든 지도를 png파일로 캡쳐해서 저장하는 함수
-async def map_to_png(save_name: str, map: object) -> None:
-    html = map.get_root().render()
-    browser = await launch(headless=True)
+# # 만든 지도를 png파일로 캡쳐해서 저장하는 함수
+# async def map_to_png(save_name: str, map: object) -> None:
+#     html = map.get_root().render()
+#     browser = await launch(headless=True)
 
-    page = await browser.newPage()  # linux는 여기서 안되는거같네 .. ?
-    with utilities.temp_html_filepath(html) as fname:
-        await page.goto("file://{path}".format(path=fname))
+#     page = await browser.newPage()  # linux는 여기서 안되는거같네 .. ?
+#     with utilities.temp_html_filepath(html) as fname:
+#         await page.goto("file://{path}".format(path=fname))
 
-    img_data = await page.screenshot(
-        {
-            "path": f"{save_name}",
-            "fullPage": "true",
-        }
-    )
-    await browser.close()
+#     img_data = await page.screenshot(
+#         {
+#             "path": f"{save_name}",
+#             "fullPage": "true",
+#         }
+#     )
+#     await browser.close()
 
 
-def draw_map(save_path: str, lat: np.ndarray, lon: np.ndarray) -> None:
-    myMap = folium.Map(location=[36.85, 127.07], zoom_start=6, tiles="Stamen Terrain")
-    for lat, lon in zip(lat, lon):
-        # folium.Marker([lat, lon], icon=folium.Icon(color='red')
-        #               ).add_to(myMap)
-        folium.Circle(
-            [lat, lon],
-            radius=10_000,
-            fill_color="red",
-            fill_opacity=1.0,
-            color="black",
-            weight=1,
-        ).add_to(myMap)
-    # folium.CircleMarker([36.472, 127.00],
-    #                     radius=100,
-    #                     color='blue',
-    #                     filter = 'skyblue'
-    #                     ).add_to(myMap)
+# def draw_map(save_path: str, lat: np.ndarray, lon: np.ndarray) -> None:
+#     myMap = folium.Map(location=[36.85, 127.07], zoom_start=6, tiles="Stamen Terrain")
+#     for lat, lon in zip(lat, lon):
+#         # folium.Marker([lat, lon], icon=folium.Icon(color='red')
+#         #               ).add_to(myMap)
+#         folium.Circle(
+#             [lat, lon],
+#             radius=10_000,
+#             fill_color="red",
+#             fill_opacity=1.0,
+#             color="black",
+#             weight=1,
+#         ).add_to(myMap)
+#     # folium.CircleMarker([36.472, 127.00],
+#     #                     radius=100,
+#     #                     color='blue',
+#     #                     filter = 'skyblue'
+#     #                     ).add_to(myMap)
 
-    myMap.save(f"{save_path[:-4]}.html")
-    asyncio.run(map_to_png(save_path, myMap))
-    # img_data = myMap._to_png(5)
-    # img = Image.open(io.BytesIO(img_data))
-    # img.save("image.png")
+#     myMap.save(f"{save_path[:-4]}.html")
+#     asyncio.run(map_to_png(save_path, myMap))
+#     # img_data = myMap._to_png(5)
+#     # img = Image.open(io.BytesIO(img_data))
+#     # img.save("image.png")
 
 
 def get_obs_pred(

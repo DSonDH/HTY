@@ -1,5 +1,5 @@
 import lightgbm
-import xgboost as xgb
+# import xgboost as xgb
 
 from omegaconf import OmegaConf
 from sklearn.pipeline import make_pipeline
@@ -70,17 +70,17 @@ def get_estimator(cfg: OmegaConf, _model_params: dict = None) -> object:
     #         **model_params,
     #     )
 
-    elif cfg.model_name == "xgb":
-        if cfg.is_regressor:
-            return xgb.XGBRegressor(
-                # scale_pos_weight = weight,
-                **model_params,
-            )
-        else:
-            return xgb.XGBClassifier(
-                # scale_pos_weight = weight,
-                **model_params,
-            )
+    # elif cfg.model_name == "xgb":
+    #     if cfg.is_regressor:
+    #         return xgb.XGBRegressor(
+    #             # scale_pos_weight = weight,
+    #             **model_params,
+    #         )
+    #     else:
+    #         return xgb.XGBClassifier(
+    #             # scale_pos_weight = weight,
+    #             **model_params,
+    #         )
 
     elif cfg.model_name == "dnn":
         if cfg.is_regressor:

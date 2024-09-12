@@ -1,7 +1,7 @@
-exp_name: predict_end2end_fits
-# exp_name: predict_end2end_patchTST_tuneWeightReg_noWeight
+# exp_name: predict_end2end_patchTST_clsfPreTrain_noWeight_vanillaMSE
+exp_name: predict_end2end_patchTST_noWeight_vanillaMSE
 # exp_name: predict_end2end_deformtime_tuneWeightReg_1channelOut
-# exp_name: predict_end2end_lightts_tuneWeightReg_1channelOut_clsfPretrain
+# exp_name: predict_end2end_lightts_tuneWeightReg_1channelOut_vanillaMSE
 
 # GPU
 use_gpu: true # use gpu
@@ -13,16 +13,18 @@ random_seed: 2024
 is_clsfPretrain: false # TODO:FIXME:
 
 # frequently changing parameters
-on_debug: true  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
+on_debug: false  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
 do_not_use_features: [wp, solar]  # FIXME wp, solar, rain, residual
 target_to_XorY: XY  # X, Y, XY, null FIXME
-stations: [Incheon, Janghang, Tongyeong, ]  # FIXME: Incheon, Janghang, Tongyeong,
+stations: [Incheon, ]  # FIXME: Incheon, Janghang, Tongyeong,
+# stations: [Incheon, Janghang, Tongyeong, ]  # FIXME: Incheon, Janghang, Tongyeong,
+
 infer_hours: [range(1_48_1)] # FIXME: 0 / range(1_24_1)
-models: [fits] # FIXME: [lgb, patchtst, lstm, deformtime, lightts, tide, fits]
+models: [patchtst] # FIXME: [lgb, patchtst, lstm, deformtime, lightts, tide, fits]
 # FIXME: Step2_train_DL.py에서 하드코딩한 파라미터들도 있음
 
 test_with_GT: true
-n_trials: 20  # FIXME: n_trials == 1 : single_trial
+n_trials: 10  # FIXME: n_trials == 1 : single_trial
 
 # forecasting task setting
 seq_len: 49 # input sequence length (lagging 포함 24 + 1)
@@ -131,7 +133,7 @@ metrics:
   clsf_decimal_limit: 3
 best_criteria:
   clsf: F1_macro
-  rgrs: rmse
+  rgrs: rmse_24h
 save_dir: ./results/${exp_name}
 
 # utils
