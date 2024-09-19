@@ -176,7 +176,6 @@ def calculate_metrics_regression(
     # if infer2 is not None:
     #     assert False, "write your elegant code here!"
     #     # TODO: 시계열 3종류 (gt, model_infer, model2_infer로 relative error계산하는 옵션 추가하기)
-
     for k, v in result_dict.items():
         result_dict[k] = np.round(v, rgrs_decimal_limit)
 

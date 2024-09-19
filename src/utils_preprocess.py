@@ -19,6 +19,7 @@ from data.recorded_station_codes import (
     kma_asos_kr2code,
     kma_buoy_kr2code,
     khoa_buoy_kr2code,
+    khoa_tideObs_en2kr,
     khoa_tideObs_kr2code,
     hrfco_river_kr2code,
 )
@@ -138,10 +139,11 @@ class Dataset_HTY_trValTe(Dataset):
 
         self.__set_lag_future_data()
 
+        # fill_missing_modal이더라도 진행은 하되, y에 있는 nan은 허용하지 않음
         self.__remove_nan()
 
         # ================ 미리 3d reshape하는게 성능상 좋음 ================
-        # nan은 이미 제거했으므로 바로 진행
+        # nan유무 관계없이 3d shape 만들어짐
         X_obs_2d = self.x
         xarray = X_obs_2d.stack(dropna=False).to_xarray().to_array()
         X_obs_3d = np.transpose(xarray.values, [1, 2, 0])
@@ -421,21 +423,25 @@ class Dataset_HTY_trValTe(Dataset):
 
     def __remove_nan(self):
         # remove nan
-        # cfg옵션에 따라서 drop 하지 않게 추후 연구를 위한 설계해도 됨
+        # fill_missing_modal이더라도 진행은 하되, y에 있는 nan은 허용하지 않음
         x = self.x
         y = self.y
 
-        bool1 = x.isna().any(axis=1)
-        bool2 = y.isna().any(axis=1)
-        drop_mask = bool1 | bool2
+        if not self.cfg.fill_missing_modal:
+            bool1 = x.isna().any(axis=1)
+            bool2 = y.isna().any(axis=1)
+            drop_mask = bool1 | bool2
+        else:
+            drop_mask = y.isna().any(axis=1)
 
         if self.class_weight is not None:
             self.class_weight = self.class_weight[np.flatnonzero(~drop_mask)]
-        X_nonan = x.iloc[np.flatnonzero(~drop_mask)]
-        y_nonan = y.iloc[np.flatnonzero(~drop_mask)]
+        X_nan_checked = x.iloc[np.flatnonzero(~drop_mask)]
+        y_nan_checked = y.iloc[np.flatnonzero(~drop_mask)]
 
         if self.cfg.check_obs_missing_ratio:
-            print(f"missing ratio of X : {sum(drop_mask) / len(x) * 100 :.2f}")
+            # X 뿐만 아니라 y에 의한 nan도 있음!!
+            print(f"missing ratio : {sum(drop_mask) / len(x) * 100 :.2f}")
             for col in x.columns:
                 feat_tmp = x[col]
                 missing_one_feat = feat_tmp.isna().sum().values[0] / len(feat_tmp) * 100
@@ -444,11 +450,12 @@ class Dataset_HTY_trValTe(Dataset):
         # check nan
         if self.class_weight is not None:
             assert np.isnan(self.class_weight).sum() == 0, "class_weight has nan!"
-        assert X_nonan.isna().sum().sum() == 0, "X has nan!"
-        assert y_nonan.isna().sum().sum() == 0, "y has nan!"
+        if not self.cfg.fill_missing_modal:
+            assert X_nan_checked.isna().sum().sum() == 0, "X has nan!"
+        assert y_nan_checked.isna().sum().sum() == 0, "y has nan!"
 
-        self.x = X_nonan
-        self.y = y_nonan
+        self.x = X_nan_checked
+        self.y = y_nan_checked
 
     def __make_diff_residual(self):
         """nan값 걱정때문에 nan removal후에 처리함"""
@@ -505,24 +512,16 @@ class Dataset_HTY_trValTe(Dataset):
 
     def __getitem__(self, idx):
         accessory = {}
-        # X_obs_2d = pd.DataFrame(
-        #     np.expand_dims(self.x[idx], 0), columns=self.columns_xlag
-        # )
+        x = self.x[idx, ...]  # lagging hours x n_features
 
-        # # TODO 이 lagging이랑 nan처리하고 여기서 reshape하는 것은
-        # # nan을 없애야하는 실험제약때문에 하는것임
-        # # nan을 허용하는 딥러닝 실험이라면 일반 시계열예측 전처리처럼 간단하게 가능함
-        # xarray = X_obs_2d.stack(dropna=False).to_xarray().to_array()
-        # X_obs_3d = np.transpose(
-        #     xarray.values,
-        #     [1, 2, 0],
-        # )
-        # X_obs_3d = X_obs_3d[:, ::-1, :]  # 이거 뒤집어줘야 시간순서 맞음!!
-        # cols_3d = list(xarray._indexes["variable"].to_pandas_index())
-
-        # X_obs_3d = X_obs_3d.squeeze().copy()
-        # # copy() 안하면 dataloader에서 에러띄움. 원본을 참조하고말고 이런 차이로 에러 뜨나봄.
-        x = self.x[idx, ...]
+        if self.cfg.fill_missing_modal:
+            # x: [lagging hours, Channel]
+            pairs = ~np.isnan(x).any(axis=0)  # 각각의 특징별로, 모든 시간 무결측인지
+            x[:, ~pairs] = 0  # nan있는 특징은 모든 시간에 대해서 0으로 덮어버림
+            # TODO:FIXME: 이렇게 하나라도 missing이면 아예 날려버렸는데
+            # 그거 대신에 nan아닌게 있어도 전체 0으로 덮어버리는게 조금이라도 자료 살림.
+            # 더 최적화된 방법은 연구대상!!
+            accessories = {"pairs": pairs}
 
         if self.clsfPretrain_gen_dataloader:
             y = self.class_label[idx]
@@ -541,7 +540,7 @@ class Dataset_HTY_trValTe(Dataset):
                 # 함수 내부에서 call 될때 결정함!
                 x, y = transform.generate(x, y)
 
-        return x, y, accessory, idx
+        return x, y, accessories, idx
 
     def __len__(self):
         return len(self.x)
@@ -1321,9 +1320,23 @@ class Custom_kfold_CV:
             yield idices_train, idices_valid, indices_test
 
 
-def calc_typhoon_dist(latlon: tuple, lat: pd.Series, lon: pd.Series) -> list:
-    dist = np.sqrt((latlon[0] - lat) ** 2 + (latlon[1] - lon) ** 2)
-    return dist
+def calc_typhoon_dist_in_kilometer(
+    site_latlon: tuple, typhoon_lat: pd.Series, typhoon_lon: pd.Series
+) -> list:
+    """calculate distance between typhoon and observation site
+    : WGS84 좌표계 사용해서 거리 계산, km단위로 반환
+    """
+    # dist = np.sqrt((latlon[0] - lat) ** 2 + (latlon[1] - lon) ** 2)
+    from pyproj import Geod
+
+    geod = Geod(ellps="WGS84")
+
+    lat_site = [site_latlon[0]] * len(typhoon_lat)
+    lon_site = [site_latlon[1]] * len(typhoon_lon)
+
+    _, _, distance = geod.inv(lon_site, lat_site, typhoon_lon, typhoon_lat)
+
+    return distance / 1000
 
 
 def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
@@ -1341,7 +1354,7 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
 
     records = []
     csvs = [item for item in csvs if item.endswith("csv")]
-    for csv_name in csvs:
+    for csv_name in csvs:  # for each typhoon
         name = csv_name.split("_")[-1][:-4]
 
         if cfg.typhoon_by == "RSMC":
@@ -1381,11 +1394,18 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
             df_one_typhoon_interpolated = pd.DataFrame(index=time_indices_interpolated)
 
             # calc typhoon distance
-            typhoon_dist = calc_typhoon_dist(
-                LAT_LON_DICT_tideObservatory[cfg.station],
+            kr_name = khoa_tideObs_en2kr[cfg.station]
+            code_name = khoa_tideObs_kr2code[kr_name]
+            typhoon_dist = calc_typhoon_dist_in_kilometer(
+                LAT_LON_DICT_tideObservatory[code_name],
                 csv_obs["위도"],
                 csv_obs["경도"],
             )
+
+            # FIXME: 800km 이상이면 inf로 처리해서 태풍영향 0로 해보기
+            typhoon_dist[typhoon_dist >= cfg.typhoon_dist_criteria] = np.inf
+
+            typhoon_dist = pd.Series(typhoon_dist)
             typhoon_dist.name = "typhoon_dist"
             typhoon_dist.index = csv_processed.index
 
@@ -1455,7 +1475,9 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
                 ap_delta[ap_delta == 1050] = 0
                 assert sum(ap_delta < 0) == 0, "ap over 1050 is exist !!!!"
 
-                multiplier = 1 + np.exp(-typhoon_dist[idx] / 20)
+                multiplier = 1 + np.exp(
+                    -typhoon_dist[idx] / (cfg.typhoon_dist_criteria * 4)
+                )
                 csv_processed.loc[idx, APs] = ap_delta * multiplier
                 csv_processed.loc[idx, WSs] = csv_processed.loc[idx, WSs] * multiplier
 

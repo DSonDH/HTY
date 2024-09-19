@@ -65,7 +65,9 @@ cfg_base.is_lagging_used = True if cfg_base.seq_len > 0 else False
 cfg_base.is_deeplearning = True
 cfg_base.is_step4 = False
 
-if cfg_base.best_criteria in ["mae", "mse", "rmse"]:
+assert cfg_base.best_criteria in cfg_base.metrics[roc]
+
+if cfg_base.best_criteria in ["mae", "mse", "rmse", "rmse_24h"]:
     cfg_base.direction = "minimize"
 else:
     cfg_base.direction = "maximize"

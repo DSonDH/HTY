@@ -11,9 +11,7 @@ import shutil
 import time
 
 from copy import deepcopy
-from torch.optim import lr_scheduler
 from omegaconf import OmegaConf
-from lightgbm import log_evaluation
 from utils import (
     DotDict,
     logging_callback,
@@ -25,12 +23,7 @@ from utils_preprocess import (
     data_provider,
     preprocess_pipeline_HTY_columnWise_and_save,
 )
-from model.load_model import (
-    get_estimator,
-    load_iterative_ML,
-    load_chain_ML,
-    load_multioutput_ML,
-)
+from model.load_model import get_estimator
 from utils_metrics import (
     calculate_metrics_regression,
     calculate_metrics_classification,
@@ -200,9 +193,11 @@ def pipeline_clsfPretrain(
         record["loss_tr"] += [train_loss]
         record["loss_val"] += [float(val_loss.detach().cpu().numpy())]
         record["metric_val"] += [metrics_val["F1_macro"]]
-    
+
     record_df = pd.DataFrame(record)
-    record_df.to_csv(f"{cfg.params_save_dir}/validation_record_clsfPreTr.csv", index=False)
+    record_df.to_csv(
+        f"{cfg.params_save_dir}/validation_record_clsfPreTr.csv", index=False
+    )
     torch.cuda.empty_cache()
 
     return best_model
@@ -758,7 +753,12 @@ def pipeline_DL_kfoldCV(
                 if cfg.on_debug and iter_idx > cfg.debug_N_iter:
                     break
 
-                infer_train = feedforward_one_batch(model, batch_x)
+                if cfg.fill_missing_modal:
+                    infer_train = feedforward_one_batch(
+                        model, batch_x, fill_missing_modal=True, accessory=accessories
+                    )
+                else:
+                    infer_train = feedforward_one_batch(model, batch_x)
 
                 # if many-to-many, selec feature of interest
                 if infer_train.ndim == 3 and infer_train.shape[2] > 1:
@@ -882,7 +882,9 @@ def pipeline_DL_kfoldCV(
                 ..., idx_for_scaler
             ]
 
-            metrics_val = calculate_metrics_regression(gt=y_val, infer=infer_val)
+            metrics_val = calculate_metrics_regression(
+                gt=y_val, infer=infer_val, calc_for_each24h=True
+            )
 
             # record loss, metrics of validation. (train metrics는 연산량 감소를 위해 생략함)
             record["loss_tr"] += [train_loss]
@@ -966,12 +968,22 @@ def pipeline_DL_kfoldCV(
     return scores_dict, obs_infer_allCV, best_model
 
 
-def feedforward_one_batch(model: callable, batch_x: torch.tensor) -> List[torch.tensor]:
+def feedforward_one_batch(
+    model: callable,
+    batch_x: torch.tensor,
+    fill_missing_modal: bool = False,
+    accessory: dict = None,
+) -> List[torch.tensor]:
     """get result of each batch
     체크할 것 : model 입력자료로 x만 들어가는지 / x, y 둘 다 들어가는지
     """
     batch_x = batch_x.cuda()
-    infer = model(batch_x)
+    if fill_missing_modal:
+        # 모든 모델 class에서 이런 인터페이스가 구현안되있을 수 있으므로
+        # 여기서 분기하는게 맞는 설계인듯
+        infer = model(batch_x, accessory)
+    else:
+        infer = model(batch_x)
 
     return infer  # pred.detach().cpu().numpy()
 
@@ -1011,8 +1023,11 @@ def get_evaluation_results_with_y(
 
             if cfg.on_debug and idx == cfg.debug_N_trial:
                 break
-
-            pred = feedforward_one_batch(model, batch_x_obs)
+            
+            if cfg.fill_missing_modal: # FIXME:
+                pred = feedforward_one_batch(model, batch_x_obs, fill_missing_modal=True, accessory=accessories)
+            else:
+                pred = feedforward_one_batch(model, batch_x_obs)
 
             if pred.ndim == 4:  # [bs x n_vars x num_patch x patch_len]
                 if output_concat is None:
@@ -1570,7 +1585,7 @@ class CustomWeightedMSELoss(nn.Module):
         # note 240906: weight threshold 40으로 했는데 꽤 많은 batch에서 적용됨.
         diff[mask] *= self.weight
         return torch.mean(diff**2)
-     
+
 
 def select_DL_loss(cfg: OmegaConf, class_weight: list):
     """set deep learning loss functions"""
