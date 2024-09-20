@@ -514,7 +514,7 @@ class Dataset_HTY_trValTe(Dataset):
         accessory = {}
         x = self.x[idx, ...]  # lagging hours x n_features
 
-        if self.cfg.fill_missing_modal:
+        if hasattr(self.cfg, "fill_missing_modal") and self.cfg.fill_missing_modal:
             # x: [lagging hours, Channel]
             pairs = ~np.isnan(x).any(axis=0)  # 각각의 특징별로, 모든 시간 무결측인지
             x[:, ~pairs] = 0  # nan있는 특징은 모든 시간에 대해서 0으로 덮어버림
@@ -522,6 +522,8 @@ class Dataset_HTY_trValTe(Dataset):
             # 그거 대신에 nan아닌게 있어도 전체 0으로 덮어버리는게 조금이라도 자료 살림.
             # 더 최적화된 방법은 연구대상!!
             accessories = {"pairs": pairs}
+        else:
+            accessories = {}
 
         if self.clsfPretrain_gen_dataloader:
             y = self.class_label[idx]

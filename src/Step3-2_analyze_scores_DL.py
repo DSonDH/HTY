@@ -11,8 +11,8 @@ from data.recorded_dates import get_target_times_dict
 
 # Define the three sites
 sites = ["Incheon", "Janghang", "Tongyeong"]  # FIXME:
-exp_name = "log_predict_end2end_patchTST_aug0.5_Pesincos_weightedLoss2_targetOfXY_48h"  # FIXME:
-is_test_year_only = False
+exp_name = "log_predict_end2end_patchTST_noWeight_vanillaMSE_newTyphoon"  # FIXME:
+is_test_year_only = False  # FIXME:
 
 # Analyze test results for each site
 for site in sites:
@@ -56,6 +56,7 @@ for site in sites:
         df_gt_whole = pd.concat([df_gt_tr, df_gt_val, df_gt_te])
         df_obsInfer = pd.concat([df_gt_whole, df_infer_whole], axis=1)
     else:
+        # read test results only
         df_obsInfer = pd.read_csv(files[0], index_col="Unnamed: 0")
         df_obsInfer.index = pd.to_datetime(df_obsInfer.index)
 

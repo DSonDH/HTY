@@ -7,6 +7,7 @@ import pandas as pd
 import joblib
 import numpy as np
 import matplotlib.pyplot as plt
+import sklearn
 
 from pathlib import Path
 from torch.utils.data import DataLoader
@@ -16,21 +17,26 @@ from model.load_model import get_estimator
 from data.recorded_dates import get_target_times_dict
 
 
-def select_and_inverseTransform(cfg, infer, gt, dataset):
+def select_and_inverseTransform_onlyLastIdx(cfg, infer, gt, dataset):
+    """!!!! 지금은 마지막 인덱스만 선택하고 처리하도록 함
+    나중에는 원하는 인덱스 / 여러인덱스가 적용되도록 함수바꿔야할지도? 아니면
+    엄밀히는 kfold_cv함수에서 scalerIdx, selectIdx를 따로 정하듯이 코드 짜야할듯"""
+
     # many-to-one이지만 마지막 차원이 살아있음
-    infer = infer[..., -1]
+    infer = infer.squeeze()
 
     # inverse transform
-    gt_dummy = torch.zeros((len(gt), cfg.pred_len, cfg.fixed_params.enc_in))
-    # FIXME dataloader_te.dataset.df.shape[1] 를 써야할수도 있음
-    # cfg.fixed_params.enc_in은 output이 input에 모두 포함된다고 가정하고 쓴거거든...
-
+    # gt_dummy = torch.zeros((len(gt), cfg.pred_len, cfg.fixed_params.enc_in))
+    gt_dummy = torch.zeros(
+        (len(gt), len(cfg.infer_hour_decoded), dataloader_te.dataset.df.shape[1])
+    )  # B x T x C
     gt_dummy[..., -1] = infer
     infer_rescaled = dataset.inverse_transform(gt_dummy)[..., -1]
 
     # selec feature of interest
-    y_te_dummy = torch.zeros((len(gt), cfg.pred_len, cfg.fixed_params.enc_in))
-    # FIXME dataloader_te.dataset.df.shape[1] 를 써야할수도 있음
+    y_te_dummy = torch.zeros(
+        (len(gt), len(cfg.infer_hour_decoded), dataloader_te.dataset.df.shape[1])
+    )  # B x T x C
     y_te_dummy[..., -1] = gt
     gt_rescaled = dataset.inverse_transform(y_te_dummy)[..., -1]
 
@@ -60,14 +66,14 @@ def visualize(
         infer = df_infer.loc[time]
         gt = df_gt.loc[time]
 
-        residual_x_pad = np.append(residual_x, [np.nan] * 24)
+        residual_x_pad = np.append(residual_x, [np.nan] * 48)
         infer_pad = np.append([np.nan] * 49, infer)
         gt_pad = np.append([np.nan] * 49, gt)
         x = np.arange(len(residual_x_pad))
         x_ticks = np.arange(0, len(x), 8)
-        x_tick_labels = np.arange(-48, 25, 1)[x_ticks]
+        x_tick_labels = np.arange(-48, 49, 1)[x_ticks]
 
-        fig, axs = plt.subplots(nrows=1, figsize=(5, 3))  # , sharex=True
+        fig, axs = plt.subplots(nrows=1, figsize=(9, 3))  # , sharex=True
 
         axs.plot(x, residual_x_pad, label=f"input residual", c="k")
         axs.plot(x, infer_pad, label=f"AImodel", c="b")
@@ -94,15 +100,16 @@ def visualize(
 if __name__ == "__main__":
 
     # "Incheon", "Janghang", "Tongyeong" #FIXME:
-    sites = ["Incheon", "Janghang", "Tongyeong"]
+    stations = ["Incheon", "Janghang", "Tongyeong"]
 
     # FIXME: experiment log name
-    exp_name = "log_predict_end2end_patchTST_aug0.5_Pesincos_weightedLoss2_targetOfXY_48h"
+    exp_name = "log_predict_end2end_patchTST_noWeight_vanillaMSE_newTyphoon"
 
     # Analyze test results for each site
-    for site in sites:
-        if not os.path.exists(f"./data/Step3/{exp_name}_Step3Meta_{site}.pkl"):
-            _log_path = f"outputs/{exp_name}/{site}/allSite/range(1_24_1)/residual/patchtst_rgrs/multirun/"
+    for station in stations:
+        if not os.path.exists(f"./data/Step3/{exp_name}_Step3Meta_{station}.pkl"):
+            # FIXME: 24시간인지 48시간인지 하드코딩함
+            _log_path = f"outputs/{exp_name}/{station}/allSite/range(1_48_1)/residual/patchtst_rgrs/multirun/"
 
             files = [
                 config_file
@@ -115,7 +122,7 @@ if __name__ == "__main__":
             log_path = files[0].parent
 
             # load configs
-            cfg = OmegaConf.load(f"{log_path}/config_params.yaml")
+            cfg = OmegaConf.load(f"{log_path}/used_params.yaml")
 
             # TODO 모델관련 튜닝 파라미터 업데이트할게 없으니깐 비워둠.
             hparams = {}
@@ -124,6 +131,9 @@ if __name__ == "__main__":
             hparams.update(
                 {"device": torch.device("cuda" if torch.cuda.is_available() else "cpu")}
             )
+            # TODO FIXME hardcoding (training step에서도 이렇게 바꿨으니.. 일괄 바꿔야할듯)
+            hparams["enc_in"] = cfg.enc_in
+            hparams["dec_in"] = cfg.dec_in
 
             # load model
             model = get_estimator(cfg, hparams)
@@ -164,55 +174,99 @@ if __name__ == "__main__":
                 num_workers=cfg.num_workers,
             )
 
-            infer_tr, y_tr, accessories_te, indices_tr = get_evaluation_results_with_y(
-                cfg, model, _dataloader_tr, flag="test"
-            )
-            infer_val, y_val, accessories_te, indices_val = (
-                get_evaluation_results_with_y(cfg, model, dataloader_tr, flag="test")
-            )
+            if not os.path.exists(
+                f"./data/Step3/{exp_name}_Step3Meta_{station}_trainSetEvalResults.pkl"
+            ):
+                infer_tr, y_tr, accessories_tr, indices_tr = (
+                    get_evaluation_results_with_y(
+                        cfg, model, _dataloader_tr, flag="test"
+                    )
+                )
+                joblib.dump(
+                    {
+                        "infer": infer_tr,
+                        "y": y_tr,
+                        "accessories": accessories_tr,
+                        "indices": indices_tr,
+                    },
+                    f"./data/Step3/{exp_name}_Step3Meta_{station}_trainSetEvalResults.pkl",
+                )
+            else:
+                meta = joblib.load(
+                    f"./data/Step3/{exp_name}_Step3Meta_{station}_trainSetEvalResults.pkl"
+                )
+                infer_tr = meta["infer"]
+                y_tr = meta["y"]
+                accessories_tr = meta["accessories"]
+                indices_tr = meta["indices"]
 
             # get validationset results
-            infer_val, y_val, accessories_te, indices_val = (
-                get_evaluation_results_with_y(cfg, model, dataloader_val, flag="test")
-            )
+            if not os.path.exists(
+                f"./data/Step3/{exp_name}_Step3Meta_{station}_valSetEvalResults.pkl"
+            ):
+                infer_val, y_val, accessories_val, indices_val = (
+                    get_evaluation_results_with_y(
+                        cfg, model, dataloader_val, flag="test"
+                    )
+                )
+                joblib.dump(
+                    {
+                        "infer": infer_val,
+                        "y": y_val,
+                        "accessories": accessories_val,
+                        "indices": indices_val,
+                    },
+                    f"./data/Step3/{exp_name}_Step3Meta_{station}_valSetEvalResults.pkl",
+                )
+            else:
+                meta = joblib.load(
+                    f"./data/Step3/{exp_name}_Step3Meta_{station}_valSetEvalResults.pkl"
+                )
+                infer_val = meta["infer"]
+                y_val = meta["y"]
+                accessories_val = meta["accessories"]
+                indices_val = meta["indices"]
 
-            # 후처리
-            infer_tr, gt_tr = select_and_inverseTransform(
+            # y hat 후처리
+            infer_tr, gt_tr = select_and_inverseTransform_onlyLastIdx(
                 cfg, infer_tr, y_tr, dataset_tr
             )
-            infer_val, gt_val = select_and_inverseTransform(
+            infer_val, gt_val = select_and_inverseTransform_onlyLastIdx(
                 cfg, infer_val, y_val, dataset_val
             )
 
-            # 입력자료 원본 복원
-            input_x_tr = dataset_tr.x[indices_tr]
-            for i in range(input_x_tr.shape[1]):
-                input_x_tr[:, i, :] = dataset_tr.scaler.inverse_transform(
-                    input_x_tr[:, i, :]
-                )
+            # input X 원본 복원
+            def revert_inputX(dataset, indices):
+                assert isinstance(
+                    dataset.scaler, sklearn.preprocessing._data.StandardScaler
+                ), "Only StandardScaler is supported"
 
-            input_x_val = dataset_val.x[indices_val]
-            for i in range(input_x_val.shape[1]):
-                input_x_val[:, i, :] = dataset_val.scaler.inverse_transform(
-                    input_x_val[:, i, :]
-                )
+                input_x = dataset.x[indices]
+                for i in range(input_x.shape[-1]):
+                    idx = [
+                        idx
+                        for idx, name in enumerate(dataset.scaler.feature_names_in_)
+                        if name == dataset.cols_3d[i]
+                    ][0]
 
-            input_x_te = dataset_te.x[: len(df_obsInfer_testSet)]
-            for i in range(input_x_te.shape[1]):
-                input_x_te[:, i, :] = dataset_te.scaler.inverse_transform(
-                    input_x_te[:, i, :]
-                )
+                    input_x[..., i] = (
+                        input_x[..., i] * np.sqrt(dataset.scaler.var_[idx])
+                        + dataset.scaler.mean_[idx]
+                    )
+                return input_x
+
+            input_x_tr = revert_inputX(dataset_tr, indices_tr)
+            input_x_val = revert_inputX(dataset_val, indices_val)
+            input_x_te = revert_inputX(dataset_te, np.arange(len(df_obsInfer_testSet)))
 
             # 인덱스 선택 및 dataframe화
             time_indices_tr = dataset_tr.time_indices_final[indices_tr]
-            # df_X_tr = pd.DataFrame(input_x_tr.reshape(-1, input_x_tr.shape[-1]), index=time_indices_tr)
             df_infer_tr = pd.DataFrame(infer_tr, index=time_indices_tr)
             df_gt_tr = pd.DataFrame(
                 gt_tr.reshape(-1, gt_tr.shape[-1]), index=time_indices_tr
             )
 
             time_indices_val = dataset_val.time_indices_final[indices_val]
-            # df_X_val = pd.DataFrame(input_x_val.reshape(-1, input_x_val.shape[-1]), index=time_indices_val)
             df_infer_val = pd.DataFrame(infer_val, index=time_indices_val)
             df_gt_val = pd.DataFrame(
                 gt_val.reshape(-1, gt_val.shape[-1]), index=time_indices_val
@@ -234,11 +288,11 @@ if __name__ == "__main__":
                     "dataset_val": dataset_val,
                     "dataset_te": dataset_te,
                 },
-                f"./data/Step3/{exp_name}_Step3Meta_{site}.pkl",
+                f"./data/Step3/{exp_name}_Step3Meta_{station}.pkl",
             )
         else:
             # load tr, val, te meta as pkl
-            meta = joblib.load(f"./data/Step3/{exp_name}_Step3Meta_{site}.pkl")
+            meta = joblib.load(f"./data/Step3/{exp_name}_Step3Meta_{station}.pkl")
             df_infer_tr = meta["df_infer_tr"]
             df_gt_tr = meta["df_gt_tr"]
             df_infer_val = meta["df_infer_val"]
@@ -253,16 +307,22 @@ if __name__ == "__main__":
             dataset_te = meta["dataset_te"]
 
         # 시각화 시작
-        if not os.path.exists(f"results/AllYearPlot/{exp_name}/{site}"):
-            os.makedirs(f"results/AllYearPlot/{exp_name}/{site}")
+        if not os.path.exists(f"results/AllYearPlot/{exp_name}/{station}"):
+            os.makedirs(f"results/AllYearPlot/{exp_name}/{station}")
 
-        target_dict = get_target_times_dict(None, station_or_None=site)
+        주요 시기별로 폴더 나눠서 저장해야지 퇴근이 빨라질듯.
 
-        visualize(df_infer_tr, df_gt_tr, input_x_tr, exp_name, site, "tr", target_dict)
+        target_dict = get_target_times_dict(None, station_or_None=station)
+
         visualize(
-            df_infer_val, df_gt_val, input_x_val, exp_name, site, "val", target_dict
+            df_infer_tr, df_gt_tr, input_x_tr, exp_name, station, "tr", target_dict
         )
-        visualize(df_infer_te, df_gt_te, input_x_te, exp_name, site, "te", target_dict)
+        visualize(
+            df_infer_val, df_gt_val, input_x_val, exp_name, station, "val", target_dict
+        )
+        visualize(
+            df_infer_te, df_gt_te, input_x_te, exp_name, station, "te", target_dict
+        )
 
         # 입력자료 residual도 가시화할수있으면 한다.
         # target time이면 suffix와 타이틀에 명시한다.

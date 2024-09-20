@@ -1024,7 +1024,7 @@ def get_evaluation_results_with_y(
             if cfg.on_debug and idx == cfg.debug_N_trial:
                 break
             
-            if cfg.fill_missing_modal: # FIXME:
+            if hasattr(cfg, "fill_missing_modal") and cfg.fill_missing_modal: # FIXME:
                 pred = feedforward_one_batch(model, batch_x_obs, fill_missing_modal=True, accessory=accessories)
             else:
                 pred = feedforward_one_batch(model, batch_x_obs)
@@ -1141,7 +1141,7 @@ def run_and_save_result(
     )
 
     # save current running config.
-    OmegaConf.save(cfg, f"{cfg.log_path}/config_params.yaml")
+    OmegaConf.save(cfg, f"{cfg.log_path}/config_params(barelyUsed).yaml")
 
     if cfg.n_trials == 1:
         main_for_optuna(0, cfg)

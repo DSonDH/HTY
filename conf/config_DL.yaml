@@ -4,7 +4,7 @@ exp_name: predict_end2end_patchTST_noWeight_vanillaMSE_newTyphoon_MM
 
 # GPU
 use_gpu: true # use gpu
-gpu_index: 4 # FIXME:
+gpu_index: 7 # FIXME:
 use_multi_gpu: false # use multiple gpus
 # devices: 0 # device ids of multile gpus
 random_seed: 2024
@@ -24,7 +24,7 @@ models: [patchtst] # FIXME: [lgb, patchtst, lstm, deformtime, lightts, tide, fit
 # FIXME: Step2_train_DL.py에서 하드코딩한 파라미터들도 있음
 
 test_with_GT: true
-n_trials: 5  # FIXME: n_trials == 1 : single_trial
+n_trials: 10  # FIXME: n_trials == 1 : single_trial
 
 # forecasting task setting
 seq_len: 49 # input sequence length (lagging 포함 24 + 1)

@@ -50,7 +50,7 @@ for site in sites:
     log_path = files[0].parent
 
     # load configs
-    cfg = OmegaConf.load(f"{log_path}/config_params.yaml")
+    cfg = OmegaConf.load(f"{log_path}/used_params.yaml")
 
     # TODO 모델관련 튜닝 파라미터 업데이트할게 없으니깐 비워둠.
     hparams = {}

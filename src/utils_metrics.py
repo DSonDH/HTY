@@ -152,11 +152,12 @@ def calculate_metrics_regression(
         # N x 1 * 1 X N = N x N 으로 결과 나와버림 !!
     )
     if not is_selfsupervised:
-        result_dict["r2"] = r2_score(y_true=gt, y_pred=infer)
-        result_dict["corr"] = calculate_correlation(gt, infer)
+        result_dict[f"rmse_astro"] = np.sqrt(np.mean((gt) ** 2))
         result_dict["TWH_improvement_percentage"] = (
             calculate_TWH_improvement_percentage(tideResidual=gt, infer=infer)
         )
+        result_dict["corr"] = calculate_correlation(gt, infer)
+        result_dict["r2"] = r2_score(y_true=gt, y_pred=infer)
 
     if calc_for_each24h and gt.shape[1] > 24:  # 24h 단위로 계산
         for i in range(gt.shape[1] // 24):
@@ -167,11 +168,12 @@ def calculate_metrics_regression(
             result_dict[f"mae_{hour}h"] = np.mean(np.abs(_infer - _gt))
             result_dict[f"mse_{hour}h"] = np.mean((_infer - _gt) ** 2)
             result_dict[f"rmse_{hour}h"] = np.sqrt(np.mean((_infer - _gt) ** 2))
-            result_dict[f"r2_{hour}h"] = r2_score(y_true=_gt, y_pred=_infer)
             result_dict[f"corr_{hour}h"] = calculate_correlation(_gt, _infer)
+            result_dict[f"rmse_astro_{hour}h"] = np.sqrt(np.mean((_gt) ** 2))
             result_dict[f"TWH_improvement_percentage_{hour}h"] = (
                 calculate_TWH_improvement_percentage(tideResidual=_gt, infer=_infer)
             )
+            result_dict[f"r2_{hour}h"] = r2_score(y_true=_gt, y_pred=_infer)
 
     # if infer2 is not None:
     #     assert False, "write your elegant code here!"
