@@ -145,13 +145,23 @@ class Dataset_HTY_trValTe(Dataset):
         # ================ 미리 3d reshape하는게 성능상 좋음 ================
         # nan유무 관계없이 3d shape 만들어짐
         X_obs_2d = self.x
-        xarray = X_obs_2d.stack(dropna=False).to_xarray().to_array()
-        X_obs_3d = np.transpose(xarray.values, [1, 2, 0])
-        X_obs_3d = X_obs_3d[:, ::-1, :]  # 뒤집어줘야 시간순서 맞음!!
-        cols_3d = list(xarray._indexes["variable"].to_pandas_index())
-        X_obs_3d = X_obs_3d.squeeze()
-
         self.time_indices_final = X_obs_2d.index
+
+        # xarray = X_obs_2d.stack(dropna=False).to_xarray().to_array()
+        # X_obs_3d = np.transpose(xarray.values, [1, 2, 0])
+        # X_obs_3d = X_obs_3d[:, ::-1, :]  # 뒤집어줘야 시간순서 맞음!!
+        # cols_3d = list(xarray._indexes["variable"].to_pandas_index())
+        # X_obs_3d = X_obs_3d.squeeze()
+
+        어떤 칼럼 뽑을지 cfg에 정보를 불러올지 아니면 여기에서 뽑을지
+        어떤게 나중에 더 일반화가 좋을까?
+        self.x
+        self.df.columns
+
+
+
+
+
 
         targetTime_whole = []
         if "Y" in self.cfg.target_to_XorY:
@@ -1587,12 +1597,7 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
     x_lag.index.name = "datetime"
     x_future_final.index.name = "datetime"
 
-    x_lag.columns = get_multiColName_from_sinlgeCol(x_lag.columns)
-    # x.to_csv(
-    #     f"data/processed/{cfg.station}_obs_all_observatory_merged_lag.csv",
-    #     encoding="euc-kr",
-    # )
-
+    # x_lag.columns = get_multiColName_from_sinlgeCol(x_lag.columns)
     assert (
         x_future_final.index != x_lag.index
     ).sum() == 0, "index processing has some bug !!!"
@@ -1606,7 +1611,7 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
         axis=1,  # column이 늘어남
     )
 
-    x_nolag.columns = get_multiColName_from_sinlgeCol(x_nolag.columns)
+    # x_nolag.columns = get_multiColName_from_sinlgeCol(x_nolag.columns)
 
     # ML이랑 입력자료 종류 차이를 만들고싶지 않으면 TWH, 예측조위 lagging은 없애야함 !
     x_nolag.drop(columns=list(x_nolag.filter(regex="TWH").columns), inplace=True)
@@ -1616,7 +1621,13 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
     x_lag = pd.concat([x_lag, x_nolag], axis=1)
 
     # 추후 inverse_scale등 작업 쉽게하려고 column 순서 바로잡기
-    x_lag_columnReordered = x_lag[df.columns]
+    new_cols = []
+    for i in range(len(df.columns)):
+        cols = x_lag.filter(like=df.columns[i]).columns
+        cols = sorted(cols, reverse=True)
+        new_cols.extend(cols)
+    x_lag_columnReordered = x_lag[new_cols]
+    assert x_lag.shape == x_lag_columnReordered.shape, "column order has some bug !!!"
 
     return x_lag_columnReordered, x_future_final
 
