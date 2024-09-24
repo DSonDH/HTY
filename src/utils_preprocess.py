@@ -147,22 +147,29 @@ class Dataset_HTY_trValTe(Dataset):
         X_obs_2d = self.x
         self.time_indices_final = X_obs_2d.index
 
-        # xarray = X_obs_2d.stack(dropna=False).to_xarray().to_array()
-        # X_obs_3d = np.transpose(xarray.values, [1, 2, 0])
-        # X_obs_3d = X_obs_3d[:, ::-1, :]  # 뒤집어줘야 시간순서 맞음!!
+        # xarray 쓰던 시절 (심지어 더 느림)
+        # X_obs_2d_dummy = X_obs_2d.copy()
+        # X_obs_2d_dummy.columns = get_multiColName_from_sinlgeCol(X_obs_2d.columns)
+        # xarray = X_obs_2d_dummy.stack(dropna=False).to_xarray().to_array()
+        # X_obs_3d_ = np.transpose(xarray.values, [1, 2, 0])
+        # X_obs_3d_ = X_obs_3d_[:, ::-1, :]  # 뒤집어줘야 시간순서 맞음!!
         # cols_3d = list(xarray._indexes["variable"].to_pandas_index())
-        # X_obs_3d = X_obs_3d.squeeze()
+        # X_obs_3d_ = X_obs_3d_.squeeze()
 
-        어떤 칼럼 뽑을지 cfg에 정보를 불러올지 아니면 여기에서 뽑을지
-        어떤게 나중에 더 일반화가 좋을까?
-        self.x
-        self.df.columns
+        feat_uniq = X_obs_2d.filter(like="lag00").columns
+        cols_3d = [item.split("_")[0] for item in feat_uniq]
 
+        assert (
+            self.cfg.seq_len * len(cols_3d) == X_obs_2d.shape[1]
+        ), "X_obs_2d shape is wrong!"
 
-
-
-
-
+        X_obs_3d = np.zeros(
+            (X_obs_2d.shape[0], self.cfg.seq_len, len(cols_3d)), dtype=np.float32
+        )
+        for i, feat in enumerate(cols_3d):
+            feat_cols = [col for col in X_obs_2d.columns if col.startswith(feat)]
+            X_obs_3d[:, :, i] = X_obs_2d[feat_cols].values.reshape(-1, self.cfg.seq_len)
+        
         targetTime_whole = []
         if "Y" in self.cfg.target_to_XorY:
             _targetTimes = get_target_times(cfg)

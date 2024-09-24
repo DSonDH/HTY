@@ -13,7 +13,7 @@ dependencies:
       - statsmodels==0.14.0
       - torch==2.0.1
       - torchvision==0.15.2
-      - xarray==2023.7.0
+      # - xarray==2023.7.0
       - pandas==2.1.1
       - psycopg2==2.9.6
       - psycopg2-binary==2.9.9
