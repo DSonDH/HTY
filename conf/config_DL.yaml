@@ -1,4 +1,4 @@
-exp_name: predict_end2end_patchTST_noWeight_vanillaMSE_newTyphoon_removeit
+exp_name: predict_end2end_patchTST_noWeight_newTyphoon_2023updated
 # exp_name: predict_end2end_deformtime_tuneWeightReg_1channelOut
 # exp_name: predict_end2end_lightts_tuneWeightReg_1channelOut_vanillaMSE
 
@@ -68,7 +68,7 @@ add_typhoon_info: true
 typhoon_dist_criteria: 800  # 800km 이내의 태풍만 영향력 허용
 typhoon_by: KMA  # KMA or RSMC
 typhoon_period_by: waveheight  # distance
-typhoon_csv_path: ./data/typhoon_10year_forecast
+typhoon_csv_path: ./data/typhoon_11year_forecast
 typhoon_info_to_use: [
   typhoon-AP00,
   typhoon-AP12,

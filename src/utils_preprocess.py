@@ -169,7 +169,7 @@ class Dataset_HTY_trValTe(Dataset):
         for i, feat in enumerate(cols_3d):
             feat_cols = [col for col in X_obs_2d.columns if col.startswith(feat)]
             X_obs_3d[:, :, i] = X_obs_2d[feat_cols].values.reshape(-1, self.cfg.seq_len)
-        
+
         targetTime_whole = []
         if "Y" in self.cfg.target_to_XorY:
             _targetTimes = get_target_times(cfg)
@@ -841,81 +841,72 @@ class WindowWarping:
         return X.astype(np.float32), y.astype(np.float32)
 
 
-def prepare_X_meta(cfg: OmegaConf, X: pd.DataFrame) -> tuple:
-    """load preprocessed observation data, remove nan instances and return cv object"""
-    if cfg.is_timeseries_forecast and cfg.num_outputs > 1:
-        assert False, "Write your elegant code here!"
+"""
+# TODO: FIXME:
+# preprocess_pipeline_HTY_columnWise_and_save에서
+# merge_observatories_and_qc(cfg)
+# get_typhoon_information(cfg, df_obs)
+# 를 호출하는 과정을
 
-    if cfg.model_name in cfg.model_using_3d_obs and not cfg.is_lag_used:
-        assert 0, (
-            "model and input processing description does not match !!! \n "
-            "Example : time series 3D data 뽑아야 하는데 lagging 날리는 옵션 넣는 경우"
+# deploy과정에서 일괄 처리하는것처럼 일반화 / 모듈화하기.
+# 2022 방식은 legacy에 남김.
+
+
+col_name_all = []
+items_input_all = []
+for key in dict_features.keys():
+    if key == "khoa_buoyNtide":
+        for buoy in dict_features["khoa_buoyNtide"]:
+            for ft in cfg.khoa_buoy_features:
+                khoa_buoy = read_khoa_buoy(pgdb, buoy, ft, cfg)
+                if ft == "wh":  # m to cm
+                    khoa_buoy["kma_buoy"] = khoa_buoy["kma_buoy"] * 100
+                items_input_all.append(khoa_buoy)
+                col_name_all.append(f"KHOA-buoy-{buoy}-{ft}")
+
+    elif key == "tide_station":
+        # tide_station은 하나씩만 있다는 가정
+        khoa_tide, khoa_tide_astro = read_khoa_tide_and_astro(
+            pgdb, dict_features["tide_station"]
         )
+        residual = pd.merge(khoa_tide, khoa_tide_astro, on="timestamp")
+        residual["residual"] = residual["khoa_tide"] - residual["khoa_tide_astro"]
+        residual.drop(["khoa_tide", "khoa_tide_astro"], axis=1, inplace=True)
+        items_input_all.append(residual)
+        col_name_all.append(f"residual")
 
-    # 이중 column 처리
-    if not (cfg.is_step4 and "reproduce" in cfg.exp_name):
-        names = get_singleColName_from_multiCol(X.columns)
-        X = X.set_axis(names, axis=1)
+        astro_future = khoa_tide_astro[
+            khoa_tide_astro.timestamp.isin(indices_mustHave_future)
+        ].reset_index()
 
-    # predict결과 합쳐서 reproduce할때 meta없어서 못돌리면 안되니 추가 처리함
-    if cfg.is_step4 and len(X.filter(like="typhoon").columns) == 0:
-        X_for_typhoon = joblib.load(cfg.processed_obs_Xy_path)["x"]
+    elif key == "kma_buoy":
+        for target in dict_features["kma_buoy"]:
+            for ft in cfg.kma_buoy_features:
+                kma_buoy_oneFt = read_kma_buoy(pgdb, target, ft, cfg)
+                if ft == "wh":  # m to cm
+                    kma_buoy_oneFt["kma_buoy"] = kma_buoy_oneFt["kma_buoy"] * 100
+                items_input_all.append(kma_buoy_oneFt)
+                col_name_all.append(f"KMA-buoy-{target}-{ft}")
 
-        names = get_singleColName_from_multiCol(X_for_typhoon.columns)
-        X_for_typhoon = X_for_typhoon.set_axis(names, axis=1)
-        X_for_typhoon = X_for_typhoon.filter(like="typhoon")
+    elif key == "kma_asos":
+        for asos in dict_features["kma_asos"]:
+            kma_asos = read_kma_asos(pgdb, asos)
+            items_input_all.append(kma_asos)
+            col_name_all.append(f"KMA-asos-{asos}-rain")
 
-        itsct = X.index.intersection(X_for_typhoon.index)
-        X_for_typhoon = X_for_typhoon.loc[itsct]
-        assert sum(X_for_typhoon.index != X.index) == 0
-        X = pd.concat([X, X_for_typhoon], axis=1)
+    elif key == "river":
+        for river in dict_features["river"]:
+            df_river = read_river(pgdb, river)
+            items_input_all.append(df_river)
+            col_name_all.append(f"hrfco-riverObs-{river}-river")
 
-    #     # multi-index를 쓰는 경우 어떻게 활용하는지 테스트 잠깐 ...
-    #     # test1 = X.loc["2013-01-01 02:00:00" : "2013-01-01 04:00:00"]
-    #     # test1 = X.xs("2013-01-01 02:00:00", level=1)
-    #     # test2 = X.xs("외연도", level=0)
+    else:
+        raise ValueError(f"Unknown type {key}")
+"""
 
-    #     for site_idx in range(len(site_boundary) - 1):
-    #         X_tmp = X.iloc[
-    #             :, site_boundary[0 + site_idx] : site_boundary[1 + site_idx]
-    #         ]
-    #         if X_tmp.site[0] == cfg.site:
-    #             break
 
-    # accessory informations for miscellaneous processing
-    meta = {}  # datetime, is_typhoon
-    for item in cfg.meta_types:
-        if "typhoon" in item:
-            for item_tmp in X.filter(like=item).columns:
-                meta[item_tmp] = X[item_tmp]
-        elif not cfg.is_step4:
-            meta[item] = X[item]
 
-    # remove meta from X
-    if not cfg.is_step4:
-        X = X.drop(columns=list(meta.keys()))
 
-    # remove nan for X and y
-    drop_mask = X.isna().any(axis=1) if X.ndim > 1 else X.isna()
-    X_nonan = X.iloc[np.flatnonzero(~drop_mask)]
-
-    # apply to meta informations
-    for key in meta.keys():
-        meta[key] = meta[key].loc[~drop_mask]
-
-    if cfg.check_obs_missing_ratio:
-        print(f"missing ratio of X : {sum(drop_mask) / len(X) * 100 :.2f}")
-        for col in X.columns:
-            feat_tmp = X[col]
-            missing_one_feat = sum(feat_tmp.isna()) / len(feat_tmp) * 100
-            print(f"missing ratio of {col} : {missing_one_feat :.2f}")
-        print()
-
-    assert not X_nonan.isna().sum().sum()
-
-    cv = Custom_kfold_CV(cfg)
-
-    return X_nonan, cv, meta
 
 
 def preprocess_pipeline_HTY_columnWise_and_save(cfg: OmegaConf) -> None:
@@ -1374,6 +1365,8 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
     records = []
     csvs = [item for item in csvs if item.endswith("csv")]
     for csv_name in csvs:  # for each typhoon
+        if "2023" in csv_name:  # FIXME:TODO: removeit !!!!
+            continue
         name = csv_name.split("_")[-1][:-4]
 
         if cfg.typhoon_by == "RSMC":
@@ -1421,9 +1414,8 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
                 csv_obs["경도"],
             )
 
-            # FIXME: 800km 이상이면 inf로 처리해서 태풍영향 0로 해보기
-            typhoon_dist[typhoon_dist >= cfg.typhoon_dist_criteria] = np.inf
-
+            # 800km 초과면 inf로 처리해서 태풍영향 0로 해보기
+            typhoon_dist[typhoon_dist > cfg.typhoon_dist_criteria] = np.inf
             typhoon_dist = pd.Series(typhoon_dist)
             typhoon_dist.name = "typhoon_dist"
             typhoon_dist.index = csv_processed.index
@@ -1515,7 +1507,7 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
             assert cfg.typhoon_period_by == "waveheight"
 
             intersect = x.index.intersection(df_one_typhoon_interpolated.index)
-            assert len(intersect) > 0
+            assert len(intersect) > 0, "X and typhoon information has no intersection !"
 
             # 태풍시기 가장 높은 파고 기준
             x_tmp = x.loc[intersect].filter(like="wh")
@@ -1541,10 +1533,9 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
             raise ValueError("specify correct typhoon_by information source !")
 
     output = pd.concat(records, axis=0).sort_index()
-    # index 중복인거 제거하려면 boolean으로 접근해야한다.
-    # unique index뽑아 봤자 index사용하려고하면 중복된것들 모두 선택해버리므로.
-    bool_unique = ~output.index.duplicated(keep="first")
-    output = output[bool_unique]
+    # index중복이면 한 기간에 여러 태풍이 관여한 것이므로, 더한다!!
+    # ex: 20년 9월 2일이 2개가 곂쳐서 더함!!
+    output = output.groupby(output.index).sum()
     return output
 
 
@@ -1708,58 +1699,3 @@ def get_TWHfuture(cfg: OmegaConf, df_TWH_tidePred: pd.DataFrame) -> tuple:
 
 #     return res_lag
 
-
-def replace_Xy_with_numerical_model(
-    cfg: OmegaConf,
-    X_nm: pd.DataFrame,
-    y_nm: pd.DataFrame,
-) -> tuple:
-    for site in cfg.sites:
-        site_idx = cfg.sites.index(site) + 1
-
-        for feat in ["ap", "ws", "wh"]:
-            nm_model = "CWW3" if feat == "wh" else "WRF"
-
-            nm_tmp = pd.read_csv(
-                f"data/수치모델/processed/{nm_model}_{cfg.station}_{site}_{feat}.csv",
-                index_col="Unnamed: 0",
-            )
-            nm_tmp.index = pd.to_datetime(nm_tmp.index)
-
-            if feat == "wh":
-                new_idx = pd.date_range(
-                    nm_tmp.index[0], nm_tmp.index[-1], freq=cfg.time_interval
-                )
-                nm_tmp_interp = pd.DataFrame(index=new_idx, columns=nm_tmp.columns)
-                nm_tmp_interp.loc[nm_tmp.index] = nm_tmp.values
-                nm_tmp_interp = nm_tmp_interp.astype(float)
-                nm_tmp_interp.interpolate("linear", axis=0, inplace=True, limit=3)
-                nm_tmp = nm_tmp_interp.copy()
-
-            # numerical model, X의 intersection
-            intersection_tmp = nm_tmp.index.intersection(X_nm.index)
-            intersection = X_nm.index.intersection(intersection_tmp)
-
-            nm_tmp = nm_tmp.loc[intersection]
-            X_nm = X_nm.loc[intersection]
-            y_nm = y_nm.loc[intersection]
-
-            # extract laging and future informations
-            nm_data_lag, nm_data_future = get_Xlag_Xfuture(cfg, nm_tmp)
-
-            # 덮어쓸 칼럼 이름 미리 뽑기
-            cols_X = X_nm.filter(like=f"{feat}-{cfg.y_keyword}{site_idx}").columns
-            if feat == cfg.infer_feature:
-                cols_y = y_nm.filter(like=f"{feat}-{cfg.y_keyword}{site_idx}").columns
-
-                # residual 계산
-                X_nm[cols_X] -= nm_data_lag.values
-
-                if len(cols_y) != 0:
-                    y_nm[cols_y] -= nm_data_future.values
-
-            else:
-                # residual 없이 값 자체를 lag에만 덮어쓰기
-                X_nm[cols_X] = nm_data_lag.values
-
-    return X_nm, y_nm, nm_data_lag, nm_data_future

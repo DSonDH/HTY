@@ -102,6 +102,11 @@ for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에�
         cfg_model = model_cfgs_to_run[model_idx]
 
         # option 조합 sanity check
+        cfg_model.fixed_params.fill_missing_modal = cfg_base.fill_missing_modal
+        print(
+            f"cfg_model.fixed_params.fill_missing_modal is changed to {cfg_base.fill_missing_modal}"
+        )
+
         if cfg_model.model_name == "patchtst":
             if cfg_model.fixed_params.revin:
                 assert (
