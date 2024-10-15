@@ -16,7 +16,7 @@ is_clsfPretrain: false # TODO:FIXME:
 on_debug: true  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
 do_not_use_features: [wp, solar]  # FIXME wp, solar, rain, residual
 target_to_XorY: XY  # X, Y, XY, null FIXME
-stations: [Incheon, Janghang, Tongyeong, ]  # FIXME: Incheon, Janghang, Tongyeong,
+stations: [Tongyeong, Incheon, Janghang, ]  # FIXME: Incheon, Janghang, Tongyeong,
 # stations: [Incheon, Janghang, Tongyeong, ]  # FIXME: Incheon, Janghang, Tongyeong,
 
 infer_hours: [range(1_48_1)] # FIXME: 0 / range(1_24_1)

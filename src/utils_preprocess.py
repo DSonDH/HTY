@@ -93,6 +93,7 @@ class Dataset_HTY_trValTe(Dataset):
         self.df_TWH_predTide = df.loc[:, ["TWH", "predTide"]]
 
         df["residual"] = df["TWH"] - df["predTide"]
+        # df.describe().round(2).to_csv(f"./data/describe_{cfg.station}.csv")
         self.df = df.drop(columns=["TWH", "predTide"])
         self.__check_outlier_by_residual()
 
@@ -168,7 +169,7 @@ class Dataset_HTY_trValTe(Dataset):
         )
         for i, feat in enumerate(cols_3d):
             feat_cols = [col for col in X_obs_2d.columns if col.startswith(feat)]
-            X_obs_3d[:, :, i] = X_obs_2d[feat_cols].values.reshape(-1, self.cfg.seq_len)
+            X_obs_3d[:, :, i] = X_obs_2d[feat_cols].values.reshape(-1, self.cfg.seq_len)  # 왜 3차원으로 안되지
 
         targetTime_whole = []
         if "Y" in self.cfg.target_to_XorY:
@@ -197,6 +198,8 @@ class Dataset_HTY_trValTe(Dataset):
 
         targetTime_whole = list(set(targetTime_whole))
         self.is_targetTime = self.time_indices_final.isin(targetTime_whole)
+
+        X_obs_3d.shape
 
         # 대조기 : 그믐ㆍ보름으로부터 2~4일간  (약 15일을 주기로)
         # 4일까지 기간을 range 잡고 매년 가시화해서 residual 튀는거랑 얼마나 일치하는지
@@ -888,8 +891,8 @@ for key in dict_features.keys():
                 items_input_all.append(kma_buoy_oneFt)
                 col_name_all.append(f"KMA-buoy-{target}-{ft}")
 
-    elif key == "kma_asos":
-        for asos in dict_features["kma_asos"]:
+    elif key == "kma_asos_rain":
+        for asos in dict_features["kma_asos_rain"]:
             kma_asos = read_kma_asos(pgdb, asos)
             items_input_all.append(kma_asos)
             col_name_all.append(f"KMA-asos-{asos}-rain")
@@ -903,10 +906,6 @@ for key in dict_features.keys():
     else:
         raise ValueError(f"Unknown type {key}")
 """
-
-
-
-
 
 
 def preprocess_pipeline_HTY_columnWise_and_save(cfg: OmegaConf) -> None:
@@ -963,13 +962,13 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
         )
     )
     # laod buoyKMA
-    csv_buoyKMA_dirs = os.listdir(f"{cfg.data_path}/{cfg.station}/해양기상부이")
+    csv_buoyKMA_dirs = os.listdir(f"{cfg.data_path}/2022/{cfg.station}/해양기상부이")
     for csv_buoyKMA in csv_buoyKMA_dirs:
         site_kr = csv_buoyKMA.split("_")[1].split(".")[0]
         code = kma_buoy_kr2code[site_kr]
 
         csv_buoyKMA_tmp = pd.read_csv(
-            f"{cfg.data_path}/{cfg.station}/해양기상부이/{csv_buoyKMA}",
+            f"{cfg.data_path}/2022/{cfg.station}/해양기상부이/{csv_buoyKMA}",
             encoding="euc-kr",
         )
 
@@ -999,7 +998,7 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
             csv[f"{feat}"] = csv_buoyKMA_tmp[feat]
 
     # load ASOS
-    csv_asos_dirs = os.listdir(f"{cfg.data_path}/{cfg.station}/종관기상관측")
+    csv_asos_dirs = os.listdir(f"{cfg.data_path}/2022/{cfg.station}/종관기상관측")
     if len(csv_asos_dirs) == 0:
         csv[f"rain"] = 0.0
         csv[f"solarRadiation"] = 0.0
@@ -1009,7 +1008,7 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
             code = kma_asos_kr2code[site_kr]
 
             csv_asos_tmp = pd.read_csv(
-                f"{cfg.data_path}/{cfg.station}/종관기상관측/{csv_asos}",
+                f"{cfg.data_path}/2022/{cfg.station}/종관기상관측/{csv_asos}",
                 encoding="euc_kr",
             )
             # csv_hongsu.index = pd.to_datetime(csv_hongsu.index)
@@ -1046,13 +1045,16 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
         "유의파고(MOSE.HF)(m)": "wh",
         "유의파주기(MOSE.HF)(sec)": "wp",
     }
-    csv_buoyKHOA_dirs = os.listdir(f"{cfg.data_path}/{cfg.station}/해양관측부이")
+    csv_buoyKHOA_dirs = os.listdir(f"{cfg.data_path}/2022/{cfg.station}/해양관측부이")
     for csv_buoyKHOA in csv_buoyKHOA_dirs:
         site_kr = csv_buoyKHOA.split("_")[1].split(".")[0]
         code = khoa_buoy_kr2code[site_kr]
 
+        # underbar는 lag나 future 구분할때만 쓰므로, 제거!
+        code = ''.join([i for i in code if not i == '_'])
+
         csv_buoyKHOA = pd.read_csv(
-            f"{cfg.data_path}/{cfg.station}/해양관측부이/{csv_buoyKHOA}",
+            f"{cfg.data_path}/2022/{cfg.station}/해양관측부이/{csv_buoyKHOA}",
             encoding="euc_kr",
             low_memory=False,
         )
@@ -1114,13 +1116,13 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
                 csv[f"KHOA-buoy-{code}-{feature}"] = -1
 
     # load 홍수통제소
-    csv_hongsu_dirs = os.listdir(f"{cfg.data_path}/{cfg.station}/홍수통제소")
+    csv_hongsu_dirs = os.listdir(f"{cfg.data_path}/2022/{cfg.station}/홍수통제소")
     for csv_hongsu in csv_hongsu_dirs:
         site_kr = csv_hongsu.split("_")[1].split(".")[0]
         code = hrfco_river_kr2code[site_kr]
 
         csv_hongsu_tmp = pd.read_csv(
-            f"{cfg.data_path}/{cfg.station}/홍수통제소/{csv_hongsu}",
+            f"{cfg.data_path}/2022/{cfg.station}/홍수통제소/{csv_hongsu}",
             encoding="euc_kr",
             index_col="시간",
         )
@@ -1175,12 +1177,12 @@ def merge_observatories_and_qc(cfg: OmegaConf) -> pd.DataFrame:
                 )
 
     # 조위관측소 값 추가하기
-    csvs = os.listdir(f"{cfg.data_path}/{cfg.station}/조위관측소")
+    csvs = os.listdir(f"{cfg.data_path}/2022/{cfg.station}/조위관측소")
 
     assert len(csvs) > 0, "no Tide observatory csv available !"
     items = []
     for csv_name in csvs:
-        csv_path = f"{cfg.data_path}/{cfg.station}/조위관측소/{csv_name}"
+        csv_path = f"{cfg.data_path}/2022/{cfg.station}/조위관측소/{csv_name}"
         df_tmp = pd.read_csv(csv_path, encoding="euc-kr")
         df_tmp = df_tmp.set_index("Time")  # record_time
         df_tmp.index = pd.to_datetime(df_tmp.index)
@@ -1698,4 +1700,3 @@ def get_TWHfuture(cfg: OmegaConf, df_TWH_tidePred: pd.DataFrame) -> tuple:
 #     res_lag[dummy.columns] = dummy
 
 #     return res_lag
-
