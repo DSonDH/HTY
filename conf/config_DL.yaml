@@ -16,8 +16,11 @@ is_clsfPretrain: false # TODO:FIXME:
 on_debug: true  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
 do_not_use_features: [wp, solar]  # FIXME wp, solar, rain, residual
 target_to_XorY: XY  # X, Y, XY, null FIXME
-stations: [Tongyeong, Incheon, Janghang, ]  # FIXME: Incheon, Janghang, Tongyeong,
-# stations: [Incheon, Janghang, Tongyeong, ]  # FIXME: Incheon, Janghang, Tongyeong,
+stations: [
+  Incheon, Janghang, Tongyeong,
+  Yeonggwang, Mokpo, Jindo, Wando, Yeosu,
+  Busan, Sokcho, Jeju, Seongsanpo, Seogwipo,
+]
 
 infer_hours: [range(1_48_1)] # FIXME: 0 / range(1_24_1)
 models: [patchtst] # FIXME: [lgb, patchtst, lstm, deformtime, lightts, tide, fits]
@@ -40,7 +43,7 @@ infer_features: [residual, ] # all, ap, ws, wh , residual  # wp,
 for_loop_items: [infer_features, models, infer_hours]
 time_interval: 60T
 experiment_start_date: 2013-01-01 00:00
-experiment_end_date: 2023-01-01 00:00  # TODO: 2024로 업데이트 해야함
+experiment_end_date: 2024-01-01 00:00 
 val_split_ratio: 5 # 1/N 의 N을 뜻함. default: 5 (20%)
 cv_periods: [
   [2022-01-01 00:00, 2022-12-31 23:59],  # TODO 작년 실험과 비교하려고 test기간 고정
@@ -158,3 +161,101 @@ draw_hist2d: false
 draw_target_keywords: [typhoon, meteo, river, TOHT]
 analyze_trainSet: false
 refit: false
+
+khoa_buoy_features: [ws, ap, wh]
+kma_buoy_features: [ws, ap, wh]
+data_resources:
+  # 조위관측소: 1분간격, 해양관측부이: 10분간격
+  # 해양기상부이: 30분 간격
+  # 종관기상관측소: 1시간 간격
+  # 홍수통제소: 1시간 간격
+  Incheon: 
+    kma_buoy: [22101, 22108, 22102]  # 덕적도, 외연도, 칠발도
+    kma_asos_rain: [112]  # 인천
+    river: []
+    khoa_buoyNtide: []
+    tide_station: DT_0001  # 인천
+
+  Janghang:
+    kma_buoy: [22108, 22102]  # 외연도, 칠발도
+    kma_asos_rain: [140]  # 군산
+    river: [3014690, 3014650]  # 금강하구둑(내)-3014690, 부여군(입포리)-3014650
+    khoa_buoyNtide: []
+    tide_station: DT_0024  # 장항
+
+  Tongyeong:
+    kma_buoy: [22103, 22104]  # 거문도, 거제도
+    kma_asos_rain: [162]  # 통영
+    river: []
+    khoa_buoyNtide: [KG_0025]  # 남해동부
+    tide_station: DT_0014  # 통영
+
+  Yeonggwang:
+    kma_buoy: [22107, 22102]  # 마라도, 칠발도
+    kma_asos_rain: [252]  # 영광군
+    river: []
+    khoa_buoyNtide: []
+    tide_station: DT_0003  # 영광
+
+  Mokpo:
+    kma_buoy: [22103, 22107]  # 거문도, 마라도
+    kma_asos_rain: [165]  # 목포
+    river: [5008690, 5004698]  # 하구언(내)-5008690, 죽산보(하류)-5004698
+    khoa_buoyNtide: []
+    tide_station: DT_0007  # 목포
+
+  Jindo:
+    kma_buoy: [22107, 22102]  # 마라도, 칠발도
+    kma_asos_rain: [175]  # 진도
+    river: []
+    khoa_buoyNtide: []
+    tide_station: DT_0028  # 진도
+
+  Wando:
+    kma_buoy: [22103, 22107]  # 거문도, 마라도
+    kma_asos_rain: [170]  # 완도
+    river: []
+    khoa_buoyNtide: []
+    tide_station: DT_0027  # 완도
+
+  Yeosu:
+    kma_buoy: [22103, 22107]  # 거문도, 마라도
+    kma_asos_rain: [168]  # 여수
+    river: []
+    khoa_buoyNtide: [KG_0025]  # 남해동부
+    tide_station: DT_0016  # 여수
+
+  Busan:
+    kma_buoy: [22104]  # 거제도
+    kma_asos_rain: [159]  # 부산
+    river: []
+    khoa_buoyNtide: [KG_0025, TW_0062]  # 남해동부, 해운대해수욕장
+    tide_station: DT_0005  # 부산
+
+  Sokcho:
+    kma_buoy: [22105, 21229, 22106]  # 동해, 울릉도, 포항
+    kma_asos_rain: [90]  # 속초
+    river: []
+    khoa_buoyNtide: []
+    tide_station: DT_0012  # 속초
+
+  Jeju:
+    kma_buoy: [22107]  # 마라도
+    kma_asos_rain: [184]  # 제주
+    river: []
+    khoa_buoyNtide: []
+    tide_station: DT_0004  # 제주
+
+  Seongsanpo:
+    kma_buoy: [22107]  # 마라도
+    kma_asos_rain: [188]  # 성산
+    river: []
+    khoa_buoyNtide: []
+    tide_station: DT_0022  # 성산포
+
+  Seogwipo:
+    kma_buoy: [22107]  # 마라도
+    kma_asos_rain: [189]  # 서귀포
+    river: []
+    khoa_buoyNtide: []
+    tide_station: DT_0010  # 서귀포

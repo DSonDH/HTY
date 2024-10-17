@@ -132,7 +132,7 @@ for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에�
             cfg.is_timeseries_forecast = True
             cfg.do_diff_input = True
             cfg.y_keyword = "residual"
-            cfg.data_obs_suffix = "predict_end2end"
+            cfg.data_obs_suffix = "pred_end2end_2024"
             cfg.sites = ["allSite"]
         else:
             raise ValueError("Write your elegant code here!")
@@ -140,10 +140,7 @@ for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에�
         cfg.infer_hour = i_var.infer_hour
         cfg.infer_hour_decoded = convert_infer_hourStr(cfg.infer_hour)
         cfg.pred_len = len(cfg.infer_hour_decoded)
-        if cfg.do_codeBasedQC:
-            cfg.processed_obs_Xy_path += f"/{station}_{cfg.data_obs_suffix}.pkl"
-        else:
-            cfg.processed_obs_Xy_path += f"/{station}_{cfg.data_obs_suffix}_lessQC.pkl"
+        cfg.processed_obs_Xy_path += f"/{station}_{cfg.data_obs_suffix}.pkl"
         cfg.run_mode = run_mode
 
         # =================

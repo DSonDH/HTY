@@ -21,7 +21,7 @@ from utils import (
 from utils_preprocess import (
     Custom_kfold_CV,
     data_provider,
-    preprocess_pipeline_HTY_columnWise_and_save,
+    preprocess_pipeline_HTY_and_save,
 )
 from model.load_model import get_estimator
 from utils_metrics import (
@@ -1424,10 +1424,16 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     # load preprocessed(step1) data
     print(f"[trial #{trial_number}] \nstep1 data loading start")
 
+    # TODO 나중에 2023년도 버전 (22년도까지 학습)으로 학습해야하면 다시 살리기
+    # if not os.path.exists(cfg.processed_obs_Xy_path):
+    #     print("Merged dataset do not exist. Preprocess first!")
+    #     preprocess_pipeline_HTY_columnWise_and_save(cfg)
+
+    # 2023년도까지 학습
     if not os.path.exists(cfg.processed_obs_Xy_path):
         print("Merged dataset do not exist. Preprocess first!")
-        preprocess_pipeline_HTY_columnWise_and_save(cfg)
-
+        preprocess_pipeline_HTY_and_save(cfg)
+    
     df_merged = joblib.load(cfg.processed_obs_Xy_path)["data"]
 
     suffix = f"_{cfg.site}"
