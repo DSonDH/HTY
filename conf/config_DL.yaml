@@ -19,7 +19,8 @@ target_to_XorY: XY  # X, Y, XY, null FIXME
 stations: [
   Incheon, Janghang, Tongyeong,
   Yeonggwang, Mokpo, Jindo, Wando, Yeosu,
-  Busan, Sokcho, Jeju, Seongsanpo, Seogwipo,
+  Busan, 
+  Sokcho, Jeju, Seongsanpo, Seogwipo,
 ]
 
 infer_hours: [range(1_48_1)] # FIXME: 0 / range(1_24_1)

@@ -396,8 +396,6 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
     records = []
     csvs = [item for item in csvs if item.endswith("csv")]
     for csv_name in csvs:  # for each typhoon
-        if "2023" in csv_name:  # FIXME:TODO: removeit !!!!
-            continue
         name = csv_name.split("_")[-1][:-4]
 
         if cfg.typhoon_by == "RSMC":

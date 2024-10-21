@@ -90,12 +90,14 @@ class Dataset_HTY_trValTe(Dataset):
 
         # 순서주의!
         df = df.iloc[idx_TrValTe]
-        self.df_TWH_predTide = df.loc[:, ["TWH", "predTide"]]
 
-        # TODO:FIXME: 이제 22년을 test로 쓰고 나머지는 학습으로써서
-        # 21년말에서 23년으로 이어지니깐 시간순서가 꼬이게 됨.
-        # 임시로 22년을 채우고 처리해야할까 ... ?
-        
+        if not is_equivalent_time_interval(df.index, pd.Timedelta(cfg.time_interval)):
+            # 이제 22년을 test로 쓰고 나머지는 학습으로써서
+            # 21년말에서 23년으로 이어지니깐 시간순서가 점프하게 됨.
+            # 임시로 빈 시간대 채움
+            df = df.asfreq(pd.Timedelta(cfg.time_interval))
+
+        self.df_TWH_predTide = df.loc[:, ["TWH", "predTide"]]
 
         df["residual"] = df["TWH"] - df["predTide"]
         # df.describe().round(2).to_csv(f"./data/describe_{cfg.station}.csv")
@@ -205,8 +207,6 @@ class Dataset_HTY_trValTe(Dataset):
 
         targetTime_whole = list(set(targetTime_whole))
         self.is_targetTime = self.time_indices_final.isin(targetTime_whole)
-
-        X_obs_3d.shape
 
         # 대조기 : 그믐ㆍ보름으로부터 2~4일간  (약 15일을 주기로)
         # 4일까지 기간을 range 잡고 매년 가시화해서 residual 튀는거랑 얼마나 일치하는지
@@ -351,7 +351,7 @@ class Dataset_HTY_trValTe(Dataset):
             "constant",
             "noWeight",
         ], "weight style is given wrong!"
-        # FIXME: 하드코딩: residual만을 대상으로 코딩함.
+        # FIXME 하드코딩: residual만을 대상으로 코딩함.
         # 미래 예측시간대의 residual 최댓값을 가중치 대상으로 삼음!
         df = df.filter(like="residual")
         df_target_value = pd.concat(
@@ -851,18 +851,6 @@ class WindowWarping:
         return X.astype(np.float32), y.astype(np.float32)
 
 
-"""
-# TODO: FIXME:
-# preprocess_pipeline_HTY_columnWise_and_save에서
-# merge_observatories_and_qc(cfg)
-# get_typhoon_information(cfg, df)
-# 를 호출하는 과정을
-
-# deploy과정에서 일괄 처리하는것처럼 일반화 / 모듈화하기.
-# 2022 방식은 legacy에 남김.
-"""
-
-
 def preprocess_pipeline_HTY_and_save(cfg: OmegaConf):
     """preprocessing whole procedures.
     23년에는 한 함수에서 일괄처리했는데,
@@ -967,7 +955,7 @@ def preprocess_pipeline_HTY_and_save(cfg: OmegaConf):
         df[col] = df_typhoon[col]
         mask = df.index[df[col].isna()]
         df.loc[mask, col] = 0
-        assert df[col].isna().sum() == 0  
+        assert df[col].isna().sum() == 0
 
     print(f"{len(df_typhoon)} hours of typhoon informations updated !")
 
@@ -1055,7 +1043,7 @@ def read_kma_asos(cfg: OmegaConf, code: str):
         csv_asos[f"KMA-asos-{code}-solarRadiation"] = csv_asos["일사(MJ/m2)"]
         # matching index에만 추가됨
     else:
-        raise ValueError("일사량 column이 없음")
+        csv_asos[f"KMA-asos-{code}-solarRadiation"] = 0.0
 
     csv_asos[f"KMA-asos-{code}-solarRadiation"] = csv_asos[
         f"KMA-asos-{code}-solarRadiation"
@@ -1190,7 +1178,15 @@ class Custom_kfold_CV:
     def __init__(self, cfg: OmegaConf):
         self.cfg = cfg
         self.cv_periods = cfg.cv_periods
-        self.split_method = KFold(n_splits=cfg.val_split_ratio)
+
+        # validation set도 마찬가지로, 1년치 혹은 1 / 5 로 통째로 나누는게
+        # 시계열 추세를 헝크리지 않고 확인하기 좋은것같다.
+        # 그러면 shuffle = False로 놓기
+        self.split_method = KFold(
+            n_splits=cfg.val_split_ratio,
+            shuffle=False,
+            # random_state=cfg.random_seed,
+        )
 
     def split_kfold(
         self,
@@ -1199,7 +1195,7 @@ class Custom_kfold_CV:
         y_dummy: pd.DataFrame = None,
     ) -> Generator[list, list, list]:
         for period in self.cv_periods:
-            test_mask = np.logical_and(period[0] < indices, indices <= period[1])
+            test_mask = np.logical_and(period[0] <= indices, indices <= period[1])
 
             indices_test = np.flatnonzero(test_mask)
             indices_trVal = np.flatnonzero(~test_mask)
@@ -1216,7 +1212,9 @@ class Custom_kfold_CV:
             elif isinstance(self.split_method, KFold):
                 idices_train, idices_valid = list(
                     self.split_method.split(indices_trVal)
-                )[0]
+                )[
+                    -1
+                ]  # 마지막 split만 사용
             else:
                 raise ValueError("Unkown split method !")
 
@@ -1320,8 +1318,6 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
     records = []
     csvs = [item for item in csvs if item.endswith("csv")]
     for csv_name in csvs:  # for each typhoon
-        if "2023" in csv_name:  # FIXME:TODO: removeit !!!!
-            continue
         name = csv_name.split("_")[-1][:-4]
 
         if cfg.typhoon_by == "RSMC":
@@ -1632,24 +1628,73 @@ def get_TWHfuture(cfg: OmegaConf, df_TWH_tidePred: pd.DataFrame) -> tuple:
     return y_TWH
 
 
-# def get_tideRes_lag(
-#     df: pd.DataFrame, seq_len: int, freq: str = cfg.time_interval, is_lag0_included: bool = False
-# ) -> pd.DataFrame:
-#     # 미래 1시간 부터 미래 k시간 까지 residual 정보 추가하기. 0은 정답이니까 넣으면 안됨
-#     if is_lag0_included:
-#         final_idx = -1
-#     else:
-#         final_idx = 0
+def get_meteo_using_code(cfg: OmegaConf, df_merged: pd.DataFrame):
+    def get_ap_argmax_argmin(df: pd.DataFrame):
+        if df.isna().all():
+            return None, None  # 전부 다 NaN이면 ValueError 발생하여 예외처리
+        
+        ap_argmax = np.nanargmax(df.values)
 
-#     dummy = pd.concat(
-#         [
-#             df.shift(lag, freq=freq).add_suffix(f"_lag{lag:02d}")
-#             for lag in range(seq_len, final_idx, -1)
-#         ],
-#         axis=1,  # column이 늘어남
-#         # join="inner",
-#     )
-#     res_lag = pd.DataFrame(index=df.index, columns=dummy.columns)
-#     res_lag[dummy.columns] = dummy
+        if ap_argmax == -1:  # ?
+            return None, None
 
-#     return res_lag
+        ap_tmp = df.iloc[ap_argmax:]
+        # ap최소가 ap최대보다 나중에 나오는 경우 찾으려고 함
+        ap_min_idx = ap_tmp.index[np.nanargmin(ap_tmp.values)]
+        ap_argmin = df.index.get_loc(ap_min_idx)
+
+        ap_diff = df.iloc[ap_argmax] - df.iloc[ap_argmin]
+
+        if ap_diff < 15:
+            return None, None
+        return ap_argmax, ap_argmin
+
+    def check_and_append_meteo(df_tmp: pd.DataFrame, site: str):
+        # 기압 고려
+        # 그래프의 아래볼록, 위로볼록 및 최댓값/최솟값이 극대/극소의 왼/오른쪽이냐에 따라
+        # argmin 단순하게 쓰면 안되는 경우가 생김
+
+        ap_argmax, ap_argmin = get_ap_argmax_argmin(df_tmp[f"KMA-buoy-{site}-ap"])
+
+        if ap_argmax is None:
+            return False
+
+        # 파고 고려
+        # 기압 떨어지고 파고가 올라가는건 늦어도 3시간 이내에는 발생한다고 현우씨가 조언해줌!
+        # merged로 처리한 이유는 24window 밖에서 파고가 높아져도 3시간 이내기만하면 기압점프로 인정하겠다는 의미
+        wh_tmp = df_merged[f"KMA-buoy-{site}-wh"].loc[
+            df_tmp.index[ap_argmax] : df_tmp.index[ap_argmin] + pd.Timedelta("3h")
+        ]
+        wh_argmin = np.nanargmin(wh_tmp.values)
+        wh_tmp2 = wh_tmp.iloc[wh_argmin:]
+        # wh최대가 wh최소보다 나중에 나오는 경우 찾으려고 함
+        wh_diff = np.nanmax(wh_tmp2.values) - wh_tmp.iloc[wh_argmin]
+
+        if wh_diff < 100:  # 100 cm
+            return False
+
+        # !!! 외부 scope의 meteo를 바꾸는것임
+        meteos.append(df_merged.index[i])
+        return True
+
+    meteos = []
+    for i in range(len(df_merged) - 24):
+        df_tmp = df_merged.iloc[i : i + 24]
+
+        sites = df_tmp.filter(like="ap").filter(like="KMA-buoy").columns
+        site1 = sites[0].split("-")[-2]
+        if len(sites) == 1:
+            site2 = None
+        else:
+            site2 = sites[1].split("-")[-2]
+
+        check = check_and_append_meteo(df_tmp, site1)
+
+        # site1에서 meteo가 발생하지 않았을 때만 site2를 고려
+        if check == False and site2 is not None:
+            check_and_append_meteo(df_tmp, site2)
+
+    df_meteos = pd.DataFrame(data=meteos, columns=["timestamp"])
+    df_meteos.to_csv(
+        f"/home/sdh/HTY/data/processed/meteo_{cfg.station}.csv", index=False
+    )

@@ -13,12 +13,12 @@ import time
 from copy import deepcopy
 from omegaconf import OmegaConf
 from utils import (
-    DotDict,
     logging_callback,
     edit_params_to_optuna_style,
     get_index_of_matching_substring,
 )
 from utils_preprocess import (
+    get_meteo_using_code,
     Custom_kfold_CV,
     data_provider,
     preprocess_pipeline_HTY_and_save,
@@ -1023,9 +1023,11 @@ def get_evaluation_results_with_y(
 
             if cfg.on_debug and idx == cfg.debug_N_trial:
                 break
-            
-            if hasattr(cfg, "fill_missing_modal") and cfg.fill_missing_modal: # FIXME:
-                pred = feedforward_one_batch(model, batch_x_obs, fill_missing_modal=True, accessory=accessories)
+
+            if hasattr(cfg, "fill_missing_modal") and cfg.fill_missing_modal:
+                pred = feedforward_one_batch(
+                    model, batch_x_obs, fill_missing_modal=True, accessory=accessories
+                )
             else:
                 pred = feedforward_one_batch(model, batch_x_obs)
 
@@ -1164,6 +1166,8 @@ def run_and_save_result(
     # 클래스로 만들던, lambda를 쓰던 해야함. 난 람다함수 씀.
 
     # save best params and best metrics
+    
+    return  # TODO:FIXME: removeit !!!
 
     # 실제 실험 당시 configure 저장
     OmegaConf.save(cfg, f"{cfg.log_path}/used_params.yaml")
@@ -1242,44 +1246,6 @@ def record_feature_importance(
     df_fi_sum.to_csv(
         f"results/feature_importance/feature_importance_sum_{cfg.station}_{cfg.exp_name}.csv"
     )
-
-
-# def get_train_result(cfg: OmegaConf, study_path_to_date: str):
-#     X_obs, y_obs, cv, meta = prepare_X_y_meta(cfg)
-#     df_debug = pd.DataFrame()
-
-#     if cfg.log_path is None:
-#         cfg.log_path = f"{study_path_to_date}"
-
-#     if cfg.refit:
-#         cfg_model = OmegaConf.load(f"./conf/model/{cfg.model_name}.yaml")
-#         cfg = OmegaConf.merge(cfg, cfg_model)
-
-#         best_params_str = f"{study_path_to_date}/best_params.yaml"
-#         best_params = OmegaConf.load(best_params_str)
-
-#         cfg.default_params = best_params
-
-#         # do training - test pipeline
-#         _, scores_refit, obs_infer_allCV, _ = pipeline_ML_kfoldCV(
-#             cfg, 0, X_obs, cv, df_debug
-#         )
-#         print(f"refit result: {scores_refit}")
-
-#     else:
-#         model_load = joblib.load(f"{study_path_to_date}/model_{cfg.site}.h5")
-#         _, _, obs_infer_allCV, _ = pipeline_ML_kfoldCV(
-#             cfg,
-#             0,
-#             X_obs,
-#             y_obs,
-#             meta,
-#             cv,
-#             df_debug,
-#             trained_model=model_load,
-#         )
-
-#     return obs_infer_allCV
 
 
 def save_model(epoch: int, lr: float, model: object, save_path: str) -> None:
@@ -1433,8 +1399,14 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     if not os.path.exists(cfg.processed_obs_Xy_path):
         print("Merged dataset do not exist. Preprocess first!")
         preprocess_pipeline_HTY_and_save(cfg)
-    
+
     df_merged = joblib.load(cfg.processed_obs_Xy_path)["data"]
+
+    if not os.path.exists(f"/home/sdh/HTY/data/processed/meteo_{cfg.station}.csv"):
+        print(f"{cfg.station} Meteo data do not exist. Preprocess first!")
+        get_meteo_using_code(cfg, df_merged)
+
+    return 1  # TODO:FIXME: removeit !!!
 
     suffix = f"_{cfg.site}"
     # result save 저장 위치 설정

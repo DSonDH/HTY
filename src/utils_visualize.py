@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 import matplotlib.font_manager
 
 sys.path.append("/home/sdh/HTY")
-from data.recorded_dates import TYPHOON, TOHT, METEO
+from data.recorded_dates import TYPHOON
 from omegaconf import OmegaConf
 from utils_metrics import calculate_metrics_regression
 from utils import is_df_column_sorted_in_timeOrder

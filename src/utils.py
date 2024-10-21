@@ -388,7 +388,7 @@ def get_scaler_transformer(fn_name: str) -> object:
 #     y_featureNames: list,
 # ) -> tuple:
 #     """Apply inverse transform for each feature only for test y set
-#     # TODO: 세번째 인자로 들어가는 값이 참조형으로 들어가서 원본까지 변경된다
+#     # TODO 세번째 인자로 들어가는 값이 참조형으로 들어가서 원본까지 변경된다
 #     scaling 대상의 어떤 인덱스가 어떤 특징인지 모르니까
 #     그걸 알기위해 y_feature를 함께 활용함
 #     y_features ['ap-buoyKMA1-future01', ..., 'ap-buoyKMA1-future24']
