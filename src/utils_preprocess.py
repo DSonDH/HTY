@@ -176,9 +176,7 @@ class Dataset_HTY_trValTe(Dataset):
         )
         for i, feat in enumerate(cols_3d):
             feat_cols = [col for col in X_obs_2d.columns if col.startswith(feat)]
-            X_obs_3d[:, :, i] = X_obs_2d[feat_cols].values.reshape(
-                -1, self.cfg.seq_len
-            )  # 왜 3차원으로 안되지
+            X_obs_3d[:, :, i] = X_obs_2d[feat_cols].values
 
         targetTime_whole = []
         if "Y" in self.cfg.target_to_XorY:
@@ -325,8 +323,9 @@ class Dataset_HTY_trValTe(Dataset):
             )
 
         # 이상한 시기를 사람이 지정해준 경우
-        mask2 = DATES_QC_RESIDUAL[self.cfg.station]
-        idx_outlier.extend(pd.to_datetime(mask2))
+        if self.cfg.station in DATES_QC_RESIDUAL.keys():
+            mask2 = DATES_QC_RESIDUAL[self.cfg.station]
+            idx_outlier.extend(pd.to_datetime(mask2))
 
         self.outlier_value_based = idx_outlier
 
@@ -386,6 +385,10 @@ class Dataset_HTY_trValTe(Dataset):
 
         elif self.cfg.give_weight_by.weight_style == "noWeight":
             pass
+
+        assert len(df_target_value) == len(
+            class_weight
+        ), "class_weight length is wrong!"
 
         return class_weight
 
@@ -1002,8 +1005,12 @@ def read_kma_buoy(cfg: OmegaConf, code: str):
     csv_buoyKMA.datetime = pd.to_datetime(csv_buoyKMA.datetime)
     csv_buoyKMA = csv_buoyKMA.set_index("datetime")
     csv_buoyKMA.sort_index(inplace=True)
+    csv_buoyKMA = csv_buoyKMA[~csv_buoyKMA.index.isna()]
 
-    csv_buoyKMA.drop_duplicates(keep="last", inplace=True)
+    assert len(csv_buoyKMA.index) == len(
+        csv_buoyKMA.index.drop_duplicates(keep="last")
+    ), "There are duplicated index!"
+
     csv_buoyKMA = csv_buoyKMA.resample(cfg.time_interval).mean()
     for ft in csv_buoyKMA.columns:
         if "wh" in ft:  # m to cm
@@ -1028,6 +1035,9 @@ def read_kma_asos(cfg: OmegaConf, code: str):
     csv_asos = csv_asos.set_index("datetime")
     csv_asos.sort_index(inplace=True)
 
+    # 이상하게 nan index가 있네
+    csv_asos = csv_asos[~csv_asos.index.isna()]
+
     # rename columns
     csv_asos.rename(columns={"강수량": f"KMA-asos-{code}-rain"}, inplace=True)
 
@@ -1049,7 +1059,10 @@ def read_kma_asos(cfg: OmegaConf, code: str):
         f"KMA-asos-{code}-solarRadiation"
     ].fillna(0.0)
 
-    csv_asos.drop_duplicates(keep="last", inplace=True)
+    assert len(csv_asos.index) == len(
+        csv_asos.index.drop_duplicates(keep="last")
+    ), "There are duplicated index!"
+
     csv_asos = csv_asos.resample(cfg.time_interval).mean()
 
     cols = [col for col in csv_asos.columns if "KMA-asos" in col]
@@ -1070,9 +1083,14 @@ def read_river(cfg: OmegaConf, code: str):
     csv_hongsu.index = pd.to_datetime(csv_hongsu.index)
     csv_hongsu.sort_index(inplace=True)
     csv_hongsu = csv_hongsu.replace(" ", np.nan).astype(float)
+    csv_hongsu = csv_hongsu[~csv_hongsu.index.isna()]
+
     csv_hongsu.rename(columns={"수위": f"hrfco-riverObs-{code}-river"}, inplace=True)
 
-    csv_hongsu.drop_duplicates(keep="last", inplace=True)
+    assert len(csv_hongsu.index) == len(
+        csv_hongsu.index.drop_duplicates(keep="last")
+    ), "There are duplicated index!"
+
     csv_hongsu = csv_hongsu.resample(cfg.time_interval).mean()
 
     # convert m to cm
@@ -1105,8 +1123,12 @@ def read_khoa_buoy(cfg: OmegaConf, code):
     csv_buoyKHOA.datetime = pd.to_datetime(csv_buoyKHOA.datetime)
     csv_buoyKHOA = csv_buoyKHOA.set_index("datetime")
     csv_buoyKHOA.sort_index(inplace=True)
+    csv_buoyKHOA = csv_buoyKHOA[~csv_buoyKHOA.index.isna()]
 
-    csv_buoyKHOA.drop_duplicates(keep="last", inplace=True)
+    assert len(csv_buoyKHOA.index) == len(
+        csv_buoyKHOA.index.drop_duplicates(keep="last")
+    ), "There are duplicated index!"
+
     # 여기서 30분 간격 -> 1시간 간격
     csv_buoyKHOA = (
         csv_buoyKHOA.replace("-", np.nan)
@@ -1119,7 +1141,10 @@ def read_khoa_buoy(cfg: OmegaConf, code):
     csv_buoyKHOA["wh"] = csv_buoyKHOA["wh"] * 100
 
     # rename columns
-    csv_buoyKHOA.columns = [f"KHOA-buoy-{code}-{col}" for col in csv_buoyKHOA.columns]
+    code_fixed = code.replace("_", "")
+    csv_buoyKHOA.columns = [
+        f"KHOA-buoy-{code_fixed}-{col}" for col in csv_buoyKHOA.columns
+    ]
 
     return csv_buoyKHOA
 
@@ -1632,7 +1657,7 @@ def get_meteo_using_code(cfg: OmegaConf, df_merged: pd.DataFrame):
     def get_ap_argmax_argmin(df: pd.DataFrame):
         if df.isna().all():
             return None, None  # 전부 다 NaN이면 ValueError 발생하여 예외처리
-        
+
         ap_argmax = np.nanargmax(df.values)
 
         if ap_argmax == -1:  # ?

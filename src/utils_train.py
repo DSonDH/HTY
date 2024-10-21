@@ -1167,8 +1167,6 @@ def run_and_save_result(
 
     # save best params and best metrics
     
-    return  # TODO:FIXME: removeit !!!
-
     # 실제 실험 당시 configure 저장
     OmegaConf.save(cfg, f"{cfg.log_path}/used_params.yaml")
     OmegaConf.save(
@@ -1402,11 +1400,10 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
 
     df_merged = joblib.load(cfg.processed_obs_Xy_path)["data"]
 
-    if not os.path.exists(f"/home/sdh/HTY/data/processed/meteo_{cfg.station}.csv"):
-        print(f"{cfg.station} Meteo data do not exist. Preprocess first!")
-        get_meteo_using_code(cfg, df_merged)
-
-    return 1  # TODO:FIXME: removeit !!!
+    # 실험 초창기에 meteo기간도 없을 때 사용
+    # if not os.path.exists(f"/home/sdh/HTY/data/processed/meteo_{cfg.station}.csv"):
+    #     print(f"{cfg.station} Meteo data do not exist. Preprocess first!")
+    #     get_meteo_using_code(cfg, df_merged)
 
     suffix = f"_{cfg.site}"
     # result save 저장 위치 설정

@@ -493,7 +493,8 @@ def get_target_times(cfg: OmegaConf, station_or_None: str = None):
         total.extend(times)
 
     meteo = pd.read_csv(f"./data/processed/meteo_{station}.csv")
-    total.extend(meteo.index)
+    meteo.timestamp = pd.to_datetime(meteo.timestamp)
+    total.extend(meteo.timestamp)
     return list(set(total))
 
 
@@ -512,12 +513,12 @@ def get_target_times_dict(cfg: OmegaConf, station_or_None: str = None) -> dict:
         for target_area in target_areas:
             times = pd.date_range(target_area[0], target_area[1], freq="H")
             records.extend(times)
-        
+
         dict[target_name] = list(set(records))
 
-
     meteo = pd.read_csv(f"./data/processed/meteo_{station}.csv")
-    dict["METEO"] = list(meteo.index)        
+    meteo.timestamp = pd.to_datetime(meteo.timestamp)
+    dict["METEO"] = list(meteo.timestamp)
 
     return dict
 

@@ -4,7 +4,7 @@ exp_name: predict_end2end_patchTST_noWeight_newTyphoon_2023updated
 
 # GPU
 use_gpu: true # use gpu
-gpu_index: 1 # FIXME:
+gpu_index: 6 # FIXME:
 use_multi_gpu: false # use multiple gpus
 # devices: 0 # device ids of multile gpus
 random_seed: 2024
@@ -13,14 +13,16 @@ fill_missing_modal: false  # TODO:FIXME: default: false
 is_clsfPretrain: false # TODO:FIXME:
 
 # frequently changing parameters
-on_debug: true  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
+on_debug: false  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
 do_not_use_features: [wp, solar]  # FIXME wp, solar, rain, residual
 target_to_XorY: XY  # X, Y, XY, null FIXME
 stations: [
-  Incheon, Janghang, Tongyeong,
-  Yeonggwang, Mokpo, Jindo, Wando, Yeosu,
-  Busan, 
-  Sokcho, Jeju, Seongsanpo, Seogwipo,
+  # Incheon, Janghang, 
+  # Tongyeong, Yeonggwang, 
+  # Mokpo, Jindo, 
+  # Wando, Yeosu, 
+  # Busan, Sokcho, 
+  Jeju, Seongsanpo, Seogwipo,
 ]
 
 infer_hours: [range(1_48_1)] # FIXME: 0 / range(1_24_1)
@@ -109,7 +111,7 @@ earlyStopVerbose: false
 use_amp: true # automatic mixed precision training.
 lrAdjOpt: 1 # learning rate adjust two option (1st: ratio, 2nd: designated value)
 
-loss_fn: mse # TODO:FIXME: mse, cross_entropy, mse_custom, mse_weighted
+loss_fn: mse # mse, cross_entropy, mse_custom, mse_weighted
 mse_weight: 2  # FIXME mse니까 제곱배로 적용됨
 mse_weight_criteria: 40  #TODO 실제 몇 cm이상 차이나면 가중치 줄건지?
 # 40으로 해도 꽤 많은 배치가 적용되더라. 그리고 하나의 개체때문에 batch 전체가 영향을
