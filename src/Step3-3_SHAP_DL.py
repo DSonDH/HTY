@@ -99,10 +99,14 @@ for site in sites:
     input_x_te = dataset_te.x[: len(df_obsInfer_testSet)]
     input_x_te = torch.from_numpy(input_x_te).to(device).float()
 
-    explainer = shap.DeepExplainer(model, input_x_te[:100])
+    # https://shap.readthedocs.io/en/latest/generated/shap.DeepExplainer.html
 
-    # FIXME: explainer에 100개 넣어두고 그 중에서 하나의 영향력을 보는게 무슨의미지!
-    # 아마도 None으로 넣고해도 무관할듯
+    explainer = shap.DeepExplainer(model, input_x_te[:100])  # 배경데이터
+
+    # 배경데이터는 실제 모델이 학습한 데이터 샘플을 쓴다는군. 몇개를 넣는게 좋은가?
+    # The variance of the expectation estimates scale by roughly 1/sqrt(N) 
+    # for N background data samples. So 100 samples will give a good estimate, 
+    # and 1000 samples a very good estimate of the expected values.
 
     # FIXME: model output이 flatten, dense를 적용한한 결과같음 그러니까 patch block들만 뽑은듯?
     # 모델 끝까지 적용하도록 코드수정하기!!!
@@ -114,7 +118,9 @@ for site in sites:
 
     shap_values[0][..., 0]
     shap_values[0][..., 1]
-    # FIXME: lagging시간별로 중요도가 있는데 이를 그냥 평균내는게 의미가 있는지?
+    # TODO lagging시간별로 중요도가 있는데 이를 그냥 평균내는게 의미가 있나?
+    # 일단 작년에도 그냥 평균냈으니 합쳐버리자.
+
     shap_values.shape  # 1, 49, 21, 24
 
     # get unique feature names
@@ -141,15 +147,14 @@ for site in sites:
     for col in shap_df.columns:
         shap_df[col] = shap_df[col] / shap_df[col].sum() * 100
 
-    # TODO: 근데 조위값은 그대로 넣고 residual 내에서만 백분위 나누어야할수도 있음
-    # FIXME: residual 안에 또 residual이 중요도로 가시화되면 좀 웃기지않니?
+    # TODO: 근데 조위값은 그대로 넣고 residual 내에서만 백분위 나누어야함
 
     # Print the SHAP values
     print(shap_df)
     toc = time.time()
     print(f"Time taken: {toc - tic:.2f} s")
+    # TODO:FIXME:
     # 22.19초 gpu 사용해서 100샘플을 init으로 주고 1개 샘플씩 봤음
     # 238.09초 cpu 사용해서 100샘플을 init으로 주고 1개 샘플씩 봤음 (10배!!!)
-    # TODO:FIXME: 다른거 처리까지 넉넉잡아 10분잡으면.
-    # 모든 지점 까지 10분씩이니깐 130분걸림. 병렬화 혹은 최적화가 반드시 필요함!!
-    
+    # 13개 지점 shap value 추출에 52분 걸림 : 최적화 우얘하면 좋을까 ...
+    # background sample을 100개에서 10개로 줄여야하나 ... 

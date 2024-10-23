@@ -80,7 +80,13 @@ step 2. visualize results (deprecated)
   - 48시간 예측도 24시간 예측까지는 24시간 모델과 유사하게 예측함을 경험적으로 보임 따라서 앞으로 쭉 48시간 모델을 돌리고자 함
   
 ## TODOs
+  - 주요기간 classification 성능 확인, 주요기간만 추출해서 tr, val, te해보기
+  
+
   - 부장님 아이디어: 태풍영향력으 더 직접 주입하고 싶어서 태풍경로, 반경예측 CNN모델의 입력인자를 같이 넣으면 어떨까 생각중이라 하심. 고도화 방안으로 괜찮은듯. 멀티모달로 연결될지도.
+  https://www.mdpi.com/2076-3417/12/16/8028
+  https://www.sciencedirect.com/science/article/abs/pii/S1568494622002174
+  
 
   - TODO: 전체 예측기간의 rmse평균으로 튜닝기준할지, 24시간 뽑아서 기준으로할지 ? 
 

@@ -88,6 +88,16 @@ def draw_timeseries_plots(cfg: OmegaConf, obs_pred_allCV: pd.DataFrame):
         sample_meteo = pd.to_datetime(["2022-11-13 00:00:00", "2022-11-13 04:00:00"])
         sample_toht = pd.to_datetime(["2022-08-11 04:00:00", "2022-08-12 00:00:00"])
         sample_normal = pd.to_datetime(["2022-01-01 00:00:00", "2022-03-01 12:00:00"])
+    else:
+        # TODO:FIXME: 
+        # 직접 일일히 가시화하면서 골라야... 할듯?
+        # meteo는 정량적으로 뽑은 시기 중에서 골라야하고
+        # toht도 추출한 기간에 대해서
+        # normal은 위 3개에서 제외한 나머지 시기로
+        sample_typhoon = pd.to_datetime(["2022-09-06 02:00:00", "2022-09-05 13:00:00"])
+        sample_meteo = pd.to_datetime(["2022-11-13 00:00:00", "2022-11-13 04:00:00"])
+        sample_toht = pd.to_datetime(["2022-08-11 04:00:00", "2022-08-12 00:00:00"])
+        sample_normal = pd.to_datetime(["2022-01-01 00:00:00", "2022-03-01 12:00:00"])
 
     save_path_common = f"./results/pred_TS_allExp"
     if not os.path.exists(save_path_common):

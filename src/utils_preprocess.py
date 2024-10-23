@@ -916,25 +916,57 @@ def preprocess_pipeline_HTY_and_save(cfg: OmegaConf):
     df = df.replace("-", np.nan)
     df = df.astype(float)
 
+
+    # 실측값 QC하는부분 밖으로 빼냄
+    if cfg.do_codeBasedQC:
+        # diff 절댓값이 200 이상인 값 nan처리: 그당시 시계열을보니깐
+        # 어떤건 날려도되고 어떤건 날리면 안될거같은 시계열이 섞였음.
+        # 결국은 수동QC를 13개지점 11년치를 수행해야할거같음.
+        _df = df["TWH"]
+        outlier_idx = _df.index[
+            np.abs(_df.diff().values) > 2 * cfg.residual_outlier_threshold
+        ]
+        df.loc[outlier_idx, "TWH"] = np.nan
+
+    # FIXME incheon 2019-09-07 16:00:00 근처에 빈 기간 interpolation해서 태풍기간
+    if cfg.station == "Incheon":
+        _tmp = df.loc["2019-09-07 11:00:00":"2019-09-07 21:00:00"]["TWH"]
+        _tmp = _tmp.interpolate(method="linear", limit_direction="forward")
+        df.loc["2019-09-07 11:00:00":"2019-09-07 21:00:00", "TWH"] = _tmp.values
+
+    # TWH -100 값 제거, 100m 이상값 nan처리
+    df.loc[df["TWH"] == -100.0, "TWH"] = np.nan
+    df.loc[np.abs(df["TWH"]) >= 10000.0, "TWH"] = np.nan
+
+
+
+
+
     assert is_equivalent_time_interval(
         df.index, pd.Timedelta(cfg.time_interval)
     ), "There is missing timepoint. diff method will lead to nonsensical value!"
-
+    
+    # TODO:FIXME: 이 코드베이스 QC로 인해서 태풍같은 신호가 날라가지 않는지 확인해야함!
+    # 즉, 주요 기간별 시계열 변화추이를 분석했어야하는거지.
+    # 아래에서 없애려는 값들은, 시계열로 봐야지만 이상하게 느껴지는 값들임.
+    # 2023업데이트 된 코드에서는 이런게 삭제됬다는 가정하게 돌아가는거니깐.
+    # 없애도 괜찮지 않을까? 
     for feat in df.filter(like="ap").columns:
         df.loc[df[feat].diff().abs() >= 20, feat] = np.nan
 
-    # 풍속 0값 제거
+    # 풍속 0값 제거 FIXME:이건 삭제해도 될거같은데 ...
     for feat in df.filter(like="ws").columns:
         df.loc[df[feat] == 0, feat] = np.nan
 
     # wh 0값 제거
     for feat in df.filter(like="wh").columns:
+        print(len(df.loc[df[feat] == 0, feat]))
         df.loc[df[feat] == 0, feat] = np.nan
 
     # 전후 3시간 선형보간
     df = df.interpolate(method="linear", limit_direction="both", axis=0, limit=3)
 
-    # 풍속 moving average처리
+    # 풍속 moving average처리 FIXME: 이 코드 없애고도 성능 비슷하게 나오면 이 코드 삭제하기
     if cfg.preprocess_ws_window_in_hour is not None:
         for feat in df.columns:
             if "ws" in feat:
@@ -1170,26 +1202,6 @@ def read_khoa_tide_and_astro(cfg: OmegaConf):
 
     df.rename(columns={"예측조위": "predTide", "조위": "TWH"}, inplace=True)
     df = df[["TWH", "predTide"]]
-
-    if cfg.do_codeBasedQC:
-        # diff 절댓값이 200 이상인 값 nan처리: 그당시 시계열을보니깐
-        # 어떤건 날려도되고 어떤건 날리면 안될거같은 시계열이 섞였음.
-        # 결국은 수동QC를 13개지점 11년치를 수행해야할거같음.
-        _df = df["TWH"]
-        outlier_idx = _df.index[
-            np.abs(_df.diff().values) > 2 * cfg.residual_outlier_threshold
-        ]
-        df.loc[outlier_idx, "TWH"] = np.nan
-
-    # FIXME incheon 2019-09-07 16:00:00 근처에 빈 기간 interpolation해서 태풍기간
-    if cfg.station == "Incheon":
-        _tmp = df.loc["2019-09-07 11:00:00":"2019-09-07 21:00:00"]["TWH"]
-        _tmp = _tmp.interpolate(method="linear", limit_direction="forward")
-        df.loc["2019-09-07 11:00:00":"2019-09-07 21:00:00", "TWH"] = _tmp.values
-
-    # TWH -100 값 제거, 100m 이상값 nan처리
-    df.loc[df["TWH"] == -100.0, "TWH"] = np.nan
-    df.loc[np.abs(df["TWH"]) >= 10000.0, "TWH"] = np.nan
 
     df_TWH = df[["TWH"]]
     df_predTide = df[["predTide"]]

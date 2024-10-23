@@ -1397,6 +1397,7 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     if not os.path.exists(cfg.processed_obs_Xy_path):
         print("Merged dataset do not exist. Preprocess first!")
         preprocess_pipeline_HTY_and_save(cfg)
+    preprocess_pipeline_HTY_and_save(cfg)
 
     df_merged = joblib.load(cfg.processed_obs_Xy_path)["data"]
 
