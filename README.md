@@ -87,6 +87,9 @@ step 2. visualize results (deprecated)
   https://www.mdpi.com/2076-3417/12/16/8028
   https://www.sciencedirect.com/science/article/abs/pii/S1568494622002174
   
+  - 30분간격 예측으로 해야지 기상해일 추세를 잘 뽑을거라고?! 기상해일이 1시간 주기이니까 나이퀴스트 freq 발표
+
+  - TODO: 천문조 성분 덜빠진거 다시 빼도록...해보기?
 
   - TODO: 전체 예측기간의 rmse평균으로 튜닝기준할지, 24시간 뽑아서 기준으로할지 ? 
 

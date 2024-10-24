@@ -934,18 +934,98 @@ def preprocess_pipeline_HTY_and_save(cfg: OmegaConf):
         _tmp = _tmp.interpolate(method="linear", limit_direction="forward")
         df.loc["2019-09-07 11:00:00":"2019-09-07 21:00:00", "TWH"] = _tmp.values
 
+    # # residual의 추세성분 없애기위한 발악이 통했는지 시각화 해보는 작업: 큰 차이가 없어서 보류
+    # TODO 근데 이건 조화분해 프로그램이 이상한거 아닌가 ... ?
+    # twh = pd.read_csv(f"data/주기성분제거작업/인천_Tide.csv", encoding="cp949", index_col="관측시간")
+    # twh.index = pd.to_datetime(twh.index)
+    # twh = twh.loc["2020"]
+    # twh = twh.resample('1H').mean()
+
+    # tidePred = pd.read_csv(f"data/주기성분제거작업/인천_predTide_2013-2023.csv", encoding="cp949", index_col="Time")
+    # tidePred.index = pd.to_datetime(tidePred.index)
+    # tidePred = tidePred.loc["2020"]
+    # tidePre = tidePred.resample('1H').mean()
+
+    # tidePred_my = pd.read_csv(f"data/주기성분제거작업/인천_predTide_shs_2020.csv", encoding="cp949", index_col="시간")
+    # tidePred_my.index = pd.to_datetime(tidePred_my.index)
+    # tidePred_my.rename(columns={"조위(cm)": "예측조위2"}, inplace=True)
+    
+    # df_test = twh.merge(tidePred, left_index=True, right_index=True, how="left")
+    # df_test = df_test.merge(tidePred_my, left_index=True, right_index=True, how="left")
+
+    # df_test["residual"] = df_test["조위(cm)"] - df_test["prd_tide"]
+    # df_test["residual_our"] = df_test["조위(cm)"] - df_test["예측조위2"]
+
+    # import matplotlib.pyplot as plt
+
+    # # Group by month and plot residuals
+    # for month, group in df_test.groupby(df_test.index.month):
+    #     plt.figure(figsize=(14, 7))
+    #     plt.plot(group.index, group["residual"], label="Residual")
+    #     plt.plot(group.index, group["residual_our"], label="Residual Our")
+    #     plt.title(f"Residuals for Month {month}")
+    #     plt.xlabel("Date")
+    #     plt.ylabel("Residual")
+    #     plt.legend()
+    #     plt.grid(True)
+    #     plt.savefig(f"residuals_month_{month}.png")
+    #     plt.close()
+
+
+
+
+
+    # residual statistical analysis
+    df["residual"] = df["TWH"] - df["predTide"]
+    df["residual"].describe()
+
+    # ADG 검정 (Augmented Dickey-Fuller test)
+    from statsmodels.tsa.stattools import adfuller
+    def print_adfuller (x):
+        result = adfuller(x)
+        print(f'ADF Statistic: {result[0]:.3f}')
+        print(f'p-value: {result[1]:.3f}')
+        print('Critical Values:')
+        for key, value in result[4].items():
+            print('\t%s: %.3f' % (key, value))
+    
+    print_adfuller(df["residual"].dropna())
+    
+    # ACF plot (AutoCorrelation Function)
+    import matplotlib.pyplot as plt
+    from statsmodels.graphics.tsaplots import plot_acf, plot_pacf
+    # Plot and save ACF plot for residuals
+    plt.figure(figsize=(10, 6))
+    plot_acf(df["residual"].dropna(), lags=70)
+    plt.title("ACF Plot for Residuals")
+    plt.savefig(f"data_analysis_acf_plot_residuals_{cfg.station}.png")
+    plt.close()
+
+    # PACF plot (Partial AutoCorrelation Function)
+    # Plot and save PACF plot for residuals
+    plt.figure(figsize=(10, 6))
+    plot_pacf(df["residual"].dropna(), lags=70)
+    plt.title("PACF Plot for Residuals")
+    plt.savefig(f"data_analysis_pacf_plot_residuals_{cfg.station}.png")
+    plt.close()
+
+
+
+
+
+
+
     # TWH -100 값 제거, 100m 이상값 nan처리
     df.loc[df["TWH"] == -100.0, "TWH"] = np.nan
     df.loc[np.abs(df["TWH"]) >= 10000.0, "TWH"] = np.nan
 
 
-
-
-
     assert is_equivalent_time_interval(
         df.index, pd.Timedelta(cfg.time_interval)
     ), "There is missing timepoint. diff method will lead to nonsensical value!"
-    
+
+    # TODO:FIXME: 이 QC방법들은 1시간 리샘플링 하기 전에 검사해서 지워야 맞는듯
+
     # TODO:FIXME: 이 코드베이스 QC로 인해서 태풍같은 신호가 날라가지 않는지 확인해야함!
     # 즉, 주요 기간별 시계열 변화추이를 분석했어야하는거지.
     # 아래에서 없애려는 값들은, 시계열로 봐야지만 이상하게 느껴지는 값들임.
