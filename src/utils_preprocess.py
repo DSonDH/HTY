@@ -1762,7 +1762,7 @@ def get_meteo_using_code(cfg: OmegaConf, df_merged: pd.DataFrame):
 
         ap_diff = df.iloc[ap_argmax] - df.iloc[ap_argmin]
 
-        if ap_diff < 15:
+        if ap_diff < 15:  # FIXME:
             return None, None
         return ap_argmax, ap_argmin
 

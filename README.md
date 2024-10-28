@@ -91,6 +91,8 @@ step 2. visualize results (deprecated)
 
   - TODO: 천문조 성분 덜빠진거 다시 빼도록...해보기?
 
+  - TODO: 기상해일에 대한 정량적 정의 파라미터 (hPa감소를 성관님 논문 table 1보고 다시 고쳐보기? 15hPa는 너무 큰 숫자인거같다.)
+
   - TODO: 전체 예측기간의 rmse평균으로 튜닝기준할지, 24시간 뽑아서 기준으로할지 ? 
 
   - TODO: best score yaml로 나오는거 csv로 자동저장되게 하기, 주요기간 전체 가시화, 주요기간 성능 yaml로 추가로 나오게하기?

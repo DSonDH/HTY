@@ -24,5 +24,6 @@ dependencies:
       - netcdf4==1.6.4
       - numpy==1.26.0
       - pyproj==3.6.1
+      - utide-0.3.0  # tide analysis 및 예측조위 직접 뽑을 때 사용
       # - xgboost==1.7.6
 prefix: /home/sdh/miniconda3/envs/hty
