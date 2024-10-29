@@ -4,9 +4,9 @@ import utide
 import pandas as pd
 import matplotlib.pyplot as plt
 
-sys.path.append('/home/sdh/HTY')
+sys.path.append("/home/sdh/HTY")
 from data.recorded_latlon import LAT_LON_DICT_tideObservatory
-from data.recorded_station_codes import khoa_tideObs_kr2code
+from data.recorded_station_codes import khoa_tideObs_kr2code, khoa_tideObs_kr2en
 
 # TODO: 차장님 조언으로는 phase shift시키는게 좀 귀찮아질 수 있다고 함.
 # 직접 1년치 뽑은거 1달씩 보면서 제대로 되었는지 확인해야함.
@@ -28,34 +28,57 @@ stations_kr = [
     "서귀포",
 ]
 
-years = range(2013, 2024)
+years = range(2012, 2024)
 
+img_save_dir = "results/residual_천문조성분없애기"
+csv_save_dir = "data/model_input/2023/tidePred_revised"
 csv_dir = "data/model_input/2023"
 csvs = os.listdir(csv_dir)
+csvs_2012 = os.listdir(f"{csv_dir}/2012")
+
 for station in stations_kr:
     # 가정: 한 station에 여려 연도가 합쳐져서 1개 csv로 저장되어있음
     csv_name = [csv for csv in csvs if station in csv][0]
+    csv_name_2012 = [csv for csv in csvs_2012 if station in csv][0]
 
     # 1분간격 QC된 조위데이터
-    df_original = pd.read_csv(f"{csv_dir}/{csv_name}", index_col="시간", encoding="cp949")
+    df_original = pd.read_csv(
+        f"{csv_dir}/{csv_name}", index_col="시간", encoding="cp949"
+    )
+    df_original.index = pd.to_datetime(df_original.index)
+
+    # 2012년 따로 불러서 합치기
+    df_2012 = pd.read_csv(
+        f"{csv_dir}/2012/{csv_name_2012}", index_col="시간", encoding="cp949"
+    )
+    df_2012.index = pd.to_datetime(df_2012.index)
+    df_2012.rename(columns={"조위(cm)": "조위"}, inplace=True)
+
+    df_original = pd.concat([df_2012, df_original])
+    df_original.sort_index(inplace=True)
 
     station_code = khoa_tideObs_kr2code[station]
     lat, lon = LAT_LON_DICT_tideObservatory[station_code]
 
     for year in years:
-        start_t_str = f"{year}-01-01 00:00:00"
-        end_t_str = f"{year}-12-31 23:59:00"
+        start_t_str = f"{year}-01-01 00:00:00"  # 369일로 돌리는게 정석임
+        end_t_str = (pd.to_datetime(start_t_str) + pd.DateOffset(days=369)).strftime(
+            "%Y-%m-%d %H:%M:%S"
+        )
+        if end_t_str not in df_original.index:
+            end_t_str = f"{year}-12-31 23:59:00"
+
         freq = "1min"
         interval = 60
 
-        obs = df_original[start_t_str:end_t_str]
-        obs.index = pd.to_datetime(obs.index)
+        obs_past369 = df_original[start_t_str:end_t_str]
+        obs_past369.index = pd.to_datetime(obs_past369.index)
 
         # start analysis
         coef = utide.solve(
-            obs.index,
-            obs["조위"],
-            lat=37.451,
+            obs_past369.index,
+            obs_past369["조위"],
+            lat=lat,
             nodal=False,
             method="ols",  # ols (default), robust (ols랑 거의 같은데 시간은 배로 걸림)
             trend=False,
@@ -63,50 +86,43 @@ for station in stations_kr:
             Rayleigh_min=0.95,  # default 1 ..  (이것도 바꿔봤자 의미는 없는듯)
         )
 
-        # print(coef.keys())
-        # tide = utide.reconstruct(obs.index, coef, verbose=False)
-        # print(tide.keys())
+        idx_targetTime = obs_past369.index + pd.DateOffset(years=1)
+        idx_targetTime = idx_targetTime[idx_targetTime.year == year + 1]
+        tide_targetTime = utide.reconstruct(idx_targetTime, coef, verbose=False)
 
-        # FIXME: 2013년은 2012년꺼 가져와야함.
-
-        # FIXME: 2023년은 2024년 obs를 가져와하는데 안만들어도 되니깐
-        # 예외처리
-
-        # TODO: 현업화에서는 utide solve된 상태로 저장해서 바로 reconstruct하도록 하면 편할듯
-        
-        idx_1year_after = obs.index + pd.DateOffset(years=1)
-        tide_1year_after = utide.reconstruct(idx_1year_after, coef, verbose=False)
-        obs_1year_after = df_original.loc[idx_1year_after]
-
-        t = obs.index.to_pydatetime()
-
-        residual = obs_1year_after["조위"] - tide_1year_after.h
-        residual_before = obs_1year_after["조위"] - obs_1year_after["예측조위"]
-
-
-
-
-
-
-        # draw whole year
-        plt.ioff()
-        print("\n drawing start!")
-        fig, ax0 = plt.subplots(figsize=(17, 5), nrows=1, sharex=True)
-        ax0.plot(t, residual, label="Residual", color="C2")
-        ax0.plot(
-            t, residual_before, label="Residual_before", color="gray", linestyle="--"
+        # utide 예측결과
+        predTide = pd.DataFrame(
+            {
+                "time": tide_targetTime.t_in,
+                "predTide": tide_targetTime.h,
+            }
         )
-        fig.legend(ncol=1, loc="upper center")
-        plt.savefig(f"./utide_{year}.png")
-        plt.close(fig)
+
+        # save the tidePred results
+        predTide.to_csv(
+            csv_save_dir + f"/newTidePred_{station}_{year + 1}.csv", index=False
+        )
+
+        # ==============================================================
+        if year == 2023:  # 2024년 obs를 따로 수집 안했으므로...
+            continue
+
+        # 실제로잘 맞는지 확인하려고 obs랑 비교하고자 함
+        obs_targetTime = df_original.loc[idx_targetTime]
+
+        # 전후 가시화해서 주기성분 잘 없어졌는지 확인하고자 함
+        residual = obs_targetTime["조위"] - tide_targetTime.h
+        residual_before = obs_targetTime["조위"] - obs_targetTime["예측조위"]
 
         # Extract each month and save to jpg
         print("\n drawing each month start!")
         for month in range(1, 13):
-            monthly_data = obs[obs.index.month == month]
-            monthly_tide = tide_1year_after.h[obs.index.month == month]
-            monthly_residual = residual[obs.index.month == month]
-            monthly_residual_before = residual_before[obs.index.month == month]
+            monthly_data = obs_targetTime[obs_targetTime.index.month == month]
+            monthly_tide = tide_targetTime.h[obs_targetTime.index.month == month]
+            monthly_residual = residual[obs_targetTime.index.month == month]
+            monthly_residual_before = residual_before[
+                obs_targetTime.index.month == month
+            ]
 
             fig, (ax0, ax1, ax2) = plt.subplots(figsize=(17, 5), nrows=3, sharex=True)
             t_month = monthly_data.index.to_pydatetime()
@@ -123,12 +139,28 @@ for station in stations_kr:
             )
             fig.legend(loc="upper right")
             fig.suptitle(
-                f"Month: {month}, Residual Min: {monthly_residual.min():.2f}, Max: {monthly_residual.max():.2f}"
+                f"{khoa_tideObs_kr2en[station]} {year + 1} Month:{month}, Residual Min: {monthly_residual.min():.2f}, Max: {monthly_residual.max():.2f}"
             )
             ax0.set_ylim(
                 [monthly_data["조위"].min() - 0.1, monthly_data["조위"].max() + 0.1]
             )
             ax1.set_ylim([monthly_tide.min() - 0.1, monthly_tide.max() + 0.1])
             ax2.set_ylim([monthly_residual.min() - 0.1, monthly_residual.max() + 0.1])
-            plt.savefig(f"./utide_{year}_month_{month:02d}.jpg")
+            plt.savefig(
+                f"{img_save_dir}/utide_{station}_{year + 1}_month_{month:02d}.jpg"
+            )
             plt.close(fig)
+
+        # # draw whole year
+        # plt.ioff()
+        # print("\n drawing start!")
+
+        # t = obs_targetTime.index.to_pydatetime()
+        # fig, ax0 = plt.subplots(figsize=(17, 5), nrows=1, sharex=True)
+        # ax0.plot(t, residual, label="Residual", color="C2")
+        # ax0.plot(
+        #     t, residual_before, label="Residual_before", color="gray", linestyle="--"
+        # )
+        # fig.legend(ncol=1, loc="upper center")
+        # plt.savefig(f"{img_save_dir}/utide_{station}_{year + 1}.png")
+        # plt.close(fig)
