@@ -99,8 +99,8 @@ for station in stations_kr:
         freqs = fftfreq(len(residual_freq), sampling_interval)
 
         # 성분 제거
-        cut_low, cut_high = 1 / (60 * 14), 1 / (60 * 12)  # FIXME:
-        threshold = 1 / (60 * 5)  # FIXME:
+        cut_low, cut_high = 1 / (60 * 14), 1 / (60 * 12)  # FIXME
+        threshold = 1 / (60 * 5)  # FIXME
         filtered_freq = residual_freq.copy()
         filtered_freq[(freqs < -threshold) | (freqs > threshold)] = 0
         # filtered_freq[(freqs >= cut_low) & (freqs <= cut_high)] = 0

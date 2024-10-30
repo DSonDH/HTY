@@ -9,6 +9,7 @@ from datetime import datetime
 from omegaconf import OmegaConf
 from utils import DotDict, convert_infer_hourStr
 from utils_train import manage_folders, run_and_save_result
+import pandas as pd
 
 
 """HTY training code for prediction and reproduction using Optuna.
@@ -166,11 +167,11 @@ for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에�
             str_YMD = criteria_time.strftime("%Y-%m-%d")
             str_HMS = criteria_time.strftime("%H-%M-%S")
 
-            log_path = (
+            yaml_path = (
                 f"{log_prefix}/{cfg.infer_feature}/{cfg.model_name}_{cfg.roc}/"
                 + f"{cfg.run_mode}/{str_YMD}/{str_HMS}"
             )
-            cfg.log_path = log_path
+            cfg.log_path = yaml_path
 
             study_name = (
                 f"./outputs/log_{cfg_base.exp_name}/"
@@ -200,3 +201,27 @@ for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에�
             #     obs_infer_allCV.index = pd.to_datetime(obs_infer_allCV.index)
             #     draw_timeseries_plots(cfg, obs_infer_allCV)
             #     print("done")
+
+# summarize main station results
+stations = ["Incheon", "Janghang", "Tongyeong"]
+metrics = ["RMSE", "corr"]
+results = pd.DataFrame(index=stations, columns=metrics)
+
+from pathlib import Path
+
+for i, station in enumerate(stations):
+    files = [
+        f
+        for f in Path(f"./outputs/log_{cfg_base.exp_name}/{station}").glob(
+            f"**/best_metrics_allSite*.yaml"
+        )
+    ]
+    assert len(files) == 1, f"Multiple or no files found for station: {station}"
+    yaml_path = files[0]
+
+    scores = OmegaConf.load(yaml_path)
+    results.loc[station, "RMSE"] = np.round(scores["rmse_24h"], 2)
+    results.loc[station, "corr"] = np.round(scores["corr_24h"], 3)
+
+results.to_csv(f"./outputs/log_{cfg_base.exp_name}/summary.csv")
+print(results)

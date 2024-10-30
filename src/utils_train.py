@@ -575,7 +575,7 @@ def pipeline_DL_kfoldCV(
     # deep learning model loading preparation
     hparams = {}
     if cfg.n_trials == 1:
-        hparams = cfg.default_params
+        hparams = dict(cfg.default_params)
     else:
         # new suggested hparams는 cv밖에서 만들어서 cv별 동일하게 적용
         hparams = edit_params_to_optuna_style(trial, deepcopy(cfg.tuning_params))
@@ -1397,7 +1397,6 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     if not os.path.exists(cfg.processed_obs_Xy_path):
         print("Merged dataset do not exist. Preprocess first!")
         preprocess_pipeline_HTY_and_save(cfg)
-    preprocess_pipeline_HTY_and_save(cfg)
 
     df_merged = joblib.load(cfg.processed_obs_Xy_path)["data"]
 
@@ -1410,6 +1409,7 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     # result save 저장 위치 설정
     if cfg.n_trials == 1:
         metrics_save_path = f"{cfg.log_path}/metrics{suffix}.yaml"
+        cfg.params_save_dir = f"{cfg.log_path}/params{suffix}.yaml"
     else:  # multirun mode
         metrics_save_path = f"{cfg.log_path}/{trial_number}/metrics{suffix}.yaml"
         params_save_dir = f"{cfg.log_path}/{trial_number}/params{suffix}.yaml"

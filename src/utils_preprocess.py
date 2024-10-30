@@ -912,21 +912,9 @@ def preprocess_pipeline_HTY_and_save(cfg: OmegaConf):
     df = pd.concat(items_input_all, axis=1)
 
     # =========== qc ===========
-    # 기압 튀는값 제거
+
     df = df.replace("-", np.nan)
     df = df.astype(float)
-
-
-    # 실측값 QC하는부분 밖으로 빼냄
-    if cfg.do_codeBasedQC:
-        # diff 절댓값이 200 이상인 값 nan처리: 그당시 시계열을보니깐
-        # 어떤건 날려도되고 어떤건 날리면 안될거같은 시계열이 섞였음.
-        # 결국은 수동QC를 13개지점 11년치를 수행해야할거같음.
-        _df = df["TWH"]
-        outlier_idx = _df.index[
-            np.abs(_df.diff().values) > 2 * cfg.residual_outlier_threshold
-        ]
-        df.loc[outlier_idx, "TWH"] = np.nan
 
     # FIXME incheon 2019-09-07 16:00:00 근처에 빈 기간 interpolation해서 태풍기간
     if cfg.station == "Incheon":
@@ -934,48 +922,7 @@ def preprocess_pipeline_HTY_and_save(cfg: OmegaConf):
         _tmp = _tmp.interpolate(method="linear", limit_direction="forward")
         df.loc["2019-09-07 11:00:00":"2019-09-07 21:00:00", "TWH"] = _tmp.values
 
-    # # residual의 추세성분 없애기위한 발악이 통했는지 시각화 해보는 작업: 큰 차이가 없어서 보류
-    # TODO 근데 이건 조화분해 프로그램이 이상한거 아닌가 ... ?
-    # twh = pd.read_csv(f"data/주기성분제거작업/인천_Tide.csv", encoding="cp949", index_col="관측시간")
-    # twh.index = pd.to_datetime(twh.index)
-    # twh = twh.loc["2020"]
-    # twh = twh.resample('1H').mean()
-
-    # tidePred = pd.read_csv(f"data/주기성분제거작업/인천_predTide_2013-2023.csv", encoding="cp949", index_col="Time")
-    # tidePred.index = pd.to_datetime(tidePred.index)
-    # tidePred = tidePred.loc["2020"]
-    # tidePre = tidePred.resample('1H').mean()
-
-    # tidePred_my = pd.read_csv(f"data/주기성분제거작업/인천_predTide_shs_2020.csv", encoding="cp949", index_col="시간")
-    # tidePred_my.index = pd.to_datetime(tidePred_my.index)
-    # tidePred_my.rename(columns={"조위(cm)": "예측조위2"}, inplace=True)
-    
-    # df_test = twh.merge(tidePred, left_index=True, right_index=True, how="left")
-    # df_test = df_test.merge(tidePred_my, left_index=True, right_index=True, how="left")
-
-    # df_test["residual"] = df_test["조위(cm)"] - df_test["prd_tide"]
-    # df_test["residual_our"] = df_test["조위(cm)"] - df_test["예측조위2"]
-
-    # import matplotlib.pyplot as plt
-
-    # # Group by month and plot residuals
-    # for month, group in df_test.groupby(df_test.index.month):
-    #     plt.figure(figsize=(14, 7))
-    #     plt.plot(group.index, group["residual"], label="Residual")
-    #     plt.plot(group.index, group["residual_our"], label="Residual Our")
-    #     plt.title(f"Residuals for Month {month}")
-    #     plt.xlabel("Date")
-    #     plt.ylabel("Residual")
-    #     plt.legend()
-    #     plt.grid(True)
-    #     plt.savefig(f"residuals_month_{month}.png")
-    #     plt.close()
-
-
-
-
-
-    # residual statistical analysis
+    """ residual statistical analysis
     df["residual"] = df["TWH"] - df["predTide"]
     df["residual"].describe()
 
@@ -1008,56 +955,29 @@ def preprocess_pipeline_HTY_and_save(cfg: OmegaConf):
     plt.title("PACF Plot for Residuals")
     plt.savefig(f"data_analysis_pacf_plot_residuals_{cfg.station}.png")
     plt.close()
-
-
-
-
-
-
-
-    # TWH -100 값 제거, 100m 이상값 nan처리
-    df.loc[df["TWH"] == -100.0, "TWH"] = np.nan
-    df.loc[np.abs(df["TWH"]) >= 10000.0, "TWH"] = np.nan
-
+    """
+    residual = df["TWH"] - df["predTide"]
+    print("residual statistics:\n", residual.describe())
 
     assert is_equivalent_time_interval(
         df.index, pd.Timedelta(cfg.time_interval)
     ), "There is missing timepoint. diff method will lead to nonsensical value!"
 
-    # TODO:FIXME: 이 QC방법들은 1시간 리샘플링 하기 전에 검사해서 지워야 맞는듯
-
-    # TODO:FIXME: 이 코드베이스 QC로 인해서 태풍같은 신호가 날라가지 않는지 확인해야함!
-    # 즉, 주요 기간별 시계열 변화추이를 분석했어야하는거지.
-    # 아래에서 없애려는 값들은, 시계열로 봐야지만 이상하게 느껴지는 값들임.
-    # 2023업데이트 된 코드에서는 이런게 삭제됬다는 가정하게 돌아가는거니깐.
-    # 없애도 괜찮지 않을까? 
-    for feat in df.filter(like="ap").columns:
-        df.loc[df[feat].diff().abs() >= 20, feat] = np.nan
-
-    # 풍속 0값 제거 FIXME:이건 삭제해도 될거같은데 ...
-    for feat in df.filter(like="ws").columns:
-        df.loc[df[feat] == 0, feat] = np.nan
-
-    # wh 0값 제거
-    for feat in df.filter(like="wh").columns:
-        print(len(df.loc[df[feat] == 0, feat]))
-        df.loc[df[feat] == 0, feat] = np.nan
-
     # 전후 3시간 선형보간
     df = df.interpolate(method="linear", limit_direction="both", axis=0, limit=3)
 
-    # 풍속 moving average처리 FIXME: 이 코드 없애고도 성능 비슷하게 나오면 이 코드 삭제하기
-    if cfg.preprocess_ws_window_in_hour is not None:
-        for feat in df.columns:
-            if "ws" in feat:
-                df[feat] = (
-                    df[feat]
-                    .rolling(
-                        f"{cfg.preprocess_ws_window_in_hour * 60}T",
-                        min_periods=cfg.min_periods,
-                    )
-                    .mean()
-                )
+    # # 풍속 moving average처리 FIXME 이 코드 없애고도 성능 비슷하게 나오면 이 코드 삭제하기
+    # if cfg.preprocess_ws_window_in_hour is not None:
+    #     for feat in df.columns:
+    #         if "ws" in feat:
+    #             df[feat] = (
+    #                 df[feat]
+    #                 .rolling(
+    #                     f"{cfg.preprocess_ws_window_in_hour * 60}T",
+    #                     min_periods=cfg.min_periods,
+    #                 )
+    #                 .mean()
+    #             )
 
     # add typhoon information
     df_typhoon = get_typhoon_information(cfg, df)
@@ -1268,20 +1188,97 @@ def read_khoa_tide_and_astro(cfg: OmegaConf):
     assert len(csvs) == 1, "Tide observatory should be one!"
 
     df = pd.read_csv(f"{cfg.data_path}/2023/{csvs[0]}", encoding="euc-kr")
+    df = df[["시간", "조위", "예측조위"]]
     df.rename(columns={"시간": "timestamp"}, inplace=True)
     df = df.set_index("timestamp")  # record_time
     df.index = pd.to_datetime(df.index)
     df = df.sort_index()
-    df = df.resample(
-        cfg.time_interval
-    ).mean()  # window size에 아무 index도 매칭되지 않으면 nan처리됨
+    print(df.describe().round(3))
+
+    residual = df["조위"] - df["예측조위"]
+    import matplotlib.pyplot as plt
+
+    unique_years = residual.index.year.unique()
+    for year in unique_years:
+        plt.ioff()
+        plt.figure(figsize=(20, 10))
+        residual_year = residual[residual.index.year == year]
+        plt.plot(residual_year, label="Residual")
+        plt.xlabel("Date")
+        plt.ylabel("Residual")
+        plt.title(
+            f"Residual {cfg.station} year:{year}, minMax:{residual_year.min(), residual_year.max()}",
+            fontsize=20,
+        )
+        plt.legend()
+        plt.savefig(f"./results/residual_plot_each_year/{cfg.station}_{year}.jpg")
+        plt.close()
+
+    to_remove = []
+    if cfg.station == "Incheon":
+        to_remove = [
+            "2017-12-01 14:32:00",
+            "2017-12-06 09:54:00",
+            "2019-02-27 11:03:00",
+            "2019-02-27 11:08:00",
+            "2019-03-26 08:45:00",
+            "2019-05-23 10:18:00",
+            "2019-08-21 09:18:00",
+            "2019-10-14 08:47:00",
+            "2021-02-26 15:19:00",
+            "2023-07-20 15:35:00",
+            "2023-07-20 15:36:00",
+            "2023-07-20 15:40:00",
+            "2023-07-20 15:41:00",
+        ]
+    elif cfg.station == "Jangbang":
+        to_remove.extend(
+            pd.date_range("2022-04-02 15:00:00", "2022-04-04 09:00:00", freq="T")
+        )
+        residual_2022 = residual["2022"]
+        times_below_threshold = residual_2022[residual_2022 > 150].index
+        to_remove.extend(times_below_threshold)
+    elif cfg.station == "Tongyeong":
+        times_below_threshold = residual[residual < -50].index
+        to_remove.extend(times_below_threshold)
+    elif cfg.station == "Yeonggwang":
+        times_below_threshold = residual[(residual < -150) | (residual > 200)].index
+        to_remove.extend(times_below_threshold)
+    elif cfg.station == "Mokpo":
+        times_below_threshold = residual[(residual < -100)].index
+        to_remove.extend(times_below_threshold)
+    elif cfg.station == "Jindo":
+        times_below_threshold = residual[(residual < -100)].index
+        to_remove.extend(times_below_threshold)
+    elif cfg.station == "Wando":
+        times_below_threshold = residual[(residual < -100) | (residual > 200)].index
+        to_remove.extend(times_below_threshold)
+    elif cfg.station == "Yeosu":
+        ...
+    elif cfg.station == "Busan":
+        ...
+    elif cfg.station == "Sokcho":
+        ...
+    elif cfg.station == "Jeju":
+        times_below_threshold = residual[(residual > 220)].index
+        to_remove.extend(times_below_threshold)
+    elif cfg.station == "Seongsanpo":
+        times_below_threshold = residual[(residual < -80) | (residual > 100)].index
+        to_remove.extend(times_below_threshold)
+    elif cfg.station == "Seogwipo":
+        times_below_threshold = residual[(residual < -75)].index
+        to_remove.extend(times_below_threshold)
+
+    df.loc[to_remove] = np.nan
+
+    df = df.resample(cfg.time_interval).mean()
+    # window size에 아무 index도 매칭되지 않으면 nan처리됨
 
     assert is_equivalent_time_interval(
         df.index, pd.Timedelta(cfg.time_interval)
     ), "Invalid time interval!"
 
     df.rename(columns={"예측조위": "predTide", "조위": "TWH"}, inplace=True)
-    df = df[["TWH", "predTide"]]
 
     df_TWH = df[["TWH"]]
     df_predTide = df[["predTide"]]
