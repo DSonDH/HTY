@@ -1,6 +1,7 @@
 """
 Central module for calculating the tidal amplitudes, phases, etc.
 """
+
 import numpy as np
 
 from ._time_conversion import _normalize_time
@@ -327,7 +328,7 @@ def _solv1(tin, uin, vin, lat, **opts):
         xmod = np.real(xmod)
 
     e = W * (xraw - xmod)  # Weighted residuals.
-    
+
     nI, nR, nNR = coef.nI, coef.nR, coef.nNR
 
     ap = np.hstack((m[:nNR], m[2 * nNR : 2 * nNR + nR]))
