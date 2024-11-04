@@ -1787,8 +1787,9 @@ def get_meteo_using_code(cfg: OmegaConf, df_merged: pd.DataFrame):
 
         ap_diff = df.iloc[ap_argmax] - df.iloc[ap_argmin]
 
-        if ap_diff < 15:  # FIXME:
+        if ap_diff < 1.5:  # 1.5 hPa
             return None, None
+
         return ap_argmax, ap_argmin
 
     def check_and_append_meteo(df_tmp: pd.DataFrame, site: str):
@@ -1802,7 +1803,7 @@ def get_meteo_using_code(cfg: OmegaConf, df_merged: pd.DataFrame):
             return False
 
         # 파고 고려
-        # 기압 떨어지고 파고가 올라가는건 늦어도 3시간 이내에는 발생한다고 현우씨가 조언해줌!
+        # 기압 떨어지고 파고가 올라가는건 1시간 에서 3시간의 delay가 있을 수 있다고 논문에 나옴
         # merged로 처리한 이유는 24window 밖에서 파고가 높아져도 3시간 이내기만하면 기압점프로 인정하겠다는 의미
         wh_tmp = df_merged[f"KMA-buoy-{site}-wh"].loc[
             df_tmp.index[ap_argmax] : df_tmp.index[ap_argmin] + pd.Timedelta("3h")
@@ -1812,8 +1813,18 @@ def get_meteo_using_code(cfg: OmegaConf, df_merged: pd.DataFrame):
         # wh최대가 wh최소보다 나중에 나오는 경우 찾으려고 함
         wh_diff = np.nanmax(wh_tmp2.values) - wh_tmp.iloc[wh_argmin]
 
-        if wh_diff < 100:  # 100 cm
+        if wh_diff < 10:  # 10 cm
             return False
+
+        # 조건추가: 최대 풍속에 20m이상인 경우만
+        ws_tmp = df_merged[f"KMA-buoy-{site}-ws"].loc[
+            df_tmp.index[ap_argmax] : df_tmp.index[ap_argmin]
+        ]
+        ws_max = np.nanmax(ws_tmp.values)
+        if ws_max < 20:
+            return False
+
+        # 풍향이 60 ~ 120도 사이인 경우도 우리나라 서남해의 meteo tsunami 발생 사례에서 보인다고 하는듯?
 
         # !!! 외부 scope의 meteo를 바꾸는것임
         meteos.append(df_merged.index[i])

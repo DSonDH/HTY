@@ -1401,9 +1401,9 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     df_merged = joblib.load(cfg.processed_obs_Xy_path)["data"]
 
     # 실험 초창기에 meteo기간도 없을 때 사용
-    # if not os.path.exists(f"/home/sdh/HTY/data/processed/meteo_{cfg.station}.csv"):
-    #     print(f"{cfg.station} Meteo data do not exist. Preprocess first!")
-    #     get_meteo_using_code(cfg, df_merged)
+    if not os.path.exists(f"./data/processed/meteo_{cfg.station}.csv"):
+        print(f"{cfg.station} Meteo data do not exist. Preprocess first!")
+        get_meteo_using_code(cfg, df_merged)
 
     suffix = f"_{cfg.site}"
     # result save 저장 위치 설정
@@ -1530,6 +1530,7 @@ class CustomMSELoss(nn.Module):
         """
         # TODO select걸리면 target_indices에서 제외하면 찾을 범위가 계속 줄어들어서
         # 최적화 가능해짐 다만, epoch마다 계속 리셋해줘야함.
+        # 이거 속도가 2배정도 느려졌었나?
         selects = [i for i, item in enumerate(indices) if item in self.target_indices]
         if len(selects) == 0:
             return torch.mean((y_pred.view(-1) - y_true.view(-1).cuda()) ** 2)

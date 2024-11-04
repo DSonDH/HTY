@@ -94,8 +94,7 @@ step 2. visualize results (deprecated)
   - 성관씨 논문보면 기상해일은 30분 간격으로 샘플링해야지 신호를 찾을 수 있다고 함.
 
   - TODO: target specific loss를 mse loss에 더하고 early stop을 더 늦게되도록?
-
-  - TODO: 기상해일에 대한 정량적 정의 파라미터 (hPa감소를 성관님 논문 table 1보고 다시 고쳐보기? 15hPa는 너무 큰 숫자인거같다.)
+    - FIXME: 모든 target을 가시화해서, 우리가 원하는 시기인지 확인부터 해야함.
 
   - TODO: 전체 예측기간의 rmse평균으로 튜닝기준할지, 24시간 뽑아서 기준으로할지 ? 
 
