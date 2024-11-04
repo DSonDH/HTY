@@ -1130,7 +1130,7 @@ def manage_folders(
 
 def run_and_save_result(
     cfg: OmegaConf,
-    study_name: str,
+    study_save_path: str,
 ) -> None:
     study = optuna.create_study(
         study_name=(
@@ -1138,7 +1138,7 @@ def run_and_save_result(
             + f"{cfg.model_name}_{cfg.roc}_{cfg.run_mode}"
         ),
         direction=cfg.direction,
-        storage=f"sqlite:///{study_name}",
+        storage=f"sqlite:///{study_save_path}",
         load_if_exists=True,
     )
 
@@ -1166,7 +1166,7 @@ def run_and_save_result(
     # 클래스로 만들던, lambda를 쓰던 해야함. 난 람다함수 씀.
 
     # save best params and best metrics
-    
+
     # 실제 실험 당시 configure 저장
     OmegaConf.save(cfg, f"{cfg.log_path}/used_params.yaml")
     OmegaConf.save(

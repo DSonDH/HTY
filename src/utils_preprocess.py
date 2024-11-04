@@ -95,6 +95,8 @@ class Dataset_HTY_trValTe(Dataset):
             # 이제 22년을 test로 쓰고 나머지는 학습으로써서
             # 21년말에서 23년으로 이어지니깐 시간순서가 점프하게 됨.
             # 임시로 빈 시간대 채움
+            # CAUTION: random shuffle해서 tr, val 추출하면 tr사이사이가 비어서
+            # lagging까지 적용하면 tr전체가 nan이되는 마법을 볼 수 있음.
             df = df.asfreq(pd.Timedelta(cfg.time_interval))
 
         self.df_TWH_predTide = df.loc[:, ["TWH", "predTide"]]
@@ -464,14 +466,28 @@ class Dataset_HTY_trValTe(Dataset):
         else:
             drop_mask = y.isna().any(axis=1)
 
-        if self.class_weight is not None:
+        if self.class_weight is not None:  # for only train
             self.class_weight = self.class_weight[np.flatnonzero(~drop_mask)]
+            assert (
+                len(self.class_weight) > 0
+            ), "all input data contains nan! Debugging is needed!"
+
         X_nan_checked = x.iloc[np.flatnonzero(~drop_mask)]
         y_nan_checked = y.iloc[np.flatnonzero(~drop_mask)]
 
+        missing_ratio_df = pd.DataFrame(
+            {"missing_ratio": [sum(drop_mask) / len(x) * 100]}, index=[self.cfg.station]
+        )
+        dash_board_path = "/".join(self.cfg.log_path.split("/")[:3])
+        missing_ratio_path = os.path.join(dash_board_path, "missing_ratio.csv")
+        if os.path.exists(missing_ratio_path):
+            existing_df = pd.read_csv(missing_ratio_path, index_col=0)
+            existing_df.update(missing_ratio_df)
+            missing_ratio_df = existing_df
+        missing_ratio_df.to_csv(missing_ratio_path)
+
         if self.cfg.check_obs_missing_ratio:
             # X 뿐만 아니라 y에 의한 nan도 있음!!
-            print(f"missing ratio : {sum(drop_mask) / len(x) * 100 :.2f}")
             for col in x.columns:
                 feat_tmp = x[col]
                 missing_one_feat = feat_tmp.isna().sum().values[0] / len(feat_tmp) * 100
@@ -1296,11 +1312,20 @@ class Custom_kfold_CV:
         # validation set도 마찬가지로, 1년치 혹은 1 / 5 로 통째로 나누는게
         # 시계열 추세를 헝크리지 않고 확인하기 좋은것같다.
         # 그러면 shuffle = False로 놓기
-        self.split_method = KFold(
-            n_splits=cfg.val_split_ratio,
-            shuffle=False,
-            # random_state=cfg.random_seed,
-        )
+        # 하루단위로 group나눠서 random split하는건 선행연구에서 못 본듯한 방법임.
+        # 그리고 하루 이상 lagging이나 future가 세팅되버리면 사용하기 어려운듯.
+
+        # 하지만, trVal이 매년 업데이트되는 과정에서 validation group이 계속 바껴서
+        # 모델의 학습 상태가 좋거나 나빠질 수 있다는 단점이 있음.
+
+        # FIXME hardcoding !!!
+        # self.split_method = KFold(
+        #     n_splits=self.cfg.val_split_ratio,
+        #     shuffle=False,  # FIXME
+        #     # random_state=cfg.random_seed,
+        # )
+
+        self.split_method = "lastYear"
 
     def split_kfold(
         self,
@@ -1329,12 +1354,15 @@ class Custom_kfold_CV:
                 )[
                     -1
                 ]  # 마지막 split만 사용
+            elif self.split_method == "lastYear":
+                lastYear = sorted(indices[indices_trVal].year.unique())[-1]
+                idices_train = np.flatnonzero(indices[indices_trVal].year != lastYear)
+                idices_valid = np.flatnonzero(indices[indices_trVal].year == lastYear)
             else:
                 raise ValueError("Unkown split method !")
 
             newIdices_train = indices_trVal[idices_train]
             newIdices_valid = indices_trVal[idices_valid]
-
             assert len(set(newIdices_train) & set(newIdices_valid)) == 0
             assert len(set(newIdices_train) & set(indices_test)) == 0
             assert len(set(newIdices_valid) & set(indices_test)) == 0

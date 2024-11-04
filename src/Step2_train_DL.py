@@ -173,17 +173,17 @@ for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에�
             )
             cfg.log_path = yaml_path
 
-            study_name = (
+            study_save_path = (
                 f"./outputs/log_{cfg_base.exp_name}/"
                 f"study_{cfg_base.exp_name}_{cfg.run_mode}.db"
             )
 
-            check = manage_folders(cfg, log_prefix, study_name)
+            check = manage_folders(cfg, log_prefix, study_save_path)
             if check == "skip_loop":
                 continue
 
             # run core function
-            run_and_save_result(cfg, study_name)
+            run_and_save_result(cfg, study_save_path)
 
             # 아래는 학습 다 끝난 log바탕으로 testset가시화하는 코드
             # from utils_visualize import draw_timeseries_plots
