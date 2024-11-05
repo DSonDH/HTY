@@ -1,15 +1,15 @@
-exp_name: predict_end2end_patchTST_2023updated_72h
+exp_name: predict_end2end_patchTST_2023updated_48h_MM_removeit
 # exp_name: predict_end2end_deformtime_tuneWeightReg_1channelOut
 # exp_name: predict_end2end_lightts_tuneWeightReg_1channelOut_vanillaMSE
 
 # GPU
 use_gpu: true # use gpu
-gpu_index: 1 # FIXME:
+gpu_index: 0 # FIXME:
 use_multi_gpu: false # use multiple gpus
 # devices: 0 # device ids of multile gpus
 random_seed: 2024
 
-fill_missing_modal: false  # TODO:FIXME: default: false
+fill_missing_modal: true  # TODO FIXME default: true 이제는 기본으로 깔고가자.
 is_clsfPretrain: false # TODO:FIXME:
 
 # frequently changing parameters
@@ -18,16 +18,16 @@ do_not_use_features: [wp, solar]  # FIXME wp, solar, rain, residual
 target_to_XorY: XY  # X, Y, XY, null FIXME
 stations: [
   Incheon, 
-  # Janghang,
-  # Tongyeong, 
+  # Janghang, 
+  # Tongyeong,
   # Yeonggwang, Mokpo, Jindo, 
   # Wando, Yeosu, Sokcho, 
-  # Busan, Jeju, Seongsanpo, Seogwipo, 
+  # Busan, Jeju, 
+  # Seongsanpo, Seogwipo, 
 ]
 
-infer_hours: [range(1_72_1)] # FIXME: [0, range(1_24_1), range(1_48_1), range(1_72_1)]
+infer_hours: [range(1_48_1)] # FIXME: [0, range(1_24_1), range(1_48_1), range(1_72_1)]
 models: [patchtst] # FIXME: [lgb, patchtst, lstm, deformtime, lightts, tide, fits]
-# FIXME: Step2_train_DL.py에서 하드코딩한 파라미터들도 있음
 
 test_with_GT: true
 n_trials: 10  # FIXME: default: 10, n_trials == 1 : single_trial
@@ -61,8 +61,8 @@ is_selfsupervised: false # FIXME
 freeze_epochs : 10
 mask_ratio : 0.6  # FIXME
 weight_decay: 0.001  # FIXME
-do_augmentation: true  # FIXME
-aug_target: true  # FIXME
+do_augmentation: false  # FIXME
+aug_target: false  # FIXME
 aug_prob: 0.5  # FIXME
 
 is_diff_residual: False  # FIXME

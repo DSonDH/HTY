@@ -54,13 +54,13 @@ def visualize(
 ) -> None:
     for i, time in enumerate(df_infer.index):
         if time in target_dict["TYPHOON"]:
-            suffix = "TYPHOON"
+            category = "TYPHOON"
         elif time in target_dict["METEO"]:
-            suffix = "METEO"
+            category = "METEO"
         elif time in target_dict["TOHT"]:
-            suffix = "TOHT"
+            category = "TOHT"
         else:
-            suffix = ""
+            category = "Normal"
 
         residual_x = input_x_tr[i, :, -1]
         infer = df_infer.loc[time]
@@ -81,7 +81,7 @@ def visualize(
 
         axs.set_ylabel("Residual", fontdict={"fontsize": 15})
 
-        axs.set_title(f"{site} {time}", fontdict={"fontsize": 15})
+        axs.set_title(f"{site} {category} {time}", fontdict={"fontsize": 15})
 
         axs.set_xticks(x_ticks)
         axs.set_xticklabels(x_tick_labels, fontsize=15)
@@ -92,7 +92,7 @@ def visualize(
 
         plt.tight_layout()
         plt.savefig(
-            f"results/AllYearPlot/{exp_name}/{site}/{time}_{trValTe}_{suffix}.jpg"
+            f"results/AllYearPlot/{exp_name}/{site}/{category}/{time}_{trValTe}_{category}.jpg"
         )
         plt.close()
 
@@ -103,7 +103,7 @@ if __name__ == "__main__":
     stations = ["Incheon", "Janghang", "Tongyeong"]
 
     # FIXME: experiment log name
-    exp_name = "log_predict_end2end_patchTST_noWeight_vanillaMSE_newTyphoon"
+    exp_name = "log_predict_end2end_patchTST_noWeight_vanillaMSE_newTyphoon_MM"
 
     # Analyze test results for each site
     for station in stations:
@@ -307,10 +307,13 @@ if __name__ == "__main__":
             dataset_te = meta["dataset_te"]
 
         # 시각화 시작
+        print(f"Visualizing {station}...")
         if not os.path.exists(f"results/AllYearPlot/{exp_name}/{station}"):
-            os.makedirs(f"results/AllYearPlot/{exp_name}/{station}")
-
-        주요 시기별로 폴더 나눠서 저장해야지 퇴근이 빨라질듯.
+            for category in ["Normal", "METEO", "TYPHOON", "TOHT"]:
+                os.makedirs(
+                    f"results/AllYearPlot/{exp_name}/{station}/{category}",
+                    exist_ok=True,
+                )
 
         target_dict = get_target_times_dict(None, station_or_None=station)
 

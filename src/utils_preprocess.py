@@ -182,6 +182,7 @@ class Dataset_HTY_trValTe(Dataset):
 
         targetTime_whole = []
         if "Y" in self.cfg.target_to_XorY:
+            test = get_target_times_dict(cfg)
             _targetTimes = get_target_times(cfg)
             targets1 = []
             for item in _targetTimes:
@@ -482,8 +483,7 @@ class Dataset_HTY_trValTe(Dataset):
         missing_ratio_path = os.path.join(dash_board_path, "missing_ratio.csv")
         if os.path.exists(missing_ratio_path):
             existing_df = pd.read_csv(missing_ratio_path, index_col=0)
-            existing_df.update(missing_ratio_df)
-            missing_ratio_df = existing_df
+            missing_ratio_df = pd.concat([existing_df, missing_ratio_df], axis=0)
         missing_ratio_df.to_csv(missing_ratio_path)
 
         if self.cfg.check_obs_missing_ratio:
@@ -1771,6 +1771,8 @@ def get_TWHfuture(cfg: OmegaConf, df_TWH_tidePred: pd.DataFrame) -> tuple:
 
 
 def get_meteo_using_code(cfg: OmegaConf, df_merged: pd.DataFrame):
+    import matplotlib.pyplot as plt
+
     def get_ap_argmax_argmin(df: pd.DataFrame):
         if df.isna().all():
             return None, None  # 전부 다 NaN이면 ValueError 발생하여 예외처리
@@ -1785,15 +1787,19 @@ def get_meteo_using_code(cfg: OmegaConf, df_merged: pd.DataFrame):
         ap_min_idx = ap_tmp.index[np.nanargmin(ap_tmp.values)]
         ap_argmin = df.index.get_loc(ap_min_idx)
 
-        ap_diff = df.iloc[ap_argmax] - df.iloc[ap_argmin]
+        # 1시간 ~ 3시간 간격에 기준 hPa만큼 떨어지면 통과
+        if ap_argmax + 3 >= len(df):
+            return None, None
+
+        ap_diff = df.iloc[ap_argmax] - df.iloc[ap_argmax + 3]
 
         if ap_diff < 1.5:  # 1.5 hPa
             return None, None
 
         return ap_argmax, ap_argmin
 
-    def check_and_append_meteo(df_tmp: pd.DataFrame, site: str):
-        # 기압 고려
+    def check_and_append_meteo(df_tmp: pd.DataFrame, site: str, dates_typhoon: list):
+        # 1. 기압 고려
         # 그래프의 아래볼록, 위로볼록 및 최댓값/최솟값이 극대/극소의 왼/오른쪽이냐에 따라
         # argmin 단순하게 쓰면 안되는 경우가 생김
 
@@ -1802,12 +1808,21 @@ def get_meteo_using_code(cfg: OmegaConf, df_merged: pd.DataFrame):
         if ap_argmax is None:
             return False
 
-        # 파고 고려
+        # 2. 태풍인 아닌 날
+        if (
+            df_tmp.index[ap_argmax] in dates_typhoon
+            or df_tmp.index[ap_argmin] in dates_typhoon
+        ):
+            return False
+
+        # 3. 파고 조건
         # 기압 떨어지고 파고가 올라가는건 1시간 에서 3시간의 delay가 있을 수 있다고 논문에 나옴
         # merged로 처리한 이유는 24window 밖에서 파고가 높아져도 3시간 이내기만하면 기압점프로 인정하겠다는 의미
         wh_tmp = df_merged[f"KMA-buoy-{site}-wh"].loc[
             df_tmp.index[ap_argmax] : df_tmp.index[ap_argmin] + pd.Timedelta("3h")
         ]
+        if wh_tmp.isna().all():
+            return False
         wh_argmin = np.nanargmin(wh_tmp.values)
         wh_tmp2 = wh_tmp.iloc[wh_argmin:]
         # wh최대가 wh최소보다 나중에 나오는 경우 찾으려고 함
@@ -1816,10 +1831,12 @@ def get_meteo_using_code(cfg: OmegaConf, df_merged: pd.DataFrame):
         if wh_diff < 10:  # 10 cm
             return False
 
-        # 조건추가: 최대 풍속에 20m이상인 경우만
+        # 4. 풍속 조건: 최대 풍속 20m이상인 경우만
         ws_tmp = df_merged[f"KMA-buoy-{site}-ws"].loc[
             df_tmp.index[ap_argmax] : df_tmp.index[ap_argmin]
         ]
+        if ws_tmp.isna().all():
+            return False
         ws_max = np.nanmax(ws_tmp.values)
         if ws_max < 20:
             return False
@@ -1828,6 +1845,49 @@ def get_meteo_using_code(cfg: OmegaConf, df_merged: pd.DataFrame):
 
         # !!! 외부 scope의 meteo를 바꾸는것임
         meteos.append(df_merged.index[i])
+
+        # Plot the meteo with other observations
+        residual = df_tmp["TWH"] - df_tmp["predTide"]
+        residual = residual.loc[df_tmp.index[ap_argmax] : df_tmp.index[ap_argmin]]
+
+        fig, axs = plt.subplots(4, 1, figsize=(10, 7), sharex=True)
+        fig.suptitle(f"Meteo Event at {site} {df_tmp.index[0]}", fontsize=16)
+
+        axs[0].plot(
+            df_tmp.index,
+            df_tmp[f"KMA-buoy-{site}-ap"],
+            label="Air Pressure",
+            color="tab:blue",
+        )
+        axs[0].set_ylabel("Air Pressure")
+
+        axs[1].plot(
+            df_tmp.index,
+            df_tmp[f"KMA-buoy-{site}-wh"],
+            label="Wave Height",
+            color="tab:orange",
+        )
+        axs[1].set_ylabel("Wave Height")
+
+        axs[2].plot(
+            df_tmp.index,
+            df_tmp[f"KMA-buoy-{site}-ws"],
+            label="Wind Speed",
+            color="tab:green",
+        )
+        axs[2].set_ylabel("Wind Speed")
+
+        axs[3].plot(df_tmp.index, residual, label="Residual", color="tab:red")
+        axs[3].set_ylabel("Residual")
+
+        axs[-1].set_xlabel("Time")
+        for ax in axs:
+            ax.grid(True)
+            ax.legend("upper right")
+
+        plt.savefig(f"./results/newMeteo/meteo_event_{site}_{df_tmp.index[0]}.png")
+        plt.close()
+
         return True
 
     meteos = []
@@ -1841,11 +1901,13 @@ def get_meteo_using_code(cfg: OmegaConf, df_merged: pd.DataFrame):
         else:
             site2 = sites[1].split("-")[-2]
 
-        check = check_and_append_meteo(df_tmp, site1)
+        dates_typhoon = get_target_times_dict(cfg)["TYPHOON"]
+
+        check = check_and_append_meteo(df_tmp, site1, dates_typhoon)
 
         # site1에서 meteo가 발생하지 않았을 때만 site2를 고려
         if check == False and site2 is not None:
-            check_and_append_meteo(df_tmp, site2)
+            check_and_append_meteo(df_tmp, site2, dates_typhoon)
 
     df_meteos = pd.DataFrame(data=meteos, columns=["timestamp"])
     df_meteos.to_csv(

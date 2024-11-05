@@ -11,7 +11,7 @@ from data.recorded_dates import get_target_times_dict
 
 # Define the three sites
 sites = ["Incheon", "Janghang", "Tongyeong"]  # FIXME:
-exp_name = "log_predict_end2end_patchTST_noWeight_vanillaMSE_newTyphoon"  # FIXME:
+exp_name = "log_predict_end2end_patchTST_noWeight_vanillaMSE_newTyphoon_MM"  # FIXME:
 is_test_year_only = False  # FIXME:
 
 # Analyze test results for each site

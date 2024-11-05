@@ -1,3 +1,4 @@
+import os
 import pandas as pd
 import datetime
 
@@ -26,9 +27,10 @@ from korean_lunar_calendar import KoreanLunarCalendar
 
 
 TYPHOON = [
-    # 20년 바비 빠짐
-    # 22년 난마돌 빠짐
+    # 22년 난마돌은 피해사례 없으므로 빠짐
+    # 피해 안준것들은 다 제거하는게 맞는건가
     ("2022-09-05 09:00:00", "2022-09-06 09:00:00"),
+    ("2020-08-25 03:00:00", "2020-08-27 15:00:00"),
     ("2019-10-02 06:00:00", "2019-10-03 06:00:00"),
     ("2016-10-04 12:00:00", "2016-10-05 12:00:00"),
     ("2018-08-23 09:00:00", "2018-08-24 09:00:00"),
@@ -48,6 +50,7 @@ TYPHOON = [
 
 TYPHOON_NAMES = [
     "HINNAMNOR",
+    "BAVI",
     "MITAG",
     "CHABA",
     "SOULIK",
@@ -516,9 +519,12 @@ def get_target_times_dict(cfg: OmegaConf, station_or_None: str = None) -> dict:
 
         dict[target_name] = list(set(records))
 
-    meteo = pd.read_csv(f"./data/processed/meteo_{station}.csv")
-    meteo.timestamp = pd.to_datetime(meteo.timestamp)
-    dict["METEO"] = list(meteo.timestamp)
+    if os.path.exists(f"./data/processed/meteo_{station}.csv"):
+        meteo = pd.read_csv(f"./data/processed/meteo_{station}.csv")
+        meteo.timestamp = pd.to_datetime(meteo.timestamp)
+        dict["METEO"] = list(meteo.timestamp)
+    else:
+        dict["METEO"] = []
 
     return dict
 

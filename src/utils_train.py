@@ -589,7 +589,6 @@ def pipeline_DL_kfoldCV(
     scores_cv_list = []
     obs_infer_allCV = pd.DataFrame()
     cv = Custom_kfold_CV(cfg)
-
     for train_idx, valid_idx, test_idx in cv.split_kfold(indices=data_df.index):
         cv_idx += 1
         cfg.cv_idx = cv_idx
@@ -639,11 +638,6 @@ def pipeline_DL_kfoldCV(
         earlyStopChecker_by_loss = EarlyStopping(
             patience=cfg.early_stop_rounds, checkLoss=True, verbose=cfg.earlyStopVerbose
         )
-
-        # if cfg.resume:
-        #     fname = f'{modelSaveDir}/{cfg.data}{cfg.pred_len}.pt'
-        #     self.model, lr, epoch_start = load_model(self.model, fname)
-        #     cfg.lr = lr
 
         optimizer = select_DL_optimizer(
             cfg.optimizer, model, hparams["lr"], weight_decay=cfg.weight_decay
@@ -802,10 +796,6 @@ def pipeline_DL_kfoldCV(
                     loss.backward()
                     optimizer.step()
 
-                # if cfg.model_name == "patchtst":
-                #     # 다른 모델과 달리, learining rate가 iteration마다 바뀜
-                #     model_optim.param_groups[0]["lr"] = scheduler.get_last_lr()[0]
-                #     scheduler.step()
                 optimizer.zero_grad()
 
             # when finished one epoch
@@ -859,9 +849,7 @@ def pipeline_DL_kfoldCV(
                 print("\n\n!!! Early stopping \n\n")
                 break
 
-            # if cfg.model_name != "patchtst":
             custom_learning_rate(optimizer, epoch + 1, cfg.lrAdjOpt, hparams)
-            # edited_params.lr는 안바뀜. 현재 학습도는 optimizer의 값만 바뀜.
 
             """ 신규 추가 earlyStop : metric 기준
             early stop round 1회는 돌도록 보장 하되, 그 이후 성능 엉망이면 
@@ -907,7 +895,7 @@ def pipeline_DL_kfoldCV(
         if cfg.save_tr_val_curve:
             draw_tr_val_curve(cfg, record)
 
-        # get 3fold cv test_score
+        # get k fold cv test_score
         print(f"\n--------start evaluation of cv {cv_idx}--------")
         model = best_model  # best모델로 평가해야지, 마지막 모델로 하면 엉터리 결과임 !!
         infer_te, y_te, accessories_te, indices_te = get_evaluation_results_with_y(
@@ -958,7 +946,7 @@ def pipeline_DL_kfoldCV(
             )
             return scores_dict, obs_infer_allCV, best_model
 
-    # 3 fold evaluation done. merge cross validation results.
+    # k fold evaluation done. merge cross validation results.
     # CV들만 평균내고 시간에 따른 리스트를 스칼라로 뭉개면 안됨.
     scores_dict = merge_scores_allCV(cfg, list(metrics_test.keys()), scores_cv_list)
     print(scores_dict, "\n")
@@ -1166,7 +1154,7 @@ def run_and_save_result(
     # 클래스로 만들던, lambda를 쓰던 해야함. 난 람다함수 씀.
 
     # save best params and best metrics
-
+    return  # FIXME:TODO: removeit !!!!
     # 실제 실험 당시 configure 저장
     OmegaConf.save(cfg, f"{cfg.log_path}/used_params.yaml")
     OmegaConf.save(
@@ -1404,6 +1392,8 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     if not os.path.exists(f"./data/processed/meteo_{cfg.station}.csv"):
         print(f"{cfg.station} Meteo data do not exist. Preprocess first!")
         get_meteo_using_code(cfg, df_merged)
+
+    return 0  # TODO:FIXME: removeit!!!
 
     suffix = f"_{cfg.site}"
     # result save 저장 위치 설정
