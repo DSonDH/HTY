@@ -8,13 +8,13 @@ import pandas as pd
 import joblib
 import numpy as np
 import time
+import matplotlib.pyplot as plt
 
 from pathlib import Path
 from torch.utils.data import DataLoader
 from omegaconf import DictConfig, OmegaConf
 from utils_train import get_evaluation_results_with_y, load_model
 from model.load_model import get_estimator
-from Step3_infer import select_and_inverseTransform
 
 
 def model_predict(input_data):
@@ -28,18 +28,41 @@ def model_predict(input_data):
     return predictions
 
 
-# Define the three sites
-sites = ["Tongyeong"]  # "Incheon", "Janghang", "Tongyeong" #FIXME:
-exp_name = "log_predict_end2end_patchTST_aug0.5_PEsincos_weightedLoss2"
-# os.environ["CUDA_VISIBLE_DEVICES"] = '3'
-device = "cpu"  # torch.device("cuda" if torch.cuda.is_available() else "cpu")
+"""
+    # https://shap.readthedocs.io/en/latest/generated/shap.DeepExplainer.html
 
+    # 배경데이터는 실제 모델이 학습한 데이터 샘플을 쓴다는군. 몇개를 넣는게 좋은가?
+    # The variance of the expectation estimates scale by roughly 1/sqrt(N)
+    # for N background data samples. So 100 samples will give a good estimate,
+    # and 1000 samples a very good estimate of the expected values.
+
+    # FIXME: model output이 flatten, dense를 적용한한 결과같음 그러니까 patch block들만 뽑은듯?
+    # 모델 끝까지 적용하도록 코드수정하기!!!
+
+    # lagging시간별로 중요도가 있는데 이를 그냥 평균내는게 의미가 있나?
+    # 일단 작년에도 그냥 평균냈으니 합쳐버리자.
+    
+    # 소요시간이 길다 !!
+    # 29.6초 gpu 사용해서 100샘플을 init으로 주고 1개 샘플씩 봤음
+    # 238.1초 cpu 사용해서 100샘플을 init으로 주고 1개 샘플씩 봤음 (10배!!!)
+    # 13개 지점 shap value 추출에 52분 걸림 : 최적화 우얘하면 좋을까 ...
+    # background sample을 100개에서 10개로 줄여야하나 ...
+"""
+
+# Define the three sites
+sites = [
+    # "Incheon",
+    "Janghang",
+    # "Tongyeong",
+]
+exp_name = "log_predict_end2end_patchTST_noWeight_vanillaMSE_newTyphoon"  # FIXME:
+# os.environ["CUDA_VISIBLE_DEVICES"] = '3'
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 # Analyze test results for each site
 for site in sites:
-    tic = time.time()
 
-    _log_path = f"outputs/{exp_name}/{site}/allSite/range(1_24_1)/residual/patchtst_rgrs/multirun/"
+    _log_path = f"outputs/{exp_name}/{site}/allSite/range(1_48_1)/residual/patchtst_rgrs/multirun/"
 
     files = [
         config_file
@@ -57,6 +80,11 @@ for site in sites:
     hparams.update(cfg.default_params)
     hparams.update(cfg.fixed_params)
     hparams.update({"device": device})
+    hparams["enc_in"] = cfg.enc_in
+    hparams["dec_in"] = cfg.dec_in
+
+    # load_original data
+    df_whole = joblib.load(f"data/processed/{site}_pred_end2end_2024.pkl")["data"]
 
     # load model
     model = get_estimator(cfg, hparams)
@@ -65,11 +93,7 @@ for site in sites:
 
     # load dataset and dataloader
     _data = joblib.load(f"{log_path}/data_providers_cv1.h5")
-    dataset_tr = _data["dataset_tr"]
-    dataset_val = _data["dataset_val"]
     dataset_te = _data["dataset_te"]
-    dataloader_tr = _data["dataloader_tr"]
-    dataloader_val = _data["dataloader_val"]
     dataloader_te = _data["dataloader_te"]
 
     # testset results
@@ -78,83 +102,95 @@ for site in sites:
     df_infer_te = df_obsInfer_testSet.filter(like="infer")
     df_gt_te = df_obsInfer_testSet.filter(like="obs")
 
-    # get trainset results
-    # random suffling 되선 안됨!
-    _dataloader_tr = DataLoader(
-        dataset_tr,
-        sampler=None,
-        batch_size=cfg.batch_size,
-        shuffle=False,
-        drop_last=True,
-        persistent_workers=True,
-        pin_memory=True,
-        num_workers=cfg.num_workers,
-    )
-
-    # Load your trained model weights
-    # model.load_state_dict(torch.load('model_weights.pth'))
-    # model.eval()
-
     # Create a DeepExplainer object
     input_x_te = dataset_te.x[: len(df_obsInfer_testSet)]
     input_x_te = torch.from_numpy(input_x_te).to(device).float()
 
-    # https://shap.readthedocs.io/en/latest/generated/shap.DeepExplainer.html
-
     explainer = shap.DeepExplainer(model, input_x_te[:100])  # 배경데이터
 
-    # 배경데이터는 실제 모델이 학습한 데이터 샘플을 쓴다는군. 몇개를 넣는게 좋은가?
-    # The variance of the expectation estimates scale by roughly 1/sqrt(N) 
-    # for N background data samples. So 100 samples will give a good estimate, 
-    # and 1000 samples a very good estimate of the expected values.
+    # get shap values
+    for idx in np.arange(101, len(input_x_te), 100):
+        tic = time.time()
 
-    # FIXME: model output이 flatten, dense를 적용한한 결과같음 그러니까 patch block들만 뽑은듯?
-    # 모델 끝까지 적용하도록 코드수정하기!!!
-
-    shap_values = explainer.shap_values(
-        input_x_te[100].unsqueeze(dim=0),
-        check_additivity=False,
-    )  # Num_input_x, lagging, num_feature, pred_hours
-
-    shap_values[0][..., 0]
-    shap_values[0][..., 1]
-    # TODO lagging시간별로 중요도가 있는데 이를 그냥 평균내는게 의미가 있나?
-    # 일단 작년에도 그냥 평균냈으니 합쳐버리자.
-
-    shap_values.shape  # 1, 49, 21, 24
-
-    # get unique feature names
-    _feature_unique = list(set([name.split("-")[0] for name in dataset_te.df.columns]))
-    feature_unique = []
-    for item in _feature_unique:
-        if "typhoon" in item:
-            feature_unique.append("typhoon")
-            continue
-
-        if item[-1] == "1" or item[-1] == "2":
-            feature_unique.append(item[:-1])
+        # 비오는날 장항에서 rain, river가 높게 shap value 나오는지 확인하고싶음
+        col_rain = [i for i, item in enumerate(dataset_te.cols_3d) if "rain" in item]
+        # col_rain_sclr = [i for i, item in enumerate(dataset_te.scaler.feature_names_in_) if "rain" in item]
+        # col_river_sclr = [i for i, item in enumerate(dataset_te.scaler.feature_names_in_) if "river" in item]
+        if (input_x_te[idx, :, col_rain] > 10).any():
+            flag = "rain"
         else:
-            feature_unique.append(item)
-    feature_unique = list(set(feature_unique))
+            continue  # FIXME: removeit
+            flag = ""
 
-    shap_df = pd.DataFrame(columns=[f"{i}h" for i in range(1, 25)])
-    for feat in feature_unique:
-        cols = [i for i, col in enumerate(dataset_te.df.columns) if feat in col]
-        impact_feat_avg = shap_values[..., cols, :].mean(axis=(1, 2))
-        shap_df.loc[feat, :] = np.abs(impact_feat_avg.squeeze())
+        # infer는 미리 전체 계산하면 좋으나, 메모리 부족으로 batch size 나누고
+        # 합치고 해야되서 좀 귀찮아서 여기서 일일히 함.
+        infer = model(input_x_te[idx].unsqueeze(dim=0)).cpu().detach().numpy().squeeze()
 
-    # 시간별 모든특징 중요도 백분위화!!
-    for col in shap_df.columns:
-        shap_df[col] = shap_df[col] / shap_df[col].sum() * 100
+        # FIXME: 시간 오래걸리는 작업
+        shap_values = explainer.shap_values(
+            input_x_te[idx].unsqueeze(dim=0),
+            check_additivity=False,
+        )  # Num_input_x, lagging, num_feature, pred_hours
+        # 1 (B), 49(input_len), 15(C), 48(output_len)
 
-    # TODO: 근데 조위값은 그대로 넣고 residual 내에서만 백분위 나누어야함
+        target_time = dataset_te.time_indices_final[idx]
 
-    # Print the SHAP values
-    print(shap_df)
-    toc = time.time()
-    print(f"Time taken: {toc - tic:.2f} s")
-    # TODO:FIXME:
-    # 22.19초 gpu 사용해서 100샘플을 init으로 주고 1개 샘플씩 봤음
-    # 238.09초 cpu 사용해서 100샘플을 init으로 주고 1개 샘플씩 봤음 (10배!!!)
-    # 13개 지점 shap value 추출에 52분 걸림 : 최적화 우얘하면 좋을까 ...
-    # background sample을 100개에서 10개로 줄여야하나 ... 
+        _feature_unique = ["typhoon"]
+        for name in dataset_te.df.columns:
+            if "typhoon" in name:
+                continue
+            elif "residual" in name:
+                _feature_unique.append("residual")
+            else:
+                _feature_unique.append(name.split("-")[-1])
+        feature_unique = list(set(_feature_unique))
+
+        shap_df = pd.DataFrame(columns=[f"{i}h" for i in range(1, cfg.pred_len + 1)])
+        for feat in feature_unique:
+            cols = [i for i, col in enumerate(dataset_te.cols_3d) if feat in col]
+            if len(cols) == 0:
+                continue
+            impact_feat_avg = shap_values[..., cols, :].mean(axis=(1, 2))
+            shap_df.loc[feat, :] = np.abs(impact_feat_avg.squeeze())
+
+        # 시간별 모든특징 중요도 백분위화!!
+        for col in shap_df.columns:
+            shap_df[col] = shap_df[col] / shap_df[col].sum()
+
+        astro = df_whole.loc[
+            target_time
+            + pd.Timedelta(hours=1) : target_time
+            + pd.Timedelta(hours=cfg.pred_len)
+        ]["predTide"]
+
+        # 시계열 가시화
+        # 성분별 시계열 가시화 준비: inference와 예측천문조, 시간별 shap있으면 됨.
+        # %를 실제 cm값으로 변환하는 어거지 작업
+        # residual이 천문조의 역할을 함.
+        df_drawing = shap_df.copy(deep=True)
+        for i in range(cfg.pred_len):
+            waterLevel_pred = infer[i] + astro.iloc[i]
+            df_drawing.iloc[:, i] *= waterLevel_pred
+        df_drawing = df_drawing.abs()
+        df_drawing.rename(index={"residual": "astro"}, inplace=True)
+
+        plt.figure(figsize=(20, 8))
+        df_drawing = df_drawing.reindex(
+            ["astro"] + [col for col in df_drawing.index if col != "astro"]
+        )
+        df_drawing.T.plot(
+            kind="area",
+            stacked=True,
+            # colormap="tab20",
+            alpha=0.8,
+        )
+        plt.title(f"Feature importance over time {site} {target_time}")
+        plt.xlabel("Prediction Horizon (hours)")
+        plt.ylabel("SHAP Value")
+        plt.legend(loc="upper left", bbox_to_anchor=(1, 1))
+        plt.tight_layout()
+        plt.savefig(f"results/cumulative_shap/{site}_{target_time}_{flag}.jpg")
+        plt.close()
+
+        toc = time.time()
+        print(f"Time taken: {toc - tic:.2f} s")

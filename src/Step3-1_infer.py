@@ -46,12 +46,14 @@ def select_and_inverseTransform_onlyLastIdx(cfg, infer, gt, dataset):
 def visualize(
     df_infer: pd.DataFrame,
     df_gt: pd.DataFrame,
-    input_x_tr: np.ndarray,
+    input_x: np.ndarray,
     exp_name: str,
     site: str,
     trValTe: str,
     target_dict: dict,
 ) -> None:
+    print(f"Visualizing {site} {trValTe}...")
+
     for i, time in enumerate(df_infer.index):
         if time in target_dict["TYPHOON"]:
             category = "TYPHOON"
@@ -62,7 +64,7 @@ def visualize(
         else:
             category = "Normal"
 
-        residual_x = input_x_tr[i, :, -1]
+        residual_x = input_x[i, :, -1]
         infer = df_infer.loc[time]
         gt = df_gt.loc[time]
 
@@ -93,6 +95,87 @@ def visualize(
         plt.tight_layout()
         plt.savefig(
             f"results/AllYearPlot/{exp_name}/{site}/{category}/{time}_{trValTe}_{category}.jpg"
+        )
+        plt.close()
+
+
+def visualize_with_input(
+    df_infer: pd.DataFrame,
+    df_gt: pd.DataFrame,
+    input_x: np.ndarray,
+    exp_name: str,
+    site: str,
+    trValTe: str,
+    target_dict: dict,
+    input_list: list = None,
+    lnput_list_name: list = None,
+) -> None:
+    print(f"Visualizing with input {site} {trValTe}...")
+
+    for i, time in enumerate(df_infer.index):
+        if time in target_dict["TYPHOON"]:
+            category = "TYPHOON"
+        elif time in target_dict["METEO"]:
+            category = "METEO"
+        elif time in target_dict["TOHT"]:
+            category = "TOHT"
+        else:
+            continue  # FIXME:
+            # category = "Normal"
+
+        covariates = input_x[i, :, input_list]
+        residual_x = input_x[i, :, -1]
+        infer = df_infer.loc[time]
+        gt = df_gt.loc[time]
+
+        residual_x_pad = np.append(residual_x, [np.nan] * 48)
+        infer_pad = np.append([np.nan] * 49, infer)
+        gt_pad = np.append([np.nan] * 49, gt)
+        x = np.arange(len(residual_x_pad))
+        x_ticks = np.arange(0, len(x), 8)
+        x_tick_labels = np.arange(-48, 49, 1)[x_ticks]
+
+        fig, axs = plt.subplots(
+            nrows=1 + len(input_list), figsize=(9, 3 * (1 + len(input_list)))
+        )  # , sharex=True
+
+        axs[0].plot(x, residual_x_pad, label=f"input residual", c="k")
+        axs[0].plot(x, infer_pad, label=f"AImodel", c="b")
+        axs[0].plot(x, gt_pad, label=f"ground truth", c="r")
+
+        axs[0].set_ylabel("Residual", fontdict={"fontsize": 15})
+        axs[0].set_title(f"{site} {category} {time}", fontdict={"fontsize": 15})
+        axs[0].set_xticks(x_ticks)
+        axs[0].set_xticklabels(x_tick_labels, fontsize=15)
+        axs[0].legend(loc="upper left")
+        axs[0].grid(which="major", linestyle="-", linewidth="1.", color="gray")
+        axs[0].grid(which="minor", linestyle=":", linewidth="0.1", color="black")
+        axs[0].minorticks_on()
+
+        for j, covariate in enumerate(covariates):
+            covariate_pad = np.append(covariate, [np.nan] * 48)
+            axs[j + 1].plot(x, covariate_pad, label=f"{lnput_list_name[j]}", c="g")
+            axs[j + 1].set_ylabel(f"{lnput_list_name[j]}", fontdict={"fontsize": 15})
+            axs[j + 1].set_xticks(x_ticks)
+            axs[j + 1].set_xticklabels(x_tick_labels, fontsize=15)
+            axs[j + 1].legend(loc="upper left")
+            axs[j + 1].grid(which="major", linestyle="-", linewidth="1.", color="gray")
+            axs[j + 1].grid(
+                which="minor", linestyle=":", linewidth="0.1", color="black"
+            )
+            axs[j + 1].minorticks_on()
+
+        plt.tight_layout()
+
+        if not os.path.exists(
+            f"results/AllYearPlot/{exp_name}/withInput/{site}/{category}"
+        ):
+            os.makedirs(
+                f"results/AllYearPlot/{exp_name}/withInput/{site}/{category}",
+                exist_ok=True,
+            )
+        plt.savefig(
+            f"results/AllYearPlot/{exp_name}/withInput/{site}/{category}/{time}_{trValTe}_{category}.jpg"
         )
         plt.close()
 
@@ -317,15 +400,35 @@ if __name__ == "__main__":
 
         target_dict = get_target_times_dict(None, station_or_None=station)
 
-        visualize(
-            df_infer_tr, df_gt_tr, input_x_tr, exp_name, station, "tr", target_dict
+        idx_ap = [i for i, name in enumerate(dataset_te.cols_3d) if "ap" in name][0]
+        idx_wh = [i for i, name in enumerate(dataset_te.cols_3d) if "wh" in name][0]
+        idx_ws = [i for i, name in enumerate(dataset_te.cols_3d) if "ws" in name][0]
+
+        visualize_with_input(
+            df_infer_te,
+            df_gt_te,
+            input_x_te,
+            exp_name,
+            station,
+            "te",
+            target_dict,
+            input_list=[idx_ap, idx_wh, idx_ws],
+            lnput_list_name=["ap", "wh", "ws"],
         )
-        visualize(
-            df_infer_val, df_gt_val, input_x_val, exp_name, station, "val", target_dict
-        )
-        visualize(
-            df_infer_te, df_gt_te, input_x_te, exp_name, station, "te", target_dict
-        )
+
+
+        ?? 왜 결측이 없지 ,..
+
+        # FIXME:
+        # visualize(
+        #     df_infer_tr, df_gt_tr, input_x_tr, exp_name, station, "tr", target_dict
+        # )
+        # visualize(
+        #     df_infer_val, df_gt_val, input_x_val, exp_name, station, "val", target_dict
+        # )
+        # visualize(
+        #     df_infer_te, df_gt_te, input_x_te, exp_name, station, "te", target_dict
+        # )
 
         # 입력자료 residual도 가시화할수있으면 한다.
         # target time이면 suffix와 타이틀에 명시한다.
