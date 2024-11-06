@@ -182,7 +182,6 @@ class Dataset_HTY_trValTe(Dataset):
 
         targetTime_whole = []
         if "Y" in self.cfg.target_to_XorY:
-            test = get_target_times_dict(cfg)
             _targetTimes = get_target_times(cfg)
             targets1 = []
             for item in _targetTimes:
@@ -1325,7 +1324,8 @@ class Custom_kfold_CV:
         #     # random_state=cfg.random_seed,
         # )
 
-        self.split_method = "lastYear"
+        # self.split_method = "lastYear"
+        self.split_method = "debug"  # TODO:FIXME:
 
     def split_kfold(
         self,
@@ -1358,6 +1358,19 @@ class Custom_kfold_CV:
                 lastYear = sorted(indices[indices_trVal].year.unique())[-1]
                 idices_train = np.flatnonzero(indices[indices_trVal].year != lastYear)
                 idices_valid = np.flatnonzero(indices[indices_trVal].year == lastYear)
+
+            elif self.split_method == "debug":
+                remaining_years = sorted(indices[indices_trVal].year.unique())
+                remaining_years.remove(2023)
+                remaining_indices = indices[indices_trVal][
+                    indices[indices_trVal].year.isin(remaining_years)
+                ]
+                idices_train, idices_valid = list(
+                    KFold(
+                        n_splits=self.cfg.val_split_ratio,
+                        shuffle=False,
+                    ).split(remaining_indices)
+                )[-1]
             else:
                 raise ValueError("Unkown split method !")
 
@@ -1366,9 +1379,10 @@ class Custom_kfold_CV:
             assert len(set(newIdices_train) & set(newIdices_valid)) == 0
             assert len(set(newIdices_train) & set(indices_test)) == 0
             assert len(set(newIdices_valid) & set(indices_test)) == 0
-            assert len(test_mask) == len(set(idices_valid)) + len(
-                set(newIdices_train)
-            ) + len(set(indices_test))
+            if not self.split_method == "debug":
+                assert len(test_mask) == len(set(idices_valid)) + len(
+                    set(newIdices_train)
+                ) + len(set(indices_test))
 
         yield newIdices_train, newIdices_valid, indices_test
 
@@ -1831,15 +1845,16 @@ def get_meteo_using_code(cfg: OmegaConf, df_merged: pd.DataFrame):
         if wh_diff < 10:  # 10 cm
             return False
 
-        # 4. 풍속 조건: 최대 풍속 20m이상인 경우만
-        ws_tmp = df_merged[f"KMA-buoy-{site}-ws"].loc[
-            df_tmp.index[ap_argmax] : df_tmp.index[ap_argmin]
-        ]
-        if ws_tmp.isna().all():
-            return False
-        ws_max = np.nanmax(ws_tmp.values)
-        if ws_max < 20:
-            return False
+        # TODO 이론적으로는 있어야하는데, 추출이 안되는듯.
+        # # 4. 풍속 조건: 최대 풍속 20m이상인 경우만
+        # ws_tmp = df_merged[f"KMA-buoy-{site}-ws"].loc[
+        #     df_tmp.index[ap_argmax] : df_tmp.index[ap_argmin]
+        # ]
+        # if ws_tmp.isna().all():
+        #     return False
+        # ws_max = np.nanmax(ws_tmp.values)
+        # if ws_max < 20:
+        #     return False
 
         # 풍향이 60 ~ 120도 사이인 경우도 우리나라 서남해의 meteo tsunami 발생 사례에서 보인다고 하는듯?
 

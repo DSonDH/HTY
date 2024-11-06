@@ -600,7 +600,7 @@ def pipeline_DL_kfoldCV(
         dataset_te, dataloader_te = data_provider(
             cfg, data_df, test_idx, "test", scaler_from_tr=dataset_tr.scaler
         )
-
+        
         data_providers = {
             "dataset_tr": dataset_tr,
             "dataset_val": dataset_val,
@@ -1154,7 +1154,6 @@ def run_and_save_result(
     # 클래스로 만들던, lambda를 쓰던 해야함. 난 람다함수 씀.
 
     # save best params and best metrics
-    return  # FIXME:TODO: removeit !!!!
     # 실제 실험 당시 configure 저장
     OmegaConf.save(cfg, f"{cfg.log_path}/used_params.yaml")
     OmegaConf.save(
@@ -1392,8 +1391,6 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     if not os.path.exists(f"./data/processed/meteo_{cfg.station}.csv"):
         print(f"{cfg.station} Meteo data do not exist. Preprocess first!")
         get_meteo_using_code(cfg, df_merged)
-
-    return 0  # TODO:FIXME: removeit!!!
 
     suffix = f"_{cfg.site}"
     # result save 저장 위치 설정
