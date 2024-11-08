@@ -416,10 +416,9 @@ if __name__ == "__main__":
             lnput_list_name=["ap", "wh", "ws"],
         )
 
-
-        ?? 왜 결측이 없지 ,..
-
-        # FIXME:
+        # FIXME: ?? 왜 결측이 없..을까 한두개씩 결측이 생기는 경우가 residual의 
+        # 경우에 없는건가? 그게 말이 되나?
+        
         # visualize(
         #     df_infer_tr, df_gt_tr, input_x_tr, exp_name, station, "tr", target_dict
         # )
