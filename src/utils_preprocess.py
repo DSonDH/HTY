@@ -1331,21 +1331,8 @@ def read_khoa_tide_and_astro(cfg: OmegaConf, year: int = 2023):
 
     to_remove = []
     if cfg.station == "Incheon":
-        to_remove = [
-            "2017-12-01 14:32:00",
-            "2017-12-06 09:54:00",
-            "2019-02-27 11:03:00",
-            "2019-02-27 11:08:00",
-            "2019-03-26 08:45:00",
-            "2019-05-23 10:18:00",
-            "2019-08-21 09:18:00",
-            "2019-10-14 08:47:00",
-            "2021-02-26 15:19:00",
-            "2023-07-20 15:35:00",
-            "2023-07-20 15:36:00",
-            "2023-07-20 15:40:00",
-            "2023-07-20 15:41:00",
-        ]
+        times_below_threshold = residual[(residual <= -100) | (residual >= 400)].index
+        to_remove.extend(times_below_threshold)
     elif cfg.station == "Janghang":
         to_remove.extend(
             pd.date_range("2022-04-02 15:00:00", "2022-04-04 09:00:00", freq="T")

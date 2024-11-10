@@ -1381,11 +1381,44 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     #     preprocess_pipeline_HTY_columnWise_and_save(cfg)
 
     # 2023년도까지 학습
-    if not os.path.exists(cfg.processed_obs_Xy_path):
-        print("Merged dataset do not exist. Preprocess first!")
-        preprocess_pipeline_HTY_and_save(cfg)
+    # if not os.path.exists(cfg.processed_obs_Xy_path):
+    #     print("Merged dataset do not exist. Preprocess first!")
+    #     preprocess_pipeline_HTY_and_save(cfg)
 
-    df_merged = joblib.load(cfg.processed_obs_Xy_path)["data"]
+    # df_merged = joblib.load(cfg.processed_obs_Xy_path)["data"]
+
+
+    # TODO: debug가 아닌 버전으로 확인 해야함.
+    import matplotlib.pyplot as plt
+    for station in ["Incheon", "Janghang", "Tongyeong"]:
+        cfg.station = station
+        cfg.processed_obs_Xy_path = f"./data/processed/{station}_pred_end2end_2024.pkl"
+        if not os.path.exists(cfg.processed_obs_Xy_path):
+            print("Merged dataset do not exist. Preprocess first!")
+            preprocess_pipeline_HTY_and_save(cfg)
+
+        df_merged = joblib.load(cfg.processed_obs_Xy_path)["data"]
+
+        plt.ioff()
+        # Create a directory to save the plots if it doesn't exist
+        plot_dir = f"./results/input_time_series_plots/{cfg.station}"
+        os.makedirs(plot_dir, exist_ok=True)
+
+        cols = [item for item in df_merged.columns if "typhoon" not in item]
+        cols += ["residual"]
+        df_merged["residual"] = df_merged["TWH"] - df_merged["predTide"]
+        for column in cols:
+            for start_time in df_merged.index.to_period('M').unique():
+                plt.figure(figsize=(12, 6))
+                plt.plot(df_merged.loc[start_time.start_time:start_time.end_time, column])
+                plt.title(f"Time Series Plot for {column} - {start_time}")
+                plt.xlabel("Date")
+                plt.ylabel(column)
+                plt.grid(True)
+                plt.savefig(f"{plot_dir}/{column}_time_series_plot_{start_time}.png")
+                plt.close()
+
+
 
     # 실험 초창기에 meteo기간도 없을 때 사용
     if not os.path.exists(f"./data/processed/meteo_{cfg.station}.csv"):
