@@ -77,31 +77,31 @@ if cfg_base.on_debug:
     cfg_base.n_trials = cfg_base.debug_N_trial
 
 
-if "debug" in cfg_base.exp_name:  # TODO:FIXME: 
-    # 2022년도 자료로 다시 돌려서 성능확인하는 용도. 241108.
-    cfg_base.data_resources = {
-        "Incheon": {
-            "kma_buoy": [22101, 22108],  # 덕적도, 외연도
-            "kma_asos_rain": [112, 201], 
-            "river": [],
-            "khoa_buoyNtide": [],
-            "tide_station": "DT_0001"  # 인천
-        },
-        "Janghang": {
-            "kma_buoy": [22108, 22102],  # 외연도, 칠발도
-            "kma_asos_rain": [243, 245],
-            "river": [3014670, 3012662],
-            "khoa_buoyNtide": [],
-            "tide_station": "DT_0024"  # 장항
-        },
-        "Tongyeong": {
-            "kma_buoy": [22103, 22104],
-            "kma_asos_rain": [162, 294],  # 통영
-            "river": [],
-            "khoa_buoyNtide": ["KG_0025"],  # 남해동부
-            "tide_station": "DT_0014"  # 통영
-        }
-    }
+# if "debug" in cfg_base.exp_name:  # TODO FIXME
+#     # 2022년도 자료로 다시 돌려서 성능확인하는 용도. 241108.
+#     cfg_base.data_resources = {
+#         "Incheon": {
+#             "kma_buoy": [22101, 22108],  # 덕적도, 외연도
+#             "kma_asos_rain": [112, 201], 
+#             "river": [],
+#             "khoa_buoyNtide": [],
+#             "tide_station": "DT_0001"  # 인천
+#         },
+#         "Janghang": {
+#             "kma_buoy": [22108, 22102],  # 외연도, 칠발도
+#             "kma_asos_rain": [243, 245],
+#             "river": [3014670, 3012662],
+#             "khoa_buoyNtide": [],
+#             "tide_station": "DT_0024"  # 장항
+#         },
+#         "Tongyeong": {
+#             "kma_buoy": [22103, 22104],
+#             "kma_asos_rain": [162, 294],  # 통영
+#             "river": [],
+#             "khoa_buoyNtide": ["KG_0025"],  # 남해동부
+#             "tide_station": "DT_0014"  # 통영
+#         }
+#     }
 
 var_names = [item[:-1] for item in cfg_base.for_loop_items]
 
@@ -161,8 +161,8 @@ for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에�
             cfg.do_diff_input = True
             cfg.y_keyword = "residual"
             cfg.data_obs_suffix = "pred_end2end_2024"
-            if "debug" in cfg.exp_name:  # TODO:FIXME: removeit!!
-                cfg.data_obs_suffix += "_debug"
+            # if "debug" in cfg.exp_name:  # TODO FIXME 
+            #     cfg.data_obs_suffix += "_debug"
             cfg.sites = ["allSite"]
         else:
             raise ValueError("Write your elegant code here!")

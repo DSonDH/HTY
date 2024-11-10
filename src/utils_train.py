@@ -600,7 +600,7 @@ def pipeline_DL_kfoldCV(
         dataset_te, dataloader_te = data_provider(
             cfg, data_df, test_idx, "test", scaler_from_tr=dataset_tr.scaler
         )
-        
+
         data_providers = {
             "dataset_tr": dataset_tr,
             "dataset_val": dataset_val,
@@ -1375,55 +1375,47 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     # load preprocessed(step1) data
     print(f"[trial #{trial_number}] \nstep1 data loading start")
 
-    # TODO 나중에 2023년도 버전 (22년도까지 학습)으로 학습해야하면 다시 살리기
-    # if not os.path.exists(cfg.processed_obs_Xy_path):
-    #     print("Merged dataset do not exist. Preprocess first!")
-    #     preprocess_pipeline_HTY_columnWise_and_save(cfg)
+    if not os.path.exists(cfg.processed_obs_Xy_path):
+        print("Merged dataset do not exist. Preprocess first!")
+        preprocess_pipeline_HTY_and_save(cfg)
 
-    # 2023년도까지 학습
-    # if not os.path.exists(cfg.processed_obs_Xy_path):
-    #     print("Merged dataset do not exist. Preprocess first!")
-    #     preprocess_pipeline_HTY_and_save(cfg)
+    df_merged = joblib.load(cfg.processed_obs_Xy_path)["data"]
 
-    # df_merged = joblib.load(cfg.processed_obs_Xy_path)["data"]
+    # import matplotlib.pyplot as plt
+    # for station in ["Incheon", "Janghang", "Tongyeong"]:
+    #     cfg.station = station
+    #     cfg.processed_obs_Xy_path = f"./data/processed/{station}_pred_end2end_2024.pkl"
+    #     if not os.path.exists(cfg.processed_obs_Xy_path):
+    #         print("Merged dataset do not exist. Preprocess first!")
+    #         preprocess_pipeline_HTY_and_save(cfg)
 
+    #     df_merged = joblib.load(cfg.processed_obs_Xy_path)["data"]
+    #     plt.ioff()
+    #     # Create a directory to save the plots if it doesn't exist
+    #     plot_dir = f"./results/input_time_series_plots/{cfg.station}"
+    #     os.makedirs(plot_dir, exist_ok=True)
 
-    # TODO: debug가 아닌 버전으로 확인 해야함.
-    import matplotlib.pyplot as plt
-    for station in ["Incheon", "Janghang", "Tongyeong"]:
-        cfg.station = station
-        cfg.processed_obs_Xy_path = f"./data/processed/{station}_pred_end2end_2024.pkl"
-        if not os.path.exists(cfg.processed_obs_Xy_path):
-            print("Merged dataset do not exist. Preprocess first!")
-            preprocess_pipeline_HTY_and_save(cfg)
-
-        df_merged = joblib.load(cfg.processed_obs_Xy_path)["data"]
-
-        plt.ioff()
-        # Create a directory to save the plots if it doesn't exist
-        plot_dir = f"./results/input_time_series_plots/{cfg.station}"
-        os.makedirs(plot_dir, exist_ok=True)
-
-        cols = [item for item in df_merged.columns if "typhoon" not in item]
-        cols += ["residual"]
-        df_merged["residual"] = df_merged["TWH"] - df_merged["predTide"]
-        for column in cols:
-            for start_time in df_merged.index.to_period('M').unique():
-                plt.figure(figsize=(12, 6))
-                plt.plot(df_merged.loc[start_time.start_time:start_time.end_time, column])
-                plt.title(f"Time Series Plot for {column} - {start_time}")
-                plt.xlabel("Date")
-                plt.ylabel(column)
-                plt.grid(True)
-                plt.savefig(f"{plot_dir}/{column}_time_series_plot_{start_time}.png")
-                plt.close()
-
-
+    #     cols = []
+    #     # cols = [item for item in df_merged.columns if "typhoon" not in item]
+    #     cols += ["residual"]
+    #     df_merged["residual"] = df_merged["TWH"] - df_merged["predTide"]
+    #     for column in cols:
+    #         for start_time in df_merged.index.to_period('M').unique():
+    #             plt.figure(figsize=(12, 6))
+    #             plt.plot(df_merged.loc[start_time.start_time:start_time.end_time, column])
+    #             plt.title(f"Time Series Plot for {column} - {start_time}")
+    #             plt.xlabel("Date")
+    #             plt.ylabel(column)
+    #             plt.grid(True)
+    #             plt.savefig(f"{plot_dir}/{column}_time_series_plot_{start_time}.png")
+    #             plt.close()
 
     # 실험 초창기에 meteo기간도 없을 때 사용
     if not os.path.exists(f"./data/processed/meteo_{cfg.station}.csv"):
         print(f"{cfg.station} Meteo data do not exist. Preprocess first!")
         get_meteo_using_code(cfg, df_merged)
+
+    # TODO:FIXME: meteo 기간 ap, ws, wh, residual 가시화
 
     suffix = f"_{cfg.site}"
     # result save 저장 위치 설정

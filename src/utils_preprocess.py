@@ -889,7 +889,7 @@ def preprocess_pipeline_HTY_and_save(cfg: OmegaConf):
     # 전체 csv에 일일히 합치는것으로 생각하고 있는데,
     # 아래에서 ws, wh 같은것도 쪼개서 넣고있어서 헷갈림. 그냥 df통째로 합치면 안되나?
 
-    year = 2022 if "debug" in cfg.exp_name else 2023
+    year = cfg.data_collection_until
     items_input_all = []
     for key in dict_features.keys():
         if key == "kma_buoy":
@@ -938,9 +938,6 @@ def preprocess_pipeline_HTY_and_save(cfg: OmegaConf):
         df.loc["2019-09-07 11:00:00":"2019-09-07 21:00:00", "TWH"] = _tmp.values
 
     """ residual statistical analysis
-    df["residual"] = df["TWH"] - df["predTide"]
-    df["residual"].describe()
-
     # ADG 검정 (Augmented Dickey-Fuller test)
     from statsmodels.tsa.stattools import adfuller
     def print_adfuller (x):
@@ -979,12 +976,15 @@ def preprocess_pipeline_HTY_and_save(cfg: OmegaConf):
     ), "There is missing timepoint. diff method will lead to nonsensical value!"
 
     # 전후 3시간 선형보간
-    df = df.interpolate(method="linear", limit_direction="both", axis=0, limit=3)
+    # !!!! TWH와 predTide는 보간하니깐 residual이 매우 미쳐날뛰더라
+    # 게다가 3시간 선형보간해서 ap, wh, ws를 살리는게 의미가 있을지는
+    # 추가 데이터분석이 필요한데 시간이 걸릴듯함.
+    # df = df.interpolate(method="linear", limit_direction="both", axis=0, limit=3)
 
-    if "debug" in cfg.exp_name:
-        df.loc[:, df.columns.str.contains("solar|rain")] = df.loc[
-            :, df.columns.str.contains("solar|rain")
-        ].fillna(0)
+    # if "debug" in cfg.exp_name:
+    #     df.loc[:, df.columns.str.contains("solar|rain")] = df.loc[
+    #         :, df.columns.str.contains("solar|rain")
+    #     ].fillna(0)
 
     # # 풍속 moving average처리 FIXME 이 코드 없애고도 성능 비슷하게 나오면 이 코드 삭제하기
     # if cfg.preprocess_ws_window_in_hour is not None:
@@ -1026,20 +1026,20 @@ def preprocess_pipeline_HTY_and_save(cfg: OmegaConf):
 
 
 def read_kma_buoy(cfg: OmegaConf, code: str, year: int = 2023):
-    if "debug" in cfg.exp_name:
-        RENAMER_KMA = {
-            "일시": "datetime",
-            "풍속(m/s)": "ws",
-            "현지기압(hPa)": "ap",
-            "유의파고(m)": "wh",
-        }
-    else:
-        RENAMER_KMA = {
-            "시간": "datetime",  # "일시": "datetime",
-            "풍속": "ws",  # "풍속(m/s)": "ws"
-            "기압": "ap",  # "현지기압(hPa)": "ap",
-            "유의파고": "wh",  # "유의파고(m)": "wh",
-        }
+    # if "debug" in cfg.exp_name:
+    #     RENAMER_KMA = {
+    #         "일시": "datetime",
+    #         "풍속(m/s)": "ws",
+    #         "현지기압(hPa)": "ap",
+    #         "유의파고(m)": "wh",
+    #     }
+    # else:
+    RENAMER_KMA = {
+        "시간": "datetime",  # "일시": "datetime",
+        "풍속": "ws",  # "풍속(m/s)": "ws"
+        "기압": "ap",  # "현지기압(hPa)": "ap",
+        "유의파고": "wh",  # "유의파고(m)": "wh",
+    }
 
     # laod buoyKMA
     csvs = os.listdir(f"{cfg.data_path}/{year}")
@@ -1067,8 +1067,8 @@ def read_kma_buoy(cfg: OmegaConf, code: str, year: int = 2023):
     csv_buoyKMA.sort_index(inplace=True)
     csv_buoyKMA = csv_buoyKMA[~csv_buoyKMA.index.isna()]
 
-    if "debug" in cfg.exp_name:
-        csv_buoyKMA = csv_buoyKMA.drop_duplicates()
+    # if "debug" in cfg.exp_name:
+    #     csv_buoyKMA = csv_buoyKMA.drop_duplicates()
 
     assert len(csv_buoyKMA.index) == len(
         csv_buoyKMA.index.drop_duplicates(keep="last")
@@ -1093,11 +1093,11 @@ def read_kma_asos(cfg: OmegaConf, code: str, year: int = 2023):
     csv_asos = pd.read_csv(f"{cfg.data_path}/{year}/{csvs[0]}", encoding="euc_kr")
     # csv_hongsu.index = pd.to_datetime(csv_hongsu.index)
     csv_asos = csv_asos.replace(" ", np.nan)
-    if "debug" in cfg.exp_name:
-        csv_asos.일시 = pd.to_datetime(csv_asos.일시)
-        csv_asos.rename(columns={"일시": "시간"}, inplace=True)
-    else:
-        csv_asos.시간 = pd.to_datetime(csv_asos.시간)
+    # if "debug" in cfg.exp_name:
+    #     csv_asos.일시 = pd.to_datetime(csv_asos.일시)
+    #     csv_asos.rename(columns={"일시": "시간"}, inplace=True)
+    # else:
+    csv_asos.시간 = pd.to_datetime(csv_asos.시간)
     csv_asos.rename(columns={"시간": "datetime"}, inplace=True)
     csv_asos = csv_asos.set_index("datetime")
     csv_asos.sort_index(inplace=True)
@@ -1106,10 +1106,10 @@ def read_kma_asos(cfg: OmegaConf, code: str, year: int = 2023):
     csv_asos = csv_asos[~csv_asos.index.isna()]
 
     # rename columns
-    if "debug" in cfg.exp_name:
-        csv_asos.rename(columns={"강수량(mm)": f"KMA-asos-{code}-rain"}, inplace=True)
-    else:
-        csv_asos.rename(columns={"강수량": f"KMA-asos-{code}-rain"}, inplace=True)
+    # if "debug" in cfg.exp_name:
+    #     csv_asos.rename(columns={"강수량(mm)": f"KMA-asos-{code}-rain"}, inplace=True)
+    # else:
+    csv_asos.rename(columns={"강수량": f"KMA-asos-{code}-rain"}, inplace=True)
 
     # matching index에만 추가됨
     csv_asos[f"KMA-asos-{code}-rain"] = csv_asos[f"KMA-asos-{code}-rain"].fillna(0.0)
@@ -1129,14 +1129,14 @@ def read_kma_asos(cfg: OmegaConf, code: str, year: int = 2023):
     csv_asos[f"KMA-asos-{code}-solarRadiation"] = csv_asos[
         f"KMA-asos-{code}-solarRadiation"
     ].fillna(0.0)
-    if "debug" in cfg.exp_name:
-        csv_asos = csv_asos.drop(
-            columns=[
-                col
-                for col in csv_asos.columns
-                if "rain" not in col and "solar" not in col
-            ]
-        )
+    # if "debug" in cfg.exp_name:
+    #     csv_asos = csv_asos.drop(
+    #         columns=[
+    #             col
+    #             for col in csv_asos.columns
+    #             if "rain" not in col and "solar" not in col
+    #         ]
+    #     )
 
     assert len(csv_asos.index) == len(
         csv_asos.index.drop_duplicates(keep="last")
@@ -1181,100 +1181,100 @@ def read_river(cfg: OmegaConf, code: str, year: int = 2023):
 
 
 def read_khoa_buoy(cfg: OmegaConf, code, year: int = 2023):
-    if "debug" in cfg.exp_name:
-        RENAMER_KHOA = {
-            # "관측시간": "datetime",
-            "풍속(m/s)": "ws",
-            "기압(hPa)": "ap",
-            "유의파고(MOSE.HF)(m)": "wh",
-            "유의파주기(MOSE.HF)(sec)": "wp",
-        }
-    else:
-        RENAMER_KHOA = {
-            "시간": "datetime",
-            "풍속": "ws",
-            "기압": "ap",
-            "유의파고": "wh",
-            "유의파주기": "wp",
-        }
+    # if "debug" in cfg.exp_name:
+    #     RENAMER_KHOA = {
+    #         # "관측시간": "datetime",
+    #         "풍속(m/s)": "ws",
+    #         "기압(hPa)": "ap",
+    #         "유의파고(MOSE.HF)(m)": "wh",
+    #         "유의파주기(MOSE.HF)(sec)": "wp",
+    #     }
+    # else:
+    RENAMER_KHOA = {
+        "시간": "datetime",
+        "풍속": "ws",
+        "기압": "ap",
+        "유의파고": "wh",
+        "유의파주기": "wp",
+    }
     csvs = os.listdir(f"{cfg.data_path}/{year}")
     csvs = [csv for csv in csvs if "부이" in csv]
     csvs = [csv for csv in csvs if code in csv]
 
     assert len(csvs) == 1, "Invalid number of buoyKHOA csv files!"
 
-    if "debug" in cfg.exp_name:
-        csv_buoyKHOA = pd.read_csv(
-            f"{cfg.data_path}/{year}/{csvs[0]}", encoding="euc_kr", low_memory=False
-        )
-        csv_buoyKHOA.관측시간 = pd.to_datetime(csv_buoyKHOA.관측시간)
-        csv_buoyKHOA = csv_buoyKHOA.set_index("관측시간")
-        csv_buoyKHOA.index = csv_buoyKHOA.index.rename("datetime")
-        csv_buoyKHOA.sort_index(inplace=True)
+    # if "debug" in cfg.exp_name:
+    #     csv_buoyKHOA = pd.read_csv(
+    #         f"{cfg.data_path}/{year}/{csvs[0]}", encoding="euc_kr", low_memory=False
+    #     )
+    #     csv_buoyKHOA.관측시간 = pd.to_datetime(csv_buoyKHOA.관측시간)
+    #     csv_buoyKHOA = csv_buoyKHOA.set_index("관측시간")
+    #     csv_buoyKHOA.index = csv_buoyKHOA.index.rename("datetime")
+    #     csv_buoyKHOA.sort_index(inplace=True)
 
-        # 210901 00:00부터 염분이 사라지고 칼럼인덱스가 하나씩 줄어들어서 예외처리.
-        index_debug = csv_buoyKHOA.index.get_loc("2021-09-01 00:00:00")
-        csv_buoyKHOA_error = csv_buoyKHOA[index_debug:]
-        csv_buoyKHOA_normal = csv_buoyKHOA.iloc[:index_debug]
+    #     # 210901 00:00부터 염분이 사라지고 칼럼인덱스가 하나씩 줄어들어서 예외처리.
+    #     index_debug = csv_buoyKHOA.index.get_loc("2021-09-01 00:00:00")
+    #     csv_buoyKHOA_error = csv_buoyKHOA[index_debug:]
+    #     csv_buoyKHOA_normal = csv_buoyKHOA.iloc[:index_debug]
 
-        errorFix_column_index = [
-            csv_buoyKHOA_normal.columns.get_loc(item) - 1
-            for item in list(RENAMER_KHOA.keys())
-        ]
+    #     errorFix_column_index = [
+    #         csv_buoyKHOA_normal.columns.get_loc(item) - 1
+    #         for item in list(RENAMER_KHOA.keys())
+    #     ]
 
-        columns_after = csv_buoyKHOA_error.columns[errorFix_column_index]
-        csv_buoyKHOA_error = csv_buoyKHOA_error.loc[:, columns_after]
-        RENAMER_KHOA_error = {
-            columns_after[i]: list(RENAMER_KHOA.values())[i]
-            for i in range(len(RENAMER_KHOA))
-        }
-        csv_buoyKHOA_error = csv_buoyKHOA_error.rename(columns=RENAMER_KHOA_error)[
-            RENAMER_KHOA_error.values()
-        ]
+    #     columns_after = csv_buoyKHOA_error.columns[errorFix_column_index]
+    #     csv_buoyKHOA_error = csv_buoyKHOA_error.loc[:, columns_after]
+    #     RENAMER_KHOA_error = {
+    #         columns_after[i]: list(RENAMER_KHOA.values())[i]
+    #         for i in range(len(RENAMER_KHOA))
+    #     }
+    #     csv_buoyKHOA_error = csv_buoyKHOA_error.rename(columns=RENAMER_KHOA_error)[
+    #         RENAMER_KHOA_error.values()
+    #     ]
 
-        csv_buoyKHOA_normal = csv_buoyKHOA_normal.rename(columns=RENAMER_KHOA)[
-            RENAMER_KHOA.values()
-        ]
+    #     csv_buoyKHOA_normal = csv_buoyKHOA_normal.rename(columns=RENAMER_KHOA)[
+    #         RENAMER_KHOA.values()
+    #     ]
 
-        csv_buoyKHOA_refined = pd.concat(
-            [csv_buoyKHOA_normal, csv_buoyKHOA_error], axis=0
-        )
+    #     csv_buoyKHOA_refined = pd.concat(
+    #         [csv_buoyKHOA_normal, csv_buoyKHOA_error], axis=0
+    #     )
 
-        csv_buoyKHOA_refined.drop_duplicates(keep="last", inplace=True)
+    #     csv_buoyKHOA_refined.drop_duplicates(keep="last", inplace=True)
 
-        # 여기서 30분 간격 -> 1시간 간격으로 변경됨
-        csv_buoyKHOA = (
-            csv_buoyKHOA_refined.replace("-", np.nan)
-            .astype(float)
-            .resample(cfg.time_interval)
-            .mean()
-        )
+    #     # 여기서 30분 간격 -> 1시간 간격으로 변경됨
+    #     csv_buoyKHOA = (
+    #         csv_buoyKHOA_refined.replace("-", np.nan)
+    #         .astype(float)
+    #         .resample(cfg.time_interval)
+    #         .mean()
+    #     )
 
-        # 통영 ws가 이상한 값이므로, -1 값으로 채우기
-        csv_buoyKHOA["ws"] = -1
+    #     # 통영 ws가 이상한 값이므로, -1 값으로 채우기
+    #     csv_buoyKHOA["ws"] = -1
 
-    else:
-        csv_buoyKHOA = pd.read_csv(
-            f"{cfg.data_path}/{year}/{csvs[0]}", encoding="euc_kr", low_memory=False
-        )
-        csv_buoyKHOA.rename(columns=RENAMER_KHOA, inplace=True)
-        csv_buoyKHOA = csv_buoyKHOA[RENAMER_KHOA.values()]
-        csv_buoyKHOA.datetime = pd.to_datetime(csv_buoyKHOA.datetime)
-        csv_buoyKHOA = csv_buoyKHOA.set_index("datetime")
-        csv_buoyKHOA.sort_index(inplace=True)
-        csv_buoyKHOA = csv_buoyKHOA[~csv_buoyKHOA.index.isna()]
+    # else:
+    csv_buoyKHOA = pd.read_csv(
+        f"{cfg.data_path}/{year}/{csvs[0]}", encoding="euc_kr", low_memory=False
+    )
+    csv_buoyKHOA.rename(columns=RENAMER_KHOA, inplace=True)
+    csv_buoyKHOA = csv_buoyKHOA[RENAMER_KHOA.values()]
+    csv_buoyKHOA.datetime = pd.to_datetime(csv_buoyKHOA.datetime)
+    csv_buoyKHOA = csv_buoyKHOA.set_index("datetime")
+    csv_buoyKHOA.sort_index(inplace=True)
+    csv_buoyKHOA = csv_buoyKHOA[~csv_buoyKHOA.index.isna()]
 
-        assert len(csv_buoyKHOA.index) == len(
-            csv_buoyKHOA.index.drop_duplicates(keep="last")
-        ), "There are duplicated index!"
+    assert len(csv_buoyKHOA.index) == len(
+        csv_buoyKHOA.index.drop_duplicates(keep="last")
+    ), "There are duplicated index!"
 
-        # 여기서 30분 간격 -> 1시간 간격
-        csv_buoyKHOA = (
-            csv_buoyKHOA.replace("-", np.nan)
-            .astype(float)
-            .resample(cfg.time_interval)
-            .mean()
-        )
+    # 여기서 30분 간격 -> 1시간 간격
+    csv_buoyKHOA = (
+        csv_buoyKHOA.replace("-", np.nan)
+        .astype(float)
+        .resample(cfg.time_interval)
+        .mean()
+    )
 
     # wh m to cm
     csv_buoyKHOA["wh"] = csv_buoyKHOA["wh"] * 100
@@ -1295,14 +1295,14 @@ def read_khoa_tide_and_astro(cfg: OmegaConf, year: int = 2023):
     assert len(csvs) == 1, "Tide observatory should be one!"
 
     df = pd.read_csv(f"{cfg.data_path}/{year}/{csvs[0]}", encoding="euc-kr")
-    if "debug" in cfg.exp_name:
-        df = df[["Time", "조위(cm)", "prd_tide"]]
-        df.rename(
-            columns={"Time": "시간", "조위(cm)": "조위", "prd_tide": "예측조위"},
-            inplace=True,
-        )
-    else:
-        df = df[["시간", "조위", "예측조위"]]
+    # if "debug" in cfg.exp_name:
+    #     df = df[["Time", "조위(cm)", "prd_tide"]]
+    #     df.rename(
+    #         columns={"Time": "시간", "조위(cm)": "조위", "prd_tide": "예측조위"},
+    #         inplace=True,
+    #     )
+    # else:
+    df = df[["시간", "조위", "예측조위"]]
 
     df.rename(columns={"시간": "timestamp"}, inplace=True)
     df = df.set_index("timestamp")  # record_time
@@ -1373,8 +1373,8 @@ def read_khoa_tide_and_astro(cfg: OmegaConf, year: int = 2023):
     else:
         raise ValueError("Unknown station!")
 
-    if "debug" in cfg.exp_name:
-        to_remove = [item for item in to_remove if item in df.index]
+    # if "debug" in cfg.exp_name:
+    #     to_remove = [item for item in to_remove if item in df.index]
 
     df.loc[to_remove] = np.nan
 
@@ -1416,8 +1416,8 @@ class Custom_kfold_CV:
         #     # random_state=cfg.random_seed,
         # )
 
-        # self.split_method = "lastYear"
-        self.split_method = "debug"  # TODO:FIXME:
+        self.split_method = "lastYear"
+        # self.split_method = "debug"  # TODO FIXME
 
     def split_kfold(
         self,
@@ -1451,7 +1451,7 @@ class Custom_kfold_CV:
                 idices_train = np.flatnonzero(indices[indices_trVal].year != lastYear)
                 idices_valid = np.flatnonzero(indices[indices_trVal].year == lastYear)
 
-            elif self.split_method == "debug":  # TODO:FIXME: removit!!!
+            elif self.split_method == "debug":
                 remaining_years = sorted(indices[indices_trVal].year.unique())
                 # remaining_years.remove(2023)
                 remaining_indices = indices[indices_trVal][
@@ -1560,8 +1560,8 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
 
     csvs = os.listdir(cfg.typhoon_csv_path)
 
-    if "debug" in cfg.exp_name:
-        csvs = [csv for csv in csvs if "2023" not in csv]
+    # if "debug" in cfg.exp_name:  # TODO FIXME
+    #     csvs = [csv for csv in csvs if "2023" not in csv]
 
     csvs = [item for item in csvs if item.endswith("csv")]
 
