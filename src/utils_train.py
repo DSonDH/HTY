@@ -1411,10 +1411,9 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     #             plt.close()
 
     # 실험 초창기에 meteo기간도 없을 때 사용
-    if not os.path.exists(f"./data/processed/meteo_{cfg.station}.csv"):
-        print(f"{cfg.station} Meteo data do not exist. Preprocess first!")
-        get_meteo_using_code(cfg, df_merged)
-
+    # if not os.path.exists(f"./data/processed/meteo_{cfg.station}.csv"):
+    #     print(f"{cfg.station} Meteo data do not exist. Preprocess first!")
+    get_meteo_using_code(cfg, df_merged)
     # TODO:FIXME: meteo 기간 ap, ws, wh, residual 가시화
 
     suffix = f"_{cfg.site}"

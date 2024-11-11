@@ -1882,147 +1882,224 @@ def get_TWHfuture(cfg: OmegaConf, df_TWH_tidePred: pd.DataFrame) -> tuple:
     return y_TWH
 
 
-def get_meteo_using_code(cfg: OmegaConf, df_merged: pd.DataFrame):
+def _get_ap_argmax_argmin(df: pd.DataFrame, ap_criteria: float = 1.5):
+    if df.isna().all():
+        return None, None  # 전부 다 NaN이면 ValueError 발생하여 예외처리
+
+    ap_argmax = np.nanargmax(df.values)
+
+    if ap_argmax == -1:  # ?
+        return None, None
+
+    ap_tmp = df.iloc[ap_argmax : ap_argmax + 4]  # 3시간 이내로 제한
+    ap_min_idx = ap_tmp.index[np.nanargmin(ap_tmp.values)]
+    ap_argmin = df.index.get_loc(ap_min_idx)
+
+    # 1시간 ~ 3시간 간격에 기준 hPa만큼 떨어지면 통과
+    ap_diff = df.iloc[ap_argmax] - df.iloc[ap_argmin]
+    if ap_diff < ap_criteria:  # 1.5 hPa
+        return None, None
+
+    return ap_argmax, ap_argmin
+
+
+def _find_meteo_or_None(
+    cfg: OmegaConf,
+    df_tmp: pd.DataFrame,
+    dates_typhoon: list,
+    ap_criteria: float = 1.5,
+    wh_criteria: float = 10,
+    wind_criteria: float = None,
+    residual_criteria: float = 10,
+):
+    """
+    1일씩 잘라서 그 안에 meteo tsunami가 있는지 확인하는 함수
+    그래서 meteo tsunami 패턴 시작하는 기간 자체가 아니라, 그 패턴을 가지고 있는
+    기간의 시작 시간을 반환함
+    왜냐면, meteo tsunami패턴을 조잡하게 구현해놔서 확실치 않거든 ...ㅠ
+    """
+    # 1. 기압 고려
+    # 그래프의 아래볼록, 위로볼록 및 최댓값/최솟값이 극대/극소의 왼/오른쪽이냐에 따라
+    # argmin 단순하게 쓰면 안되는 경우가 생김
+    ap_argmax, ap_argmin = _get_ap_argmax_argmin(df_tmp[f"ap"], ap_criteria=ap_criteria)
+
+    if ap_argmax is None:
+        return None
+
+    # 2. 태풍인 아닌 날
+    if (
+        df_tmp.index[ap_argmax] in dates_typhoon
+        or df_tmp.index[ap_argmin] in dates_typhoon
+    ):
+        return None
+
+    df_tmp_target = df_tmp.loc[df_tmp.index[ap_argmax] : df_tmp.index[ap_argmin]]
+
+    # 3. 파고 조건
+    # 기압 떨어지고 파고가 올라가는건 1시간 에서 3시간의 delay가 있을 수 있다고 논문에 나옴
+    # merged로 처리한 이유는 24window 밖에서 파고가 높아져도 3시간 이내기만하면 기압점프로 인정하겠다는 의미
+    wh_tmp = df_tmp[f"wh"].loc[
+        df_tmp.index[ap_argmax] : df_tmp.index[ap_argmin] + pd.Timedelta("3h")
+    ]
+    if wh_tmp.isna().all():
+        return None
+    wh_argmin = np.nanargmin(wh_tmp.values)
+    wh_tmp2 = wh_tmp.iloc[wh_argmin:]
+    # wh최대가 wh최소보다 나중에 나오는 경우 찾으려고 함
+    wh_diff = np.nanmax(wh_tmp2.values) - wh_tmp.iloc[wh_argmin]
+
+    if wh_diff < wh_criteria:  # 10 cm
+        return None
+
+    if wind_criteria is not None:
+        ws_tmp = df_tmp["ws"].loc[df_tmp.index[ap_argmax] : df_tmp.index[ap_argmin]]
+        if ws_tmp.isna().all():
+            return None
+
+        ws_max = np.nanmax(ws_tmp.values)
+        if ws_max < wind_criteria:
+            return None
+
+    # residual의 argmax 이전 기간의 argmin과의 차이가 10cm 이상이면 통과
+    residual = df_tmp_target.residual
+    if residual.isna().all():
+        return None
+    residual_argmax = np.nanargmax(residual.values)
+    if residual_argmax == 0:  # 내리막길 residual은 무시
+        return None
+    residual_tmp = residual.iloc[:residual_argmax]
+    residual_argmin = np.nanargmin(residual_tmp.values)
+    residual_diff = residual.iloc[residual_argmax] - residual.iloc[residual_argmin]
+
+    if residual_diff < residual_criteria:
+        return None
+
+    # 풍향이 60 ~ 120도 사이인 경우도 우리나라 서남해의 meteo tsunami 발생 사례에서 보인다고 하는듯?
+
+    # Plot the meteo with other observations
     import matplotlib.pyplot as plt
 
-    def get_ap_argmax_argmin(df: pd.DataFrame):
-        if df.isna().all():
-            return None, None  # 전부 다 NaN이면 ValueError 발생하여 예외처리
+    fig, axs = plt.subplots(4, 1, figsize=(10, 7), sharex=True)
+    fig.suptitle(f"Meteo Tsunami at {cfg.station} {df_tmp.index[0]}", fontsize=16)
+    axs[0].plot(
+        df_tmp_target.index,
+        df_tmp_target[f"ap"],
+        label="Air Pressure (hPa)",
+        color="tab:blue",
+    )
+    axs[0].set_ylabel("Air Pressure (hPa)")
 
-        ap_argmax = np.nanargmax(df.values)
+    axs[1].plot(
+        df_tmp_target.index,
+        df_tmp_target[f"wh"],
+        label="Wave Height (cm)",
+        color="tab:orange",
+    )
+    axs[1].set_ylabel("Wave Height (cm)")
 
-        if ap_argmax == -1:  # ?
-            return None, None
+    axs[2].plot(
+        df_tmp_target.index,
+        df_tmp_target[f"ws"],
+        label="Wind Speed (m/s)",
+        color="tab:green",
+    )
+    axs[2].set_ylabel("Wind Speed (m/s)")
 
-        ap_tmp = df.iloc[ap_argmax:]
-        # ap최소가 ap최대보다 나중에 나오는 경우 찾으려고 함
-        ap_min_idx = ap_tmp.index[np.nanargmin(ap_tmp.values)]
-        ap_argmin = df.index.get_loc(ap_min_idx)
+    axs[3].plot(residual.index, residual, label="Residual (cm)", color="tab:red")
+    axs[3].set_ylabel("Residual (cm)")
 
-        # 1시간 ~ 3시간 간격에 기준 hPa만큼 떨어지면 통과
-        if ap_argmax + 3 >= len(df):
-            return None, None
+    axs[-1].set_xlabel("Time")
+    for ax in axs:
+        ax.grid(True)
+        ax.legend(loc="upper right")
+    plt.savefig(f"./results/newMeteo/meteo_event_{cfg.station}_{df_tmp.index[0]}.png")
+    plt.close()
 
-        ap_diff = df.iloc[ap_argmax] - df.iloc[ap_argmax + 3]
+    # residual이 높아지는 순간까지 포함시키자
+    assert df_tmp.index[0] < residual.index[residual_argmax]
 
-        if ap_diff < 1.5:  # 1.5 hPa
-            return None, None
+    timstamps = pd.date_range(
+        df_tmp.index[0], residual.index[residual_argmax], freq="1H"
+    )  # FIXME hard coding!!
+    return list(timstamps)
 
-        return ap_argmax, ap_argmin
 
-    def check_and_append_meteo(df_tmp: pd.DataFrame, site: str, dates_typhoon: list):
-        # 1. 기압 고려
-        # 그래프의 아래볼록, 위로볼록 및 최댓값/최솟값이 극대/극소의 왼/오른쪽이냐에 따라
-        # argmin 단순하게 쓰면 안되는 경우가 생김
+def get_meteo_using_code(cfg: OmegaConf, df_preprocessed: pd.DataFrame):
+    """같은 부이에서 ap, wh, ws를 측정해야함.
+    근데 residual이 변동하는것도 같이 고려하고싶으면, 시간차이를 충분히 줘야함.
+    왜냐면 residual은 다른 지역에서 관측한 값이니까.
+    """
+    ap_criteria = 1.5  # hPa
+    wh_criteria = 10  # cm
+    wind_criteria = 10  # m/s
+    # 이론적으로는 20 m/s 어야하는데, 내가가진 자료로 20넘는게 손에꼽을정도임
+    residual_criteria = 10  # cm  # ws기준을 낮추는 대신, residual 조건 추가
+    # FIXME: 조위관측조 해당지점의 ws, ap, wh, residual만을 가지고 해야할거같음.
+    # buoy랑 거리가 멀다보니깐 물리적으로 타이밍이 안맞음 ...
+    # TODO 물리적으로 기압이 낮아지고 나서 residual이 높아져야하는데
+    # 이런 복잡한 선행관계는 아직 구현하지 않음!!!
 
-        ap_argmax, ap_argmin = get_ap_argmax_argmin(df_tmp[f"KMA-buoy-{site}-ap"])
+    csvs = os.listdir(f"{cfg.data_path}/{cfg.data_collection_until}")
+    csvs = [csv for csv in csvs if "조위관측소" in csv]
+    csvs = [csv for csv in csvs if khoa_tideObs_en2kr[cfg.station] in csv]
+    assert len(csvs) == 1, "Tide observatory should be one!"
 
-        if ap_argmax is None:
-            return False
+    RENAMER = {
+        "시간": "timestamp",
+        "유의파고": "wh",
+        "조위": "TWH",
+        "예측조위": "predTide",
+        "기압": "ap",
+        "풍향": "wd",
+        "풍속": "ws",
+    }
+    df_tideStation = pd.read_csv(
+        f"{cfg.data_path}/{cfg.data_collection_until}/{csvs[0]}", encoding="euc-kr"
+    )
+    df_tideStation = df_tideStation.rename(columns=RENAMER)
+    df_tideStation.timestamp = pd.to_datetime(df_tideStation.timestamp)
+    df_tideStation.set_index("timestamp", inplace=True)
 
-        # 2. 태풍인 아닌 날
-        if (
-            df_tmp.index[ap_argmax] in dates_typhoon
-            or df_tmp.index[ap_argmin] in dates_typhoon
-        ):
-            return False
+    # wh, ap, ws자료는 1시간간격 샘플링
+    df_tideStation = df_tideStation.resample("1H").mean()
+    # df_tideStation = df_tideStation.asfreq(cfg.time_interval)
+    df_wsapwh = df_tideStation[["ws", "ap", "wh"]]
 
-        # 3. 파고 조건
-        # 기압 떨어지고 파고가 올라가는건 1시간 에서 3시간의 delay가 있을 수 있다고 논문에 나옴
-        # merged로 처리한 이유는 24window 밖에서 파고가 높아져도 3시간 이내기만하면 기압점프로 인정하겠다는 의미
-        wh_tmp = df_merged[f"KMA-buoy-{site}-wh"].loc[
-            df_tmp.index[ap_argmax] : df_tmp.index[ap_argmin] + pd.Timedelta("3h")
-        ]
-        if wh_tmp.isna().all():
-            return False
-        wh_argmin = np.nanargmin(wh_tmp.values)
-        wh_tmp2 = wh_tmp.iloc[wh_argmin:]
-        # wh최대가 wh최소보다 나중에 나오는 경우 찾으려고 함
-        wh_diff = np.nanmax(wh_tmp2.values) - wh_tmp.iloc[wh_argmin]
+    # residual 전처리 귀찮으니깐 이미 되어있는거 받기
+    df_twh_astro = df_preprocessed[["TWH", "predTide"]]
 
-        if wh_diff < 10:  # 10 cm
-            return False
+    assert len(df_wsapwh) == len(
+        df_twh_astro
+    ), "Length of tideStation and astro should be same!"
 
-        # TODO 이론적으로는 있어야하는데, 추출이 안되는듯.
-        # # 4. 풍속 조건: 최대 풍속 20m이상인 경우만
-        # ws_tmp = df_merged[f"KMA-buoy-{site}-ws"].loc[
-        #     df_tmp.index[ap_argmax] : df_tmp.index[ap_argmin]
-        # ]
-        # if ws_tmp.isna().all():
-        #     return False
-        # ws_max = np.nanmax(ws_tmp.values)
-        # if ws_max < 20:
-        #     return False
-
-        # 풍향이 60 ~ 120도 사이인 경우도 우리나라 서남해의 meteo tsunami 발생 사례에서 보인다고 하는듯?
-
-        # !!! 외부 scope의 meteo를 바꾸는것임
-        meteos.append(df_merged.index[i])
-
-        # Plot the meteo with other observations
-        residual = df_tmp["TWH"] - df_tmp["predTide"]
-        residual = residual.loc[df_tmp.index[ap_argmax] : df_tmp.index[ap_argmin]]
-
-        fig, axs = plt.subplots(4, 1, figsize=(10, 7), sharex=True)
-        fig.suptitle(f"Meteo Event at {site} {df_tmp.index[0]}", fontsize=16)
-
-        axs[0].plot(
-            df_tmp.index,
-            df_tmp[f"KMA-buoy-{site}-ap"],
-            label="Air Pressure",
-            color="tab:blue",
-        )
-        axs[0].set_ylabel("Air Pressure")
-
-        axs[1].plot(
-            df_tmp.index,
-            df_tmp[f"KMA-buoy-{site}-wh"],
-            label="Wave Height",
-            color="tab:orange",
-        )
-        axs[1].set_ylabel("Wave Height")
-
-        axs[2].plot(
-            df_tmp.index,
-            df_tmp[f"KMA-buoy-{site}-ws"],
-            label="Wind Speed",
-            color="tab:green",
-        )
-        axs[2].set_ylabel("Wind Speed")
-
-        axs[3].plot(df_tmp.index, residual, label="Residual", color="tab:red")
-        axs[3].set_ylabel("Residual")
-
-        axs[-1].set_xlabel("Time")
-        for ax in axs:
-            ax.grid(True)
-            ax.legend("upper right")
-
-        plt.savefig(f"./results/newMeteo/meteo_event_{site}_{df_tmp.index[0]}.png")
-        plt.close()
-
-        return True
+    df_merged = df_wsapwh.copy(deep=True)
+    df_merged["TWH"] = df_twh_astro["TWH"]
+    df_merged["predTide"] = df_twh_astro["predTide"]
+    df_merged["residual"] = df_merged["TWH"] - df_merged["predTide"]
+    df_merged["wh"] = df_merged["wh"] * 100  # m to cm
 
     meteos = []
     for i in range(len(df_merged) - 24):
         df_tmp = df_merged.iloc[i : i + 24]
 
-        sites = df_tmp.filter(like="ap").filter(like="KMA-buoy").columns
-        site1 = sites[0].split("-")[-2]
-        if len(sites) == 1:
-            site2 = None
-        else:
-            site2 = sites[1].split("-")[-2]
-
         dates_typhoon = get_target_times_dict(cfg)["TYPHOON"]
 
-        check = check_and_append_meteo(df_tmp, site1, dates_typhoon)
+        timestamps_or_None = _find_meteo_or_None(
+            cfg,
+            df_tmp,
+            dates_typhoon,
+            ap_criteria=ap_criteria,
+            wh_criteria=wh_criteria,
+            wind_criteria=wind_criteria,
+            residual_criteria=residual_criteria,
+        )
+        if timestamps_or_None is not None:
+            meteos.extend(timestamps_or_None)
 
-        # site1에서 meteo가 발생하지 않았을 때만 site2를 고려
-        if check == False and site2 is not None:
-            check_and_append_meteo(df_tmp, site2, dates_typhoon)
+    meteos = list(set(meteos))
+    meteos.sort()
 
     df_meteos = pd.DataFrame(data=meteos, columns=["timestamp"])
     df_meteos.to_csv(
-        f"/home/sdh/HTY/data/processed/meteo_{cfg.station}.csv", index=False
+        f"/home/sdh/HTY/data/processed/meteo_{cfg.station}_2024ver.csv", index=False
     )
