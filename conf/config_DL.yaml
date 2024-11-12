@@ -20,8 +20,8 @@ do_not_use_features: [wp, solar]  # FIXME wp, solar, rain, residual
 target_to_XorY: XY  # X, Y, XY, null FIXME
 stations: [
   Incheon, 
-  Janghang, 
-  Tongyeong,
+  # Janghang, 
+  # Tongyeong,
   # Yeonggwang, Mokpo, Jindo, 
   # Wando, Yeosu, Sokcho, 
   # Busan, Jeju, 

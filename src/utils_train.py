@@ -1415,6 +1415,7 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     #     print(f"{cfg.station} Meteo data do not exist. Preprocess first!")
     get_meteo_using_code(cfg, df_merged)
     # TODO:FIXME: meteo 기간 ap, ws, wh, residual 가시화
+    return
 
     suffix = f"_{cfg.site}"
     # result save 저장 위치 설정

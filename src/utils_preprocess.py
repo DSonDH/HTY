@@ -1935,21 +1935,25 @@ def _find_meteo_or_None(
 
     df_tmp_target = df_tmp.loc[df_tmp.index[ap_argmax] : df_tmp.index[ap_argmin]]
 
-    # 3. 파고 조건
+    # 3. 파고 조건: 있는 조위관측소도 있고 없는곳도 있어서
+    # 자료수집이 잘못된건지 아닌지 내년에 파악하고, 올해(24년)는 무시
     # 기압 떨어지고 파고가 올라가는건 1시간 에서 3시간의 delay가 있을 수 있다고 논문에 나옴
     # merged로 처리한 이유는 24window 밖에서 파고가 높아져도 3시간 이내기만하면 기압점프로 인정하겠다는 의미
-    wh_tmp = df_tmp[f"wh"].loc[
-        df_tmp.index[ap_argmax] : df_tmp.index[ap_argmin] + pd.Timedelta("3h")
-    ]
-    if wh_tmp.isna().all():
-        return None
-    wh_argmin = np.nanargmin(wh_tmp.values)
-    wh_tmp2 = wh_tmp.iloc[wh_argmin:]
-    # wh최대가 wh최소보다 나중에 나오는 경우 찾으려고 함
-    wh_diff = np.nanmax(wh_tmp2.values) - wh_tmp.iloc[wh_argmin]
+    # if "wh" in df_tmp.columns:
+    #     wh_tmp = df_tmp["wh"].loc[
+    #         df_tmp.index[ap_argmax] : df_tmp.index[ap_argmin] + pd.Timedelta("3h")
+    #     ]
+    #     if wh_tmp.isna().all():
+    #         return None
+    #     wh_argmin = np.nanargmin(wh_tmp.values)
+    #     wh_tmp2 = wh_tmp.iloc[wh_argmin:]
+    #     # wh최대가 wh최소보다 나중에 나오는 경우 찾으려고 함
+    #     wh_diff = np.nanmax(wh_tmp2.values) - wh_tmp.iloc[wh_argmin]
 
-    if wh_diff < wh_criteria:  # 10 cm
-        return None
+    #     if (
+    #         wh_diff < wh_criteria
+    #     ):  # 10 cm 시간당 10cm차이고, 최소를 보는거라 시간을 곱하지 않아도 됨.
+    #         return None
 
     if wind_criteria is not None:
         ws_tmp = df_tmp["ws"].loc[df_tmp.index[ap_argmax] : df_tmp.index[ap_argmin]]
@@ -1971,7 +1975,9 @@ def _find_meteo_or_None(
     residual_argmin = np.nanargmin(residual_tmp.values)
     residual_diff = residual.iloc[residual_argmax] - residual.iloc[residual_argmin]
 
-    if residual_diff < residual_criteria:
+    # t_delta = residual_argmax - residual_argmin
+    # t_delta를 곱해서 기준을 엄격히 가져갈까 ... ?
+    if residual_diff < residual_criteria:  # 10cm/h
         return None
 
     # 풍향이 60 ~ 120도 사이인 경우도 우리나라 서남해의 meteo tsunami 발생 사례에서 보인다고 하는듯?
@@ -1979,7 +1985,7 @@ def _find_meteo_or_None(
     # Plot the meteo with other observations
     import matplotlib.pyplot as plt
 
-    fig, axs = plt.subplots(4, 1, figsize=(10, 7), sharex=True)
+    fig, axs = plt.subplots(3, 1, figsize=(10, 5), sharex=True)
     fig.suptitle(f"Meteo Tsunami at {cfg.station} {df_tmp.index[0]}", fontsize=16)
     axs[0].plot(
         df_tmp_target.index,
@@ -1987,26 +1993,26 @@ def _find_meteo_or_None(
         label="Air Pressure (hPa)",
         color="tab:blue",
     )
-    axs[0].set_ylabel("Air Pressure (hPa)")
+    axs[0].set_ylabel("AP(hPa)")
+
+    # axs[1].plot(
+    #     df_tmp_target.index,
+    #     df_tmp_target[f"wh"],
+    #     label="Wave Height (cm)",
+    #     color="tab:orange",
+    # )
+    # axs[1].set_ylabel("Wave Height (cm)")
 
     axs[1].plot(
-        df_tmp_target.index,
-        df_tmp_target[f"wh"],
-        label="Wave Height (cm)",
-        color="tab:orange",
-    )
-    axs[1].set_ylabel("Wave Height (cm)")
-
-    axs[2].plot(
         df_tmp_target.index,
         df_tmp_target[f"ws"],
         label="Wind Speed (m/s)",
         color="tab:green",
     )
-    axs[2].set_ylabel("Wind Speed (m/s)")
+    axs[1].set_ylabel("WS(m/s)")
 
-    axs[3].plot(residual.index, residual, label="Residual (cm)", color="tab:red")
-    axs[3].set_ylabel("Residual (cm)")
+    axs[2].plot(residual.index, residual, label="Residual (cm)", color="tab:red")
+    axs[2].set_ylabel("Residual(cm)")
 
     axs[-1].set_xlabel("Time")
     for ax in axs:
@@ -2025,38 +2031,53 @@ def _find_meteo_or_None(
 
 
 def get_meteo_using_code(cfg: OmegaConf, df_preprocessed: pd.DataFrame):
-    """같은 부이에서 ap, wh, ws를 측정해야함.
-    근데 residual이 변동하는것도 같이 고려하고싶으면, 시간차이를 충분히 줘야함.
-    왜냐면 residual은 다른 지역에서 관측한 값이니까.
+    """
+    241111일 작업: 조위관측조 해당지점의 ws, ap, wh, residual만으로 판단하기로 함
+    KMAbuoy랑 거리가 멀다보니깐 물리적으로 정확한 매칭이 안됨
+    TODO 물리적으로 기압이 낮아지고 나서 residual이 높아져야하는데
+    이런 복잡한 선행관계는 아직 구현하지 않음!!!
     """
     ap_criteria = 1.5  # hPa
     wh_criteria = 10  # cm
     wind_criteria = 10  # m/s
     # 이론적으로는 20 m/s 어야하는데, 내가가진 자료로 20넘는게 손에꼽을정도임
-    residual_criteria = 10  # cm  # ws기준을 낮추는 대신, residual 조건 추가
-    # FIXME: 조위관측조 해당지점의 ws, ap, wh, residual만을 가지고 해야할거같음.
-    # buoy랑 거리가 멀다보니깐 물리적으로 타이밍이 안맞음 ...
-    # TODO 물리적으로 기압이 낮아지고 나서 residual이 높아져야하는데
-    # 이런 복잡한 선행관계는 아직 구현하지 않음!!!
-
+    residual_criteria = 5  # cm  # ws기준을 낮추는 대신, residual 조건 추가
+    
     csvs = os.listdir(f"{cfg.data_path}/{cfg.data_collection_until}")
     csvs = [csv for csv in csvs if "조위관측소" in csv]
     csvs = [csv for csv in csvs if khoa_tideObs_en2kr[cfg.station] in csv]
     assert len(csvs) == 1, "Tide observatory should be one!"
 
+    df_tideStation = pd.read_csv(
+        f"{cfg.data_path}/{cfg.data_collection_until}/{csvs[0]}", encoding="euc-kr"
+    )
     RENAMER = {
         "시간": "timestamp",
         "유의파고": "wh",
-        "조위": "TWH",
-        "예측조위": "predTide",
+        # "조위": "TWH",
+        # "예측조위": "predTide",
         "기압": "ap",
         "풍향": "wd",
         "풍속": "ws",
     }
-    df_tideStation = pd.read_csv(
-        f"{cfg.data_path}/{cfg.data_collection_until}/{csvs[0]}", encoding="euc-kr"
-    )
-    df_tideStation = df_tideStation.rename(columns=RENAMER)
+    for k, v in RENAMER.items():
+        if k == "유의파고" and k not in df_tideStation.columns:
+            df_tideStation["wh"] = np.nan
+            continue
+
+        if k == "풍향" and k not in df_tideStation.columns:
+            df_tideStation["wd"] = np.nan
+            continue
+
+        assert (
+            len([col for col in df_tideStation.columns if k in col]) == 1
+        ), f"Column containing {k} should be unique!"
+
+        for col in df_tideStation.columns:
+            if k in col:
+                df_tideStation.rename(columns={col: v}, inplace=True)
+
+    # df_tideStation = df_tideStation.rename(columns=RENAMER)
     df_tideStation.timestamp = pd.to_datetime(df_tideStation.timestamp)
     df_tideStation.set_index("timestamp", inplace=True)
 
@@ -2101,5 +2122,5 @@ def get_meteo_using_code(cfg: OmegaConf, df_preprocessed: pd.DataFrame):
 
     df_meteos = pd.DataFrame(data=meteos, columns=["timestamp"])
     df_meteos.to_csv(
-        f"/home/sdh/HTY/data/processed/meteo_{cfg.station}_2024ver.csv", index=False
+        f"/home/sdh/HTY/data/processed/meteo_{cfg.station}.csv", index=False
     )
