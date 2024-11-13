@@ -93,6 +93,8 @@ step 2. visualize results (deprecated)
   - 30분간격 예측으로 해야지 기상해일 추세를 잘 뽑을거라고?! 기상해일이 1시간 주기이니까 나이퀴스트 freq 발표
   - 성관씨 논문보면 기상해일은 30분 간격으로 샘플링해야지 신호를 찾을 수 있다고 함.
 
+  - FIXME: solarRadiation이 MM모델학습에서 안빠짐. ㅠㅠㅠ
+
   - FIXME: 2023년 더하니깐 성능이 안좋아짐 ...
     - linear interpolationi하니깐 residual outlier가 많아져서 그런거였음
     - ws 평균 안해서 또 이상하려나?
@@ -110,6 +112,9 @@ step 2. visualize results (deprecated)
     - residual 튀는 기간과 주요기간이 얼마나 일치하는지부터 확인해야하는데 아직 안되고 있음.
 
   - TODO: out of input distribution을 제안한 ICML2024논문의 방식을 추가할지, 아니면 내가 했던대로 주요기간 label을 이용한 pre-training 혹은 training 시 meta정보를 주도록 설계할지?
+
+  - FIXME: shap for DL에서 MM은 gradient기반으로 shap 계산 구현이 불가능하므로, index select해서 mean하면 안됨 (gradient 단절)
+  대신에 linear layer하나나 encoder를 추가해서 gradient가 계속 흐르도록 해야함.
 
   - 모델 추가하고 {model}.config만드는건 ok. 근데 config_DL.yaml이랑 load_model.py에 명시적으로 추가해야하는게 맞는건가! 이 하드코딩을 추상화할 수 없을까
     - config에 추가하지말고 model안에 script이름들로 리스트 추려서 만들수는 있긴함. 연산이 조금 늘어나겠지

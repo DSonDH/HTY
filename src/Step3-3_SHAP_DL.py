@@ -48,6 +48,11 @@ def model_predict(input_data):
     # 238.1초 cpu 사용해서 100샘플을 init으로 주고 1개 샘플씩 봤음 (10배!!!)
     # 13개 지점 shap value 추출에 52분 걸림 : 최적화 우얘하면 좋을까 ...
     # background sample을 100개에서 10개로 줄여야하나 ...
+
+    # PatchTST_MM버전을 돌리기위해 소스코드 여기저기 고침.
+    # TODO:FIXME: home/sdh/miniconda3/envs/hty/lib/python3.9/site-packages/shap/explainers/_deep/deep_pytorch.py
+    # TODO:FIXME: PyTorchDeep 클래스와 맨 아래 op_handler 여기저기 뜯어고침
+    # 그냥 저 파일 통째로 복붙하는게 정신건강에 좋을듯?
 """
 
 # Define the three sites
@@ -111,26 +116,36 @@ for site in sites:
 
     # MM버전 호환되게 accessory 만들기
     num_background = 100
-    list_batch_x = []
+    list_batch_x_BG = []
     list_accessories = []
     for iter_idx, (
+        batch_x,
+        batch_y,
+        accessories_BG,
+        indices_minibatch,
+    ) in enumerate(dataloader_te):
+        if iter_idx >= num_background:
+            break
+        list_batch_x_BG.append(batch_x)
+        list_accessories.append(accessories_BG["pairs"])
+
+    list_batch_x_BG = torch.cat(list_batch_x_BG, dim=0).to(device).float()
+    list_accessories = torch.cat(list_accessories, dim=0).to(device)
+    accessories_BG = {"pairs": list_accessories}
+    explainer = shap.DeepExplainer(
+        model, [list_batch_x_BG, accessories_BG]
+    )  # 배경데이터
+
+    # get shap values
+    for idx, (
         batch_x,
         batch_y,
         accessories,
         indices_minibatch,
     ) in enumerate(dataloader_te):
-        if iter_idx >= num_background:
-            break
-        list_batch_x.append(batch_x)
-        list_accessories.append(accessories["pairs"])
+        if idx < num_background:
+            continue
 
-    list_batch_x = torch.cat(list_batch_x, dim=0).to(device).float()
-    list_accessories = torch.cat(list_accessories, dim=0).to(device)
-    accessories = {"pairs": list_accessories}
-    explainer = shap.DeepExplainer(model, [list_batch_x, accessories])  # 배경데이터
-
-    # get shap values
-    for idx in np.arange(101, len(input_x_te), 100):
         tic = time.time()
 
         idx_t = df_gt_te.index[idx]
@@ -157,21 +172,26 @@ for site in sites:
 
         # infer는 미리 전체 계산하면 좋으나, 메모리 부족으로 batch size 나누고
         # 합치고 해야되서 좀 귀찮아서 여기서 일일히 함.
-        infer = (
-            model(input_x_te[idx].unsqueeze(dim=0), accessories)
-            .cpu()
-            .detach()
-            .numpy()
-            .squeeze()
-        )
+        assert batch_x.isnan().sum() == 0, "There are NaN values in the input data."
+        infer = model(batch_x.to(device), accessories).cpu().detach().numpy().squeeze()
+        assert np.isnan(infer).sum() == 0, "There are NaN values in the output data."
 
-        # FIXME 시간 오래걸리는 작업
-        # FIXME: accessory도 같이 들어가야함.
+        # FIXME: 시간 오래걸리는 작업
+        # TODO:FIXME: index로 바로뽑지말고 test dataloader로 불러와서 해야할듯.
+        # dataloader에서 처리해주는 기능도 있고... accessory도 계속 바꿔야하니깐.
         shap_values = explainer.shap_values(
-            [input_x_te[idx].unsqueeze(dim=0), accessories["pairs"][0]],
+            # 여기는 dict말고 내용물 끄집어내야함.
+            [batch_x.to(device), accessories["pairs"].squeeze().to(device)],
             check_additivity=False,
         )  # Num_input_x, lagging, num_feature, pred_hours
         # 1 (B), 49(input_len), 15(C), 48(output_len)
+
+        assert (
+            np.isnan(shap_values).sum() == 0
+        ), "There are NaN values in the SHAP values."
+
+        if cfg.fill_missing_modal:
+            shap_values = shap_values[0]
 
         target_time = dataset_te.time_indices_final[idx]
 
@@ -214,9 +234,22 @@ for site in sites:
         df_drawing = df_drawing.abs()
         df_drawing.rename(index={"residual": "astro"}, inplace=True)
 
+        # TODO:FIXME:  solarRadiation 효과 가리기 ...
+        if "solarRadiation" in df_drawing.index:
+            df_drawing.loc["astro"] += df_drawing.loc["solarRadiation"]
+            df_drawing.drop("solarRadiation", inplace=True)
+
+        if "solarRadiation" in shap_df.index:
+            shap_df.loc["astro"] += shap_df.loc["solarRadiation"]
+            shap_df.drop("solarRadiation", inplace=True)
+
         # Save the dataframes to CSV files
-        df_drawing.to_csv(f"results/cumulative_shap/csvs/{site}_{target_time}_{flag}_df_drawing.csv")
-        shap_df.to_csv(f"results/cumulative_shap/csvs/{site}_{target_time}_{flag}_shap_df.csv")
+        df_drawing.to_csv(
+            f"results/cumulative_shap/csvs/{site}_{target_time}_{flag}_df_drawing.csv"
+        )
+        shap_df.to_csv(
+            f"results/cumulative_shap/csvs/{site}_{target_time}_{flag}_shap_df.csv"
+        )
 
         plt.figure(figsize=(20, 8))
         df_drawing = df_drawing.reindex(
