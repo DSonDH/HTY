@@ -1972,6 +1972,8 @@ def _find_meteo_or_None(
     if residual_argmax == 0:  # 내리막길 residual은 무시
         return None
     residual_tmp = residual.iloc[:residual_argmax]
+    if residual_tmp.isna().all():
+        return None
     residual_argmin = np.nanargmin(residual_tmp.values)
     residual_diff = residual.iloc[residual_argmax] - residual.iloc[residual_argmin]
 

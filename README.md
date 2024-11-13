@@ -93,33 +93,24 @@ step 2. visualize results (deprecated)
   - 30분간격 예측으로 해야지 기상해일 추세를 잘 뽑을거라고?! 기상해일이 1시간 주기이니까 나이퀴스트 freq 발표
   - 성관씨 논문보면 기상해일은 30분 간격으로 샘플링해야지 신호를 찾을 수 있다고 함.
 
-  - TODO:FIXME: 기상해일이 자꾸 태풍시기에 포함되어버림. 태풍있는 month? week 자체를 없애는게 나을지도... 아니면 태풍 상륙시점 말고 whole 시기를 다 올리던지
+  - FIXME: 2023년 더하니깐 성능이 안좋아짐 ...
+    - linear interpolationi하니깐 residual outlier가 많아져서 그런거였음
+    - ws 평균 안해서 또 이상하려나?
 
-  - FIXME:FIXME: 2023년 더하니깐 성능이 안좋아짐 ...
-    - 2022년에 2023년을 더했을 때 괜찮다면 : 올해의 전체적인 qc가 이상한 것
-      - 근데 이거는 2022년이랑 2023년이랑 자료수집 지점이 달라지는게 있어서 안됨.
-    - 혹은 입력자료 수집 방안이 (다양한 buoy를 수집하거나...) 이상한 것.
-    - 2022년 정답 residual이 달라졌나?
-    - 혹은 outlier제거가 안되서 이상한건가?
-    - 23년 없이 kfold 똑같이 해서 잘 되나?
-    - 23년 추가하고 validation은 똑같이하면 어떤가?
-    
+  - FIXME: MM모델이 결측이면 그냥 직선으로만 결과 뽑아버리네 .. 추상화를 더 해야하나?
 
-  - TODO:FIXME: MM모델이 지나치게 스무딩 된 결과 뽑고, 멍청해보임. 결과는 표출이 되지만.
-    - 이것도 추가옵션으로만 제시하고 48시간 nonMM모델을 얘기하는게 맞을거같긴한데 ...
+  - 학습자료에서도 태풍시기를 전혀 모르고 있음. 진짜 태풍을 알 수 밖에 없게 입력자료를 넣어야할듯. weighted loss 랑 weighted sampling은 한계가 있었잖아. 마찬가지로 기상해일도 알 수 밖에없게끔
 
   - TODO: target specific loss를 mse loss에 더하고 early stop을 더 늦게되도록?
     - FIXME: 모든 target을 가시화해서, 우리가 원하는 시기인지 확인부터 해야함.
 
-  - TODO: 전체 예측기간의 rmse평균으로 튜닝기준할지, 24시간 뽑아서 기준으로할지 ? 
-
   - TODO: 주요기간 전체 가시화, 주요기간 성능 yaml로 추가로 나오게하기?
 
-  - TODO: 주요기간 별 fine tuning으로 주요 시기 별 특화된 모델 만들어보기? 
-  - 대조기 시간을 추가하던, residual높은 대조기를 추가하던지 그려보고 고민하기
-  - out of input distribution을 제안한 ICML2024논문의 방식을 추가할지, 아니면 내가 했던대로 주요기간 label을 이용한 pre-training 혹은 training 시 meta정보를 주도록 설계할지?
+  - FIXME: 대조기 시간을 추가하던, residual높은 대조기를 추가하던지 그려보고 고민하기
+    - residual 튀는 기간과 주요기간이 얼마나 일치하는지부터 확인해야하는데 아직 안되고 있음.
 
-  - best param으로 다시학습하는 코드 만들어야하나?
+  - TODO: out of input distribution을 제안한 ICML2024논문의 방식을 추가할지, 아니면 내가 했던대로 주요기간 label을 이용한 pre-training 혹은 training 시 meta정보를 주도록 설계할지?
+
   - 모델 추가하고 {model}.config만드는건 ok. 근데 config_DL.yaml이랑 load_model.py에 명시적으로 추가해야하는게 맞는건가! 이 하드코딩을 추상화할 수 없을까
     - config에 추가하지말고 model안에 script이름들로 리스트 추려서 만들수는 있긴함. 연산이 조금 늘어나겠지
     - load_model에 추가하는거는 수동으로 제어해야하는 하이퍼파라미터들이 있어서 그럼. 모델에 의존하는것이므로 어쩔 수 없는듯?

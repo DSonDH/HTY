@@ -186,7 +186,7 @@ if __name__ == "__main__":
     stations = ["Incheon", "Janghang", "Tongyeong"]
 
     # FIXME: experiment log name
-    exp_name = "log_predict_end2end_patchTST_noWeight_vanillaMSE_newTyphoon_MM"
+    exp_name = "log_predict_end2end_patchTST_2023updated_48h_no3hInterp_MM"
 
     # Analyze test results for each site
     for station in stations:
@@ -419,15 +419,15 @@ if __name__ == "__main__":
         # FIXME: ?? 왜 결측이 없..을까 한두개씩 결측이 생기는 경우가 residual의 
         # 경우에 없는건가? 그게 말이 되나?
         
-        # visualize(
-        #     df_infer_tr, df_gt_tr, input_x_tr, exp_name, station, "tr", target_dict
-        # )
-        # visualize(
-        #     df_infer_val, df_gt_val, input_x_val, exp_name, station, "val", target_dict
-        # )
-        # visualize(
-        #     df_infer_te, df_gt_te, input_x_te, exp_name, station, "te", target_dict
-        # )
+        visualize(
+            df_infer_tr, df_gt_tr, input_x_tr, exp_name, station, "tr", target_dict
+        )
+        visualize(
+            df_infer_val, df_gt_val, input_x_val, exp_name, station, "val", target_dict
+        )
+        visualize(
+            df_infer_te, df_gt_te, input_x_te, exp_name, station, "te", target_dict
+        )
 
         # 입력자료 residual도 가시화할수있으면 한다.
         # target time이면 suffix와 타이틀에 명시한다.
