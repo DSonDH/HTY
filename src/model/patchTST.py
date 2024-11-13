@@ -204,6 +204,7 @@ class Model(nn.Module):
             )
 
     def forward(self, x, accessory: dict = None):  # x: [Batch, Input length, Channel]
+        
 
         if self.decomposition:
             res_init, trend_init = self.decomp_module(x)

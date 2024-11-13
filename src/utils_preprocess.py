@@ -556,7 +556,6 @@ class Dataset_HTY_trValTe(Dataset):
     # def __getitems__(self, idices):  # 이 함수는 indices 한번에 받는 함수임.
 
     def __getitem__(self, idx):
-        accessory = {}
         x = self.x[idx, ...]  # lagging hours x n_features
 
         if hasattr(self.cfg, "fill_missing_modal") and self.cfg.fill_missing_modal:
@@ -572,7 +571,7 @@ class Dataset_HTY_trValTe(Dataset):
 
         if self.clsfPretrain_gen_dataloader:
             y = self.class_label[idx]
-            return x, y, accessory, idx
+            return x, y, {}, idx
 
         y = self.y[idx]
         if (

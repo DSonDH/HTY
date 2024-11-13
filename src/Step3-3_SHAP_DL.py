@@ -15,6 +15,7 @@ from torch.utils.data import DataLoader
 from omegaconf import DictConfig, OmegaConf
 from utils_train import get_evaluation_results_with_y, load_model
 from model.load_model import get_estimator
+from data.recorded_dates import get_target_times_dict
 
 
 def model_predict(input_data):
@@ -51,11 +52,11 @@ def model_predict(input_data):
 
 # Define the three sites
 sites = [
-    # "Incheon",
+    "Incheon",
     "Janghang",
-    # "Tongyeong",
+    "Tongyeong",
 ]
-exp_name = "log_predict_end2end_patchTST_noWeight_vanillaMSE_newTyphoon"  # FIXME:
+exp_name = "log_predict_end2end_patchTST_2023updated_48h_no3hInterp_MM"  # FIXME:
 # os.environ["CUDA_VISIBLE_DEVICES"] = '3'
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
@@ -106,29 +107,68 @@ for site in sites:
     input_x_te = dataset_te.x[: len(df_obsInfer_testSet)]
     input_x_te = torch.from_numpy(input_x_te).to(device).float()
 
-    explainer = shap.DeepExplainer(model, input_x_te[:100])  # 배경데이터
+    target_dict = get_target_times_dict(None, station_or_None=cfg.station)
+
+    # MM버전 호환되게 accessory 만들기
+    num_background = 100
+    list_batch_x = []
+    list_accessories = []
+    for iter_idx, (
+        batch_x,
+        batch_y,
+        accessories,
+        indices_minibatch,
+    ) in enumerate(dataloader_te):
+        if iter_idx >= num_background:
+            break
+        list_batch_x.append(batch_x)
+        list_accessories.append(accessories["pairs"])
+
+    list_batch_x = torch.cat(list_batch_x, dim=0).to(device).float()
+    list_accessories = torch.cat(list_accessories, dim=0).to(device)
+    accessories = {"pairs": list_accessories}
+    explainer = shap.DeepExplainer(model, [list_batch_x, accessories])  # 배경데이터
 
     # get shap values
     for idx in np.arange(101, len(input_x_te), 100):
         tic = time.time()
 
-        # 비오는날 장항에서 rain, river가 높게 shap value 나오는지 확인하고싶음
-        col_rain = [i for i, item in enumerate(dataset_te.cols_3d) if "rain" in item]
-        # col_rain_sclr = [i for i, item in enumerate(dataset_te.scaler.feature_names_in_) if "rain" in item]
-        # col_river_sclr = [i for i, item in enumerate(dataset_te.scaler.feature_names_in_) if "river" in item]
-        if (input_x_te[idx, :, col_rain] > 10).any():
-            flag = "rain"
+        idx_t = df_gt_te.index[idx]
+        if idx_t in target_dict["TYPHOON"]:
+            flag = "TYPHOON"
+        elif idx_t in target_dict["METEO"]:
+            flag = "METEO"
+        elif idx_t in target_dict["TOHT"]:
+            flag = "TOHT"
         else:
-            continue  # FIXME: removeit
             flag = ""
+
+        # noral인 경우는 매월 1일 0시에만 확인하도록
+        if flag == "" and idx_t.day != 1 and idx_t.hour != 0:
+            continue
+
+        # # 비오는날 장항에서 rain, river가 높게 shap value 나오는지 확인하고싶음
+        # col_rain = [i for i, item in enumerate(dataset_te.cols_3d) if "rain" in item]
+        # if (input_x_te[idx, :, col_rain] > 10).any():
+        #     flag = "rain"
+        # else:
+        #     continue  # FIXME removeit
+        #     flag = ""
 
         # infer는 미리 전체 계산하면 좋으나, 메모리 부족으로 batch size 나누고
         # 합치고 해야되서 좀 귀찮아서 여기서 일일히 함.
-        infer = model(input_x_te[idx].unsqueeze(dim=0)).cpu().detach().numpy().squeeze()
+        infer = (
+            model(input_x_te[idx].unsqueeze(dim=0), accessories)
+            .cpu()
+            .detach()
+            .numpy()
+            .squeeze()
+        )
 
-        # FIXME: 시간 오래걸리는 작업
+        # FIXME 시간 오래걸리는 작업
+        # FIXME: accessory도 같이 들어가야함.
         shap_values = explainer.shap_values(
-            input_x_te[idx].unsqueeze(dim=0),
+            [input_x_te[idx].unsqueeze(dim=0), accessories["pairs"][0]],
             check_additivity=False,
         )  # Num_input_x, lagging, num_feature, pred_hours
         # 1 (B), 49(input_len), 15(C), 48(output_len)
@@ -166,13 +206,17 @@ for site in sites:
         # 시계열 가시화
         # 성분별 시계열 가시화 준비: inference와 예측천문조, 시간별 shap있으면 됨.
         # %를 실제 cm값으로 변환하는 어거지 작업
-        # residual이 천문조의 역할을 함.
+        # residual이 천문조 역할을 함.
         df_drawing = shap_df.copy(deep=True)
         for i in range(cfg.pred_len):
             waterLevel_pred = infer[i] + astro.iloc[i]
             df_drawing.iloc[:, i] *= waterLevel_pred
         df_drawing = df_drawing.abs()
         df_drawing.rename(index={"residual": "astro"}, inplace=True)
+
+        # Save the dataframes to CSV files
+        df_drawing.to_csv(f"results/cumulative_shap/csvs/{site}_{target_time}_{flag}_df_drawing.csv")
+        shap_df.to_csv(f"results/cumulative_shap/csvs/{site}_{target_time}_{flag}_shap_df.csv")
 
         plt.figure(figsize=(20, 8))
         df_drawing = df_drawing.reindex(
