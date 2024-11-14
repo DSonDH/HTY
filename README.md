@@ -92,16 +92,10 @@ step 2. visualize results (deprecated)
 
   - 30분간격 예측으로 해야지 기상해일 추세를 잘 뽑을거라고?! 기상해일이 1시간 주기이니까 나이퀴스트 freq 발표
   - 성관씨 논문보면 기상해일은 30분 간격으로 샘플링해야지 신호를 찾을 수 있다고 함.
-
-  - FIXME: solarRadiation이 MM모델학습에서 안빠짐. ㅠㅠㅠ
-
-  - FIXME: 2023년 더하니깐 성능이 안좋아짐 ...
-    - linear interpolationi하니깐 residual outlier가 많아져서 그런거였음
-    - ws 평균 안해서 또 이상하려나?
-
+    
   - FIXME: MM모델이 결측이면 그냥 직선으로만 결과 뽑아버리네 .. 추상화를 더 해야하나?
 
-  - 학습자료에서도 태풍시기를 전혀 모르고 있음. 진짜 태풍을 알 수 밖에 없게 입력자료를 넣어야할듯. weighted loss 랑 weighted sampling은 한계가 있었잖아. 마찬가지로 기상해일도 알 수 밖에없게끔
+  - FIXME: 학습자료에서도 태풍시기를 전혀 모르고 있음. 진짜 태풍을 알 수 밖에 없게 입력자료를 넣어야할듯. 일단 태풍정보 파일에서 불러올 수 있는거 다 때려넣어야할듯. 태풍 중심 좌표도 직접 넣고, 반경도 넣고. 좌반우 우반구도 계산해서 넣거나 2배 가중치 때리거나. weighted loss 랑 weighted sampling은 한계가 있었잖아. 마찬가지로 기상해일도 알 수 밖에없게끔
 
   - TODO: target specific loss를 mse loss에 더하고 early stop을 더 늦게되도록?
     - FIXME: 모든 target을 가시화해서, 우리가 원하는 시기인지 확인부터 해야함.

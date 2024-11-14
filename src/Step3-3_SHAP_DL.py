@@ -54,7 +54,7 @@ def model_predict(input_data):
     # TODO:FIXME: PyTorchDeep 클래스와 맨 아래 op_handler 여기저기 뜯어고침
     # 그냥 저 파일 통째로 복붙하는게 정신건강에 좋을듯?
 """
-
+# TODO:FIXME: MM모델에서 결측 대체하면, 그효과를 missing의 영향으로 봐야하나, 채워준 feature들에 분배해야하나?
 # Define the three sites
 sites = [
     "Incheon",
@@ -156,10 +156,10 @@ for site in sites:
         elif idx_t in target_dict["TOHT"]:
             flag = "TOHT"
         else:
-            flag = ""
+            flag = ""  # normal
 
-        # noral인 경우는 매월 1일 0시에만 확인하도록
-        if flag == "" and idx_t.day != 1 and idx_t.hour != 0:
+        # normal인 경우는 매월 1일 0시에만 확인하도록
+        if flag == "" and not (idx_t.day == 1 and idx_t.hour == 0):
             continue
 
         # # 비오는날 장항에서 rain, river가 높게 shap value 나오는지 확인하고싶음
@@ -232,7 +232,9 @@ for site in sites:
             waterLevel_pred = infer[i] + astro.iloc[i]
             df_drawing.iloc[:, i] *= waterLevel_pred
         df_drawing = df_drawing.abs()
+
         df_drawing.rename(index={"residual": "astro"}, inplace=True)
+        shap_df.rename(index={"residual": "astro"}, inplace=True)
 
         # TODO:FIXME:  solarRadiation 효과 가리기 ...
         if "solarRadiation" in df_drawing.index:

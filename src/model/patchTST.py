@@ -37,13 +37,13 @@ class Model(nn.Module):
         super().__init__()
 
         # load parameters
-        c_in = configs.enc_in
-        context_window = configs.seq_len
-        target_window = configs.pred_len
+        self.c_in = configs.enc_in
+        self.context_window = configs.seq_len
+        self.target_window = configs.pred_len
 
         n_layers = configs.e_layers
         n_heads = configs.n_heads
-        d_model = configs.d_model
+        self.d_model = configs.d_model
         d_ff = configs.d_ff
         dropout = configs.dropout
         head_dropout = configs.head_dropout
@@ -51,7 +51,7 @@ class Model(nn.Module):
 
         individual = configs.individual
 
-        patch_len = configs.patch_len
+        self.patch_len = configs.patch_len
         stride = configs.stride
         padding_patch = configs.padding_patch
 
@@ -78,19 +78,36 @@ class Model(nn.Module):
 
         fill_missing_modal = configs.fill_missing_modal
 
+        self.MM_module_intrp = nn.Sequential(
+            nn.Linear(self.c_in * self.context_window, 2048),
+            nn.ReLU(),
+            nn.Linear(2048, 1024),
+            nn.ReLU(),
+            nn.Linear(1024, self.c_in * self.context_window),
+            nn.ReLU(),
+        )
+        self.MM_module_merge = nn.Sequential(
+            nn.Linear(self.c_in * self.context_window, 2048),
+            nn.ReLU(),
+            nn.Linear(2048, 1024),
+            nn.ReLU(),
+            nn.Linear(1024, self.c_in * self.context_window),
+            nn.ReLU(),
+        )
+
         # model
         self.decomposition = decomposition
         if self.decomposition:
             self.decomp_module = series_decomp(kernel_size)
             self.model_trend = PatchTST_backbone(
-                c_in=c_in,
-                context_window=context_window,
-                target_window=target_window,
-                patch_len=patch_len,
+                c_in=self.c_in,
+                context_window=self.context_window,
+                target_window=self.target_window,
+                patch_len=self.patch_len,
                 stride=stride,
                 max_seq_len=max_seq_len,
                 n_layers=n_layers,
-                d_model=d_model,
+                d_model=self.d_model,
                 n_heads=n_heads,
                 d_k=d_k,
                 d_v=d_v,
@@ -122,14 +139,14 @@ class Model(nn.Module):
                 **kwargs
             )
             self.model_res = PatchTST_backbone(
-                c_in=c_in,
-                context_window=context_window,
-                target_window=target_window,
-                patch_len=patch_len,
+                c_in=self.c_in,
+                context_window=self.context_window,
+                target_window=self.target_window,
+                patch_len=self.patch_len,
                 stride=stride,
                 max_seq_len=max_seq_len,
                 n_layers=n_layers,
-                d_model=d_model,
+                d_model=self.d_model,
                 n_heads=n_heads,
                 d_k=d_k,
                 d_v=d_v,
@@ -163,14 +180,14 @@ class Model(nn.Module):
             )
         else:
             self.model = PatchTST_backbone(
-                c_in=c_in,
-                context_window=context_window,
-                target_window=target_window,
-                patch_len=patch_len,
+                c_in=self.c_in,
+                context_window=self.context_window,
+                target_window=self.target_window,
+                patch_len=self.patch_len,
                 stride=stride,
                 max_seq_len=max_seq_len,
                 n_layers=n_layers,
-                d_model=d_model,
+                d_model=self.d_model,
                 n_heads=n_heads,
                 d_k=d_k,
                 d_v=d_v,
@@ -204,7 +221,6 @@ class Model(nn.Module):
             )
 
     def forward(self, x, accessory: dict = None):  # x: [Batch, Input length, Channel]
-        
 
         if self.decomposition:
             res_init, trend_init = self.decomp_module(x)
@@ -218,6 +234,24 @@ class Model(nn.Module):
         else:
             # x: [Batch, Input length, Channel] -> [Batch, Channel, Input length]
             x = x.permute(0, 2, 1)
+
+            # TODO FIXME 결측보간 3d CNN 추가하는건 같은 filter로 channel, time
+            # 둘 다 보간하는거니깐 상식적이지 않은거 같음. 그냥 flatten해서
+            # dnn으로 처리하고 reshape함
+
+            # residual for interpolation
+            batch_size, _, _ = x.size()
+            x_side = x.reshape(batch_size, -1)
+            x_side = self.MM_module_intrp(x_side)
+            x_side = x_side.view(batch_size, self.c_in, self.context_window)
+
+            # merge and abtract inputs
+            x = x + x_side
+            x = x.reshape(batch_size, -1)
+            x = self.MM_module_merge(x)
+            x = x.view(batch_size, self.c_in, self.context_window)
+            
+            # PatchTST backbone
             x = self.model(x, accessory)
 
             if (

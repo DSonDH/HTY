@@ -446,8 +446,8 @@ class Dataset_HTY_trValTe(Dataset):
         # 입력자료에서 빼내기
         for col in self.cfg.do_not_use_features:
             for _col in x_lag.columns:
-                if col in _col[0]:
-                    x_lag = x_lag.drop(columns=_col[0], level=0)  # multi-index이므로
+                if col in _col:
+                    x_lag = x_lag.drop(columns=_col)
 
         self.x = x_lag
         self.y = y
@@ -1554,6 +1554,8 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
     read typhoon information and return the DataFrame of all typhoons
     정시 중심 기압, 12시간 예측 중심기압, 24시간 예측 중심기압
     정시 최대 풍속, 12시간 예측 최대 풍속, 24시간 예측 최대 풍속
+    
+    TODO:FIXME: 태풍정보 팍팍 추가하기
     """
     assert "typhoon" in cfg.meta_types, "typhoon information is necessary!"
 
