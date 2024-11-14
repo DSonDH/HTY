@@ -37,6 +37,7 @@ from utils import (
     get_multiColName_from_sinlgeCol,
     get_singleColName_from_multiCol,
     get_index_of_matching_substring,
+    convert_infer_hourStr,
 )
 
 pd.options.mode.copy_on_write = True
@@ -1554,7 +1555,7 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
     read typhoon information and return the DataFrame of all typhoons
     정시 중심 기압, 12시간 예측 중심기압, 24시간 예측 중심기압
     정시 최대 풍속, 12시간 예측 최대 풍속, 24시간 예측 최대 풍속
-    
+
     TODO:FIXME: 태풍정보 팍팍 추가하기
     """
     assert "typhoon" in cfg.meta_types, "typhoon information is necessary!"
@@ -1575,168 +1576,198 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
     for csv_name in csvs:  # for each typhoon
         name = csv_name.split("_")[-1][:-4]
 
-        if cfg.typhoon_by == "RSMC":
-            idx = [i for i in range(len(rsmc_info)) if rsmc_info[i][1] == name][0]
+        # if cfg.typhoon_by == "RSMC":
+        #     idx = [i for i in range(len(rsmc_info)) if rsmc_info[i][1] == name][0]
 
-            # year / name / info
-            info = np.array(rsmc_info[idx][2])
-            # Time of analysis / Indicator / Grade / Latitude / Longitude / ...
-            # Central pressure(hPa) / Maximum sustained wind speed(knot)
+        #     # year / name / info
+        #     info = np.array(rsmc_info[idx][2])
+        #     # Time of analysis / Indicator / Grade / Latitude / Longitude / ...
+        #     # Central pressure(hPa) / Maximum sustained wind speed(knot)
 
-            # 풍속 0 아닌것으로 추출: 하니까 파고 높은 시기도 날라가네 .. 없애지 말고 길~게 봐야겠다
-            # info = np.array([item for item in info if item[-1] != 0])
-            df_info = pd.DataFrame(
-                columns=["datetime", "lat", "lon", "pressure", "ws"],
-                data=info[:, [0, 3, 4, 5, 6]],
+        #     # 풍속 0 아닌것으로 추출: 하니까 파고 높은 시기도 날라가네 .. 없애지 말고 길~게 봐야겠다
+        #     # info = np.array([item for item in info if item[-1] != 0])
+        #     df_info = pd.DataFrame(
+        #         columns=["datetime", "lat", "lon", "pressure", "ws"],
+        #         data=info[:, [0, 3, 4, 5, 6]],
+        #     )
+        #     df_info.datetime = pd.to_datetime(df_info.datetime, format="%y%m%d%H")
+        #     df_info.lat = df_info.lat / 10
+        #     df_info.lon = df_info.lon / 10
+        #     df_info.ws = df_info.ws * 0.514444  # knot to m/s
+
+        assert cfg.typhoon_by == "KMA", "Unknown typhoon information source!"
+        csv = pd.read_csv(f"{cfg.typhoon_csv_path}/{csv_name}", encoding="euc-kr")
+        csv_obs = csv[csv["분석예측"] == 0]
+        times = convert_infer_hourStr(cfg.typhoon_times_to_use)
+        features = cfg.typhoon_info_to_use + ["lat", "lon"]
+
+        columns = [
+            f"typhoon-{feature}{int(time):02d}"
+            for feature in features
+            for time in times
+        ]
+        csv_processed = pd.DataFrame(
+            index=pd.to_datetime(csv_obs["분석시간"]),
+            columns=columns,
+        )
+        # csv_processed[:] = 0
+        time_indices_interpolated = pd.date_range(
+            csv_processed.index.min(),
+            csv_processed.index.max(),
+            freq=cfg.time_interval,
+        )
+
+        # prepare one typhoon interpolation version
+        df_one_typhoon_interpolated = pd.DataFrame(index=time_indices_interpolated)
+
+        # calc typhoon distance
+        kr_name = khoa_tideObs_en2kr[cfg.station]
+        code_name = khoa_tideObs_kr2code[kr_name]
+        typhoon_dist = calc_typhoon_dist_in_kilometer(
+            LAT_LON_DICT_tideObservatory[code_name],
+            csv_obs["위도"],
+            csv_obs["경도"],
+        )
+
+        # 800km 초과면 inf로 처리해서 태풍영향 0로 해보기
+        typhoon_dist[typhoon_dist > cfg.typhoon_dist_criteria] = np.inf
+        typhoon_dist = pd.Series(typhoon_dist)
+        typhoon_dist.name = "typhoon_dist"
+        typhoon_dist.index = csv_processed.index
+
+        # typhoon record search and record start !
+        times_future = [int(time) for time in times]
+        for toi in csv_obs["분석시간"]:
+            toi_tmp = csv["분석시간"] == toi
+
+            idx = csv[toi_tmp].index[0]
+            tmp_time_index = pd.to_datetime(csv.loc[idx, "분석시간"])
+
+            # record 0h data
+            csv_processed.loc[tmp_time_index, "typhoon-AP00"] = csv.loc[idx, "중심기압"]
+            csv_processed.loc[tmp_time_index, "typhoon-WS00"] = csv.loc[idx, "최대풍속"]
+            csv_processed.loc[tmp_time_index, "typhoon_lat00"] = csv.loc[idx, "위도"]
+            csv_processed.loc[tmp_time_index, "typhoon_lon00"] = csv.loc[idx, "경도"]
+
+            # record delta hour data
+            times_future = [int(time) for time in times if time != "0"]
+            for delta in times_future:  # 원하는 시간대 추가
+                if len(np.flatnonzero(csv[toi_tmp]["예측간격"] == delta)) != 0:
+                    idx_delta = (
+                        idx + np.flatnonzero(csv[toi_tmp]["예측간격"] == delta)[0]
+                    )
+
+                    if (
+                        csv.loc[idx_delta, "분석예측"] == 1
+                        and csv.loc[idx_delta, "예측간격"] == delta
+                    ):
+                        csv_processed.loc[tmp_time_index, f"typhoon-AP{delta}"] = (
+                            csv.loc[idx_delta, "중심기압"]
+                        )
+                        csv_processed.loc[tmp_time_index, f"typhoon-WS{delta}"] = (
+                            csv.loc[idx_delta, "최대풍속"]
+                        )
+                        csv_processed.loc[tmp_time_index, f"typhoon_lat{delta}"] = (
+                            csv.loc[idx_delta, "위도"]
+                        )
+                        csv_processed.loc[tmp_time_index, f"typhoon_lon{delta}"] = (
+                            csv.loc[idx_delta, "경도"]
+                        )
+
+        csv_processed = csv_processed.astype(float)
+
+        # WS와 AP는 크고 작음에 따른 물리적 의미가 반대이므로 다르게 처리
+        APs = csv_processed.filter(like="AP").columns
+        WSs = csv_processed.filter(like="WS").columns
+        lats = csv_processed.filter(like="lat").columns
+        lons = csv_processed.filter(like="lon").columns
+
+        # Apply linear interpolation for each row
+        for row in csv_processed.index:
+            if sum(~csv_processed.loc[row, APs].isna()) > 1:
+                csv_processed.loc[row, APs] = csv_processed.loc[row, APs].interpolate(
+                    method="linear", limit=1
+                )
+            if sum(~csv_processed.loc[row, WSs].isna()) > 1:
+                csv_processed.loc[row, WSs] = csv_processed.loc[row, WSs].interpolate(
+                    method="linear", limit=1
+                )
+            if sum(~csv_processed.loc[row, lats].isna()) > 1:
+                csv_processed.loc[row, lats] = csv_processed.loc[row, lats].interpolate(
+                    method="linear", limit=1
+                )
+            if sum(~csv_processed.loc[row, lons].isna()) > 1:
+                csv_processed.loc[row, lons] = csv_processed.loc[row, lons].interpolate(
+                    method="linear", limit=1
+                )
+
+        for idx in csv_processed.index:
+            # 1050 기준으로 얼마나 떨어지는지 보기
+            ap_delta = 1050 - csv_processed.loc[idx, APs]
+            ap_delta[ap_delta == 1050] = 0
+            assert sum(ap_delta < 0) == 0, "ap over 1050 is exist !!!!"
+
+            multiplier = 1 + np.exp(
+                -typhoon_dist[idx] / (cfg.typhoon_dist_criteria * 4)
             )
-            df_info.datetime = pd.to_datetime(df_info.datetime, format="%y%m%d%H")
-            df_info.lat = df_info.lat / 10
-            df_info.lon = df_info.lon / 10
-            df_info.ws = df_info.ws * 0.514444  # knot to m/s
+            csv_processed.loc[idx, APs] = ap_delta * multiplier
 
-        elif cfg.typhoon_by == "KMA":
-            csv = pd.read_csv(f"{cfg.typhoon_csv_path}/{csv_name}", encoding="euc-kr")
-            csv_obs = csv[csv["분석예측"] == 0]
+            # ws는 그대로 적용
+            csv_processed.loc[idx, WSs] = csv_processed.loc[idx, WSs] * multiplier
 
-            csv_processed = pd.DataFrame(
-                index=pd.to_datetime(csv_obs["분석시간"]),
-                columns=cfg.typhoon_info_to_use,
-            )
-            time_indices_interpolated = pd.date_range(
-                csv_processed.index.min(),
-                csv_processed.index.max(),
+            # 좌반구 우반구 고려해서 영향력 2배 곱하기
+            for col in csv_processed[lons].columns:
+                # 현재던 미래던 우반구여야 2배해야지, 미래엔 아니라고 했는데 2배하면 엉터리.
+                if (
+                    csv_processed.loc[idx, col]
+                    <= LAT_LON_DICT_tideObservatory[code_name][1]
+                ):
+                    delta = col[-2:]
+                    col_ws = f"typhoon-WS{delta}"
+                    col_ap = f"typhoon-AP{delta}"
+                    csv_processed.loc[idx, col_ws] *= 2
+                    csv_processed.loc[idx, col_ap] *= 2
+
+        # linear interpolation for one typhoon
+        df_one_typhoon_interpolated[csv_processed.columns] = csv_processed
+        df_one_typhoon_interpolated.drop(
+            columns=df_one_typhoon_interpolated.filter(like="lat").columns, inplace=True
+        )
+        df_one_typhoon_interpolated.drop(
+            columns=df_one_typhoon_interpolated.filter(like="lon").columns, inplace=True
+        )
+        df_one_typhoon_interpolated.interpolate("linear", axis=0, limit=6, inplace=True)
+
+        # 아래 assertion은 0, 12, 24시간예측만 가져올때 유효했지만,
+        # 72시간까지 보는 경우에는 결측이 있을 수 있음
+        # assert sum(df_one_typhoon_interpolated.isna().any(axis=1)) == 0
+        assert is_equivalent_time_interval(
+            df_one_typhoon_interpolated.index, pd.Timedelta(cfg.time_interval)
+        )
+        df_one_typhoon_interpolated.fillna(0, inplace=True)
+
+        intersect = x.index.intersection(df_one_typhoon_interpolated.index)
+        assert len(intersect) > 0, "X and typhoon information has no intersection !"
+
+        x["residual"] = x["TWH"] - x["predTide"]
+        x_tmp = x.loc[intersect].filter(like="residual")
+
+        toi_highRes_all = []
+        for x_tmp_col in x_tmp:
+            criteria_time = x_tmp.index[x_tmp[x_tmp_col].argmax()]
+
+            toi_highWH = pd.date_range(
+                criteria_time - pd.Timedelta("12H"),
+                criteria_time + pd.Timedelta("12H"),
                 freq=cfg.time_interval,
             )
+            toi_highRes_all.extend(toi_highWH)
 
-            # prepare one typhoon interpolation version
-            df_one_typhoon_interpolated = pd.DataFrame(index=time_indices_interpolated)
+        toi_highRes_all = sorted(list(set(toi_highRes_all)))
 
-            # calc typhoon distance
-            kr_name = khoa_tideObs_en2kr[cfg.station]
-            code_name = khoa_tideObs_kr2code[kr_name]
-            typhoon_dist = calc_typhoon_dist_in_kilometer(
-                LAT_LON_DICT_tideObservatory[code_name],
-                csv_obs["위도"],
-                csv_obs["경도"],
-            )
-
-            # 800km 초과면 inf로 처리해서 태풍영향 0로 해보기
-            typhoon_dist[typhoon_dist > cfg.typhoon_dist_criteria] = np.inf
-            typhoon_dist = pd.Series(typhoon_dist)
-            typhoon_dist.name = "typhoon_dist"
-            typhoon_dist.index = csv_processed.index
-
-            # typhoon record search and record start !
-            for toi in csv_obs["분석시간"]:
-                toi_tmp = csv["분석시간"] == toi
-
-                idx = csv[toi_tmp].index[0]
-
-                delta_12h = np.flatnonzero(csv[toi_tmp]["예측간격"] == 12)
-                delta_24h = np.flatnonzero(csv[toi_tmp]["예측간격"] == 24)
-
-                assert len(delta_12h) < 2 and len(delta_24h) < 2
-
-                idx_12h_or_None = None if len(delta_12h) == 0 else idx + delta_12h[0]
-                idx_24h_or_None = None if len(delta_24h) == 0 else idx + delta_24h[0]
-
-                tmp_time_index = pd.to_datetime(csv.loc[idx, "분석시간"])
-
-                # record 0h data
-                csv_processed.loc[tmp_time_index, "typhoon-AP00"] = csv.loc[
-                    idx, "중심기압"
-                ]
-                csv_processed.loc[tmp_time_index, "typhoon-WS00"] = csv.loc[
-                    idx, "최대풍속"
-                ]
-
-                # record 12h data
-                if (
-                    idx_12h_or_None is not None
-                    and csv.loc[idx_12h_or_None, "분석예측"] == 1
-                    and csv.loc[idx_12h_or_None, "예측간격"] == 12
-                ):
-                    csv_processed.loc[tmp_time_index, "typhoon-AP12"] = csv.loc[
-                        idx_12h_or_None, "중심기압"
-                    ]
-                    csv_processed.loc[tmp_time_index, "typhoon-WS12"] = csv.loc[
-                        idx_12h_or_None, "최대풍속"
-                    ]
-                else:
-                    csv_processed.loc[tmp_time_index, "typhoon-AP12"] = 0  # 결측값
-                    csv_processed.loc[tmp_time_index, "typhoon-WS12"] = 0  # 결측값
-
-                # record 24h data
-                if (
-                    idx_24h_or_None is not None
-                    and csv.loc[idx_24h_or_None, "분석예측"] == 1
-                    and csv.loc[idx_24h_or_None, "예측간격"] == 24
-                ):
-                    csv_processed.loc[tmp_time_index, "typhoon-AP24"] = csv.loc[
-                        idx_24h_or_None, "중심기압"
-                    ]
-                    csv_processed.loc[tmp_time_index, "typhoon-WS24"] = csv.loc[
-                        idx_24h_or_None, "최대풍속"
-                    ]
-                else:
-                    csv_processed.loc[tmp_time_index, "typhoon-AP24"] = 0  # 결측값
-                    csv_processed.loc[tmp_time_index, "typhoon-WS24"] = 0  # 결측값
-
-            # WS와 AP는 크고 작음에 따른 물리적 의미가 반대이므로 다르게 처리
-            APs = csv_processed.filter(like="AP").columns
-            WSs = csv_processed.filter(like="WS").columns
-
-            for idx in csv_processed.index:
-                # 1050 기준으로 얼마나 떨어지는지 보기
-                ap_delta = 1050 - csv_processed.loc[idx, APs]
-                ap_delta[ap_delta == 1050] = 0
-                assert sum(ap_delta < 0) == 0, "ap over 1050 is exist !!!!"
-
-                multiplier = 1 + np.exp(
-                    -typhoon_dist[idx] / (cfg.typhoon_dist_criteria * 4)
-                )
-                csv_processed.loc[idx, APs] = ap_delta * multiplier
-                csv_processed.loc[idx, WSs] = csv_processed.loc[idx, WSs] * multiplier
-
-            # linear interpolation for one typhoon
-            df_one_typhoon_interpolated[csv_processed.columns] = csv_processed
-            df_one_typhoon_interpolated = df_one_typhoon_interpolated.astype(float)
-            df_one_typhoon_interpolated.interpolate(
-                "linear", axis=0, limit=6, inplace=True
-            )
-            assert sum(df_one_typhoon_interpolated.isna().any(axis=1)) == 0
-            assert is_equivalent_time_interval(
-                df_one_typhoon_interpolated.index, pd.Timedelta(cfg.time_interval)
-            )
-
-            # 일단 이렇게 산정함 이것도 엄밀한 기준은 아니긴 함
-            assert cfg.typhoon_period_by == "waveheight"
-
-            intersect = x.index.intersection(df_one_typhoon_interpolated.index)
-            assert len(intersect) > 0, "X and typhoon information has no intersection !"
-
-            # 태풍시기 가장 높은 파고 기준
-            x_tmp = x.loc[intersect].filter(like="wh")
-
-            toi_highWH_all = []
-            for x_tmp_col in x_tmp:
-                criteria_time = x_tmp.index[x_tmp[x_tmp_col].argmax()]
-
-                toi_highWH = pd.date_range(
-                    criteria_time - pd.Timedelta("12H"),
-                    criteria_time + pd.Timedelta("12H"),
-                    freq=cfg.time_interval,
-                )
-                toi_highWH_all.extend(toi_highWH)
-
-            toi_highWH_all = sorted(list(set(toi_highWH_all)))
-
-            itsct = df_one_typhoon_interpolated.index.intersection(toi_highWH_all)
-            df_one_typhoon_interpolated = df_one_typhoon_interpolated.loc[itsct]
-            records.append(df_one_typhoon_interpolated)
-
-        else:
-            raise ValueError("specify correct typhoon_by information source !")
+        itsct = df_one_typhoon_interpolated.index.intersection(toi_highRes_all)
+        df_one_typhoon_interpolated = df_one_typhoon_interpolated.loc[itsct]
+        records.append(df_one_typhoon_interpolated)
 
     output = pd.concat(records, axis=0).sort_index()
     # index중복이면 한 기간에 여러 태풍이 관여한 것이므로, 더한다!!
@@ -2045,7 +2076,7 @@ def get_meteo_using_code(cfg: OmegaConf, df_preprocessed: pd.DataFrame):
     wind_criteria = 10  # m/s
     # 이론적으로는 20 m/s 어야하는데, 내가가진 자료로 20넘는게 손에꼽을정도임
     residual_criteria = 5  # cm  # ws기준을 낮추는 대신, residual 조건 추가
-    
+
     csvs = os.listdir(f"{cfg.data_path}/{cfg.data_collection_until}")
     csvs = [csv for csv in csvs if "조위관측소" in csv]
     csvs = [csv for csv in csvs if khoa_tideObs_en2kr[cfg.station] in csv]

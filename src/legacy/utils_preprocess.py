@@ -37,6 +37,7 @@ from utils import (
     get_multiColName_from_sinlgeCol,
     get_singleColName_from_multiCol,
     get_index_of_matching_substring,
+    convert_infer_hourStr,
 )
 
 

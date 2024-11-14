@@ -1,15 +1,17 @@
-exp_name: predict_end2end_patchTST_2023updated_48h_noSolar_MMdense
+exp_name: predict_end2end_patchTST_2023updated_48h_noSolar_moreTyphoon
 # exp_name: predict_end2end_deformtime_tuneWeightReg_1channelOut
 # exp_name: predict_end2end_lightts_tuneWeightReg_1channelOut_vanillaMSE
 
+# FIXME: Step2_train_DL.py에서 하드코딩한 부분 : data suffix로 moreTyphoon 추가
+
 # GPU
 use_gpu: true # use gpu
-gpu_index: 7 # FIXME:
+gpu_index: 5 # FIXME:
 use_multi_gpu: false # use multiple gpus
 # devices: 0 # device ids of multile gpus
 random_seed: 2024
 
-fill_missing_modal: true  # TODO:FIXME: default: true 
+fill_missing_modal: false  # TODO:FIXME: default: true 
 # 이제는 기본으로 깔고가...기엔 아직 23년데이터 업데이트하고 성능이 이상해짐
 # 게다가 MM방식이 too rough함.
 is_clsfPretrain: false # TODO:FIXME:
@@ -19,9 +21,7 @@ on_debug: false  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
 do_not_use_features: [wp, solar]  # FIXME wp, solar, rain, residual
 target_to_XorY: XY  # X, Y, XY, null FIXME
 stations: [
-  # Incheon, 
-  # Janghang, 
-  Tongyeong,
+  Incheon, Janghang, Tongyeong, 
   # Yeonggwang, Mokpo, 
   # Jindo, Wando, 
   # Yeosu, Sokcho, 
@@ -79,14 +79,8 @@ typhoon_dist_criteria: 800  # 800km 이내의 태풍만 영향력 허용
 typhoon_by: KMA  # KMA or RSMC
 typhoon_period_by: waveheight  # distance
 typhoon_csv_path: ./data/typhoon_11year_forecast
-typhoon_info_to_use: [
-  typhoon-AP00,
-  typhoon-AP12,
-  typhoon-AP24,
-  typhoon-WS00,
-  typhoon-WS12,
-  typhoon-WS24,
-]
+typhoon_times_to_use: range(0_72_12)
+typhoon_info_to_use: [AP, WS]
 merging_each_site_fashion: column  # row, column 둘 중 하나.
 
 scaler_type: standard  # minmax, standard, distribution_transformers ...

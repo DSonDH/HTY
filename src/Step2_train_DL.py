@@ -170,7 +170,7 @@ for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에�
         cfg.infer_hour = i_var.infer_hour
         cfg.infer_hour_decoded = convert_infer_hourStr(cfg.infer_hour)
         cfg.pred_len = len(cfg.infer_hour_decoded)
-        cfg.processed_obs_Xy_path += f"/{station}_{cfg.data_obs_suffix}.pkl"
+        cfg.processed_obs_Xy_path += f"/{station}_{cfg.data_obs_suffix}_moreTyphoon.pkl"  # FIXME:
         cfg.run_mode = run_mode
 
         # =================
