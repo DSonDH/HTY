@@ -1,4 +1,4 @@
-exp_name: predict_end2end_patchTST_2023updated_48h_noSolar_moreTyphoon
+exp_name: predict_end2end_patchTST_2023updated_48h_noSolar_TyphoonOnly
 # exp_name: predict_end2end_deformtime_tuneWeightReg_1channelOut
 # exp_name: predict_end2end_lightts_tuneWeightReg_1channelOut_vanillaMSE
 
@@ -6,7 +6,7 @@ exp_name: predict_end2end_patchTST_2023updated_48h_noSolar_moreTyphoon
 
 # GPU
 use_gpu: true # use gpu
-gpu_index: 5 # FIXME:
+gpu_index: 1 # FIXME:
 use_multi_gpu: false # use multiple gpus
 # devices: 0 # device ids of multile gpus
 random_seed: 2024
@@ -17,11 +17,13 @@ fill_missing_modal: false  # TODO:FIXME: default: true
 is_clsfPretrain: false # TODO:FIXME:
 
 # frequently changing parameters
-on_debug: false  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
+on_debug: true  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
 do_not_use_features: [wp, solar]  # FIXME wp, solar, rain, residual
 target_to_XorY: XY  # X, Y, XY, null FIXME
 stations: [
-  Incheon, Janghang, Tongyeong, 
+  Incheon, 
+  Janghang, 
+  Tongyeong, 
   # Yeonggwang, Mokpo, 
   # Jindo, Wando, 
   # Yeosu, Sokcho, 

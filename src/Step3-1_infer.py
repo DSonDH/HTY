@@ -17,10 +17,16 @@ from model.load_model import get_estimator
 from data.recorded_dates import get_target_times_dict
 
 
-def select_and_inverseTransform_onlyLastIdx(cfg, infer, gt, dataset):
+def select_and_inverseTransform_onlyResidual(cfg, infer, gt, dataset):
     """!!!! 지금은 마지막 인덱스만 선택하고 처리하도록 함
     나중에는 원하는 인덱스 / 여러인덱스가 적용되도록 함수바꿔야할지도? 아니면
     엄밀히는 kfold_cv함수에서 scalerIdx, selectIdx를 따로 정하듯이 코드 짜야할듯"""
+
+    residual_idx = [
+        idx
+        for idx, name in enumerate(dataset.scaler.feature_names_in_)
+        if name == "residual"
+    ][0]
 
     # many-to-one이지만 마지막 차원이 살아있음
     infer = infer.squeeze()
@@ -30,15 +36,15 @@ def select_and_inverseTransform_onlyLastIdx(cfg, infer, gt, dataset):
     gt_dummy = torch.zeros(
         (len(gt), len(cfg.infer_hour_decoded), dataloader_te.dataset.df.shape[1])
     )  # B x T x C
-    gt_dummy[..., -1] = infer
-    infer_rescaled = dataset.inverse_transform(gt_dummy)[..., -1]
+    gt_dummy[..., residual_idx] = infer
+    infer_rescaled = dataset.inverse_transform(gt_dummy)[..., residual_idx]
 
     # selec feature of interest
     y_te_dummy = torch.zeros(
         (len(gt), len(cfg.infer_hour_decoded), dataloader_te.dataset.df.shape[1])
     )  # B x T x C
-    y_te_dummy[..., -1] = gt
-    gt_rescaled = dataset.inverse_transform(y_te_dummy)[..., -1]
+    y_te_dummy[..., residual_idx] = gt
+    gt_rescaled = dataset.inverse_transform(y_te_dummy)[..., residual_idx]
 
     return infer_rescaled, gt_rescaled
 
@@ -47,10 +53,12 @@ def visualize(
     df_infer: pd.DataFrame,
     df_gt: pd.DataFrame,
     input_x: np.ndarray,
+    target_feature_idx: int,
     exp_name: str,
     site: str,
     trValTe: str,
     target_dict: dict,
+    save_path: str = None,
 ) -> None:
     print(f"Visualizing {site} {trValTe}...")
 
@@ -64,7 +72,7 @@ def visualize(
         else:
             category = "Normal"
 
-        residual_x = input_x[i, :, -1]
+        residual_x = input_x[i, :, target_feature_idx]
         infer = df_infer.loc[time]
         gt = df_gt.loc[time]
 
@@ -93,9 +101,72 @@ def visualize(
         axs.minorticks_on()
 
         plt.tight_layout()
-        plt.savefig(
-            f"results/AllYearPlot/{exp_name}/{site}/{category}/{time}_{trValTe}_{category}.jpg"
-        )
+        if save_path is not None:
+            plt.savefig(f"{save_path}/{time}_{trValTe}_{category}.jpg")
+        else:
+            plt.savefig(
+                f"results/AllYearPlot/{exp_name}/{site}/{category}/{time}_{trValTe}_{category}.jpg"
+            )
+        plt.close()
+
+
+def visualize_RMSE(
+    df_TWH_gt: pd.DataFrame,
+    df_TWH_infer: pd.DataFrame,
+    df_astro: pd.DataFrame,
+    exp_name: str,
+    site: str,
+    str_trValTe: str,
+    target_dict: dict,
+    save_path: str = None,
+) -> None:
+    print(f"Visualizing {site} {str_trValTe}...")
+
+    for i, time in enumerate(df_TWH_infer.index):
+        if time in target_dict["TYPHOON"]:
+            category = "TYPHOON"
+        elif time in target_dict["METEO"]:
+            category = "METEO"
+        elif time in target_dict["TOHT"]:
+            category = "TOHT"
+        else:
+            category = "Normal"
+
+        infer_rmse = (df_TWH_gt.loc[time] - df_TWH_infer.loc[time]).apply(
+            lambda x: x**2
+        ) ** 0.5
+        astro_rmse = (df_TWH_gt.loc[time] - df_astro.loc[time]).apply(
+            lambda x: x**2
+        ) ** 0.5
+
+        x = np.arange(len(infer_rmse))
+        x_ticks = np.arange(0, len(x), 8)
+        x_ticks = np.append(x_ticks, 47)
+        x_tick_labels = np.arange(1, 49, 1)[x_ticks]  # FIXME 시간 하드코딩
+
+        fig, axs = plt.subplots(nrows=1, figsize=(9, 3))  # , sharex=True
+
+        axs.plot(x, infer_rmse, label=f"AImodel", c="b")
+        axs.plot(x, astro_rmse, label=f"Astro.", c="r")
+
+        axs.set_ylabel("RMSE(cm)", fontdict={"fontsize": 15})
+
+        axs.set_title(f"{site} {category} {time}", fontdict={"fontsize": 15})
+
+        axs.set_xticks(x_ticks)
+        axs.set_xticklabels(x_tick_labels, fontsize=15)
+        axs.legend(loc="upper left")
+        axs.grid(which="major", linestyle="-", linewidth="1.", color="gray")
+        axs.grid(which="minor", linestyle=":", linewidth="0.1", color="black")
+        axs.minorticks_on()
+
+        plt.tight_layout()
+        if save_path is not None:
+            plt.savefig(f"{save_path}/{time}_{str_trValTe}_{category}_RMSEplot.jpg")
+        else:
+            plt.savefig(
+                f"results/AllYearPlot/{exp_name}/{site}/{category}/{time}_{str_trValTe}_{category}_RMSEplot.jpg"
+            )
         plt.close()
 
 
@@ -103,6 +174,7 @@ def visualize_with_input(
     df_infer: pd.DataFrame,
     df_gt: pd.DataFrame,
     input_x: np.ndarray,
+    target_feature_idx: int,
     exp_name: str,
     site: str,
     trValTe: str,
@@ -124,7 +196,7 @@ def visualize_with_input(
             # category = "Normal"
 
         covariates = input_x[i, :, input_list]
-        residual_x = input_x[i, :, -1]
+        residual_x = input_x[i, :, target_feature_idx]
         infer = df_infer.loc[time]
         gt = df_gt.loc[time]
 
@@ -186,13 +258,13 @@ if __name__ == "__main__":
     stations = ["Incheon", "Janghang", "Tongyeong"]
 
     # FIXME: experiment log name
-    exp_name = "log_predict_end2end_patchTST_2023updated_48h_no3hInterp_MM"
+    exp_name = "predict_end2end_patchTST_2023updated_48h_no3hInterp_MM"
 
     # Analyze test results for each site
     for station in stations:
         if not os.path.exists(f"./data/Step3/{exp_name}_Step3Meta_{station}.pkl"):
             # FIXME: 24시간인지 48시간인지 하드코딩함
-            _log_path = f"outputs/{exp_name}/{station}/allSite/range(1_48_1)/residual/patchtst_rgrs/multirun/"
+            _log_path = f"outputs/log_{exp_name}/{station}/allSite/range(1_48_1)/residual/patchtst_rgrs/multirun/"
 
             files = [
                 config_file
@@ -220,6 +292,8 @@ if __name__ == "__main__":
 
             # load model
             model = get_estimator(cfg, hparams)
+            # FIXME:TODO: MM모델로 다시 하려고하는데 왜 안되는거지 ?
+            # 모델 구조가 바뀌었나 ...
             model, lr, epoch = load_model(model, f"{log_path}/best_model_allSite.pt")
             model = model.to(hparams["device"])
 
@@ -231,6 +305,9 @@ if __name__ == "__main__":
             dataloader_tr = _data["dataloader_tr"]
             dataloader_val = _data["dataloader_val"]
             dataloader_te = _data["dataloader_te"]
+
+            if "TyphoonOnly" in exp_name and len(dataset_val.time_indices_final) == 0:
+                dataset_val.time_indices_final = dataset_tr.time_indices_final[:10]
 
             # testset results
             df_obsInfer_testSet = pd.read_csv(files[0], index_col="Unnamed: 0")
@@ -311,10 +388,10 @@ if __name__ == "__main__":
                 indices_val = meta["indices"]
 
             # y hat 후처리
-            infer_tr, gt_tr = select_and_inverseTransform_onlyLastIdx(
+            infer_tr, gt_tr = select_and_inverseTransform_onlyResidual(
                 cfg, infer_tr, y_tr, dataset_tr
             )
-            infer_val, gt_val = select_and_inverseTransform_onlyLastIdx(
+            infer_val, gt_val = select_and_inverseTransform_onlyResidual(
                 cfg, infer_val, y_val, dataset_val
             )
 
@@ -332,6 +409,7 @@ if __name__ == "__main__":
                         if name == dataset.cols_3d[i]
                     ][0]
 
+                    # FIXME standard scaler라는 가정
                     input_x[..., i] = (
                         input_x[..., i] * np.sqrt(dataset.scaler.var_[idx])
                         + dataset.scaler.mean_[idx]
@@ -389,6 +467,33 @@ if __name__ == "__main__":
             dataset_val = meta["dataset_val"]
             dataset_te = meta["dataset_te"]
 
+        # df_astro 복원
+        df_TWH_tr = dataset_tr.TWH_future.loc[df_infer_tr.index]
+        df_TWH_val = dataset_val.TWH_future.loc[df_infer_val.index]
+        df_TWH_te = dataset_te.TWH_future.loc[df_infer_te.index]
+
+        astro_tr = df_TWH_tr.values - df_gt_tr.values
+        df_astro_tr = pd.DataFrame(
+            astro_tr, index=df_infer_tr.index, columns=df_gt_tr.columns
+        )
+
+        astro_val = df_TWH_val.values - df_gt_val.values
+        df_astro_val = pd.DataFrame(
+            astro_val, index=df_infer_val.index, columns=df_gt_val.columns
+        )
+
+        astro_te = df_TWH_te.values - df_gt_te.values
+        df_astro_te = pd.DataFrame(
+            astro_te, index=df_infer_te.index, columns=df_gt_te.columns
+        )
+
+        df_TWH_gt_tr = df_gt_tr + df_astro_tr
+        df_TWH_gt_val = df_gt_val + df_astro_val
+        df_TWH_gt_te = df_gt_te + df_astro_te
+        df_TWH_infer_tr = df_infer_tr + df_astro_tr
+        df_TWH_infer_val = df_infer_val + df_astro_val
+        df_TWH_infer_te = df_infer_te + df_astro_te
+
         # 시각화 시작
         print(f"Visualizing {station}...")
         if not os.path.exists(f"results/AllYearPlot/{exp_name}/{station}"):
@@ -400,34 +505,86 @@ if __name__ == "__main__":
 
         target_dict = get_target_times_dict(None, station_or_None=station)
 
-        idx_ap = [i for i, name in enumerate(dataset_te.cols_3d) if "ap" in name][0]
-        idx_wh = [i for i, name in enumerate(dataset_te.cols_3d) if "wh" in name][0]
-        idx_ws = [i for i, name in enumerate(dataset_te.cols_3d) if "ws" in name][0]
+        visualize_RMSE(
+            df_TWH_gt_tr,
+            df_TWH_infer_tr,
+            df_astro_tr,
+            exp_name,
+            station,
+            "tr",
+            target_dict,
+        )
 
-        visualize_with_input(
-            df_infer_te,
-            df_gt_te,
-            input_x_te,
+        visualize_RMSE(
+            df_TWH_gt_val,
+            df_TWH_infer_val,
+            df_astro_val,
+            exp_name,
+            station,
+            "val",
+            target_dict,
+        )
+
+        visualize_RMSE(
+            df_TWH_gt_te,
+            df_TWH_infer_te,
+            df_astro_te,
             exp_name,
             station,
             "te",
             target_dict,
-            input_list=[idx_ap, idx_wh, idx_ws],
-            lnput_list_name=["ap", "wh", "ws"],
         )
 
-        # FIXME: ?? 왜 결측이 없..을까 한두개씩 결측이 생기는 경우가 residual의 
-        # 경우에 없는건가? 그게 말이 되나?
-        
-        visualize(
-            df_infer_tr, df_gt_tr, input_x_tr, exp_name, station, "tr", target_dict
-        )
-        visualize(
-            df_infer_val, df_gt_val, input_x_val, exp_name, station, "val", target_dict
-        )
-        visualize(
-            df_infer_te, df_gt_te, input_x_te, exp_name, station, "te", target_dict
-        )
+        # idx_ap = [i for i, name in enumerate(dataset_te.cols_3d) if "ap" in name][0]
+        # idx_wh = [i for i, name in enumerate(dataset_te.cols_3d) if "wh" in name][0]
+        # idx_ws = [i for i, name in enumerate(dataset_te.cols_3d) if "ws" in name][0]
+        # residual_idx = [
+        #     i for i, name in enumerate(dataset_te.cols_3d) if "residual" in name
+        # ][0]
+
+        # visualize_with_input(
+        #     df_infer_te,
+        #     df_gt_te,
+        #     input_x_te,
+        #     residual_idx,
+        #     exp_name,
+        #     station,
+        #     "te",
+        #     target_dict,
+        #     input_list=[idx_ap, idx_wh, idx_ws],
+        #     lnput_list_name=["ap", "wh", "ws"],
+        # )
+
+        # visualize(
+        #     df_infer_tr,
+        #     df_gt_tr,
+        #     input_x_tr,
+        #     residual_idx,
+        #     exp_name,
+        #     station,
+        #     "tr",
+        #     target_dict,
+        # )
+        # visualize(
+        #     df_infer_val,
+        #     df_gt_val,
+        #     input_x_val,
+        #     residual_idx,
+        #     exp_name,
+        #     station,
+        #     "val",
+        #     target_dict,
+        # )
+        # visualize(
+        #     df_infer_te,
+        #     df_gt_te,
+        #     input_x_te,
+        #     residual_idx,
+        #     exp_name,
+        #     station,
+        #     "te",
+        #     target_dict,
+        # )
 
         # 입력자료 residual도 가시화할수있으면 한다.
         # target time이면 suffix와 타이틀에 명시한다.

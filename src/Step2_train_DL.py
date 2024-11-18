@@ -76,13 +76,16 @@ else:
 if cfg_base.on_debug:
     cfg_base.n_trials = cfg_base.debug_N_trial
 
+if "TyphoonOnly" in cfg_base.exp_name:  #TODO:FIXME:
+    cfg_base.batch_size = 1
+    cfg_base.early_stop_rounds = 100
 
 # if "debug" in cfg_base.exp_name:  # TODO FIXME
 #     # 2022년도 자료로 다시 돌려서 성능확인하는 용도. 241108.
 #     cfg_base.data_resources = {
 #         "Incheon": {
 #             "kma_buoy": [22101, 22108],  # 덕적도, 외연도
-#             "kma_asos_rain": [112, 201], 
+#             "kma_asos_rain": [112, 201],
 #             "river": [],
 #             "khoa_buoyNtide": [],
 #             "tide_station": "DT_0001"  # 인천
@@ -161,7 +164,7 @@ for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에�
             cfg.do_diff_input = True
             cfg.y_keyword = "residual"
             cfg.data_obs_suffix = "pred_end2end_2024"
-            # if "debug" in cfg.exp_name:  # TODO FIXME 
+            # if "debug" in cfg.exp_name:  # TODO FIXME
             #     cfg.data_obs_suffix += "_debug"
             cfg.sites = ["allSite"]
         else:
@@ -170,7 +173,9 @@ for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에�
         cfg.infer_hour = i_var.infer_hour
         cfg.infer_hour_decoded = convert_infer_hourStr(cfg.infer_hour)
         cfg.pred_len = len(cfg.infer_hour_decoded)
-        cfg.processed_obs_Xy_path += f"/{station}_{cfg.data_obs_suffix}_moreTyphoon.pkl"  # FIXME:
+        cfg.processed_obs_Xy_path += (
+            f"/{station}_{cfg.data_obs_suffix}_moreTyphoon.pkl"  # FIXME:
+        )
         cfg.run_mode = run_mode
 
         # =================

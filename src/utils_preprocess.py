@@ -24,7 +24,6 @@ from data.recorded_station_codes import (
     hrfco_river_kr2code,
 )
 from data.recorded_dates import (
-    DATES_QC_RESIDUAL,
     get_target_times,
     get_target_times_dict,
     get_endOfMonth_and_fifteenthDayOfMonth,
@@ -298,6 +297,23 @@ class Dataset_HTY_trValTe(Dataset):
             self.columns_ylag = self.y.columns
             self.y = self.y.values.astype(np.float32)
 
+        if "TyphoonOnly" in self.cfg.exp_name:
+            # TODO:FIXME: 태풍기간만 추출
+            dict_targets = get_target_times_dict(cfg)
+
+            _itsct = self.time_indices_final.intersection(dict_targets["TYPHOON"])
+            new_idx = [
+                i for i, item in enumerate(self.time_indices_final) if item in _itsct
+            ]
+            self.time_indices_final = _itsct
+            self.x = X_obs_3d[new_idx]
+            self.y = self.y[new_idx]
+            # X_obs_3d[10]
+            self.is_targetTime = self.is_targetTime[new_idx]
+            self.is_springTide = self.is_springTide[new_idx]
+            if flag == "train":
+                self.class_weight = self.class_weight[new_idx]
+
         # clsfPretrain_gen_dataloader이면 class종류별로 0~4 매기기
         if self.clsfPretrain_gen_dataloader:
             self.class_label = np.zeros(len(self.x), dtype=np.float32)
@@ -325,10 +341,12 @@ class Dataset_HTY_trValTe(Dataset):
                 ].index
             )
 
-        # 이상한 시기를 사람이 지정해준 경우
-        if self.cfg.station in DATES_QC_RESIDUAL.keys():
-            mask2 = DATES_QC_RESIDUAL[self.cfg.station]
-            idx_outlier.extend(pd.to_datetime(mask2))
+        # manual QC가 맞다고 가정해서 삭제함.
+        # 혹시 궁금하면 그때 없애기로 한 기간이랑 시계열 비교
+        # # 이상한 시기를 사람이 지정해준 경우
+        # if self.cfg.station in DATES_QC_RESIDUAL.keys():
+        #     mask2 = DATES_QC_RESIDUAL[self.cfg.station]
+        #     idx_outlier.extend(pd.to_datetime(mask2))
 
         self.outlier_value_based = idx_outlier
 

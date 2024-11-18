@@ -326,8 +326,6 @@ class Head(nn.Module):
             x = x.permute(0, 2, 1)
             x = self.head_conv1d(x)
             x = x.permute(0, 2, 1)
-
-            # x = self.dropout(x)  #FIXME: dropout은 왜 넣은거지 ??
         return x
 
 

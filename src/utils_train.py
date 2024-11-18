@@ -32,6 +32,7 @@ from utils_metrics import (
     is_improved_score,
 )
 from utils_visualize import draw_tr_val_curve, draw_timeseries_plots
+from scipy.fft import fft, fftfreq
 
 
 def pipeline_clsfPretrain(
@@ -601,6 +602,11 @@ def pipeline_DL_kfoldCV(
             cfg, data_df, test_idx, "test", scaler_from_tr=dataset_tr.scaler
         )
 
+        # TODO:FIXME:
+        if "TyphoonOnly" in cfg.exp_name and len(dataset_val) == 0:
+            dataset_val.x = dataset_tr.x[:10]
+            dataset_val.y = dataset_tr.y[:10]
+
         data_providers = {
             "dataset_tr": dataset_tr,
             "dataset_val": dataset_val,
@@ -949,6 +955,7 @@ def pipeline_DL_kfoldCV(
     # k fold evaluation done. merge cross validation results.
     # CV들만 평균내고 시간에 따른 리스트를 스칼라로 뭉개면 안됨.
     scores_dict = merge_scores_allCV(cfg, list(metrics_test.keys()), scores_cv_list)
+    print(cfg.exp_name)
     print(scores_dict, "\n")
 
     torch.cuda.empty_cache()
@@ -1380,6 +1387,27 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
         preprocess_pipeline_HTY_and_save(cfg)
 
     df_merged = joblib.load(cfg.processed_obs_Xy_path)["data"]
+
+    # TODO: fft로 주기성분의 주기들 지점별로 뽑아내기
+    df_merged["residual"] = df_merged["TWH"] - df_merged["predTide"]
+
+    # Compute the FFT of the residual column
+    residual = df_merged["residual"].values
+    N = len(residual)
+    T = 1.0  # Assuming the time step is 1 unit
+
+    # Perform FFT
+    yf = fft(residual)
+    xf = fftfreq(N, T)[:N // 2]
+
+    # Get the periods corresponding to the peaks in the FFT
+    peaks = np.abs(yf[:N // 2]).argsort()[-5:][::-1]  # Get top 5 peaks
+    periods = 1 / xf[peaks]
+
+    # Print the periods
+    print("Top periods in the residual signal:", periods)
+
+
 
     # import matplotlib.pyplot as plt
     # for station in ["Incheon", "Janghang", "Tongyeong"]:

@@ -17,7 +17,7 @@ is_test_year_only = False  # FIXME:
 # Analyze test results for each site
 for site in sites:
     # TODO: 24시간인지 48시간인지 하드코딩함
-    _log_path = f"outputs/{exp_name}/{site}/allSite/range(1_48_1)/residual/patchtst_rgrs/multirun/"
+    _log_path = f"outputs/log_{exp_name}/{site}/allSite/range(1_48_1)/residual/patchtst_rgrs/multirun/"
 
     files = [
         config_file
@@ -79,6 +79,9 @@ for site in sites:
     # 엄밀히는 다시구하긴해야함
     df_allScores = pd.DataFrame()
 
+    # FIXME: 데이터 update하기 전보다 Astro성능이 달라지는데
+    # 어떻게 이게 가능해진거지? 2022년 astro 값이 많이 바뀐건가?
+    # 백중사리 장항 성능이 안좋은게 좀 이상하게 느껴짐.
     metrics = calculate_metrics_regression(
         gt=df_obsInfer.filter(like="obs").values,
         infer=df_obsInfer.filter(like="infer").values,
