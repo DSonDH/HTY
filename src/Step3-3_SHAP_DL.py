@@ -150,16 +150,16 @@ for site in sites:
 
         idx_t = df_gt_te.index[idx]
         if idx_t in target_dict["TYPHOON"]:
-            flag = "TYPHOON"
+            suffix = "_TYPHOON"
         elif idx_t in target_dict["METEO"]:
-            flag = "METEO"
+            suffix = "_METEO"
         elif idx_t in target_dict["TOHT"]:
-            flag = "TOHT"
+            suffix = "_TOHT"
         else:
-            flag = ""  # normal
+            suffix = ""  # normal
 
         # normal인 경우는 매월 1일 0시에만 확인하도록
-        if flag == "" and not (idx_t.day == 1 and idx_t.hour == 0):
+        if suffix == "" and not (idx_t.day == 1 and idx_t.hour == 0):
             continue
 
         # # 비오는날 장항에서 rain, river가 높게 shap value 나오는지 확인하고싶음
@@ -247,10 +247,10 @@ for site in sites:
 
         # Save the dataframes to CSV files
         df_drawing.to_csv(
-            f"results/cumulative_shap/csvs/{site}_{target_time}_{flag}_df_drawing.csv"
+            f"results/cumulative_shap/csvs/{site}_{target_time}{suffix}_df_drawing.csv"
         )
         shap_df.to_csv(
-            f"results/cumulative_shap/csvs/{site}_{target_time}_{flag}_shap_df.csv"
+            f"results/cumulative_shap/csvs/{site}_{target_time}{suffix}_shap_df.csv"
         )
 
         plt.figure(figsize=(20, 8))
@@ -268,7 +268,7 @@ for site in sites:
         plt.ylabel("SHAP Value")
         plt.legend(loc="upper left", bbox_to_anchor=(1, 1))
         plt.tight_layout()
-        plt.savefig(f"results/cumulative_shap/{site}_{target_time}_{flag}.jpg")
+        plt.savefig(f"results/cumulative_shap/{site}_{target_time}{suffix}.jpg")
         plt.close()
 
         toc = time.time()

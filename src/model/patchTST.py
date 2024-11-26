@@ -79,22 +79,22 @@ class Model(nn.Module):
 
         fill_missing_modal = configs.fill_missing_modal
 
-        self.MM_module_intrp = nn.Sequential(
-            nn.Linear(self.c_in * self.context_window, 2048),
-            nn.ReLU(),
-            nn.Linear(2048, 1024),
-            nn.ReLU(),
-            nn.Linear(1024, self.c_in * self.context_window),
-            nn.ReLU(),
-        )
-        self.MM_module_merge = nn.Sequential(
-            nn.Linear(self.c_in * self.context_window, 2048),
-            nn.ReLU(),
-            nn.Linear(2048, 1024),
-            nn.ReLU(),
-            nn.Linear(1024, self.c_in * self.context_window),
-            nn.ReLU(),
-        )
+        # self.MM_module_intrp = nn.Sequential(
+        #     nn.Linear(self.c_in * self.context_window, 2048),
+        #     nn.ReLU(),
+        #     nn.Linear(2048, 1024),
+        #     nn.ReLU(),
+        #     nn.Linear(1024, self.c_in * self.context_window),
+        #     nn.ReLU(),
+        # )
+        # self.MM_module_merge = nn.Sequential(
+        #     nn.Linear(self.c_in * self.context_window, 2048),
+        #     nn.ReLU(),
+        #     nn.Linear(2048, 1024),
+        #     nn.ReLU(),
+        #     nn.Linear(1024, self.c_in * self.context_window),
+        #     nn.ReLU(),
+        # )
 
         # model
         self.decomposition = decomposition
@@ -240,21 +240,21 @@ class Model(nn.Module):
             # x: [Batch, Input length, Channel] -> [Batch, Channel, Input length]
             x = x.permute(0, 2, 1)
 
-            # TODO FIXME 결측보간 3d CNN 추가하는건 같은 filter로 channel, time
-            # 둘 다 보간하는거니깐 상식적이지 않은거 같음. 그냥 flatten해서
-            # dnn으로 처리하고 reshape함
+            # # TODO FIXME 결측보간 3d CNN 추가하는건 같은 filter로 channel, time
+            # # 둘 다 보간하는거니깐 상식적이지 않은거 같음. 그냥 flatten해서
+            # # dnn으로 처리하고 reshape함
 
-            # residual for interpolation
-            batch_size, _, _ = x.size()
-            x_side = x.reshape(batch_size, -1)
-            x_side = self.MM_module_intrp(x_side)
-            x_side = x_side.view(batch_size, self.c_in, self.context_window)
+            # # residual for interpolation
+            # batch_size, _, _ = x.size()
+            # x_side = x.reshape(batch_size, -1)
+            # x_side = self.MM_module_intrp(x_side)
+            # x_side = x_side.view(batch_size, self.c_in, self.context_window)
 
-            # merge and abtract inputs
-            x = x + x_side
-            x = x.reshape(batch_size, -1)
-            x = self.MM_module_merge(x)
-            x = x.view(batch_size, self.c_in, self.context_window)
+            # # merge and abtract inputs
+            # x = x + x_side
+            # x = x.reshape(batch_size, -1)
+            # x = self.MM_module_merge(x)
+            # x = x.view(batch_size, self.c_in, self.context_window)
             
             # PatchTST backbone
             x = self.model(x, accessory)

@@ -255,7 +255,11 @@ def visualize_with_input(
 if __name__ == "__main__":
 
     # "Incheon", "Janghang", "Tongyeong" #FIXME:
-    stations = ["Incheon", "Janghang", "Tongyeong"]
+    stations = [
+        "Janghang",
+        "Incheon",
+        "Tongyeong",
+    ]
 
     # FIXME: experiment log name
     exp_name = "predict_end2end_patchTST_2023updated_48h_no3hInterp_MM"
@@ -492,7 +496,12 @@ if __name__ == "__main__":
         df_TWH_gt_te = df_gt_te + df_astro_te
         df_TWH_infer_tr = df_infer_tr + df_astro_tr
         df_TWH_infer_val = df_infer_val + df_astro_val
-        df_TWH_infer_te = df_infer_te + df_astro_te
+        df_TWH_infer_te = df_infer_te.values + df_astro_te.values
+        df_TWH_infer_te = pd.DataFrame(
+            df_TWH_infer_te, index=df_infer_te.index, columns=df_TWH_infer_tr.columns
+        )
+        df_TWH_gt_te.columns = df_TWH_infer_te.columns
+        df_astro_te.columns = df_TWH_infer_te.columns
 
         # 시각화 시작
         print(f"Visualizing {station}...")
@@ -535,56 +544,56 @@ if __name__ == "__main__":
             target_dict,
         )
 
-        # idx_ap = [i for i, name in enumerate(dataset_te.cols_3d) if "ap" in name][0]
-        # idx_wh = [i for i, name in enumerate(dataset_te.cols_3d) if "wh" in name][0]
-        # idx_ws = [i for i, name in enumerate(dataset_te.cols_3d) if "ws" in name][0]
-        # residual_idx = [
-        #     i for i, name in enumerate(dataset_te.cols_3d) if "residual" in name
-        # ][0]
+        idx_ap = [i for i, name in enumerate(dataset_te.cols_3d) if "ap" in name][0]
+        idx_wh = [i for i, name in enumerate(dataset_te.cols_3d) if "wh" in name][0]
+        idx_ws = [i for i, name in enumerate(dataset_te.cols_3d) if "ws" in name][0]
+        residual_idx = [
+            i for i, name in enumerate(dataset_te.cols_3d) if "residual" in name
+        ][0]
 
-        # visualize_with_input(
-        #     df_infer_te,
-        #     df_gt_te,
-        #     input_x_te,
-        #     residual_idx,
-        #     exp_name,
-        #     station,
-        #     "te",
-        #     target_dict,
-        #     input_list=[idx_ap, idx_wh, idx_ws],
-        #     lnput_list_name=["ap", "wh", "ws"],
-        # )
+        visualize_with_input(
+            df_infer_te,
+            df_gt_te,
+            input_x_te,
+            residual_idx,
+            exp_name,
+            station,
+            "te",
+            target_dict,
+            input_list=[idx_ap, idx_wh, idx_ws],
+            lnput_list_name=["ap", "wh", "ws"],
+        )
 
-        # visualize(
-        #     df_infer_tr,
-        #     df_gt_tr,
-        #     input_x_tr,
-        #     residual_idx,
-        #     exp_name,
-        #     station,
-        #     "tr",
-        #     target_dict,
-        # )
-        # visualize(
-        #     df_infer_val,
-        #     df_gt_val,
-        #     input_x_val,
-        #     residual_idx,
-        #     exp_name,
-        #     station,
-        #     "val",
-        #     target_dict,
-        # )
-        # visualize(
-        #     df_infer_te,
-        #     df_gt_te,
-        #     input_x_te,
-        #     residual_idx,
-        #     exp_name,
-        #     station,
-        #     "te",
-        #     target_dict,
-        # )
+        visualize(
+            df_infer_tr,
+            df_gt_tr,
+            input_x_tr,
+            residual_idx,
+            exp_name,
+            station,
+            "tr",
+            target_dict,
+        )
+        visualize(
+            df_infer_val,
+            df_gt_val,
+            input_x_val,
+            residual_idx,
+            exp_name,
+            station,
+            "val",
+            target_dict,
+        )
+        visualize(
+            df_infer_te,
+            df_gt_te,
+            input_x_te,
+            residual_idx,
+            exp_name,
+            station,
+            "te",
+            target_dict,
+        )
 
         # 입력자료 residual도 가시화할수있으면 한다.
         # target time이면 suffix와 타이틀에 명시한다.

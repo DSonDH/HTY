@@ -1388,24 +1388,51 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
 
     df_merged = joblib.load(cfg.processed_obs_Xy_path)["data"]
 
-    # TODO: fft로 주기성분의 주기들 지점별로 뽑아내기
     df_merged["residual"] = df_merged["TWH"] - df_merged["predTide"]
+    
+    
+    # TODO: fft로 주기성분의 주기들 지점별로 뽑아내기
+    # Analyze each month starting from the starting year-month
+    start_year_month = df_merged.index.to_period('M').min()
+    end_year_month = df_merged.index.to_period('M').max()
 
-    # Compute the FFT of the residual column
-    residual = df_merged["residual"].values
-    N = len(residual)
-    T = 1.0  # Assuming the time step is 1 unit
+    from scipy import fftpack
+    import matplotlib.pyplot as plt
+    os.makedirs("results/fft", exist_ok=True)
+    monthly_analysis = {}
+    for year_month in pd.period_range(start_year_month, end_year_month, freq='M'):
+        monthly_data = df_merged.loc[year_month.start_time:year_month.end_time]
+        residual = monthly_data["residual"].values
 
-    # Perform FFT
-    yf = fft(residual)
-    xf = fftfreq(N, T)[:N // 2]
+        #FFT Power 계산
+        # The FFT of the signal
+        sig_fft = fftpack.fft(residual)
 
-    # Get the periods corresponding to the peaks in the FFT
-    peaks = np.abs(yf[:N // 2]).argsort()[-5:][::-1]  # Get top 5 peaks
-    periods = 1 / xf[peaks]
+        # And the power (sig_fft is of complex dtype)
+        power = np.abs(sig_fft)
 
-    # Print the periods
-    print("Top periods in the residual signal:", periods)
+        # The corresponding frequencies
+        sample_freq = fftpack.fftfreq(residual.size, d=1)
+
+        # Plot the FFT power
+        plt.figure(figsize=(6, 5))
+        plt.plot(sample_freq, power)
+        plt.xlabel('Frequency [Hz]')
+        plt.ylabel('Power')
+
+        # # Annotate peaks
+        # peak_indices = np.argsort(power)[-5:]  # Get indices of the top 5 peaks
+        # for peak in peak_indices:
+        #     plt.annotate(f'{sample_freq[peak]:.2f}', xy=(sample_freq[peak], power[peak]), 
+        #          xytext=(sample_freq[peak], power[peak] + 0.05 * max(power)),
+        #          arrowprops=dict(facecolor='black', shrink=0.05))
+
+        plt.savefig(f"results/fft/fft_power_{year_month}_{cfg.station}.png")
+        plt.close()
+
+    # Print the monthly analysis results
+    for month, periods in monthly_analysis.items():
+        print(f"Top periods in the residual signal for {month}: {periods}")
 
 
 
