@@ -254,7 +254,11 @@ def calculate_metrics_regression(
 if __name__ == "__main__":
 
     # Define the three sites
-    stations = ["Incheon", "Janghang", "Tongyeong"]  # FIXME:
+    stations = [
+        "Janghang",
+        # "Tongyeong",
+        # "Incheon",
+    ]  # FIXME:
     exp_name = "predict_end2end_patchTST_noWeight_vanillaMSE_newTyphoon_MM"  # FIXME:
     is_test_year_only = False  # FIXME:
 
@@ -439,6 +443,8 @@ if __name__ == "__main__":
                 )
 
         target_dict = get_target_times_dict(None, station_or_None=station)
+
+
 
         visualize_RMSE_with_ML(
             df_TWH_gt_te,

@@ -2089,6 +2089,7 @@ def get_meteo_using_code(cfg: OmegaConf, df_preprocessed: pd.DataFrame):
     TODO 물리적으로 기압이 낮아지고 나서 residual이 높아져야하는데
     이런 복잡한 선행관계는 아직 구현하지 않음!!!
     """
+    # FIXME: 10분에 기준만큼 떨어지는걸로 해야할듯?
     ap_criteria = 1.5  # hPa
     wh_criteria = 10  # cm
     wind_criteria = 10  # m/s

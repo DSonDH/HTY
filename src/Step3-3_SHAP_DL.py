@@ -11,9 +11,8 @@ import time
 import matplotlib.pyplot as plt
 
 from pathlib import Path
-from torch.utils.data import DataLoader
 from omegaconf import DictConfig, OmegaConf
-from utils_train import get_evaluation_results_with_y, load_model
+from utils_train import load_model
 from model.load_model import get_estimator
 from data.recorded_dates import get_target_times_dict
 
@@ -162,96 +161,125 @@ for site in sites:
         if suffix == "" and not (idx_t.day == 1 and idx_t.hour == 0):
             continue
 
-        # # 비오는날 장항에서 rain, river가 높게 shap value 나오는지 확인하고싶음
-        # col_rain = [i for i, item in enumerate(dataset_te.cols_3d) if "rain" in item]
-        # if (input_x_te[idx, :, col_rain] > 10).any():
-        #     flag = "rain"
-        # else:
-        #     continue  # FIXME removeit
-        #     flag = ""
-
-        # infer는 미리 전체 계산하면 좋으나, 메모리 부족으로 batch size 나누고
-        # 합치고 해야되서 좀 귀찮아서 여기서 일일히 함.
-        assert batch_x.isnan().sum() == 0, "There are NaN values in the input data."
-        infer = model(batch_x.to(device), accessories).cpu().detach().numpy().squeeze()
-        assert np.isnan(infer).sum() == 0, "There are NaN values in the output data."
-
-        # FIXME: 시간 오래걸리는 작업
-        # TODO:FIXME: index로 바로뽑지말고 test dataloader로 불러와서 해야할듯.
-        # dataloader에서 처리해주는 기능도 있고... accessory도 계속 바꿔야하니깐.
-        shap_values = explainer.shap_values(
-            # 여기는 dict말고 내용물 끄집어내야함.
-            [batch_x.to(device), accessories["pairs"].squeeze().to(device)],
-            check_additivity=False,
-        )  # Num_input_x, lagging, num_feature, pred_hours
-        # 1 (B), 49(input_len), 15(C), 48(output_len)
-
-        assert (
-            np.isnan(shap_values).sum() == 0
-        ), "There are NaN values in the SHAP values."
-
-        if cfg.fill_missing_modal:
-            shap_values = shap_values[0]
-
         target_time = dataset_te.time_indices_final[idx]
 
-        _feature_unique = ["typhoon"]
-        for name in dataset_te.df.columns:
-            if "typhoon" in name:
-                continue
-            elif "residual" in name:
-                _feature_unique.append("residual")
-            else:
-                _feature_unique.append(name.split("-")[-1])
-        feature_unique = list(set(_feature_unique))
-
-        shap_df = pd.DataFrame(columns=[f"{i}h" for i in range(1, cfg.pred_len + 1)])
-        for feat in feature_unique:
-            cols = [i for i, col in enumerate(dataset_te.cols_3d) if feat in col]
-            if len(cols) == 0:
-                continue
-            impact_feat_avg = shap_values[..., cols, :].mean(axis=(1, 2))
-            shap_df.loc[feat, :] = np.abs(impact_feat_avg.squeeze())
-
-        # 시간별 모든특징 중요도 백분위화!!
-        for col in shap_df.columns:
-            shap_df[col] = shap_df[col] / shap_df[col].sum()
-
-        astro = df_whole.loc[
-            target_time
-            + pd.Timedelta(hours=1) : target_time
-            + pd.Timedelta(hours=cfg.pred_len)
-        ]["predTide"]
-
-        # 시계열 가시화
-        # 성분별 시계열 가시화 준비: inference와 예측천문조, 시간별 shap있으면 됨.
-        # %를 실제 cm값으로 변환하는 어거지 작업
-        # residual이 천문조 역할을 함.
-        df_drawing = shap_df.copy(deep=True)
-        for i in range(cfg.pred_len):
-            waterLevel_pred = infer[i] + astro.iloc[i]
-            df_drawing.iloc[:, i] *= waterLevel_pred
-        df_drawing = df_drawing.abs()
-
-        df_drawing.rename(index={"residual": "astro"}, inplace=True)
-        shap_df.rename(index={"residual": "astro"}, inplace=True)
-
-        # TODO:FIXME:  solarRadiation 효과 가리기 ...
-        if "solarRadiation" in df_drawing.index:
-            df_drawing.loc["astro"] += df_drawing.loc["solarRadiation"]
-            df_drawing.drop("solarRadiation", inplace=True)
-
-        if "solarRadiation" in shap_df.index:
-            shap_df.loc["astro"] += shap_df.loc["solarRadiation"]
-            shap_df.drop("solarRadiation", inplace=True)
-
-        # Save the dataframes to CSV files
-        df_drawing.to_csv(
-            f"results/cumulative_shap/csvs/{site}_{target_time}{suffix}_df_drawing.csv"
-        )
-        shap_df.to_csv(
+        if not os.path.exists(
             f"results/cumulative_shap/csvs/{site}_{target_time}{suffix}_shap_df.csv"
-        )
+        ):
+            # # 비오는날 장항에서 rain, river가 높게 shap value 나오는지 확인하고싶음
+            # col_rain = [i for i, item in enumerate(dataset_te.cols_3d) if "rain" in item]
+            # if (input_x_te[idx, :, col_rain] > 10).any():
+            #     flag = "rain"
+            # else:
+            #     continue  # FIXME removeit
+            #     flag = ""
+
+            # infer는 미리 전체 계산하면 좋으나, 메모리 부족으로 batch size 나누고
+            # 합치고 해야되서 좀 귀찮아서 여기서 일일히 함.
+            assert batch_x.isnan().sum() == 0, "There are NaN values in the input data."
+            infer = (
+                model(batch_x.to(device), accessories).cpu().detach().numpy().squeeze()
+            )
+            assert (
+                np.isnan(infer).sum() == 0
+            ), "There are NaN values in the output data."
+
+            # FIXME: 시간 오래걸리는 작업
+            # TODO:FIXME: index로 바로뽑지말고 test dataloader로 불러와서 해야할듯.
+            # dataloader에서 처리해주는 기능도 있고... accessory도 계속 바꿔야하니깐.
+            shap_values = explainer.shap_values(
+                # 여기는 dict말고 내용물 끄집어내야함.
+                [batch_x.to(device), accessories["pairs"].squeeze().to(device)],
+                check_additivity=False,
+            )  # Num_input_x, lagging, num_feature, pred_hours
+            # 1 (B), 49(input_len), 15(C), 48(output_len)
+
+            assert (
+                np.isnan(shap_values).sum() == 0
+            ), "There are NaN values in the SHAP values."
+
+            if cfg.fill_missing_modal:
+                shap_values = shap_values[0]
+
+            _feature_unique = ["typhoon"]
+            for name in dataset_te.df.columns:
+                if "typhoon" in name:
+                    continue
+                elif "residual" in name:
+                    _feature_unique.append("residual")
+                else:
+                    _feature_unique.append(name.split("-")[-1])
+            feature_unique = list(set(_feature_unique))
+
+            shap_df = pd.DataFrame(
+                columns=[f"{i}h" for i in range(1, cfg.pred_len + 1)]
+            )
+            for feat in feature_unique:
+                cols = [i for i, col in enumerate(dataset_te.cols_3d) if feat in col]
+                if len(cols) == 0:
+                    continue
+                impact_feat_avg = shap_values[..., cols, :].mean(axis=(1, 2))
+                shap_df.loc[feat, :] = np.abs(impact_feat_avg.squeeze())
+
+            # 시간별 모든특징 중요도 백분위화!!
+            for col in shap_df.columns:
+                shap_df[col] = shap_df[col] / shap_df[col].sum()
+
+            astro = df_whole.loc[
+                target_time
+                + pd.Timedelta(hours=1) : target_time
+                + pd.Timedelta(hours=cfg.pred_len)
+            ]["predTide"]
+
+            # 시계열 가시화
+            # 성분별 시계열 가시화 준비: inference와 예측천문조, 시간별 shap있으면 됨.
+            # %를 실제 cm값으로 변환하는 어거지 작업
+            # residual이 천문조 역할을 함.
+            df_drawing = shap_df.copy(deep=True)
+            for i in range(cfg.pred_len):
+                waterLevel_pred = infer[i] + astro.iloc[i]
+                df_drawing.iloc[:, i] *= waterLevel_pred
+            df_drawing = df_drawing.abs()
+
+            df_drawing.rename(index={"residual": "astro"}, inplace=True)
+            shap_df.rename(index={"residual": "astro"}, inplace=True)
+
+            # TODO:FIXME:  solarRadiation 효과 가리기 ...
+            if "solarRadiation" in df_drawing.index:
+                df_drawing.loc["astro"] += df_drawing.loc["solarRadiation"]
+                df_drawing.drop("solarRadiation", inplace=True)
+            if "wp" in df_drawing.index:
+                df_drawing.loc["astro"] += df_drawing.loc["wp"]
+                df_drawing.drop("wp", inplace=True)
+
+            if "solarRadiation" in shap_df.index:
+                shap_df.loc["astro"] += shap_df.loc["solarRadiation"]
+                shap_df.drop("solarRadiation", inplace=True)
+
+            if "wp" in shap_df.index:
+                shap_df.loc["astro"] += shap_df.loc["wp"]
+                shap_df.drop("wp", inplace=True)
+
+            # Save the dataframes to CSV files
+            df_drawing.to_csv(
+                f"results/cumulative_shap/csvs/{site}_{target_time}{suffix}_df_drawing.csv"
+            )
+            shap_df.to_csv(
+                f"results/cumulative_shap/csvs/{site}_{target_time}{suffix}_shap_df.csv"
+            )
+        else:
+            df_drawing = pd.read_csv(
+                f"results/cumulative_shap/csvs/{site}_{target_time}{suffix}_df_drawing.csv",
+                index_col="Unnamed: 0",
+            )
+            if "wp" in df_drawing.index:
+                df_drawing.loc["astro"] += df_drawing.loc["wp"]
+                df_drawing.drop("wp", inplace=True)
+
+            assert (
+                "wp" not in df_drawing.index
+                and "solarRadiation" not in df_drawing.index
+            )
 
         plt.figure(figsize=(20, 8))
         df_drawing = df_drawing.reindex(
