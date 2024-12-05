@@ -296,8 +296,6 @@ if __name__ == "__main__":
 
             # load model
             model = get_estimator(cfg, hparams)
-            # FIXME:TODO: MM모델로 다시 하려고하는데 왜 안되는거지 ?
-            # 모델 구조가 바뀌었나 ...
             model, lr, epoch = load_model(model, f"{log_path}/best_model_allSite.pt")
             model = model.to(hparams["device"])
 
