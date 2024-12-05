@@ -226,6 +226,10 @@ if __name__ == "__main__":
                     + pd.Timedelta(hours=cfg.pred_len)
                 ]["predTide"]
 
+                # TODO:FIXME: astro음수값을 양수로 바꿔서 실제값이랑 안맞을수도 있음
+                # 그러나, astro가 낮은 기간은 관심밖의 영역이라 큰 문제는 아닐지도
+                astro = np.abs(astro)
+
                 # FIXME: 시간 오래걸리는 작업
                 # TODO:FIXME: index로 바로뽑지말고 test dataloader로 불러와서 해야할듯.
                 # dataloader에서 처리해주는 기능도 있고... accessory도 계속 바꿔야하니깐.
@@ -328,17 +332,18 @@ if __name__ == "__main__":
                     and "solarRadiation" not in df_drawing.index
                 )
 
-            plt.figure(figsize=(20, 8))
             df_drawing = df_drawing.reindex(
                 ["astro"] + [col for col in df_drawing.index if col != "astro"]
             )
             df_drawing.T.plot(
+                figsize=(8, 4),
+                fontsize=10,
                 kind="area",
                 stacked=True,
                 # colormap="tab20",
                 alpha=0.8,
             )
-            plt.title(f"Feature importance over time {site} {target_time}")
+            plt.title(f"Feature importance {site} {target_time}")
             plt.xlabel("Prediction Horizon (hours)")
             plt.ylabel("SHAP Value")
             plt.legend(loc="upper left", bbox_to_anchor=(1, 1))
