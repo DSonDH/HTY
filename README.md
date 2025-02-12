@@ -93,6 +93,13 @@ step 2. visualize results (deprecated)
   - 30분간격 예측으로 해야지 기상해일 추세를 잘 뽑을거라고?! 기상해일이 1시간 주기이니까 나이퀴스트 freq 발표
   - 성관씨 논문보면 기상해일은 30분 간격으로 샘플링해야지 신호를 찾을 수 있다고 함.
 
+  - 재욱씨 코멘트1: ai모델링을 통한 보간방법 (기상해일, 태풍같은 기간 위주)
+  Reconstruction of long-term sea-level data gaps of tide gauge records using a neural network operator, 이은주 외, Front.MarineScience 2022
+
+  - 재욱씨 코멘트2: 통계기법 기반 outlier detection: 평상시 튀는 기간을 체크해서, 학습시 가중치를 주거나 연구하거나 써먹을 수 있을듯 함
+    비주석 재귀신경망 앙상블 모델을 기반으로 한 조위관측소 해수위의 준실시간 이상값 탐지, J. Korean Soc. Oceanogr. 2021
+
+
   - FIXME: 태풍기간, 태풍 영향시기, 태풍정보입력인자 차이 헷갈림
   - TODO:FIXME: 특히 recorded dates에 기록하 정보들이 너무 헷갈리고 빠진것도 있음!!! 수정해야함 !!!
   

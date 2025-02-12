@@ -298,7 +298,8 @@ class Dataset_HTY_trValTe(Dataset):
             self.y = self.y.values.astype(np.float32)
 
         if "TyphoonOnly" in self.cfg.exp_name:
-            # TODO:FIXME: 태풍기간만 추출
+            # TODO:FIXME: 폭풍해일같은 주요 기간만 추출해서 성능평가하는거
+            # 이거 학습 잘안됬는데 어떻게든 성공시켜봐야 할듯...
             dict_targets = get_target_times_dict(cfg)
 
             _itsct = self.time_indices_final.intersection(dict_targets["TYPHOON"])
@@ -308,7 +309,6 @@ class Dataset_HTY_trValTe(Dataset):
             self.time_indices_final = _itsct
             self.x = X_obs_3d[new_idx]
             self.y = self.y[new_idx]
-            # X_obs_3d[10]
             self.is_targetTime = self.is_targetTime[new_idx]
             self.is_springTide = self.is_springTide[new_idx]
             if flag == "train":
@@ -579,8 +579,13 @@ class Dataset_HTY_trValTe(Dataset):
 
         if hasattr(self.cfg, "fill_missing_modal") and self.cfg.fill_missing_modal:
             # x: [lagging hours, Channel]
-            pairs = ~np.isnan(x).any(axis=0)  # 각각의 특징별로, 모든 시간 무결측인지
-            x[:, ~pairs] = 0  # nan있는 특징은 모든 시간에 대해서 0으로 덮어버림
+            pairs = ~torch.isnan(x).any(axis=0)  # 이건 torch에서만 가능
+            x[:, ~pairs] = 0.0  # nan있는 특징은 모든 시간에 대해서 0으로 덮어버림
+            # FIXME:/home/sdh/HTY/src/utils_preprocess.py:583: UserWarning:
+            # masked_fill_ received a mask with dtype torch.uint8, this behavior
+            # is now deprecated,please use a mask with dtype torch.bool instead.
+            # (Triggered internally at ../aten/src/ATen/native/TensorAdvancedIndexing.cpp:1772.)
+
             # TODO:FIXME: 이렇게 하나라도 missing이면 아예 날려버렸는데
             # 그거 대신에 nan아닌게 있어도 전체 0으로 덮어버리는게 조금이라도 자료 살림.
             # 더 최적화된 방법은 연구대상!!

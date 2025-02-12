@@ -153,12 +153,12 @@ class PatchTST_backbone(nn.Module):
         if self.is_clsfPretrain:
             z = z.reshape(z.shape[0], -1)  # z: [bs x nvars * d_model * patch_num]
 
-        # FIXME: 
+        # FIXME:
         # 근데 이제 feature의 크기는 같으니깐, 어떤 자료들이 들어오는지에 따라서
-        # 값이 다르게 표출되려면 어떤 dnn을 넣어야 할까? 
+        # 값이 다르게 표출되려면 어떤 dnn을 넣어야 할까?
         # 뭔가 classification처럼 어떤 class에 어떻게 값이 들어가는지 학습하면
         # 잘 맞힐거같은데. 그러면 missing 채우는 module의 loss가 따로 있어야 하는건가!
-        # missing + non-missing batch로 missing 채우고, non-missing을 임시로 
+        # missing + non-missing batch로 missing 채우고, non-missing을 임시로
         # missing으로 빼고나서 맞히게 학습하고 ...
         # 근데 그걸 클래스별로 만들어서, 클래스별로 다른 값이 나오도록 하는거지.
 
@@ -180,7 +180,7 @@ class PatchTST_backbone(nn.Module):
                 #         z[i, ~is_paired, ...] = dummy
 
                 #         # sources = z[i, is_paired, ...]
-                #         # 
+                #         #
 
                 #         # 241113. SHAP을 수정해서 MM모델에서 구현할려고 했더니
                 #         # 이런 에러가 나옴. SHAP없이 학습할 때는 잘만 돌아갔었음.
@@ -195,7 +195,7 @@ class PatchTST_backbone(nn.Module):
                 #         # logic to handle view+inplace would override the custom
                 #         # backward associated with the custom Function, leading to
                 #         # incorrect gradients. This behavior is forbidden. You can
-                #         # fix this by cloning the output of the custom Function.       
+                #         # fix this by cloning the output of the custom Function.
 
         # B x nvars x d_model x patch_num -> B x (d_model x patch_num) x pred_len
         z = self.head(z)
