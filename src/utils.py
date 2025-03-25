@@ -27,6 +27,7 @@ def get_index_of_matching_substring(keywords: List[str], pool: List[str]) -> Lis
         for i, name_pool in enumerate(pool):
             if name in name_pool:
                 indices.append(i)
+                
     return indices
 
 
@@ -151,12 +152,14 @@ def convert_infer_hourStr(items: str) -> List[str]:
 
     if "range" in items:
         values_edit = items[6:-1]
+        
         from_ = int(values_edit.split("_")[0])
         to_ = int(values_edit.split("_")[1])
         interval_ = int(values_edit.split("_")[2])
+        
         infer_hours = np.arange(from_, to_ + 1, interval_)
-        return [str(item) for item in infer_hours]
 
+        return [str(item) for item in infer_hours]
     elif "category" in items:
         values_edit = items[9:-1]
         splits = values_edit.split("_")

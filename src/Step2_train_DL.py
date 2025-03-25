@@ -12,7 +12,7 @@ from utils_train import manage_folders, run_and_save_result
 import pandas as pd
 
 
-"""HTY training code for prediction and reproduction using Optuna.
+"""HTY training code using Optuna.
 1. read / select config to read
     The config file contains all parameters needed for an experiments.
     Additionally read another config for each model.
@@ -76,49 +76,9 @@ else:
 if cfg_base.on_debug:
     cfg_base.n_trials = cfg_base.debug_N_trial
 
-if "TyphoonOnly" in cfg_base.exp_name:  #TODO:FIXME:
-    cfg_base.batch_size = 1
-    cfg_base.early_stop_rounds = 100
-
-# if "debug" in cfg_base.exp_name:  # TODO FIXME
-#     # 2022년도 자료로 다시 돌려서 성능확인하는 용도. 241108.
-#     cfg_base.data_resources = {
-#         "Incheon": {
-#             "kma_buoy": [22101, 22108],  # 덕적도, 외연도
-#             "kma_asos_rain": [112, 201],
-#             "river": [],
-#             "khoa_buoyNtide": [],
-#             "tide_station": "DT_0001"  # 인천
-#         },
-#         "Janghang": {
-#             "kma_buoy": [22108, 22102],  # 외연도, 칠발도
-#             "kma_asos_rain": [243, 245],
-#             "river": [3014670, 3012662],
-#             "khoa_buoyNtide": [],
-#             "tide_station": "DT_0024"  # 장항
-#         },
-#         "Tongyeong": {
-#             "kma_buoy": [22103, 22104],
-#             "kma_asos_rain": [162, 294],  # 통영
-#             "river": [],
-#             "khoa_buoyNtide": ["KG_0025"],  # 남해동부
-#             "tide_station": "DT_0014"  # 통영
-#         }
-#     }
-
 var_names = [item[:-1] for item in cfg_base.for_loop_items]
 
 for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에서 빼냄
-
-    # # FIXME hard coded options
-    # if station == "Incheon":
-    #     cfg_base.do_codeBasedQC = True
-
-    # # FIXME weight threshold 조정 ... 했었는데 완전 잘 안나오고있었음
-    # if station == "Incheon":
-    #     cfg_base.give_weight_by.thresh_dict.residual = 50
-    # elif station == "Janghang":
-    #     cfg_base.give_weight_by.thresh_dict.residual = 60
 
     iteration_items = [cfg_base[item] for item in cfg_base.for_loop_items]
     for item in itertools.product(*iteration_items):
@@ -164,8 +124,6 @@ for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에�
             cfg.do_diff_input = True
             cfg.y_keyword = "residual"
             cfg.data_obs_suffix = "pred_end2end_2024"
-            # if "debug" in cfg.exp_name:  # TODO FIXME
-            #     cfg.data_obs_suffix += "_debug"
             cfg.sites = ["allSite"]
         else:
             raise ValueError("Write your elegant code here!")
@@ -173,9 +131,7 @@ for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에�
         cfg.infer_hour = i_var.infer_hour
         cfg.infer_hour_decoded = convert_infer_hourStr(cfg.infer_hour)
         cfg.pred_len = len(cfg.infer_hour_decoded)
-        cfg.processed_obs_Xy_path += (
-            f"/{station}_{cfg.data_obs_suffix}_moreTyphoon.pkl"  # FIXME:
-        )
+        cfg.processed_obs_Xy_path += f"/{station}_{cfg.data_obs_suffix}.pkl"
         cfg.run_mode = run_mode
 
         # =================
@@ -190,7 +146,7 @@ for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에�
 
             cfg.site = site
 
-            # log path도 추가로 파고 그 아래에 저장하도록 설계해야함 !!
+            # log path 아래에 저장하도록 설계함
             log_prefix = (
                 f"./outputs/log_{cfg.exp_name}/{cfg.station}/{cfg.site}/"
                 + f"{cfg.infer_hour}"
@@ -236,7 +192,7 @@ for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에�
             #     draw_timeseries_plots(cfg, obs_infer_allCV)
             #     print("done")
 
-# summarize main station results
+# TODO:FIXME: summarize main station results
 stations = ["Incheon", "Janghang", "Tongyeong"]
 metrics = ["RMSE", "corr"]
 results = pd.DataFrame(index=stations, columns=metrics)

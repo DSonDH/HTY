@@ -3,9 +3,12 @@ written by Doo-Hwan Son
 
 # 특화 해양 예보 총수위 예측 (work of UST21)
 
-sea level (Tide, Total Wave Height, TWH) time-series forecasting using observation features.
-48 or 72 hours with 1hour interval. 
-This time interval can be changed in the future.
+sea level (Tide, Total Wave Height, TWH) time-series forecasting using observation features.  
+48 or 72 hours with 1hour interval.  
+This time interval can be changed in the future.  
+The prediction target of model is residual (Tide - Astronomical Tide (Astro. in abbreviation)).  
+The TWH for sevice must be reconstructed by adding future astro to the predicted residual.
+
 
 # project structure
 1. conf 
@@ -23,7 +26,8 @@ and performance csv files are here
 
 5. src
 all python source codes are here
-
+</br>
+</br>
 # Steps
 step 0. Environment setting
 ```
@@ -31,6 +35,10 @@ conda env create -f environment.yml
 conda activate hty
 pip install -r requirements.txt
 ```
+
+Data preparation: 24년도에 손두환이 작업한 원본자료 경로: 
+[123gpu서버] /home/sdh/HTY/data/model_input/2023
+
 step 1. (main training script) Step2_train_DL.py
   - load data (+ preprocess if data merging is not implemented)
   - split k-fold (usually k == 1 actually...)
@@ -43,11 +51,12 @@ step 2. get detailed test informations or visualize results : Step3 scripts
   
 
 ## 용어 정리
-  * 모델결과를 나타내는 pred -> infer (예측task가 아닌데 pred라고 하기도 함. 결과 뽑는걸 pred라고 하거든 그렇다면 예측수행하는걸 구분하기위해 forecasting이라고 명명)
-  * 예측조위 tide_pred -> tidePred (air_pressure -> airPressure, 즉 한 특징은 '_'로 구분하지 아니하여 변수명 parsing할 때 이상하게 분리되지 않도록 한다)
+  * 모델결과를 나타내는 pred -> infer (예측task가 아닌데 pred라고 하기도 함. 
+  결과 뽑는걸 pred라고 하거든 그렇다면 예측수행하는걸 구분하기위해 forecasting이라고 명명)
+  * 예측조위 tide_pred -> tidePred (air_pressure -> airPressure, 
+  즉 한 특징은 '_'로 구분하지 아니하여 변수명 parsing할 때 이상하게 분리되지 않도록 한다)
 
 ## 공부 / 고민한 내용
-
   * 성능이 낮다 낫다는 말 금기! better하가는건지 low하단건지 모르겠음. low해서 better하다는건지 worse하다는건지도 모르니 매우 나쁜 표현임.
 
   ### torch dataloader관련 주의사항 !!!
@@ -180,7 +189,7 @@ step 2. get detailed test informations or visualize results : Step3 scripts
     - 관측자료는 점, 예측자료는 선으로
     - 막대그래프로 여러 성능을 그리면, 본인 성능은 가장 오른쪽에 둔다  
     - correlation graph에서 기준이 x축 비교대상이 y축
-    - 어차피 상사가 그림 고칠거니까 ... excel파일로 작업하기 편하게 csv로 반환할 수 있도록 염두해두는게 좋을지도 모른다.
+    - (내 생각: 어차피 상사가 그림 고칠거니까 ... excel파일로 작업하기 편하게 csv로 반환할 수 있도록 염두해두는게 좋을지도 모른다.)
 
   ### 현업화 db관련
   1. PostgreSQL(DBMS) 설치하기
@@ -237,6 +246,8 @@ step 2. get detailed test informations or visualize results : Step3 scripts
 ## TODOs
   - 할일들 인수인계 (기상해일 정의, 데이터 업데이트, 새로운 모델 확인 등등)
 
+  - TODO:FIXME: 기상해일정의 : utils_preprocess.py에 get_meteo_using_code함수 활용
+  
   - 조사원이나 부장님을 커버하기위해 가능한 쉽고 자세하게 설명하는 연습을 평소에 해놔야 함
   그래서 8월전 까지 진행한 내용들을 나한테 설명하도록 지도해야함
 
@@ -245,11 +256,11 @@ step 2. get detailed test informations or visualize results : Step3 scripts
     
   - 주요기간 classification 성능 확인, 주요기간만 추출해서 tr, val, te해보기
 
-  - 부장님 아이디어: 태풍영향력으 더 직접 주입하고 싶어서 태풍경로, 반경예측 CNN모델의 입력인자를 같이 넣으면 어떨까 생각중이라 하심. 고도화 방안으로 괜찮은듯. 멀티모달로 연결될지도.
+  - 부장님 아이디어: 태풍영향력을 더 직접 주입하고 싶어서 태풍경로, 반경예측 CNN모델의 입력인자를 같이 넣으면 어떨까 생각중이라 하심. 고도화 방안으로 괜찮은듯. 멀티모달로 연결될지도.
   https://www.mdpi.com/2076-3417/12/16/8028
   https://www.sciencedirect.com/science/article/abs/pii/S1568494622002174
 
-  - 결측이 3%에서 30%로 갑자기 뻥튀기 되는경우는 nan이면 그 row 전체를 nan처리해서 그런건지 디버깅 필요함. 30%로 뻥튀기 된 상태에서 lagging, future변수 구하다보니깐 전체가 nan처리로 삭제되는 말도안되는 상황이 생기는중.
+  - TODO: fft로 주기성분의 주기들 지점별로 뽑아내기 (utils_train.py에서 작업하다가 맘)
 
   - 30분간격 예측으로 해야지 기상해일 추세를 잘 뽑을거라고?! 기상해일이 1시간 주기이니까 나이퀴스트 freq 발표
   - 성관씨 논문보면 기상해일은 30분 간격으로 샘플링해야지 신호를 찾을 수 있다고 함.

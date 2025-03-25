@@ -308,9 +308,6 @@ if __name__ == "__main__":
             dataloader_val = _data["dataloader_val"]
             dataloader_te = _data["dataloader_te"]
 
-            if "TyphoonOnly" in exp_name and len(dataset_val.time_indices_final) == 0:
-                dataset_val.time_indices_final = dataset_tr.time_indices_final[:10]
-
             # testset results
             df_obsInfer_testSet = pd.read_csv(files[0], index_col="Unnamed: 0")
             df_obsInfer_testSet.index = pd.to_datetime(df_obsInfer_testSet.index)

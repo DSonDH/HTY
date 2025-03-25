@@ -297,22 +297,22 @@ class Dataset_HTY_trValTe(Dataset):
             self.columns_ylag = self.y.columns
             self.y = self.y.values.astype(np.float32)
 
-        if "TyphoonOnly" in self.cfg.exp_name:
-            # TODO:FIXME: 폭풍해일같은 주요 기간만 추출해서 성능평가하는거
-            # 이거 학습 잘안됬는데 어떻게든 성공시켜봐야 할듯...
-            dict_targets = get_target_times_dict(cfg)
+        # if "TyphoonOnly" in self.cfg.exp_name:
+        #     # TODO:FIXME: 폭풍해일같은 주요 기간만 추출해서 성능평가하는거
+        #     # 이거 학습 잘안됬는데 어떻게든 성공시켜봐야 할듯...
+        #     dict_targets = get_target_times_dict(cfg)
 
-            _itsct = self.time_indices_final.intersection(dict_targets["TYPHOON"])
-            new_idx = [
-                i for i, item in enumerate(self.time_indices_final) if item in _itsct
-            ]
-            self.time_indices_final = _itsct
-            self.x = X_obs_3d[new_idx]
-            self.y = self.y[new_idx]
-            self.is_targetTime = self.is_targetTime[new_idx]
-            self.is_springTide = self.is_springTide[new_idx]
-            if flag == "train":
-                self.class_weight = self.class_weight[new_idx]
+        #     _itsct = self.time_indices_final.intersection(dict_targets["TYPHOON"])
+        #     new_idx = [
+        #         i for i, item in enumerate(self.time_indices_final) if item in _itsct
+        #     ]
+        #     self.time_indices_final = _itsct
+        #     self.x = X_obs_3d[new_idx]
+        #     self.y = self.y[new_idx]
+        #     self.is_targetTime = self.is_targetTime[new_idx]
+        #     self.is_springTide = self.is_springTide[new_idx]
+        #     if flag == "train":
+        #         self.class_weight = self.class_weight[new_idx]
 
         # clsfPretrain_gen_dataloader이면 class종류별로 0~4 매기기
         if self.clsfPretrain_gen_dataloader:
@@ -2172,6 +2172,7 @@ def get_meteo_using_code(cfg: OmegaConf, df_preprocessed: pd.DataFrame):
             wind_criteria=wind_criteria,
             residual_criteria=residual_criteria,
         )
+        
         if timestamps_or_None is not None:
             meteos.extend(timestamps_or_None)
 

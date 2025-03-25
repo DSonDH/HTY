@@ -602,11 +602,6 @@ def pipeline_DL_kfoldCV(
             cfg, data_df, test_idx, "test", scaler_from_tr=dataset_tr.scaler
         )
 
-        # TODO:FIXME:
-        if "TyphoonOnly" in cfg.exp_name and len(dataset_val) == 0:
-            dataset_val.x = dataset_tr.x[:10]
-            dataset_val.y = dataset_tr.y[:10]
-
         data_providers = {
             "dataset_tr": dataset_tr,
             "dataset_val": dataset_val,
@@ -615,6 +610,7 @@ def pipeline_DL_kfoldCV(
             "dataloader_val": dataloader_val,
             "dataloader_te": dataloader_te,
         }
+
         joblib.dump(
             data_providers,
             f"{cfg.log_path}/data_providers_cv{cv_idx}.h5",
@@ -629,6 +625,7 @@ def pipeline_DL_kfoldCV(
         obs_infer_allCV.index = dataloader_te.dataset.time_indices_final[
             : len(dataloader_te) * cfg.batch_size
         ]
+
         if cfg.on_debug:
             obs_infer_allCV = obs_infer_allCV[
                 : cfg.debug_N_trial * dataloader_te.batch_size
@@ -723,6 +720,7 @@ def pipeline_DL_kfoldCV(
         )
 
         assert len(idx_col_output) < 2, "many to many 실질적 구현은 아직 안됨"
+
         if isinstance(idx_col_output, list):
             idx_col_output = idx_col_output[0]
 
@@ -770,7 +768,9 @@ def pipeline_DL_kfoldCV(
                 # inverseTransformer를 적용하지 않은채 loss 계산함: 그러면 모델 학습이 이상하게 되려나 ?
                 # MSE수식 상 diff는 전혀 차이가 없고, inverse standard scaling는 sigma^2 값의 차이만 존재함.
                 indices_minibatch = indices_minibatch.detach().cpu().numpy()
+
                 loss = calculate_loss(cfg, loss_fn, infer_train, batch_y)
+
                 # loss.isnan()이면 return trash results and skip tuning trial
                 if loss.isnan():
                     print("This model returns nan :( What a waste !\n\n")
@@ -845,6 +845,7 @@ def pipeline_DL_kfoldCV(
             earlyStopChecker_by_loss(val_loss)
             if earlyStopChecker_by_loss.counter == 0:  # improved !
                 best_model = model
+
                 save_model(
                     epoch,
                     hparams["lr"],
@@ -896,6 +897,7 @@ def pipeline_DL_kfoldCV(
                     f"{cfg.best_criteria}": 9999.0 if cfg.is_regressor else 0.0,
                     "this_score_is_dummy_trash": -9999.0,
                 }
+
                 return trashScore_dict, obs_infer_allCV, model
 
         if cfg.save_tr_val_curve:
@@ -930,6 +932,7 @@ def pipeline_DL_kfoldCV(
         metrics_test = calculate_metrics_regression(
             gt=y_te, infer=infer_te, calc_for_each24h=True
         )
+        
         y_te = pd.DataFrame(
             y_te,
             columns=[f"{cfg.infer_feature}_future{i}" for i in cfg.infer_hour_decoded],
@@ -1389,22 +1392,22 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     df_merged = joblib.load(cfg.processed_obs_Xy_path)["data"]
 
     df_merged["residual"] = df_merged["TWH"] - df_merged["predTide"]
-    
-    
+
     # TODO: fft로 주기성분의 주기들 지점별로 뽑아내기
     # Analyze each month starting from the starting year-month
-    start_year_month = df_merged.index.to_period('M').min()
-    end_year_month = df_merged.index.to_period('M').max()
+    start_year_month = df_merged.index.to_period("M").min()
+    end_year_month = df_merged.index.to_period("M").max()
 
     from scipy import fftpack
     import matplotlib.pyplot as plt
+
     os.makedirs("results/fft", exist_ok=True)
     monthly_analysis = {}
-    for year_month in pd.period_range(start_year_month, end_year_month, freq='M'):
-        monthly_data = df_merged.loc[year_month.start_time:year_month.end_time]
+    for year_month in pd.period_range(start_year_month, end_year_month, freq="M"):
+        monthly_data = df_merged.loc[year_month.start_time : year_month.end_time]
         residual = monthly_data["residual"].values
 
-        #FFT Power 계산
+        # FFT Power 계산
         # The FFT of the signal
         sig_fft = fftpack.fft(residual)
 
@@ -1417,13 +1420,13 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
         # Plot the FFT power
         plt.figure(figsize=(6, 5))
         plt.plot(sample_freq, power)
-        plt.xlabel('Frequency [Hz]')
-        plt.ylabel('Power')
+        plt.xlabel("Frequency [Hz]")
+        plt.ylabel("Power")
 
         # # Annotate peaks
         # peak_indices = np.argsort(power)[-5:]  # Get indices of the top 5 peaks
         # for peak in peak_indices:
-        #     plt.annotate(f'{sample_freq[peak]:.2f}', xy=(sample_freq[peak], power[peak]), 
+        #     plt.annotate(f'{sample_freq[peak]:.2f}', xy=(sample_freq[peak], power[peak]),
         #          xytext=(sample_freq[peak], power[peak] + 0.05 * max(power)),
         #          arrowprops=dict(facecolor='black', shrink=0.05))
 
@@ -1434,8 +1437,7 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     for month, periods in monthly_analysis.items():
         print(f"Top periods in the residual signal for {month}: {periods}")
 
-
-
+    # 입력자료 특징별로 모든시간 가시화
     # import matplotlib.pyplot as plt
     # for station in ["Incheon", "Janghang", "Tongyeong"]:
     #     cfg.station = station
@@ -1465,7 +1467,7 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     #             plt.savefig(f"{plot_dir}/{column}_time_series_plot_{start_time}.png")
     #             plt.close()
 
-    # 실험 초창기에 meteo기간도 없을 때 사용
+    # 실험 초창기에 meteo기간 따로 수집
     if not os.path.exists(f"./data/processed/meteo_{cfg.station}.csv"):
         print(f"{cfg.station} Meteo data do not exist. Preprocess first!")
         get_meteo_using_code(cfg, df_merged)
@@ -1490,6 +1492,7 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
         scores_dict, obs_infer_allCV, best_model = pipeline_ML_kfoldCV(
             cfg, trial, df_merged
         )
+
     # =====================================================
     # save results (metrics and updated params)
     if not cfg.n_trials == 1:
@@ -1629,7 +1632,7 @@ class CustomWeightedMSELoss(nn.Module):
         return torch.mean(diff**2)
 
 
-def select_DL_loss(cfg: OmegaConf, class_weight: list):
+def select_DL_loss(cfg: OmegaConf, class_weight: list, dataloader: callable = None):
     """set deep learning loss functions"""
     class_weight = torch.Tensor(class_weight).cuda()
 
@@ -1645,13 +1648,13 @@ def select_DL_loss(cfg: OmegaConf, class_weight: list):
     elif cfg.loss_fn == "mse":
         return nn.MSELoss()
 
-    # elif cfg.loss_fn == "mse_custom":
-    #     assert dataloader is not None, "dataloader_tr should not be None!"
+    elif cfg.loss_fn == "mse_custom":
+        assert dataloader is not None, "dataloader_tr should not be None!"
 
-    #     target_indices = dataloader.dataset.time_indices_final[
-    #         dataloader.dataset.is_targetTime
-    #     ]
-    #     return CustomMSELoss(target_indices)
+        target_indices = dataloader.dataset.time_indices_final[
+            dataloader.dataset.is_targetTime
+        ]
+        return CustomMSELoss(target_indices)
 
     elif cfg.loss_fn == "mse_weighted":
         return CustomWeightedMSELoss(weight=cfg.mse_weight)

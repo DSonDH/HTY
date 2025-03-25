@@ -197,6 +197,28 @@ khoa_tideObs_en2kr = {
     "Jeju": "제주",  # TODO: 33.527	126.543	2024-09-03 18:55:00
     "Seongsanpo": "성산포",  # TODO: 33.474	126.927	2024-09-03 18:55:00
     "Seogwipo": "서귀포",  # TODO: 33.24	126.561	2024-09-03 18:55:00
+
+    "Ansan": "안산",
+    "Pyeongtaek": "평택",
+    "Daesan": "대산",
+    "Anheung": "안흥",
+    "Boryeong": "보령",
+    "Eocheongdo": "어청도",
+    "Gunsan": "군산",
+    "Wido": "위도",
+    "Heuksando": "흑산도",
+    "Geomundo": "거문도",
+    "Goheungbalpo": "고흥발포",
+    "Geojedo": "거제도",
+    "Masan": "마산",
+    "Moseulpo": "모슬포",
+    "Chujado": "추자도",
+    "Ulsan": "울산",
+    "Pohang": "포항",
+    "Hupo": "후포",
+    "Mukho": "묵호",
+    "Ulleungdo": "울릉도",
+
 }
 
 khoa_tideObs_kr2en = {
@@ -213,6 +235,26 @@ khoa_tideObs_kr2en = {
     "제주": "Jeju",  # TODO: 33.527	126.543	2024-09-03 18:55:00
     "성산포": "Seongsanpo",  # TODO: 33.474	126.927	2024-09-03 18:55:00
     "서귀포": "Seogwipo",  # TODO: 33.24	126.561	2024-09-03 18:55:00
+    "안산": "Ansan",
+    "평택": "Pyeongtaek",
+    "대산": "Daesan",
+    "안흥": "Anheung",
+    "보령": "Boryeong",
+    "어청도": "Eocheongdo",
+    "군산": "Gunsan",
+    "위도": "Wido",
+    "흑산도": "Heuksando",
+    "거문도": "Geomundo",
+    "고흥발포": "Goheungbalpo",
+    "거제도": "Geojedo",
+    "마산": "Masan",
+    "모슬포": "Moseulpo",
+    "추자도": "Chujado",
+    "울산": "Ulsan",
+    "포항": "Pohang",
+    "후포": "Hupo",
+    "묵호": "Mukho",
+    "울릉도": "Ulleungdo",
 }
 
 khoa_buoy_kr2code = {
