@@ -244,7 +244,20 @@ step 2. get detailed test informations or visualize results : Step3 scripts
   - 천문조 성분은 이미 다 빠짐. 환경적요인으로 파생패턴이 만들어진 것.
   
 ## TODOs
-  - 할일들 인수인계 (기상해일 정의, 데이터 업데이트, 새로운 모델 확인 등등)
+  - timexer 추가
+  - 에너지관점에서 예측할 수 있을까? wavelet transform이나 파주기 등이 얼마나 유용하려나? 파주기(wave period)는 단순한 딥러닝에서는 거의 의미가 없긴햇음.
+  - 해양기상지진연구실에서 폭풍해일 신호 만들어서 배포하느것 같은 이런 2차원 자료를 보다보면 총해수위 특성이 어느정도 보이지 않을까?
+  (서해 내부에서 파동이 막 진동하고 그럴듯)
+  - 13년도 이전 자료, 특히 태풍, 기상해일 등 을 더 수집해서 학습하는게 좋을거같음. 궂이 13년도로 제한할 이유가없음
+  - wavelet분석으로 주요 spike 신호를 만들어낼 수 있다면, 이를 활용한 예측 혹은 예측자료 합성을 할 수 있지 않을까?
+    - 합성 wavelet을 잘 예측하도록 pre-training시키고, 총해수위를 제대로 학습
+  - 주요 시기별 / 모든 spike 신호별 입력자료의 shift정도 (time-delay정도), magnitude변화를 기록해서 한눈에 보면 뭔가 보이려나?
+  
+  
+
+  - tuning option별 / trial 별로 성능그래프 자동으로 그리는 option 추가할까
+
+  - 댐 자료에서 총방류량을 써야할듯? !!! 근데 api기반 실증에서는 수위자료로 잘 가져온거같음. 이런식으로 자료 정확하게 학습 때랑 검증때랑 같은지 확인 해야함!
 
   - TODO:FIXME: 기상해일정의 : utils_preprocess.py에 get_meteo_using_code함수 활용
   

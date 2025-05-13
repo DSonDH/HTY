@@ -1,4 +1,5 @@
 import lightgbm
+
 # import xgboost as xgb
 
 from omegaconf import OmegaConf
@@ -21,6 +22,8 @@ from model import (
     LightTS,
     TiDE,
     FITS,
+    TimeXer,
+    # TODO: FIXME: 모델 추가할 때마다 여기에 추가해야함 ...
 )
 from utils import DotDict
 from copy import deepcopy
@@ -166,7 +169,15 @@ def get_estimator(cfg: OmegaConf, _model_params: dict = None) -> object:
 
         return FITS.Model(DotDict(model_params))
 
+    elif cfg.model_name == "TimeXer":
+        assert cfg.is_regressor, "This model is only for regression task!"
+        model_params.update({"pred_len": cfg.pred_len})
+        model_params.update({"seq_len": cfg.seq_len})
+
+        return TimeXer.Model(DotDict(model_params))
+
     else:
+        # TODO: FIXME: 모델 추가할 때마다 여기에 추가해야함 ...
         assert 0, "Error in model.load_model.py: no such model name !"
 
 

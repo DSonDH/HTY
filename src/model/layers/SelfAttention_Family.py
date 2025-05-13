@@ -1,14 +1,8 @@
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
-
-import matplotlib.pyplot as plt
-
 import numpy as np
-import math
 from math import sqrt
-from utils.masking import TriangularCausalMask, ProbMask
-import os
+from src.model.utils.masking import TriangularCausalMask, ProbMask
 
 
 class FullAttention(nn.Module):
@@ -26,12 +20,13 @@ class FullAttention(nn.Module):
         self.output_attention = output_attention
         self.dropout = nn.Dropout(attention_dropout)
 
-    def forward(self, queries, keys, values, attn_mask):
+    def forward(self, queries, keys, values, attn_mask, tau=None, delta=None):
         B, L, H, E = queries.shape
         _, S, _, D = values.shape
         scale = self.scale or 1.0 / sqrt(E)
 
         scores = torch.einsum("blhe,bshe->bhls", queries, keys)
+        # lhe,she->hls
 
         if self.mask_flag:
             if attn_mask is None:
@@ -43,9 +38,9 @@ class FullAttention(nn.Module):
         V = torch.einsum("bhls,bshd->blhd", A, values)
 
         if self.output_attention:
-            return (V.contiguous(), A)
+            return V.contiguous(), A
         else:
-            return (V.contiguous(), None)
+            return V.contiguous(), None
 
 
 class ProbAttention(nn.Module):
@@ -71,9 +66,8 @@ class ProbAttention(nn.Module):
 
         # calculate the sampled Q_K
         K_expand = K.unsqueeze(-3).expand(B, H, L_Q, L_K, E)
-        index_sample = torch.randint(
-            L_K, (L_Q, sample_k)
-        )  # real U = U_part(factor*ln(L_k))*L_q
+        # real U = U_part(factor*ln(L_k))*L_q
+        index_sample = torch.randint(L_K, (L_Q, sample_k))
         K_sample = K_expand[:, :, torch.arange(L_Q).unsqueeze(1), index_sample, :]
         Q_K_sample = torch.matmul(Q.unsqueeze(-2), K_sample.transpose(-2, -1)).squeeze()
 
@@ -121,7 +115,7 @@ class ProbAttention(nn.Module):
         else:
             return (context_in, None)
 
-    def forward(self, queries, keys, values, attn_mask):
+    def forward(self, queries, keys, values, attn_mask, tau=None, delta=None):
         B, L_Q, H, D = queries.shape
         _, L_K, _, _ = keys.shape
 
@@ -165,7 +159,7 @@ class AttentionLayer(nn.Module):
         self.out_projection = nn.Linear(d_values * n_heads, d_model)
         self.n_heads = n_heads
 
-    def forward(self, queries, keys, values, attn_mask):
+    def forward(self, queries, keys, values, attn_mask, tau=None, delta=None):
         B, L, _ = queries.shape
         _, S, _ = keys.shape
         H = self.n_heads
@@ -174,7 +168,165 @@ class AttentionLayer(nn.Module):
         keys = self.key_projection(keys).view(B, S, H, -1)
         values = self.value_projection(values).view(B, S, H, -1)
 
-        out, attn = self.inner_attention(queries, keys, values, attn_mask)
+        out, attn = self.inner_attention(
+            queries, keys, values, attn_mask, tau=tau, delta=delta
+        )
         out = out.view(B, L, -1)
 
         return self.out_projection(out), attn
+
+
+# from reformer_pytorch import LSHSelfAttention
+# class ReformerLayer(nn.Module):
+#     def __init__(
+#         self,
+#         attention,
+#         d_model,
+#         n_heads,
+#         d_keys=None,
+#         d_values=None,
+#         causal=False,
+#         bucket_size=4,
+#         n_hashes=4,
+#     ):
+#         super().__init__()
+#         self.bucket_size = bucket_size
+#         self.attn = LSHSelfAttention(
+#             dim=d_model,
+#             heads=n_heads,
+#             bucket_size=bucket_size,
+#             n_hashes=n_hashes,
+#             causal=causal,
+#         )
+
+#     def fit_length(self, queries):
+#         # inside reformer: assert N % (bucket_size * 2) == 0
+#         B, N, C = queries.shape
+#         if N % (self.bucket_size * 2) == 0:
+#             return queries
+#         else:
+#             # fill the time series
+#             fill_len = (self.bucket_size * 2) - (N % (self.bucket_size * 2))
+#             return torch.cat(
+#                 [queries, torch.zeros([B, fill_len, C]).to(queries.device)], dim=1
+#             )
+
+#     def forward(self, queries, keys, values, attn_mask, tau, delta):
+#         # in Reformer: defalut queries=keys
+#         B, N, C = queries.shape
+#         queries = self.attn(self.fit_length(queries))[:, :N, :]
+#         return queries, None
+
+
+class TwoStageAttentionLayer(nn.Module):
+    """
+    The Two Stage Attention (TSA) Layer
+    input/output shape: [batch_size, Data_dim(D), Seg_num(L), d_model]
+    """
+
+    def __init__(
+        self, configs, seg_num, factor, d_model, n_heads, d_ff=None, dropout=0.1
+    ):
+        super(TwoStageAttentionLayer, self).__init__()
+        d_ff = d_ff or 4 * d_model
+        self.time_attention = AttentionLayer(
+            FullAttention(
+                False,
+                configs.factor,
+                attention_dropout=configs.dropout,
+                output_attention=False,
+            ),
+            d_model,
+            n_heads,
+        )
+        self.dim_sender = AttentionLayer(
+            FullAttention(
+                False,
+                configs.factor,
+                attention_dropout=configs.dropout,
+                output_attention=False,
+            ),
+            d_model,
+            n_heads,
+        )
+        self.dim_receiver = AttentionLayer(
+            FullAttention(
+                False,
+                configs.factor,
+                attention_dropout=configs.dropout,
+                output_attention=False,
+            ),
+            d_model,
+            n_heads,
+        )
+        self.router = nn.Parameter(torch.randn(seg_num, factor, d_model))
+
+        self.dropout = nn.Dropout(dropout)
+
+        self.norm1 = nn.LayerNorm(d_model)
+        self.norm2 = nn.LayerNorm(d_model)
+        self.norm3 = nn.LayerNorm(d_model)
+        self.norm4 = nn.LayerNorm(d_model)
+
+        self.MLP1 = nn.Sequential(
+            nn.Linear(d_model, d_ff), nn.GELU(), nn.Linear(d_ff, d_model)
+        )
+        self.MLP2 = nn.Sequential(
+            nn.Linear(d_model, d_ff), nn.GELU(), nn.Linear(d_ff, d_model)
+        )
+
+    def forward(self, x, attn_mask=None, tau=None, delta=None):
+        # Cross Time Stage: Directly apply MSA to each dimension
+        batch = x.shape[0]
+
+        if 1:
+            assert False, "아래 eignops 교체한 부분 맞는지 디버깅 필요"
+
+        # time_in = rearrange(x, "b ts_d seg_num d_model -> (b ts_d) seg_num d_model")
+        time_in = x.view(-1, x.size(2), x.size(3))
+
+        time_enc, attn = self.time_attention(
+            time_in, time_in, time_in, attn_mask=None, tau=None, delta=None
+        )
+        dim_in = time_in + self.dropout(time_enc)
+        dim_in = self.norm1(dim_in)
+        dim_in = dim_in + self.dropout(self.MLP1(dim_in))
+        dim_in = self.norm2(dim_in)
+
+        # Cross Dimension Stage: use a small set of learnable vectors to aggregate and distribute messages to build the D-to-D connection
+        # dim_send = rearrange(
+        #     dim_in, "(b ts_d) seg_num d_model -> (b seg_num) ts_d d_model", b=batch
+        # )
+        dim_send = (
+            dim_in.view(batch, -1, dim_in.size(1), dim_in.size(2))
+            .transpose(1, 2)
+            .reshape(-1, dim_in.size(1), dim_in.size(2))
+        )
+
+        # batch_router = repeat(
+        #     self.router,
+        #     "seg_num factor d_model -> (repeat seg_num) factor d_model",
+        #     repeat=batch,
+        # )
+        batch_router = (
+            self.router.unsqueeze(0)
+            .expand(batch, -1, -1, -1)
+            .reshape(-1, self.router.size(1), self.router.size(2))
+        )
+
+        dim_buffer, attn = self.dim_sender(
+            batch_router, dim_send, dim_send, attn_mask=None, tau=None, delta=None
+        )
+        dim_receive, attn = self.dim_receiver(
+            dim_send, dim_buffer, dim_buffer, attn_mask=None, tau=None, delta=None
+        )
+        dim_enc = dim_send + self.dropout(dim_receive)
+        dim_enc = self.norm3(dim_enc)
+        dim_enc = dim_enc + self.dropout(self.MLP2(dim_enc))
+        dim_enc = self.norm4(dim_enc)
+
+        final_out = rearrange(
+            dim_enc, "(b seg_num) ts_d d_model -> b ts_d seg_num d_model", b=batch
+        )
+
+        return final_out

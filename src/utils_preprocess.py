@@ -14,7 +14,7 @@ from pathlib import Path
 from omegaconf import OmegaConf
 from typing import List, Union
 from sklearn.model_selection import StratifiedGroupKFold, KFold
-from data.recorded_latlon import LAT_LON_DICT_tideObservatory
+from data.recorded_station_codes import LAT_LON_DICT_tideObservatory
 from data.recorded_station_codes import (
     kma_asos_kr2code,
     kma_buoy_kr2code,
@@ -1089,6 +1089,7 @@ def read_kma_buoy(cfg: OmegaConf, code: str, year: int = 2023):
     csv_buoyKMA = csv_buoyKMA.set_index("datetime")
     csv_buoyKMA.sort_index(inplace=True)
     csv_buoyKMA = csv_buoyKMA[~csv_buoyKMA.index.isna()]
+    # TODO:FIXME: 이거 왜 필요하지?
 
     # if "debug" in cfg.exp_name:
     #     csv_buoyKMA = csv_buoyKMA.drop_duplicates()
@@ -1801,11 +1802,6 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
 
 def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
     """index, column변경하기, lagging 변수 추가 등"""
-
-    # assert is_equivalent_time_interval(
-    #     df.index, pd.Timedelta(cfg.time_interval)
-    # ), "There is missing timepoint. shift method will lead to nonsensical value!"
-
     idx_original = df.index.copy()
 
     col_select = get_index_of_matching_substring(cfg.input_features, df.columns)

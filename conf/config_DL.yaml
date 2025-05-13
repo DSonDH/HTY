@@ -1,4 +1,4 @@
-exp_name: predict_end2end_patchTST_2023updated_48h_noSolar
+exp_name: predict_end2end_TimeXer_48h
 # exp_name: predict_end2end_deformtime_tuneWeightReg_1channelOut
 # exp_name: predict_end2end_lightts_tuneWeightReg_1channelOut_vanillaMSE
 
@@ -8,9 +8,6 @@ gpu_index: 1 # FIXME:
 use_multi_gpu: false # use multiple gpus
 # devices: 0 # device ids of multile gpus
 random_seed: 2024
-
-fill_missing_modal: false  # TODO:FIXME: default: true 
-is_clsfPretrain: false # TODO:FIXME:
 
 # frequently changing parameters
 on_debug: true  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
@@ -27,8 +24,8 @@ stations: [
   # Seongsanpo, Seogwipo, 
 ]
 
-infer_hours: [range(1_48_1)] # FIXME: [0, range(1_24_1), range(1_48_1), range(1_72_1)]
-models: [patchtst] # FIXME [lgb, patchtst, lstm, deformtime, lightts, tide, fits]
+infer_hours: [range(1_72_1)] # FIXME: [0, range(1_24_1), range(1_48_1), range(1_72_1)]
+models: [TimeXer, ] # FIXME [TimeXer, lgb, patchtst, lstm, deformtime, lightts, tide, fits]
 
 test_with_GT: true
 n_trials: 10  # FIXME: default: 10, n_trials == 1 : single_trial
@@ -67,7 +64,7 @@ do_augmentation: false  # FIXME
 aug_target: false  # FIXME
 aug_prob: 0.5  # FIXME
 
-is_diff_residual: False  # FIXME 23년에는 설정했지만, DL에서는 학습이 이상하게 됨.
+is_diff_residual: false  # FIXME 23년에는 설정했지만, DL에서는 학습이 이상하게 됨.
 residual_outlier_threshold: 100  # (100cm 이상은 outlier로 처리)
 preprocess_ws_window_in_hour: 6
 min_periods: 1
@@ -87,7 +84,7 @@ meta_types: [typhoon, datetime]  # site는 TWH - column 방향 stack에선 의�
 give_weight_by:
   # default_dist: -100
   weight_style: noWeight # FIXME: function, constant, noWeight
-  thresh_dict: {ap: 995, ws: 15, wh: 4, wp: 999, residual: 30, river: 3.5}  # FIXME:
+  thresh_dict: {ap: 995, ws: 15, wh: 4, wp: 999, residual: 30, river: 3.5}  # FIXME
   thresh_NMresidual_dict: {ap: 0.9, ws: 2, wh: 0.17}
   weight: 10 # 3  FIXME 높게 잡아봤자 성능이 안좋아지기만 했었음.
   weight_typhoon: 100
@@ -96,16 +93,19 @@ class_weight_regulator: 1 # tuning parameter로 바꿈.
 
 # -----------------------  deep learning setting
 # deep learning augmentation setting
-batch_size: 96 # 96은 patchtst 안정적인 크기. 64(250701), 256, 2048
+batch_size: 256 # 96은 patchtst 안정적인 크기. 64(250701), 256, 2048
 num_workers: 15
 train_epochs: 100
 print_per_iter: 50
-valid_score_early_break_N_epoch: 10
+valid_score_early_break_N_epoch: 10  # 아래 regression_earlystop_score를 기준으로 초과하면 break
 early_stop_rounds: 10  # ml에 적용안됨.
 regression_earlystop_score: 200  # FIXME 임의로 정한 값임
 earlyStopVerbose: false
 use_amp: true # automatic mixed precision training.
 lrAdjOpt: 1 # learning rate adjust two option (1st: ratio, 2nd: designated value)
+
+fill_missing_modal: false  # TODOFIXME default: true 
+is_clsfPretrain: false # TODOFIXME
 
 loss_fn: mse # mse, cross_entropy, mse_custom, mse_weighted
 mse_weight: 2  # FIXME mse니까 제곱배로 적용됨
@@ -127,7 +127,7 @@ input_features: [ap, ws, wh , rain, river, residual]
 input_feature_kor: [기압, 풍속, 파고, 강수량, 일사량, 강수위, residual]
 model_ai_type:
   ML: [cb, lgb, rf, xgb]
-  DL: [lstm, patchtst, transformer, lightts, deformtime, tide, fits]
+  DL: [lstm, patchtst, transformer, lightts, deformtime, tide, fits, TimeXer]
 
 metrics: 
   clsf: [ACC, PAG_macro, POD_macro, F1_macro]
@@ -164,7 +164,8 @@ refit: false
 khoa_buoy_features: [ws, ap, wh]
 kma_buoy_features: [ws, ap, wh]
 data_resources:
-  # 조위관측소: 1분간격, 해양관측부이: 10분간격
+  # 조위관측소: 1분간격, 
+  # 해양관측부이: 10분간격
   # 해양기상부이: 30분 간격
   # 종관기상관측소: 1시간 간격
   # 홍수통제소: 1시간 간격
