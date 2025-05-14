@@ -1,31 +1,37 @@
-exp_name: predict_end2end_TimeXer_48h
+exp_name: predict_end2end_TimeXer_72h_exoMissing
 # exp_name: predict_end2end_deformtime_tuneWeightReg_1channelOut
 # exp_name: predict_end2end_lightts_tuneWeightReg_1channelOut_vanillaMSE
 
 # GPU
 use_gpu: true # use gpu
-gpu_index: 1 # FIXME:
+gpu_index: 2 # FIXME:
 use_multi_gpu: false # use multiple gpus
 # devices: 0 # device ids of multile gpus
 random_seed: 2024
 
 # frequently changing parameters
-on_debug: true  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
+on_debug: false  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
 do_not_use_features: [wp, solar]  # FIXME wp, solar, rain, residual
+fill_missing_modal: true  # TODO:FIXME: default: true 
 target_to_XorY: XY  # X, Y, XY, null FIXME
 stations: [
   Incheon, 
   Janghang, 
   Tongyeong, 
-  # Yeonggwang, Mokpo, 
-  # Jindo, Wando, 
-  # Yeosu, Sokcho, 
-  # Busan, Jeju, 
-  # Seongsanpo, Seogwipo, 
+  Yeonggwang, 
+  Mokpo, 
+  Jindo, 
+  Wando, 
+  Yeosu, 
+  Sokcho, 
+  Busan, 
+  Jeju, 
+  Seongsanpo, 
+  Seogwipo, 
 ]
 
 infer_hours: [range(1_72_1)] # FIXME: [0, range(1_24_1), range(1_48_1), range(1_72_1)]
-models: [TimeXer, ] # FIXME [TimeXer, lgb, patchtst, lstm, deformtime, lightts, tide, fits]
+models: [TimeXer,] # FIXME [TimeXer, lgb, patchtst, lstm, deformtime, lightts, tide, fits]
 
 test_with_GT: true
 n_trials: 10  # FIXME: default: 10, n_trials == 1 : single_trial
@@ -104,7 +110,6 @@ earlyStopVerbose: false
 use_amp: true # automatic mixed precision training.
 lrAdjOpt: 1 # learning rate adjust two option (1st: ratio, 2nd: designated value)
 
-fill_missing_modal: false  # TODOFIXME default: true 
 is_clsfPretrain: false # TODOFIXME
 
 loss_fn: mse # mse, cross_entropy, mse_custom, mse_weighted

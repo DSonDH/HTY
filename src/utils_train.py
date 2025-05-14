@@ -455,12 +455,12 @@ def feedforward_one_batch(
     체크할 것 : model 입력자료로 x만 들어가는지 / x, y 둘 다 들어가는지
     """
     batch_x = batch_x.cuda()
-    if fill_missing_modal:
-        # 모든 모델 class에서 이런 인터페이스가 구현안되있을 수 있으므로
-        # 여기서 분기하는게 맞는 설계인듯
-        infer = model(batch_x, accessory)
-    else:
-        infer = model(batch_x)
+    # if fill_missing_modal:
+    #     # 모든 모델 class에서 이런 인터페이스가 구현안되있을 수 있으므로
+    #     # 여기서 분기하는게 맞는 설계인듯
+    #     infer = model(batch_x, accessory)
+    # else:
+    infer = model(batch_x)
 
     return infer  # pred.detach().cpu().numpy()
 
@@ -501,12 +501,12 @@ def get_evaluation_results_with_y(
             if cfg.on_debug and idx == cfg.debug_N_trial:
                 break
 
-            if hasattr(cfg, "fill_missing_modal") and cfg.fill_missing_modal:
-                pred = feedforward_one_batch(
-                    model, batch_x_obs, fill_missing_modal=True, accessory=accessories
-                )
-            else:
-                pred = feedforward_one_batch(model, batch_x_obs)
+            # if hasattr(cfg, "fill_missing_modal") and cfg.fill_missing_modal:
+            #     pred = feedforward_one_batch(
+            #         model, batch_x_obs, fill_missing_modal=True, accessory=accessories
+            #     )
+            # else:
+            pred = feedforward_one_batch(model, batch_x_obs)
 
             if pred.ndim == 4:  # [bs x n_vars x num_patch x patch_len]
                 if output_concat is None:

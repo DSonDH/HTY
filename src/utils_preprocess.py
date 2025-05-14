@@ -478,12 +478,18 @@ class Dataset_HTY_trValTe(Dataset):
         x = self.x
         y = self.y
 
-        if not self.cfg.fill_missing_modal:
-            bool1 = x.isna().any(axis=1)
-            bool2 = y.isna().any(axis=1)
-            drop_mask = bool1 | bool2
-        else:
-            drop_mask = y.isna().any(axis=1)
+        if self.cfg.fill_missing_modal:
+            # drop_mask = y.isna().any(axis=1)
+            
+            # 250514: TimeXer는 exo에 대한 missing을 0이나 random으로 채워서 씀
+            # 다만 residual은 endo이므로 missing 허용하지 않음
+            x_dummy = x.filter(like=self.cfg.infer_feature)
+            x = x.fillna(0)
+            x[x_dummy.columns] = x_dummy.values
+
+        bool1 = x.isna().any(axis=1)
+        bool2 = y.isna().any(axis=1)
+        drop_mask = bool1 | bool2
 
         if self.class_weight is not None:  # for only train
             self.class_weight = self.class_weight[np.flatnonzero(~drop_mask)]
@@ -493,6 +499,8 @@ class Dataset_HTY_trValTe(Dataset):
 
         X_nan_checked = x.iloc[np.flatnonzero(~drop_mask)]
         y_nan_checked = y.iloc[np.flatnonzero(~drop_mask)]
+
+        # x_lag00 = x.filter(like="lag00")
 
         missing_ratio_df = pd.DataFrame(
             {"missing_ratio": [sum(drop_mask) / len(x) * 100]}, index=[self.cfg.station]
@@ -577,21 +585,22 @@ class Dataset_HTY_trValTe(Dataset):
     def __getitem__(self, idx):
         x = self.x[idx, ...]  # lagging hours x n_features
 
-        if hasattr(self.cfg, "fill_missing_modal") and self.cfg.fill_missing_modal:
-            # x: [lagging hours, Channel]
-            pairs = ~torch.isnan(x).any(axis=0)  # 이건 torch에서만 가능
-            x[:, ~pairs] = 0.0  # nan있는 특징은 모든 시간에 대해서 0으로 덮어버림
-            # FIXME:/home/sdh/HTY/src/utils_preprocess.py:583: UserWarning:
-            # masked_fill_ received a mask with dtype torch.uint8, this behavior
-            # is now deprecated,please use a mask with dtype torch.bool instead.
-            # (Triggered internally at ../aten/src/ATen/native/TensorAdvancedIndexing.cpp:1772.)
+        accessories = {}
 
-            # TODO:FIXME: 이렇게 하나라도 missing이면 아예 날려버렸는데
-            # 그거 대신에 nan아닌게 있어도 전체 0으로 덮어버리는게 조금이라도 자료 살림.
-            # 더 최적화된 방법은 연구대상!!
-            accessories = {"pairs": pairs}
-        else:
-            accessories = {}
+        # missing을 그대로 batch에 살리고 모델 내부에서 자체적으로 보간하는 특이한 방식
+        # if hasattr(self.cfg, "fill_missing_modal") and self.cfg.fill_missing_modal:
+        #     # x: [lagging hours, Channel]
+        #     pairs = ~torch.isnan(x).any(axis=0)  # 이건 torch에서만 가능
+        #     x[:, ~pairs] = 0.0  # nan있는 특징은 모든 시간에 대해서 0으로 덮어버림
+        #     # FIXME:/home/sdh/HTY/src/utils_preprocess.py:583: UserWarning:
+        #     # masked_fill_ received a mask with dtype torch.uint8, this behavior
+        #     # is now deprecated,please use a mask with dtype torch.bool instead.
+        #     # (Triggered internally at ../aten/src/ATen/native/TensorAdvancedIndexing.cpp:1772.)
+
+        #     # TODO:FIXME: 이렇게 하나라도 missing이면 아예 날려버렸는데
+        #     # 그거 대신에 nan아닌게 있어도 전체 0으로 덮어버리는게 조금이라도 자료 살림.
+        #     # 더 최적화된 방법은 연구대상!!
+        #     accessories = {"pairs": pairs}
 
         if self.clsfPretrain_gen_dataloader:
             y = self.class_label[idx]

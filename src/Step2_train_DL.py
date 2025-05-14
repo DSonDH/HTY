@@ -194,7 +194,8 @@ for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에�
 
 # TODO:FIXME: summarize main station results
 stations = ["Incheon", "Janghang", "Tongyeong"]
-metrics = ["RMSE", "corr"]
+stations = cfg_base.stations
+metrics = ["RMSE_avg", "corr_avg", "RMSE_24h", "corr_24h"]
 results = pd.DataFrame(index=stations, columns=metrics)
 
 from pathlib import Path
@@ -210,8 +211,10 @@ for i, station in enumerate(stations):
     yaml_path = files[0]
 
     scores = OmegaConf.load(yaml_path)
-    results.loc[station, "RMSE"] = np.round(scores["rmse_24h"], 2)
-    results.loc[station, "corr"] = np.round(scores["corr_24h"], 3)
+    results.loc[station, "RMSE_avg"] = np.round(scores["rmse"], 2)
+    results.loc[station, "corr_avg"] = np.round(scores["corr"], 3)
+    results.loc[station, "RMSE_24h"] = np.round(scores["rmse_24h"], 2)
+    results.loc[station, "corr_24h"] = np.round(scores["corr_24h"], 3)
 
 results.to_csv(f"./outputs/log_{cfg_base.exp_name}/summary.csv")
 print(results)
