@@ -244,7 +244,13 @@ step 2. get detailed test informations or visualize results : Step3 scripts
   - 천문조 성분은 이미 다 빠짐. 환경적요인으로 파생패턴이 만들어진 것.
   
 ## TODOs
-  - timexer 추가
+  - 천문조 분해: 태풍기간 제외해서 성분제거하고 천문조 잔차 대비 오차 얼마나 개선되는지 성능 확인 및 가시화
+  
+  - ForecastGrapher GNN구조 최신모델 추가 (성능이 아주 빼어나지는 않음, 최신 GNN은 연구 거의 안되는거같음...)  (https://github.com/YoZhibo/ForecastGrapher/tree/main)
+  - 주파수 분석 반영한 모델 추가실험 (괜찮은거 있나? 여태 공부한거 확인해보기)
+  - simple is best? 작년 로그에 DLinear나 LTSF모델 있는지 확인
+  
+
   - 에너지관점에서 예측할 수 있을까? wavelet transform이나 파주기 등이 얼마나 유용하려나? 파주기(wave period)는 단순한 딥러닝에서는 거의 의미가 없긴햇음.
   - 해양기상지진연구실에서 폭풍해일 신호 만들어서 배포하느것 같은 이런 2차원 자료를 보다보면 총해수위 특성이 어느정도 보이지 않을까?
   (서해 내부에서 파동이 막 진동하고 그럴듯)

@@ -452,7 +452,7 @@ class Dataset_HTY_trValTe(Dataset):
         # TODO 일단은 단일 예측변수만 지원하는 코딩을 했는데, 일반화 되야하면 어떡하지?
         # 그냥 단순히 many-to-many로 입력자료 그대로 예측하는 경우가 대부분일것 같음
         # 그렇다면 단순히 timeIndex만 잘 조정하면 됨
-        y = x_future.filter(like=self.cfg.infer_features[0])
+        y = x_future.filter(like=self.cfg.infer_feature)
 
         if self.cfg.is_timeseries_forecast and not is_df_column_sorted_in_timeOrder(
             self.cfg, y, is_future=True

@@ -6,26 +6,30 @@ import pandas as pd
 import matplotlib.pyplot as plt
 
 sys.path.append("/home/sdh/HTY")
-from data.recorded_latlon import LAT_LON_DICT_tideObservatory
-from data.recorded_station_codes import khoa_tideObs_kr2code, khoa_tideObs_kr2en
+from data.recorded_station_codes import (
+    khoa_tideObs_kr2code,
+    khoa_tideObs_kr2en,
+    LAT_LON_DICT_tideObservatory,
+)
+from data.recorded_dates_24hRange import TYPHOON
 
 
-class LowPassFilter(object):
-    """cut-off frequency보다 작은 주파수를 통과시키는 필터"""
+# class LowPassFilter(object):
+#     """cut-off frequency보다 작은 주파수를 통과시키는 필터"""
 
-    def __init__(self, cut_off_freqency, ts):
-        # cut_off_freqency: 차단 주파수
-        # ts: 주기
+#     def __init__(self, cut_off_freqency, ts):
+#         # cut_off_freqency: 차단 주파수
+#         # ts: 주기
 
-        self.ts = ts
-        self.cut_off_freqency = cut_off_freqency
-        self.tau = 1 / (2 * np.pi * self.cut_off_freqency)
-        self.prev_data = 0.0
+#         self.ts = ts
+#         self.cut_off_freqency = cut_off_freqency
+#         self.tau = 1 / (2 * np.pi * self.cut_off_freqency)
+#         self.prev_data = 0.0
 
-    def filter(self, data):
-        val = (self.ts * data + self.tau * self.prev_data) / (self.tau + self.ts)
-        self.prev_data = val
-        return val
+#     def filter(self, data):
+#         val = (self.ts * data + self.tau * self.prev_data) / (self.tau + self.ts)
+#         self.prev_data = val
+#         return val
 
 
 stations_kr = [
@@ -47,7 +51,7 @@ stations_kr = [
 years = range(2012, 2024)
 
 img_save_dir = "results/residual_천문조성분없애기"
-csv_save_dir = "data/model_input/2023/tidePred_revised"
+csv_save_dir = "outputs/new_tidePred"
 csv_dir = "data/model_input/2023"
 csvs = os.listdir(csv_dir)
 csvs_2012 = os.listdir(f"{csv_dir}/2012")
@@ -58,20 +62,20 @@ for station in stations_kr:
     csv_name_2012 = [csv for csv in csvs_2012 if station in csv][0]
 
     # 1분간격 QC된 조위데이터
-    df_original = pd.read_csv(
-        f"{csv_dir}/{csv_name}", index_col="시간", encoding="cp949"
-    )
-    df_original.index = pd.to_datetime(df_original.index)
-
-    # 2012년 따로 불러서 합치기
+    df = pd.read_csv(f"{csv_dir}/{csv_name}", index_col="시간", encoding="cp949")
+    df.index = pd.to_datetime(df.index)
     df_2012 = pd.read_csv(
         f"{csv_dir}/2012/{csv_name_2012}", index_col="시간", encoding="cp949"
     )
     df_2012.index = pd.to_datetime(df_2012.index)
     df_2012.rename(columns={"조위(cm)": "조위"}, inplace=True)
+    df = pd.concat([df_2012, df])
+    df.sort_index(inplace=True)
 
-    df_original = pd.concat([df_2012, df_original])
-    df_original.sort_index(inplace=True)
+    # TYPHOON에서 해당 station의 태풍 기간을 가져와서 제외
+    for period in TYPHOON:
+        start, end = pd.to_datetime(period[0]), pd.to_datetime(period[1])
+        df[(df.index >= start) & (df.index <= end)] = np.nan
 
     station_code = khoa_tideObs_kr2code[station]
     lat, lon = LAT_LON_DICT_tideObservatory[station_code]
@@ -81,21 +85,22 @@ for station in stations_kr:
         end_t_str = (pd.to_datetime(start_t_str) + pd.DateOffset(days=369)).strftime(
             "%Y-%m-%d %H:%M:%S"
         )
-        if end_t_str not in df_original.index:
+        if end_t_str not in df.index:
             end_t_str = f"{year}-12-31 23:59:00"
 
-        obs_past369 = df_original[start_t_str:end_t_str]
+        obs_past369 = df[start_t_str:end_t_str]
         obs_past369.index = pd.to_datetime(obs_past369.index)
 
+        # TODO:FIXME: 60개 분조 모두 나오는지 확인
         # start analysis
         coef = utide.solve(  # TODO: 이게 fitting이 덜된건지, reconstruct가 잘못된건지 확인해야함
             obs_past369.index,
             obs_past369["조위"],
             lat=lat,
-            nodal=False,
-            method="ols",  # ols (default), robust (ols랑 거의 같은데 시간은 배로 걸림)
-            trend=False,
-            conf_int="linear",  # MC
+            nodal=False,  # nodal / satellite correction 여부
+            method="ols",  # ols (default, ordinary least square), robust (ols랑 거의 같은데 시간은 배로 걸림)
+            trend=False,  # linear trend 포함할지 말지
+            conf_int="linear",  # MC, none, linear: linearized confidence intervals 계산
             Rayleigh_min=0.95,  # default 1 ..  (이것도 바꿔봤자 의미는 없는듯)
         )
 
@@ -105,8 +110,11 @@ for station in stations_kr:
         # components = ["M2", "S2", "N2", "K2", "2N2", "MU2", "NU2", "L2", "T2"]  # 반일주조 성분
         # components = ["K1", "O1", "P1", "Q1", "OO1", "M1", "J1"]  # 일주조 성분
         # components = ["M2", "S2", "N2", "K2", "2N2", "MU2", "NU2", "L2", "T2", "K1", "O1", "P1", "Q1", "OO1", "M1", "J1"]  # 반일주조 + 일주조 성분
-        components = None  # 반일주조, 일주조 성분 다 넣으면 유사해지지만 결국 residual은 원래대로 수렴할 뿐.
-        # 따라서 residual에 주파수분석을통해서 12시간 성분을 따로 빼는 작업을 수행해야함
+        components = None
+        # 반일주조, 일주조 성분 다 넣으면 유사해지지만 결국 residual은 원래대로 수렴할 뿐.
+        # 즉, 현재 예측조위에 128개 성분이 다 들어가있음
+        # 따라서 residual에 주파수분석을통해서 12시간 성분을 따로 빼는 작업을 수행하던지
+        # 아니면, 지형적 특성에 의해서 생기는 신호로 보고, 연구방향을 틀던지!
 
         tide_targetTime = utide.reconstruct(
             idx_targetTime, coef, verbose=False, constit=components
@@ -125,56 +133,101 @@ for station in stations_kr:
             csv_save_dir + f"/newTidePred_{station}_{year + 1}.csv", index=False
         )
 
-        if year == 2023:  # 2024년 obs를 따로 수집 안했으므로...
-            continue
-
         # ==============================================================
         # 실제로잘 맞는지 확인하려고 obs랑 비교하고자 함
-        obs_targetTime = df_original.loc[idx_targetTime]
+
+        if year == 2023:
+            print("아직 24년 자료 수집 덜되었으므로, 2023년은 성능비교 못함")
+            continue
+
+        obs_targetTime = df.loc[idx_targetTime]
 
         # 전후 가시화해서 주기성분 잘 없어졌는지 확인하고자 함
-        residual = obs_targetTime["조위"] - tide_targetTime.h
+        residual_new = obs_targetTime["조위"] - tide_targetTime.h
         residual_before = obs_targetTime["조위"] - obs_targetTime["예측조위"]
 
-        # tide_targetTime에 filtering하는건 아무 의미가 없고, residual에 filtering하고
-        # 다시 tidePred를 산출해야함.
-        # apply low pass filter to the tide_targetTime
-        # LPF = LowPassFilter(13 * 60, 1)  # remove high frequency components
-        # residual_filtered = LPF.filter(residual)
-        residual_filtered = residual
+        RMSE_new = np.sqrt(np.sum(residual_new**2) / len(residual_new)).round(2)
+        RMSE_before = np.sqrt(
+            np.sum(residual_before**2) / len(residual_before)
+        ).round(2)
+
+        # Save RMSE results to CSV
+        rmse_record_path = os.path.join(img_save_dir, "record_rmse.csv")
+        row_name = f"{station}_{year+1}"
+        rmse_df = pd.DataFrame(
+            {
+                "RMSE_before": [RMSE_before],
+                "RMSE_new": [RMSE_new],
+            },
+            index=[row_name],
+        )
+
+        if os.path.exists(rmse_record_path):
+            existing = pd.read_csv(rmse_record_path, index_col=0)
+            existing.loc[row_name] = [RMSE_before, RMSE_new]
+            existing.to_csv(rmse_record_path)
+        else:
+            rmse_df.to_csv(rmse_record_path)
+
+        print(
+            f"{khoa_tideObs_kr2en[station]} {year + 1} RMSE_before: {RMSE_before:.2f}, RMSE_residual: {RMSE_new:.2f}"
+        )
+
+        """ 직접 주파수 분석을 해서 filtering 할거면 ...
+            tide_targetTime에 filtering하는건 아무 의미가 없고, residual에 filtering하고
+            다시 tidePred를 산출해야함.
+            # apply low pass filter to the tide_targetTime
+            LPF = LowPassFilter(13 * 60, 1)  # remove high frequency components
+            residual_filtered = LPF.filter(residual)
+        """
 
         # Extract each month and save to jpg
         print("\n drawing each month start!")
+
         for month in range(1, 13):
             monthly_data = obs_targetTime[obs_targetTime.index.month == month]
-            monthly_residual = residual_filtered[obs_targetTime.index.month == month]
-            monthly_tidePred = monthly_data["조위"] - monthly_residual
+            monthly_residualNew = residual_new[obs_targetTime.index.month == month]
+            monthly_TWH_new = monthly_data["조위"] - monthly_residualNew
             monthly_residual_before = residual_before[
                 obs_targetTime.index.month == month
             ]
 
-            fig, (ax0, ax1, ax2) = plt.subplots(figsize=(17, 5), nrows=3, sharex=True)
+            rmse_monthly_new = np.sqrt(
+                np.sum(monthly_residualNew**2) / len(monthly_residualNew)
+            )
+            rmse_monthly_before = np.sqrt(
+                np.sum(monthly_residual_before**2) / len(monthly_residual_before)
+            )
+
+            # draw each month
+            fig, (ax0, ax1) = plt.subplots(figsize=(12, 5), nrows=2, sharex=True)
             t_month = monthly_data.index.to_pydatetime()
 
-            ax0.plot(t_month, monthly_data["조위"], label="Observations", color="C0")
-            ax1.plot(t_month, monthly_tidePred, label="Prediction", color="C1")
-            ax2.plot(t_month, monthly_residual, label="Residual", color="C2")
-            ax2.plot(
+            ax0.plot(t_month, monthly_data["조위"], label="Tide_obs", color="gray")
+            ax0.plot(
+                t_month, monthly_data["예측조위"], label="TidePred_old", color="skyblue"
+            )
+            ax0.plot(t_month, monthly_TWH_new, label="TidePred_new", color="C1")
+            ax1.plot(t_month, monthly_residualNew, label="Residual_new", color="C1")
+            ax1.plot(
                 t_month,
                 monthly_residual_before,
                 label="Residual_before",
-                color="gray",
+                color="skyblue",
                 linestyle="--",
             )
             fig.legend(loc="upper right")
             fig.suptitle(
-                f"{khoa_tideObs_kr2en[station]} {year + 1} Month:{month}, Residual Min: {monthly_residual.min():.2f}, Max: {monthly_residual.max():.2f}"
+                f"{khoa_tideObs_kr2en[station]} {year + 1}-{month: 02d}"
+                + f", Residual Min: {monthly_residualNew.min():.2f}, Max: {monthly_residualNew.max():.2f}, "
+                + f"RMSE change: {rmse_monthly_before:.2f} -> {rmse_monthly_new:.2f}"
             )
             ax0.set_ylim(
                 [monthly_data["조위"].min() - 0.1, monthly_data["조위"].max() + 0.1]
             )
-            ax1.set_ylim([monthly_tidePred.min() - 0.1, monthly_tidePred.max() + 0.1])
-            ax2.set_ylim([monthly_residual.min() - 0.1, monthly_residual.max() + 0.1])
+            ax1.set_ylim(
+                [monthly_residualNew.min() - 0.1, monthly_residualNew.max() + 0.1]
+            )
             plt.savefig(
                 f"{img_save_dir}/utide_{station}_{year + 1}_month_{month:02d}.jpg"
             )

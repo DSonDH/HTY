@@ -76,6 +76,7 @@ else:
 if cfg_base.on_debug:
     cfg_base.n_trials = cfg_base.debug_N_trial
 
+# models -> model, sites -> site, features -> feature
 var_names = [item[:-1] for item in cfg_base.for_loop_items]
 
 for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에서 빼냄
@@ -130,6 +131,10 @@ for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에�
 
         cfg.infer_hour = i_var.infer_hour
         cfg.infer_hour_decoded = convert_infer_hourStr(cfg.infer_hour)
+        # [0, [1, 2, 3], range(1_24_1), range(1_48_1), range(1_72_1)]
+        # 이런 다양한 형태를 모두 일반화해서 구현해야할까 ..
+        # 입력문법을 강제하면 1, 2, 3 처럼 하나씩 간단하게 지정하는것도 복잡해짐
+
         cfg.pred_len = len(cfg.infer_hour_decoded)
         cfg.processed_obs_Xy_path += f"/{station}_{cfg.data_obs_suffix}.pkl"
         cfg.run_mode = run_mode

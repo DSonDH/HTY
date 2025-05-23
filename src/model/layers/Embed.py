@@ -293,19 +293,62 @@ class Local_Temporal_Embedding(nn.Module):
         B, L, C = x.shape
         x = self.padding_patch_layer(x)
         x = x.unfold(dimension=-1, size=self.sub_seqlen, step=self.sub_seqlen)
-        
+
         # b l g c -> (b g) l c
-        x =  x.permute(0, 2, 1, 3)
+        x = x.permute(0, 2, 1, 3)
         x = x.reshape(-1, x.shape[2], x.shape[3])
 
         # x = x.permute(0, 2, 1)
         x = self.value_embedding(x)
         # .permute(0, 2, 1)
-        
-        # x = rearrange(x, "(b g) l c -> b l (g c)", b=B)[:, :, : self.d_model]      
-        x = x.reshape(B, x.shape[0]// B, x.shape[1], x.shape[2])
-        x =  x.permute(0, 2, 1, 3)
+
+        # x = rearrange(x, "(b g) l c -> b l (g c)", b=B)[:, :, : self.d_model]
+        x = x.reshape(B, x.shape[0] // B, x.shape[1], x.shape[2])
+        x = x.permute(0, 2, 1, 3)
         x = x.reshape(x.shape[0], x.shape[1], -1)[:, :, : self.d_model]
 
         x = x + self.position_embedding(x)
+        return self.dropout(x)
+
+
+class DataEmbedding_GNN(nn.Module):
+    def __init__(
+        self, c_in, d_model, embed_type="fixed", freq="h", num_nodes=7, dropout=0.1
+    ):
+        super(DataEmbedding_GNN, self).__init__()
+        self.d_model = d_model
+        self.value_embedding = nn.Linear(c_in, d_model)
+        self.dropout = nn.Dropout(p=dropout)
+
+        # spatial embeddings
+        self.node_emb = nn.Parameter(torch.empty(num_nodes, self.d_model))
+        nn.init.xavier_uniform_(self.node_emb)
+        self.hour_embed = nn.Parameter(torch.empty(24, d_model))
+        nn.init.xavier_uniform_(self.hour_embed)
+        self.day_embed = nn.Parameter(torch.empty(7, d_model))
+        nn.init.xavier_uniform_(self.day_embed)
+
+    def forward(self, x, x_mark):
+        x = x.permute(0, 2, 1)
+        # x: [Batch Variate Time]
+        B, N, T = x.shape
+        node_emb = self.node_emb.unsqueeze(0).expand(B, -1, -1)
+        # _, _, f = x_mark.shape
+        if x_mark is not None:
+            # return (B,N,d_model)
+            hour_embed = self.hour_embed[
+                (x_mark[:, :, 0].unsqueeze(-1).expand(-1, -1, N)[:, -1, :]).type(
+                    torch.LongTensor
+                )
+            ]
+            day_embed = self.day_embed[
+                (x_mark[:, :, 1].unsqueeze(-1).expand(-1, -1, N)[:, -1, :]).type(
+                    torch.LongTensor
+                )
+            ]
+            x = self.value_embedding(x) + node_emb + day_embed + hour_embed
+        else:
+            x = self.value_embedding(x) + node_emb
+
+        # x: [Batch Variate d_model]
         return self.dropout(x)

@@ -1,0 +1,7 @@
+1. TDi 파일 사전준비
+2. (td2tira) [줄리안데이로 변경] TDi -> TRi
+3. (tiraRT(전기간 사용)) [조화분해 진행] TRi -> TRc
+4. (trc2hcp) [조화상수 정리] TRc -> HCP
+5. (MRpre) [예측조위를 생성] HCP -> PRD
+
+결측치는 -999로
