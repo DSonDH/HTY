@@ -182,6 +182,42 @@ khoa_tideObs_kr2code = {
     "흑산도": "DT_0035",  # 34.684	125.435	2024-09-03 18:56:00
 }
 
+khoa_tideObs_en2code = {
+    "Incheon": "DT_0001",
+    "Janghang": "DT_0024",
+    "Tongyeong": "DT_0014",
+    "Yeonggwang": "DT_0003",
+    "Mokpo": "DT_0007",
+    "Jindo": "DT_0028",
+    "Wando": "DT_0027",
+    "Yeosu": "DT_0016",
+    "Busan": "DT_0005",
+    "Sokcho": "DT_0012",
+    "Jeju": "DT_0004",
+    "Seongsanpo": "DT_0022",
+    "Seogwipo": "DT_0010",
+    "Ansan": "DT_0008",
+    "Pyeongtaek": "DT_0002",
+    "Daesan": "DT_0017",
+    "Anheung": "DT_0067",
+    "Boryeong": "DT_0025",
+    "Eocheongdo": "DT_0037",
+    "Gunsan": "DT_0018",
+    "Wido": "DT_0068",
+    "Heuksando": "DT_0035",
+    "Geomundo": "DT_0031",
+    "Goheungbalpo": "DT_0026",
+    "Geojedo": "DT_0029",
+    "Masan": "DT_0062",
+    "Moseulpo": "DT_0023",
+    "Chujado": "DT_0021",
+    "Ulsan": "DT_0020",
+    "Pohang": "DT_0091",
+    "Hupo": "DT_0011",
+    "Mukho": "DT_0006",
+    "Ulleungdo": "DT_0130",
+}
+
 
 khoa_tideObs_en2kr = {
     "Incheon": "인천",  # TODO: 37.451	126.592	2024-09-03 18:55:00

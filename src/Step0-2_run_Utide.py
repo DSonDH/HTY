@@ -50,15 +50,18 @@ stations_kr = [
 
 years = range(2012, 2024)
 
-img_save_dir = "results/residual_천문조성분없애기"
+img_save_dir = "results/residual_TideMeteoRemoval"
 csv_save_dir = "outputs/new_tidePred"
 csv_dir = "data/model_input/2023"
 csvs = os.listdir(csv_dir)
 csvs_2012 = os.listdir(f"{csv_dir}/2012")
 
 for station in stations_kr:
+    station_en = khoa_tideObs_kr2en[station]
+    station_code = khoa_tideObs_kr2code[station]
+
     # 가정: 한 station에 여려 연도가 합쳐져서 1개 csv로 저장되어있음
-    csv_name = [csv for csv in csvs if station in csv][0]
+    csv_name = [csv for csv in csvs if station_code in csv][0]
     csv_name_2012 = [csv for csv in csvs_2012 if station in csv][0]
 
     # 1분간격 QC된 조위데이터
@@ -91,9 +94,8 @@ for station in stations_kr:
         obs_past369 = df[start_t_str:end_t_str]
         obs_past369.index = pd.to_datetime(obs_past369.index)
 
-        # TODO:FIXME: 60개 분조 모두 나오는지 확인
         # start analysis
-        coef = utide.solve(  # TODO: 이게 fitting이 덜된건지, reconstruct가 잘못된건지 확인해야함
+        coef = utide.solve(
             obs_past369.index,
             obs_past369["조위"],
             lat=lat,
@@ -130,7 +132,7 @@ for station in stations_kr:
 
         # save the tidePred results
         predTide.to_csv(
-            csv_save_dir + f"/newTidePred_{station}_{year + 1}.csv", index=False
+            csv_save_dir + f"/newTidePred_{station_en}_{year + 1}.csv", index=False
         )
 
         # ==============================================================
@@ -141,6 +143,8 @@ for station in stations_kr:
             continue
 
         obs_targetTime = df.loc[idx_targetTime]
+
+        assert len(idx_targetTime) == len(tide_targetTime.t_in)
 
         # 전후 가시화해서 주기성분 잘 없어졌는지 확인하고자 함
         residual_new = obs_targetTime["조위"] - tide_targetTime.h
@@ -153,7 +157,7 @@ for station in stations_kr:
 
         # Save RMSE results to CSV
         rmse_record_path = os.path.join(img_save_dir, "record_rmse.csv")
-        row_name = f"{station}_{year+1}"
+        row_name = f"{station_en}_{year+1}"
         rmse_df = pd.DataFrame(
             {
                 "RMSE_before": [RMSE_before],
@@ -170,7 +174,7 @@ for station in stations_kr:
             rmse_df.to_csv(rmse_record_path)
 
         print(
-            f"{khoa_tideObs_kr2en[station]} {year + 1} RMSE_before: {RMSE_before:.2f}, RMSE_residual: {RMSE_new:.2f}"
+            f"{station_en} {year + 1} RMSE_before: {RMSE_before:.2f}, RMSE_residual: {RMSE_new:.2f}"
         )
 
         """ 직접 주파수 분석을 해서 filtering 할거면 ...
@@ -218,7 +222,7 @@ for station in stations_kr:
             )
             fig.legend(loc="upper right")
             fig.suptitle(
-                f"{khoa_tideObs_kr2en[station]} {year + 1}-{month: 02d}"
+                f"{station_en} {year + 1}-{month: 02d}"
                 + f", Residual Min: {monthly_residualNew.min():.2f}, Max: {monthly_residualNew.max():.2f}, "
                 + f"RMSE change: {rmse_monthly_before:.2f} -> {rmse_monthly_new:.2f}"
             )
@@ -229,20 +233,6 @@ for station in stations_kr:
                 [monthly_residualNew.min() - 0.1, monthly_residualNew.max() + 0.1]
             )
             plt.savefig(
-                f"{img_save_dir}/utide_{station}_{year + 1}_month_{month:02d}.jpg"
+                f"{img_save_dir}/utide_{station_en}_{year + 1}_month_{month:02d}.jpg"
             )
             plt.close(fig)
-
-        # # draw whole year
-        # plt.ioff()
-        # print("\n drawing start!")
-
-        # t = obs_targetTime.index.to_pydatetime()
-        # fig, ax0 = plt.subplots(figsize=(17, 5), nrows=1, sharex=True)
-        # ax0.plot(t, residual, label="Residual", color="C2")
-        # ax0.plot(
-        #     t, residual_before, label="Residual_before", color="gray", linestyle="--"
-        # )
-        # fig.legend(ncol=1, loc="upper center")
-        # plt.savefig(f"{img_save_dir}/utide_{station}_{year + 1}.png")
-        # plt.close(fig)

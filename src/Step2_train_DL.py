@@ -198,7 +198,6 @@ for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에�
             #     print("done")
 
 # TODO:FIXME: summarize main station results
-stations = ["Incheon", "Janghang", "Tongyeong"]
 stations = cfg_base.stations
 metrics = ["RMSE_avg", "corr_avg", "RMSE_24h", "corr_24h"]
 results = pd.DataFrame(index=stations, columns=metrics)
