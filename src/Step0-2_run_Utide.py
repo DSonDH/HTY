@@ -31,7 +31,6 @@ from data.recorded_dates_24hRange import TYPHOON
 #         self.prev_data = val
 #         return val
 
-
 stations_kr = [
     "인천",
     "장항",
@@ -142,6 +141,7 @@ for station in stations_kr:
             print("아직 24년 자료 수집 덜되었으므로, 2023년은 성능비교 못함")
             continue
 
+        # ??!! 시간포함안된거 있으면 계속 멈춰있기만하네 ... 신기한 현상이다
         obs_targetTime = df.loc[idx_targetTime]
 
         assert len(idx_targetTime) == len(tide_targetTime.t_in)
@@ -236,3 +236,28 @@ for station in stations_kr:
                 f"{img_save_dir}/utide_{station_en}_{year + 1}_month_{month:02d}.jpg"
             )
             plt.close(fig)
+
+
+# summarize RMSE results (diff = RMSE_before - RMSE_new)
+diff_df = pd.DataFrame(
+    index=[khoa_tideObs_kr2en[k] for k in stations_kr], columns=years
+)
+
+for station in stations_kr:
+    station_en = khoa_tideObs_kr2en[station]
+    for year in years:
+        val = (
+            df.loc[f"{station_en}_{year}", "RMSE_before"]
+            - df.loc[f"{station_en}_{year}", "RMSE_new"]
+        )
+        diff_df.loc[station_en, year] = val.round(2)
+
+diff_df["average"] = round(diff_df.astype(float).mean(axis=1), 2)
+
+# 결과 확인
+print(diff_df)
+
+# CSV 파일로 저장
+diff_df.to_csv(
+    "results/residual_TideMeteoRemoval/record_rmse_diff.csv", encoding="utf-8-sig"
+)

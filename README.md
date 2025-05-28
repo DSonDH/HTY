@@ -244,9 +244,6 @@ step 2. get detailed test informations or visualize results : Step3 scripts
   - 천문조 성분은 이미 다 빠짐. 환경적요인으로 파생패턴이 만들어진 것.
   
 ## TODOs
-  - 천문조 분해: 태풍기간 제외해서 성분제거하고 천문조 잔차 대비 오차 얼마나 개선되는지 성능 확인 및 가시화
-  + 내부적으로 146개에서 67개를 어떻게 뽑는지 확인! 
-  
   - ForecastGrapher GNN구조 최신모델 추가 (성능이 아주 빼어나지는 않음, 최신 GNN은 연구 거의 안되는거같음...)  (https://github.com/YoZhibo/ForecastGrapher/tree/main)
   - 주파수 분석 반영한 모델 추가실험 (괜찮은거 있나? 여태 공부한거 확인해보기)
   - simple is best? 작년 로그에 DLinear나 LTSF모델 있는지 확인
