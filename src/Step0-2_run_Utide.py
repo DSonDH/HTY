@@ -12,6 +12,7 @@ from data.recorded_station_codes import (
     LAT_LON_DICT_tideObservatory,
 )
 from data.recorded_dates_24hRange import TYPHOON
+from scipy.fft import fft, ifft, fftfreq
 
 
 # class LowPassFilter(object):
@@ -141,7 +142,6 @@ for station in stations_kr:
             print("아직 24년 자료 수집 덜되었으므로, 2023년은 성능비교 못함")
             continue
 
-        # ??!! 시간포함안된거 있으면 계속 멈춰있기만하네 ... 신기한 현상이다
         obs_targetTime = df.loc[idx_targetTime]
 
         assert len(idx_targetTime) == len(tide_targetTime.t_in)

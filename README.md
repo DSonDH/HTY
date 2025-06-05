@@ -241,14 +241,13 @@ step 2. get detailed test informations or visualize results : Step3 scripts
 
   - 48시간 예측도 24시간 예측까지는 24시간 모델과 유사하게 예측함을 경험적으로 보임 따라서 앞으로 쭉 48시간 모델을 돌리고자 함
 
-  - 천문조 성분은 이미 다 빠짐. 환경적요인으로 파생패턴이 만들어진 것.
+  - 천문조 성분 33개 지점 다시 추출해서 쓸 듯. utide 돌린거면 천문조 성분은 이미 다 빠진거라 하자. 환경적요인으로 파생패턴이 만들어진 것.
   
 ## TODOs
   - ForecastGrapher GNN구조 최신모델 추가 (성능이 아주 빼어나지는 않음, 최신 GNN은 연구 거의 안되는거같음...)  (https://github.com/YoZhibo/ForecastGrapher/tree/main)
   - 주파수 분석 반영한 모델 추가실험 (괜찮은거 있나? 여태 공부한거 확인해보기)
   - simple is best? 작년 로그에 DLinear나 LTSF모델 있는지 확인
   
-
   - 에너지관점에서 예측할 수 있을까? wavelet transform이나 파주기 등이 얼마나 유용하려나? 파주기(wave period)는 단순한 딥러닝에서는 거의 의미가 없긴햇음.
   - 해양기상지진연구실에서 폭풍해일 신호 만들어서 배포하느것 같은 이런 2차원 자료를 보다보면 총해수위 특성이 어느정도 보이지 않을까?
   (서해 내부에서 파동이 막 진동하고 그럴듯)
@@ -256,8 +255,6 @@ step 2. get detailed test informations or visualize results : Step3 scripts
   - wavelet분석으로 주요 spike 신호를 만들어낼 수 있다면, 이를 활용한 예측 혹은 예측자료 합성을 할 수 있지 않을까?
     - 합성 wavelet을 잘 예측하도록 pre-training시키고, 총해수위를 제대로 학습
   - 주요 시기별 / 모든 spike 신호별 입력자료의 shift정도 (time-delay정도), magnitude변화를 기록해서 한눈에 보면 뭔가 보이려나?
-  
-  
 
   - tuning option별 / trial 별로 성능그래프 자동으로 그리는 option 추가할까
 

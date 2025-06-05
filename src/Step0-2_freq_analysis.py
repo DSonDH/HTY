@@ -5,8 +5,11 @@ import pandas as pd
 import matplotlib.pyplot as plt
 
 sys.path.append("/home/sdh/HTY")
-from data.recorded_latlon import LAT_LON_DICT_tideObservatory
-from data.recorded_station_codes import khoa_tideObs_kr2code, khoa_tideObs_kr2en
+from data.recorded_station_codes import (
+    LAT_LON_DICT_tideObservatory,
+    khoa_tideObs_kr2code,
+    khoa_tideObs_kr2en,
+)
 from scipy.fft import fft, ifft, fftfreq
 
 
@@ -137,3 +140,85 @@ for station in stations_kr:
             ax0.set_ylim([monthly_residual.min() - 0.1, monthly_residual.max() + 0.1])
             plt.savefig(f"{img_save_dir}/fft_{station}_{year}_month_{month:02d}.jpg")
             plt.close(fig)
+
+        # # ==============================================================
+        # # 천문조 성분 제거를 FFT로 대체하는 것은 원리적으로 가능하지만, 실제로는 UTide와 같은 조석 해석 패키지가 더 정확하게 천문조 성분(주기, 위상, 진폭 등)을 분리합니다.
+        # # FFT는 신호의 모든 주파수 성분을 일괄적으로 분해하지만, 조석은 특정 주기(예: M2, S2 등)에 해당하는 성분만 제거해야 하므로, FFT만으로는 정확한 성분 분리가 어렵고, 위상 정보도 손실될 수 있습니다.
+        # # 만약 FFT로 특정 주파수 대역(예: 12시간, 24시간 등)을 notch filter 등으로 제거하고 싶다면 아래와 같이 구현할 수 있습니다.
+
+        # # 예시: 12시간, 24시간 성분 제거 (notch filter 방식)
+
+        # def remove_tidal_constituents_fft(signal, dt, periods_hours=None):
+        #     """
+        #     Remove both semidiurnal and diurnal tidal constituents using FFT.
+        #     periods_hours: list of periods (in hours) to remove.
+        #     If None, removes common semidiurnal and diurnal constituents.
+        #     """
+        #     # Default: include major semidiurnal and diurnal tidal periods
+        #     if periods_hours is None:
+        #         # Semidiurnal: M2 (12.42h), S2 (12.00h), N2 (12.66h), K2 (11.97h)
+        #         # Diurnal: K1 (23.93h), O1 (25.82h), P1 (24.07h), Q1 (26.87h)
+        #         # # 67개 분조의 주기(단위: 시간)
+        #         # periods_hours = [
+        #         #     12.42, 12.00, 23.93, 0.9973, 25.82, 24.07, 11.97, 12.87, 6.21, 26.87,
+        #         #     12.04, 12.66, 6.10, 12.90, 12.00, 12.02, 8.18, 23.10, 27.55, 327.86, 13.66, 14.77,
+        #         # ]
+        #         # # periods_hours = [12.42, 12.00, 12.66, 11.97, 23.93, 25.82, 24.07, 26.87]
+
+        #         ...
+
+        #     signal = np.nan_to_num(signal, nan=0.0)
+        #     n = len(signal)
+        #     freqs = fftfreq(n, d=dt / 3600)  # dt: 초 단위, freqs: 1/시간
+        #     fft_vals = fft(signal)
+
+        #     # for period in periods_hours:
+        #     #     target_freq = 1 / period
+        #     #     mask = (np.abs(freqs - target_freq) < 1e-1) | (
+        #     #         np.abs(freqs + target_freq) < 1e-1
+        #     #     )
+        #     #     fft_vals[mask] = 0
+
+        #     mask = (np.abs(freqs) >= 0.3) & (np.abs(freqs) <= 2)
+        #     fft_vals[mask] = 0
+        #     filtered = np.real(ifft(fft_vals))
+        #     return filtered
+
+        # # 적용 예시
+        # dt_seconds = 60  # 1분 간격
+        # values = obs_targetTime["조위"].values
+        # smth = remove_tidal_constituents_fft(values, dt_seconds)
+        # # residual_fft = obs_targetTime["조위"] - smth
+        # residual_fft = smth
+
+        # RMSE_fft = np.sqrt(np.sum(residual_fft**2) / len(residual_fft)).round(2)
+        # # residual_fft가 천문조 성분이 제거된 결과입니다.
+
+        # # residual_new, residual_fft 같이 그리고 저장
+        # fig, ax = plt.subplots(figsize=(12, 4))
+        # ax.plot(
+        #     obs_targetTime.index, obs_targetTime["조위"], label="Tide_obs", color="gray"
+        # )
+        # ax.plot(
+        #     obs_targetTime.index, residual_new, label="Residual_new (UTide)", color="C1"
+        # )
+        # ax.plot(
+        #     obs_targetTime.index,
+        #     residual_fft,
+        #     label="Residual_fft (FFT)",
+        #     color="C2",
+        #     alpha=0.7,
+        # )
+        # ax.set_title(
+        #     f"{station_en} {year+1} Residuals: UTide vs FFT\nRMSE_new={RMSE_new:.2f}, RMSE_fft={RMSE_fft:.2f}"
+        # )
+        # ax.set_ylabel("Residual (cm)")
+        # ax.legend()
+        # plt.tight_layout()
+        # plt.savefig(f"results/utide_fft/residual_compare_{station_en}_{year+1}.jpg")
+        # plt.close(fig)
+
+        # continue
+
+        # # 참고: 실제 조석 해석(UTide 등)은 천문조의 위상, 진폭, 천문 인자까지 반영하므로, 연구/실무에서는 UTide 방식이 더 권장됩니다.
+        # # ==============================================================
