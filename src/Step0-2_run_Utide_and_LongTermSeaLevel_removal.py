@@ -12,25 +12,7 @@ from data.recorded_station_codes import (
     LAT_LON_DICT_tideObservatory,
 )
 from data.recorded_dates_24hRange import TYPHOON
-from scipy.fft import fft, ifft, fftfreq
-
-
-# class LowPassFilter(object):
-#     """cut-off frequency보다 작은 주파수를 통과시키는 필터"""
-
-#     def __init__(self, cut_off_freqency, ts):
-#         # cut_off_freqency: 차단 주파수
-#         # ts: 주기
-
-#         self.ts = ts
-#         self.cut_off_freqency = cut_off_freqency
-#         self.tau = 1 / (2 * np.pi * self.cut_off_freqency)
-#         self.prev_data = 0.0
-
-#     def filter(self, data):
-#         val = (self.ts * data + self.tau * self.prev_data) / (self.tau + self.ts)
-#         self.prev_data = val
-#         return val
+from data.recorded_dates import get_longTerm_sea_level_increase
 
 stations_kr = [
     "인천",
@@ -94,10 +76,20 @@ for station in stations_kr:
         obs_past369 = df[start_t_str:end_t_str]
         obs_past369.index = pd.to_datetime(obs_past369.index)
 
+        # long-term sea level increase 제거 (250609추가)
+        long_term_sea_level = get_longTerm_sea_level_increase(
+            station, start_t_str, end_t_str, freq="T"
+        )
+
+        obs_past369 = obs_past369.copy()  # SettingWithCopyWarning 방지
+        obs_past369.loc[:, "성분조절된조위"] = (
+            obs_past369["조위"] - long_term_sea_level.values.squeeze()
+        )
+
         # start analysis
         coef = utide.solve(
             obs_past369.index,
-            obs_past369["조위"],
+            obs_past369["성분조절된조위"],
             lat=lat,
             nodal=False,  # nodal / satellite correction 여부
             method="ols",  # ols (default, ordinary least square), robust (ols랑 거의 같은데 시간은 배로 걸림)
@@ -147,6 +139,8 @@ for station in stations_kr:
         assert len(idx_targetTime) == len(tide_targetTime.t_in)
 
         # 전후 가시화해서 주기성분 잘 없어졌는지 확인하고자 함
+        # TODO 성분제거된 조위가 아니라, 그냥 조위로 성능 비교함.
+        # 후속 연구와의 연결점이 이게 더 좋은거 같아서.
         residual_new = obs_targetTime["조위"] - tide_targetTime.h
         residual_before = obs_targetTime["조위"] - obs_targetTime["예측조위"]
 
@@ -239,16 +233,17 @@ for station in stations_kr:
 
 
 # summarize RMSE results (diff = RMSE_before - RMSE_new)
+years_summary = range(2013, 2024)
 diff_df = pd.DataFrame(
-    index=[khoa_tideObs_kr2en[k] for k in stations_kr], columns=years
+    index=[khoa_tideObs_kr2en[k] for k in stations_kr], columns=years_summary
 )
 
 for station in stations_kr:
     station_en = khoa_tideObs_kr2en[station]
-    for year in years:
+    for year in years_summary:
         val = (
-            df.loc[f"{station_en}_{year}", "RMSE_before"]
-            - df.loc[f"{station_en}_{year}", "RMSE_new"]
+            existing.loc[f"{station_en}_{year}", "RMSE_before"]
+            - existing.loc[f"{station_en}_{year}", "RMSE_new"]
         )
         diff_df.loc[station_en, year] = val.round(2)
 
