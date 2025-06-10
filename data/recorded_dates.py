@@ -68,28 +68,32 @@ def get_longTerm_sea_level_increase(
         long_term_sea_level_increase_recent10years_in_mmPerYear.get(station_kr) * 0.1
     )  # mm to cm
 
-    if freq == "T":
-        increas_per_freq = increase / (365 * 24 * 60)
-        timeflow = (
-            time_stamps - pd.Timestamp("2013-01-01")
-        ).total_seconds() / 60  # minutes
-    elif freq == "D":
-        increas_per_freq = increase / 365
-        timeflow = (time_stamps - pd.Timestamp("2013-01-01")).days  # days
-    elif freq == "H":
-        increas_per_freq = increase / (365 * 24)
-        timeflow = (
-            time_stamps - pd.Timestamp("2013-01-01")
-        ).total_seconds() / 3600  # hours
-    elif freq == "M":
-        increas_per_freq = increase / 12
-        timeflow = (time_stamps.year - 2013) * 12 + (time_stamps.month - 1)  # months
-    else:
-        raise ValueError(
-            f"Unsupported frequency: {freq}. Supported frequencies are 'M', 'D', and 'H'."
-        )
+    # if freq == "T":
+    #     increas_per_freq = increase / (365 * 24 * 60)
+    #     timeflow = (
+    #         time_stamps - pd.Timestamp("2013-01-01")
+    #     ).total_seconds() / 60  # minutes
+    # elif freq == "D":
+    #     increas_per_freq = increase / 365
+    #     timeflow = (time_stamps - pd.Timestamp("2013-01-01")).days  # days
+    # elif freq == "H":
+    #     increas_per_freq = increase / (365 * 24)
+    #     timeflow = (
+    #         time_stamps - pd.Timestamp("2013-01-01")
+    #     ).total_seconds() / 3600  # hours
+    # elif freq == "M":
+    #     increas_per_freq = increase / 12
+    #     timeflow = (time_stamps.year - 2013) * 12 + (time_stamps.month - 1)  # months
+    # else:
+    #     raise ValueError(
+    #         f"Unsupported frequency: {freq}. Supported frequencies are 'M', 'D', and 'H'."
+    #     )
 
-    sea_level_increase = timeflow * increas_per_freq
+    # sea_level_increase = timeflow * increas_per_freq
+
+    # TODO:FIXME:
+    diff_year = time_stamps.year - 2013
+    sea_level_increase = diff_year * increase  # cm
 
     df_out = pd.DataFrame(
         {"timestamp": time_stamps, "long_term_sea_level_increase": sea_level_increase}

@@ -39,7 +39,6 @@ img_surge_save_dir = "results/surge"
 csv_save_dir = "outputs/new_tidePred"
 csv_dir = "data/model_input/2023"
 csvs = os.listdir(csv_dir)
-csvs_2012 = os.listdir(f"{csv_dir}/2012")
 
 for station in stations_kr:
     station_en = khoa_tideObs_kr2en[station]
@@ -52,6 +51,32 @@ for station in stations_kr:
     df = pd.read_csv(f"{csv_dir}/{csv_name}", index_col="시간", encoding="cp949")
     df.index = pd.to_datetime(df.index)
     df.sort_index(inplace=True)
+
+    # FIXME: 예측조위 내가 뽑은걸로 불러와서 쓰기   
+    for year in years:
+        year += 1
+        df_pred = pd.read_csv(
+            f"{csv_save_dir}/newTidePred_{station_en}_{year}.csv",
+            index_col="time",
+            encoding="cp949",
+        )
+        df_pred.index = pd.to_datetime(df_pred.index)
+        df_pred.sort_index(inplace=True)
+
+        df_pred_feb = df_pred[df_pred.index.month == 2]
+
+
+        # 시간 간격이 1분인지 확인
+        time_diffs = df_pred.index.to_series().diff().dropna()
+        time_diffs_feb = time_diffs.index.dt == 2
+
+        test = time_diffs == pd.Timedelta(minutes=0)
+
+        df_pred_true = df_pred.iloc[1:][test.values]
+
+        df_pred["예측조위"] = df_pred["예측조위"].fillna(np.nan)
+
+        df = df.join(df_pred["예측조위"], how="left")
 
     station_code = khoa_tideObs_kr2code[station]
     lat, lon = LAT_LON_DICT_tideObservatory[station_code]

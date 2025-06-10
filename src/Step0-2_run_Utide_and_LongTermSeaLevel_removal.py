@@ -14,6 +14,7 @@ from data.recorded_station_codes import (
 from data.recorded_dates_24hRange import TYPHOON
 from data.recorded_dates import get_longTerm_sea_level_increase
 
+# FIXME:
 stations_kr = [
     "인천",
     "장항",
@@ -30,8 +31,10 @@ stations_kr = [
     "서귀포",
 ]
 
+# FIXME:
 years = range(2012, 2024)
 
+# FIXME:
 img_save_dir = "results/residual_TideMeteoRemoval"
 csv_save_dir = "outputs/new_tidePred"
 csv_dir = "data/model_input/2023"
@@ -76,6 +79,9 @@ for station in stations_kr:
         obs_past369 = df[start_t_str:end_t_str]
         obs_past369.index = pd.to_datetime(obs_past369.index)
 
+        # LTT를 연단위로 상수로 고려하는게 천문조 개선 성능에 유의미하면 하고
+        # linear하게 하는게 더 좋으면 기존 내 방법을 고수하고, 왜 그런지도 고찰
+
         # long-term sea level increase 제거 (250609추가)
         long_term_sea_level = get_longTerm_sea_level_increase(
             station, start_t_str, end_t_str, freq="T"
@@ -98,8 +104,16 @@ for station in stations_kr:
             Rayleigh_min=0.95,  # default 1 ..  (이것도 바꿔봤자 의미는 없는듯)
         )
 
-        idx_targetTime = obs_past369.index + pd.DateOffset(years=1)
-        idx_targetTime = idx_targetTime[idx_targetTime.year == year + 1]
+        # 250610 버그발견 : 현재연도가 윤년이면, +1 년될 때 dummy날짜가 생김
+        # idx_targetTime = obs_past369.index + pd.DateOffset(years=1)
+        # idx_targetTime 구하는 방식 바꿈
+        idx_targetTime = pd.date_range(
+            start=f"{year + 1}-01-01",
+            end=f"{year + 2}-01-01",
+            freq="T",
+            inclusive="left",
+        )
+
         # components = ["M2", "S2", "K1", "O1"]  # 4대분조
         # components = ["M2", "S2", "N2", "K2", "2N2", "MU2", "NU2", "L2", "T2"]  # 반일주조 성분
         # components = ["K1", "O1", "P1", "Q1", "OO1", "M1", "J1"]  # 일주조 성분
@@ -171,14 +185,6 @@ for station in stations_kr:
             f"{station_en} {year + 1} RMSE_before: {RMSE_before:.2f}, RMSE_residual: {RMSE_new:.2f}"
         )
 
-        """ 직접 주파수 분석을 해서 filtering 할거면 ...
-            tide_targetTime에 filtering하는건 아무 의미가 없고, residual에 filtering하고
-            다시 tidePred를 산출해야함.
-            # apply low pass filter to the tide_targetTime
-            LPF = LowPassFilter(13 * 60, 1)  # remove high frequency components
-            residual_filtered = LPF.filter(residual)
-        """
-
         # Extract each month and save to jpg
         print("\n drawing each month start!")
 
@@ -249,10 +255,8 @@ for station in stations_kr:
 
 diff_df["average"] = round(diff_df.astype(float).mean(axis=1), 2)
 
-# 결과 확인
 print(diff_df)
 
-# CSV 파일로 저장
 diff_df.to_csv(
     "results/residual_TideMeteoRemoval/record_rmse_diff.csv", encoding="utf-8-sig"
 )
