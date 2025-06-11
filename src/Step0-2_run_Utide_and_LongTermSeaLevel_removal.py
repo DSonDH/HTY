@@ -81,7 +81,6 @@ for station in stations_kr:
 
         # LTT를 연단위로 상수로 고려하는게 천문조 개선 성능에 유의미하면 하고
         # linear하게 하는게 더 좋으면 기존 내 방법을 고수하고, 왜 그런지도 고찰
-
         # long-term sea level increase 제거 (250609추가)
         long_term_sea_level = get_longTerm_sea_level_increase(
             station, start_t_str, end_t_str, freq="T"
