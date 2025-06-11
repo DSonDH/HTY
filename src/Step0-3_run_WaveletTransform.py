@@ -81,24 +81,61 @@ for station in stations_kr:
     station_code = khoa_tideObs_kr2code[station]
     lat, lon = LAT_LON_DICT_tideObservatory[station_code]
 
-    # 해일고 시기: 11년 중 residual이 2sigma 이상인 기간
     df["residual"] = df["조위"] - df["newPredTide"]
 
-    # TODO: qc는 어떻게 하는게 좋은지
-    df["residual"][df["residual"] <= -300.0] = np.nan  # -300cm 이하의 값은 NaN으로 처리
+    residual = df["residual"]
+    to_remove = []  # 이상치 제거할 시간 리스트
+    if station_en == "Incheon":
+        times_below_threshold = residual[(residual <= -100) | (residual >= 400)].index
+        to_remove.extend(times_below_threshold)
+    elif station_en == "Janghang":
+        to_remove.extend(
+            pd.date_range("2022-04-02 15:00:00", "2022-04-04 09:00:00", freq="T")
+        )
+        residual_2022 = residual["2022"]
+        times_below_threshold = residual_2022[residual_2022 > 150].index
+        to_remove.extend(times_below_threshold)
+    elif station_en == "Tongyeong":
+        times_below_threshold = residual[residual < -50].index
+        to_remove.extend(times_below_threshold)
+    elif station_en == "Yeonggwang":
+        times_below_threshold = residual[(residual < -150) | (residual > 200)].index
+        to_remove.extend(times_below_threshold)
+    elif station_en == "Mokpo":
+        times_below_threshold = residual[(residual < -100)].index
+        to_remove.extend(times_below_threshold)
+    elif station_en == "Jindo":
+        times_below_threshold = residual[(residual < -100)].index
+        to_remove.extend(times_below_threshold)
+    elif station_en == "Wando":
+        times_below_threshold = residual[(residual < -100) | (residual > 200)].index
+        to_remove.extend(times_below_threshold)
+    elif station_en == "Jeju":
+        times_below_threshold = residual[(residual > 220)].index
+        to_remove.extend(times_below_threshold)
+    elif station_en == "Seongsanpo":
+        times_below_threshold = residual[(residual < -80) | (residual > 100)].index
+        to_remove.extend(times_below_threshold)
+    elif station_en == "Seogwipo":
+        times_below_threshold = residual[(residual < -75)].index
+        to_remove.extend(times_below_threshold)
+    else:
+        raise ValueError("Unknown station!")
+
+    df["residual"][to_remove] = np.nan  # -300cm 이하의 값은 NaN으로 처리
+
+    # 해일고 시기: 11년 중 일 최고 residual이 의 z-score가 2 이상인 기간
+    # daily로 해일고 시기가 나오므로, 분단위로 정확하게 기상해일 도달시간 따로 찾은거임
+    # 그 작업은 wavelet transform을 통해서 진행함
 
     sigma = df["residual"].std()
+
     df["surge"] = df["residual"] >= 2 * sigma
-    # TODO: 절댓값은 포함 안하는게 맞으려나 ... ?
-    # 물리적으로, 파동은 높아졌다 하면 낮아지는것도 심해지긴 함.
-    # 근데 침수를 고려하면 음의 잔차는 의미가 없는거고 ...
 
     print(f"surge ratio for {station_en}: {df['surge'].sum() / len(df):.2%}")
 
     # TODO: 2일 간격으로 볼건지? 일단 모델 입력자료를 2일로 해가꼬 2일이 기준이긴 함.
     # 모델 입력자료를 2일로 한 이유는 lagging 길수록 성능이 좋아져서, 그러나 결측에 의한 샘플 손실도 늘어서 trade off로 2일 정함
-    # 선행연구 (국내논문)에서는 며칠 봤는지?
-
     if draw_surge_time_series == True:
         # 모든 surge 가 true인 시점의 전후 2일 총 4일을 가시화
         window = pd.Timedelta(days=2)
@@ -109,9 +146,7 @@ for station in stations_kr:
             end_time = surge_time + window
 
             # 이전에 시각화한 구간과 겹치면 skip
-            if any(
-                (start_time < vr[1]) and (end_time > vr[0]) for vr in visualized_ranges
-            ):
+            if any((start_time < t[1]) and (start_time >= t[0]) for t in used_ranges):
                 continue
 
             visualized_ranges.append((start_time, end_time))
@@ -157,52 +192,63 @@ for station in stations_kr:
             plt.close()
 
     # wavelet transform start!!!!
-    window = pd.Timedelta(days=2)
+    window = pd.Timedelta(days=1)
     used_ranges = []
     for surge_time in df.index[df["surge"]]:
         start_time = surge_time - window
-        end_time = surge_time
+        end_time = surge_time + window
 
         # 이전에 시각화한 구간과 겹치면 skip
-        if any((start_time < vr[1]) and (end_time > vr[0]) for vr in used_ranges):
+        if any((start_time < t[1]) and (start_time >= t[0]) for t in used_ranges):
             continue
 
         used_ranges.append((start_time, end_time))
 
-        signal = df.loc[start_time:end_time]
-        if len(signal) == 0:
+        df_tmp2 = df.loc[start_time:end_time]
+        if len(df_tmp2) == 0:
             continue
 
         # Wavelet Transform 수행
-        dt = 1  # FIXME: sampling interval
-        mother = "morlet"  # Wavelet mother function
+        dt = 1  # FIXME: sampling interval, 시간해상도
+        dj = 1 / 8  # FIXME: scale resolution, 스케일 해상도
+        J = 7 / dj  # FIXME: number of scales, 스케일의 개수
+        mother = "morlet"  # morlet, paul, dog, mexicanhat: Wavelet mother function
 
-        # TODO:FIXME: debugging용
+        # TODO FIXME debugging용
         # url = "http://paos.colorado.edu/research/wavelets/wave_idl/nino3sst.txt"
         # data = np.genfromtxt(url, skip_header=19)
 
-        data = signal["residual"].values
+        data = df_tmp2["residual"].values
 
         if np.isnan(data).any():
             continue
 
         p = np.polyfit(np.arange(len(data)), data, 1)
-        data = data - np.polyval(p, np.arange(len(data)))
+        linear_trend = np.polyval(p, np.arange(len(data)))
+        data_noTrend = data - linear_trend
 
-        std = data.std()  # Standard deviation
-        variance = std**2  # Variance
-        data_norm = data / std  # Normalized dataset
+        std = data_noTrend.std()
+        variance = std**2
+        data_norm = data_noTrend / std
 
         # FIXME AR(1) 모델을 사용하여 alpha 계산하는건데,
         # 왜 조건을 거지같이 해놔서 에러반환하게 했는지 모르겠음
+        # Torrence & Compo (1998)의 방법론에 따르면, AR(1) 계수는 유의성 검정의
+        # 기준 스펙트럼을 정의하는 데 핵심적인 요소
+        # 함수는 데이터가 너무 짧거나 강한 추세가 존재하는 경우,
+        # 분산이 음수가 되어 계산이 실패할 수 있다
         try:
             alpha, _, _ = wavelet.ar1(data_norm)
+            # print(
+            #     f"alpha1: {alpha}, alpha2 {np.corrcoef(data_norm[:-1], data_norm[1:])[0, 1]}"
+            # )
         except:
             alpha = np.corrcoef(data_norm[:-1], data_norm[1:])[0, 1]
+            # print(f"wavelet.ar1 failed, alpha2 {alpha}")
 
         # W : numpy.ndarray
         #     Wavelet transform according to the selected mother wavelet.
-        #     Has (J+1) x N dimensions.
+        #     Has (J+1) x N dimensions. 복소계수 행렬
         # sj : numpy.ndarray
         #     Vector of scale indices given by sj = s0 * 2**(j * dj),
         #     j={0, 1, ..., J}.
@@ -220,28 +266,69 @@ for station in stations_kr:
         #     Fourier frequencies (in 1/time units) for the calculated
         #     FFT spectrum.
         wave, scales, freqs, coi, fft, fftfreqs = wavelet.cwt(
-            data_norm, dt, wavelet=mother
-        )
+            data_norm, dt, dj=dj, J=J, wavelet=mother
+        )  # continuous wavelet transform
 
+        # CWT 결과를 역변환하여 원래 신호 복원, 영 딴판으로 나오면 분석이 잘못된것임
         iwave = wavelet.icwt(wave, scales, dt, wavelet=mother) * std
-        iwave = np.real(iwave)
 
+        # real part: 신호의 특저시간과 주파수에서의 진폭정보: 에너지 분포, 진폭변화 분석에 사용
+        # imginary part: 신호의 위상정보, 신호의 복잡한 구조를 표현: 신호의 위상변화나 주기성 분석에 사용
+        iwave = np.real(iwave)
+        iwave = iwave * std
+        iwave = iwave + linear_trend  # 원래 신호 복원
+
+        # wavelet power spectrum: 시간-주파수 영역에서의 에너지 분포
         power = (np.abs(wave)) ** 2
+
+        # furier power spectrum: 주파수 영역에서의 에너지 분포
         fft_power = np.abs(fft) ** 2
         period = 1 / freqs
-
-        power /= scales[:, None]
+        power /= scales[:, None]  # 스펙트럼 편향 보정
+        # 다양한 스케일에서 스펙트럼 비교, 통계적 유의성 검정에서도 일관된 기준 제공
 
         signif, fft_theor = wavelet.significance(
             data_norm, dt, scales=scales, sigma_test=0, alpha=alpha, wavelet=mother
         )
+        # signif 값이 29.1이라는 것은 특정 스케일에서 웨이블릿 파워가 29.1을
+        # 초과할 경우, 해당 파워가 통계적으로 (95% 신뢰수준에서) 유의미하다는 것을 의미.
+        # 즉, 해당 스케일에서의 파워가 29.1보다 크다면, 이는 단순한 잡음이 아닌
+        # 실제 신호의 특징일 가능성이 높다. Torrence & Compo (1998)의 방법론에 기반
         sig95 = np.ones([1, len(data)]) * signif[:, None]
         sig95 = power / sig95
+        # power를 sig95값으로 나누었으므로, 각 스케일과 시간에서의 파워 스펙트럼이
+        # 유의성 임계값을 초과하는지를 판단할 수 있다. 즉, sig95의 값이 1보다 크면
+        # 해당 영역이 통계적으로 유의하다는 의미
 
+        # mother wavelet의 에너지 정규화 상수, 웨이블릿 종류따라 다름
+        # period 2분에서 60분 사이의 스케일만 선택
+        # FIXME: 해양학적으로 의미있는 부분만 선택해야함: 태풍 / 기상해일 등 주요시기의 주기가 어떻게 되는지?
+        # FIXME: 이것도 2제곱 혹은 log2로 적용되는건가?
+        sel = find((period >= 1) & (period <= 7))
         Cdelta = wavelet.wavelet._check_parameter_wavelet(mother).cdelta
+        # Calculate scale-averaged power, but mask out regions outside the cone of influence (coi)
         scale_avg = (scales * np.ones((len(data), 1))).transpose()
         scale_avg = power / scale_avg  # As in Torrence and Compo (1998) equation 24
-        scale_avg = variance * (1 / 12) * dt / Cdelta * scale_avg.sum(axis=0)
+        scale_avg = variance * dj * dt / Cdelta * scale_avg[sel, :].sum(axis=0)
+
+        # Mask out time points outside the cone of influence
+        period_sel = period[sel]
+        coi_mask = period_sel[:, None] <= coi  # shape: (len(sel), len(data))
+        valid_mask = coi_mask.all(axis=0)  # shape: (len(data),)
+        scale_avg_masked = np.copy(scale_avg)
+        scale_avg_masked[~valid_mask] = np.nan
+        scale_avg = scale_avg_masked
+
+        scale_avg_signif, tmp = wavelet.significance(
+            variance,
+            dt,
+            scales,
+            2,
+            alpha,
+            significance_level=0.95,
+            dof=[scales[sel[0]], scales[sel[-1]]],
+            wavelet=mother,
+        )
 
         # =============================================
         t = np.arange(len(data))
@@ -250,18 +337,23 @@ for station in stations_kr:
         # Prepare the figure
         plt.close("all")
         plt.ioff()
-        figprops = dict(figsize=(11, 10), dpi=72)
-        fig = plt.figure(**figprops)
+        figProperties = dict(figsize=(11, 10), dpi=72)
+        fig = plt.figure(**figProperties)
 
         # First sub-plot, the original time series anomaly and inverse wavelet
         # transform.
         ax = plt.axes([0.1, 0.75, 0.8, 0.2])  # x, y, width, height
         ax.plot(t, iwave, "-", linewidth=1, color=[0.5, 0.5, 0.5])
-        ax.plot(t, data_norm, "k", linewidth=1.5)
-        # ax.axhline(y=2 * sigma, color="r", linestyle="--", label="2σ Surge Threshold")
+        ax.plot(t, data, "k", linewidth=1.5)
+        ax.axhline(y=2 * sigma, color="r", linestyle="--", label="2σ Surge Threshold")
         ax.set_title("a) Residual Time Series", fontsize=fontSize)
         ax.set_ylabel(f"Surge [cm]", fontsize=fontSize)
         ax.grid()
+        ax.legend(
+            ["Inverse Wavelet Transform", "Residual Time Series"],
+            loc="upper right",
+            fontsize=fontSize / 1.5,
+        )
 
         # Second sub-plot, the normalized wavelet power spectrum and significance
         # level contour lines and cone of influece hatched area. Note that period
@@ -272,7 +364,7 @@ for station in stations_kr:
             t,
             np.log2(period),
             np.log2(power),
-            np.log2(levels),  # FIXME:
+            # np.log2(levels),  # FIXME:
             extend="both",
             cmap=plt.cm.viridis,
         )
@@ -281,11 +373,14 @@ for station in stations_kr:
             t,
             np.log2(period),
             sig95,
-            [0.0, 0.05],  # FIXME: significance level 범위 이렇게 보는게 맞는건지?
+            [-99, 1],  # FIXME: significance level 범위 이렇게 보는게 맞는건지?
             colors="k",
             linewidths=2,
             extent=extent,
         )
+
+        # np.log2(period[-1:])값 초과면 절삭
+        coi_boundary = np.minimum(np.log2(coi)[5:-5], np.log2(period[-1:]))
         bx.fill(  # 둥근모양으로 안중요한부분 반투명으로 가리기
             np.concatenate(
                 [
@@ -298,7 +393,7 @@ for station in stations_kr:
             ),
             np.concatenate(
                 [
-                    np.log2(coi)[5:-5],  # TODO: period 2이상만 살리려고 하드코딩함
+                    coi_boundary,
                     [1],
                     np.log2(period[-1:]),
                     np.log2(period[-1:]),
@@ -312,7 +407,7 @@ for station in stations_kr:
         bx.set_title(
             f"b) Wavelet Power Spectrum ({mother.capitalize()})", fontsize=fontSize
         )
-        bx.set_ylabel("Period (Minute)", fontsize=fontSize)
+        bx.set_ylabel("Period (min)", fontsize=fontSize)
         Yticks = 2 ** np.arange(
             np.ceil(np.log2(period.min())), np.ceil(np.log2(period.max()))
         )
@@ -337,7 +432,7 @@ for station in stations_kr:
 
         # Third sub-plot, the scale averaged wavelet spectrum.
         cx = plt.axes([0.1, 0.07, 0.8, 0.2], sharex=ax)
-        # dx.axhline(signif, color="k", linestyle="--", linewidth=1.0)
+        cx.axhline(scale_avg_signif, color="k", linestyle="--", linewidth=1.0)
         cx.plot(t, scale_avg, "k-", linewidth=1.5)
         cx.set_title("c) Scale-Averaged Power", fontsize=fontSize)
         cx.set_xlabel("Time (min)", fontsize=fontSize)
