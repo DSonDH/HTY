@@ -4,7 +4,6 @@ import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 import pycwt as wavelet
-from pycwt.helpers import find
 
 sys.path.append("/home/sdh/HTY")
 from data.recorded_station_codes import (
@@ -17,7 +16,7 @@ from mpl_toolkits.axes_grid1 import make_axes_locatable
 
 
 stations_kr = [
-    "인천",
+    # "인천",  # FIXME:
     "장항",
     "통영",
     "영광",
@@ -119,8 +118,6 @@ for station in stations_kr:
     elif station_en == "Seogwipo":
         times_below_threshold = residual[(residual < -75)].index
         to_remove.extend(times_below_threshold)
-    else:
-        raise ValueError("Unknown station!")
 
     df["residual"][to_remove] = np.nan  # -300cm 이하의 값은 NaN으로 처리
 
@@ -136,7 +133,7 @@ for station in stations_kr:
 
     # TODO: 2일 간격으로 볼건지? 일단 모델 입력자료를 2일로 해가꼬 2일이 기준이긴 함.
     # 모델 입력자료를 2일로 한 이유는 lagging 길수록 성능이 좋아져서, 그러나 결측에 의한 샘플 손실도 늘어서 trade off로 2일 정함
-    if draw_surge_time_series == True:
+    if draw_surge_time_series:
         # 모든 surge 가 true인 시점의 전후 2일 총 4일을 가시화
         window = pd.Timedelta(days=2)
         visualized_ranges = []
@@ -195,6 +192,8 @@ for station in stations_kr:
     window = pd.Timedelta(days=1)
     used_ranges = []
     for surge_time in df.index[df["surge"]]:
+        if station == "장항" and surge_time <= pd.to_datetime("2023-10-15"):
+            continue
         start_time = surge_time - window
         end_time = surge_time + window
 
@@ -208,25 +207,41 @@ for station in stations_kr:
         if len(df_tmp2) == 0:
             continue
 
-        # Wavelet Transform 수행
-        dt = 1  # FIXME: sampling interval, 시간해상도
-        dj = 1 / 8  # FIXME: scale resolution, 스케일 해상도
-        J = 7 / dj  # FIXME: number of scales, 스케일의 개수
-        mother = "morlet"  # morlet, paul, dog, mexicanhat: Wavelet mother function
-
-        # TODO FIXME debugging용
-        # url = "http://paos.colorado.edu/research/wavelets/wave_idl/nino3sst.txt"
-        # data = np.genfromtxt(url, skip_header=19)
-
         data = df_tmp2["residual"].values
-
         if np.isnan(data).any():
+            print(f"Skipping {station_en} at {surge_time} due to NaN values in data.")
             continue
 
+        # TODO FIXME debugging용
+        url = "http://paos.colorado.edu/research/wavelets/wave_idl/nino3sst.txt"
+        data = np.genfromtxt(url, skip_header=19)
+        data = np.repeat(data, 5)
+        # x1 = np.linspace(0.0, 10, len(df_tmp2["residual"]) // 3, endpoint=False)
+        # x2 = np.linspace(0.0, 10, len(df_tmp2["residual"]) // 3, endpoint=False)
+        # x3 = np.linspace(0.0, 10, len(df_tmp2["residual"]) // 3, endpoint=False)
+        # y1 = np.sin(1 * np.pi * x1)
+        # y2 = np.append(y1, np.sin(4 * np.pi * x2))
+        # data = np.append(y2, np.sin(8 * np.pi * x3))
+
+        # t = np.arange(len(data))  # 시간 인덱스, 0부터 시작하는 정수 배열
+        # data = (
+        #     np.sin(2 * np.pi * t / 60)  # 1시간 주기 성분
+        #     + 0.5 * np.sin(2 * np.pi * t / 30)  # 30분 주기 성분
+        #     + 0.2 * np.sin(2 * np.pi * t / 10)  # 10분 주기 성분
+        #     + 0.1 * np.random.randn(len(t))  # 백색 잡음
+        # )
+
+        # t = np.arange(len(data))  # 시간 인덱스, 0부터 시작하는 정수 배열
+        # data = 5 * np.sin(2 * np.pi * 1 * t / 30)  # 진폭 5짜리 주기 성분
+        # data += 0.5 * np.random.randn(len(t))  # 백색 잡음 추가
+        # data[1000:1020] += 10  # 인위적인 이상치 추가
+
+        # 다음 논문을 바탕으로 구현한 코드를 가져다 씀 (https://pycwt.readthedocs.io/en/latest/tutorial/cwt/#fn:2)
+        # Torrence, C. and G. P. Compo, 1998: A Practical Guide to Wavelet Analysis.
+        # wavelet transform을 위한 데이터 전처리
         p = np.polyfit(np.arange(len(data)), data, 1)
         linear_trend = np.polyval(p, np.arange(len(data)))
         data_noTrend = data - linear_trend
-
         std = data_noTrend.std()
         variance = std**2
         data_norm = data_noTrend / std
@@ -245,6 +260,19 @@ for station in stations_kr:
         except:
             alpha = np.corrcoef(data_norm[:-1], data_norm[1:])[0, 1]
             # print(f"wavelet.ar1 failed, alpha2 {alpha}")
+
+        # ----------------------------------------------------------------------
+        # Wavelet Transform 수행
+        dt = 1  # FIXME sampling interval, 시간해상도
+        dj = 1 / 12  # FIXME: scale resolution, 스케일 해상도
+        s0 = 2 * dt
+        # J = 7 / dj  # FIXME number of scales, 스케일의 개수
+        # 전체 주기 범위를 다 포함하도록 재조정 (gpt추천, 왜 잘되는지는 모름 거의 모든 항 잘 맞히는듯!)
+        J = int(np.log2(len(data) * dt / s0) / dj)
+        mother = (
+            "morlet"  # FIXME morlet, paul, dog, mexicanhat: Wavelet mother function
+            # 기상해일 선행연구에서는 morlet을 사용했다고 함.
+        )
 
         # W : numpy.ndarray
         #     Wavelet transform according to the selected mother wavelet.
@@ -270,9 +298,9 @@ for station in stations_kr:
         )  # continuous wavelet transform
 
         # CWT 결과를 역변환하여 원래 신호 복원, 영 딴판으로 나오면 분석이 잘못된것임
-        iwave = wavelet.icwt(wave, scales, dt, wavelet=mother) * std
+        iwave = wavelet.icwt(wave, scales, dt, wavelet=mother)
 
-        # real part: 신호의 특저시간과 주파수에서의 진폭정보: 에너지 분포, 진폭변화 분석에 사용
+        # real part: 신호의 특정시간과 주파수에서의 진폭정보: 에너지 분포, 진폭변화 분석에 사용
         # imginary part: 신호의 위상정보, 신호의 복잡한 구조를 표현: 신호의 위상변화나 주기성 분석에 사용
         iwave = np.real(iwave)
         iwave = iwave * std
@@ -303,8 +331,7 @@ for station in stations_kr:
         # mother wavelet의 에너지 정규화 상수, 웨이블릿 종류따라 다름
         # period 2분에서 60분 사이의 스케일만 선택
         # FIXME: 해양학적으로 의미있는 부분만 선택해야함: 태풍 / 기상해일 등 주요시기의 주기가 어떻게 되는지?
-        # FIXME: 이것도 2제곱 혹은 log2로 적용되는건가?
-        sel = find((period >= 1) & (period <= 7))
+        sel = np.nonzero(np.ravel((period >= 8) & (period <= 70)))[0]
         Cdelta = wavelet.wavelet._check_parameter_wavelet(mother).cdelta
         # Calculate scale-averaged power, but mask out regions outside the cone of influence (coi)
         scale_avg = (scales * np.ones((len(data), 1))).transpose()
@@ -330,7 +357,8 @@ for station in stations_kr:
             wavelet=mother,
         )
 
-        # =============================================
+        # 가시화 코드
+        # ======================================================================
         t = np.arange(len(data))
         fontSize = 15
 
@@ -339,10 +367,12 @@ for station in stations_kr:
         plt.ioff()
         figProperties = dict(figsize=(11, 10), dpi=72)
         fig = plt.figure(**figProperties)
-
+        fig.suptitle(
+            f"Wavelet Transform at {station_en} ({surge_time})", fontsize=fontSize
+        )
         # First sub-plot, the original time series anomaly and inverse wavelet
         # transform.
-        ax = plt.axes([0.1, 0.75, 0.8, 0.2])  # x, y, width, height
+        ax = plt.axes([0.1, 0.7, 0.8, 0.2])  # x, y, width, height
         ax.plot(t, iwave, "-", linewidth=1, color=[0.5, 0.5, 0.5])
         ax.plot(t, data, "k", linewidth=1.5)
         ax.axhline(y=2 * sigma, color="r", linestyle="--", label="2σ Surge Threshold")
@@ -358,13 +388,13 @@ for station in stations_kr:
         # Second sub-plot, the normalized wavelet power spectrum and significance
         # level contour lines and cone of influece hatched area. Note that period
         # scale is logarithmic.
-        bx = plt.axes([0.1, 0.37, 0.8, 0.28], sharex=ax)
-        levels = [0.03125, 0.0625, 0.125, 0.25, 0.5, 1, 2, 4, 8, 16, 32]  # FIXME:
+        bx = plt.axes([0.1, 0.35, 0.8, 0.28], sharex=ax)
+        levels = [0.03125, 0.0625, 0.125, 0.25, 0.5, 1, 2, 4, 8, 16, 32]  # FIXME
         bx.contourf(  # power spectrum 그리기
             t,
             np.log2(period),
             np.log2(power),
-            # np.log2(levels),  # FIXME:
+            # np.log2(levels),  # FIXME
             extend="both",
             cmap=plt.cm.viridis,
         )
@@ -373,7 +403,8 @@ for station in stations_kr:
             t,
             np.log2(period),
             sig95,
-            [-99, 1],  # FIXME: significance level 범위 이렇게 보는게 맞는건지?
+            [-99, 1],  # FIXME: 원래 설정값: [-99, 1]
+            # : 1을 넘으면 sig95를 넘었으므로 유의미한 값이라는 뜻
             colors="k",
             linewidths=2,
             extent=extent,
@@ -407,7 +438,7 @@ for station in stations_kr:
         bx.set_title(
             f"b) Wavelet Power Spectrum ({mother.capitalize()})", fontsize=fontSize
         )
-        bx.set_ylabel("Period (min)", fontsize=fontSize)
+        bx.set_ylabel("Period [min]", fontsize=fontSize)
         Yticks = 2 ** np.arange(
             np.ceil(np.log2(period.min())), np.ceil(np.log2(period.max()))
         )
@@ -415,19 +446,19 @@ for station in stations_kr:
         bx.set_yticklabels(Yticks)
 
         # Add colorbar next to the second sub-plot with a thicker width
-        dx = plt.axes([0.8, 0.37, 0.13, 0.28], sharex=ax)
+        dx = plt.axes([0.8, 0.35, 0.13, 0.28], sharex=ax)
         divider = make_axes_locatable(dx)
         cax = divider.append_axes("right", size="20%", pad=0.05)
         cbar = plt.colorbar(
             plt.cm.ScalarMappable(
                 cmap=plt.cm.viridis,
                 norm=plt.Normalize(
-                    vmin=np.log2(levels).min(), vmax=np.log2(levels).max()
+                    vmin=np.log2(power).min(), vmax=np.log2(power).max()
                 ),
             ),
             cax=cax,
         )
-        cbar.set_label("Power (log2 scale)", fontsize=fontSize)
+        cbar.set_label("Power [cm2/min]", fontsize=fontSize)
         dx.axis("off")
 
         # Third sub-plot, the scale averaged wavelet spectrum.
@@ -436,7 +467,7 @@ for station in stations_kr:
         cx.plot(t, scale_avg, "k-", linewidth=1.5)
         cx.set_title("c) Scale-Averaged Power", fontsize=fontSize)
         cx.set_xlabel("Time (min)", fontsize=fontSize)
-        cx.set_ylabel(f"Average variance [cm]", fontsize=fontSize)
+        cx.set_ylabel(f"Average variance [cm2]", fontsize=fontSize)
         cx.grid()
 
         ax.set_xlim([t.min(), t.max()])
