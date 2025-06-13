@@ -16,7 +16,7 @@ from mpl_toolkits.axes_grid1 import make_axes_locatable
 
 
 stations_kr = [
-    # "인천",  # FIXME:
+    "인천",
     "장항",
     "통영",
     "영광",
@@ -192,8 +192,7 @@ for station in stations_kr:
     window = pd.Timedelta(days=1)
     used_ranges = []
     for surge_time in df.index[df["surge"]]:
-        if station == "장항" and surge_time <= pd.to_datetime("2023-10-15"):
-            continue
+
         start_time = surge_time - window
         end_time = surge_time + window
 
@@ -213,9 +212,10 @@ for station in stations_kr:
             continue
 
         # TODO FIXME debugging용
-        url = "http://paos.colorado.edu/research/wavelets/wave_idl/nino3sst.txt"
-        data = np.genfromtxt(url, skip_header=19)
-        data = np.repeat(data, 5)
+        # url = "http://paos.colorado.edu/research/wavelets/wave_idl/nino3sst.txt"
+        # data = np.genfromtxt(url, skip_header=19)
+        # data = np.repeat(data, 5)
+
         # x1 = np.linspace(0.0, 10, len(df_tmp2["residual"]) // 3, endpoint=False)
         # x2 = np.linspace(0.0, 10, len(df_tmp2["residual"]) // 3, endpoint=False)
         # x3 = np.linspace(0.0, 10, len(df_tmp2["residual"]) // 3, endpoint=False)
@@ -236,8 +236,11 @@ for station in stations_kr:
         # data += 0.5 * np.random.randn(len(t))  # 백색 잡음 추가
         # data[1000:1020] += 10  # 인위적인 이상치 추가
 
-        # 다음 논문을 바탕으로 구현한 코드를 가져다 씀 (https://pycwt.readthedocs.io/en/latest/tutorial/cwt/#fn:2)
+        # 다음 논문을 바탕으로 구현한 코드를 가져다 씀
+        # (https://pycwt.readthedocs.io/en/latest/tutorial/cwt/#fn:2)
         # Torrence, C. and G. P. Compo, 1998: A Practical Guide to Wavelet Analysis.
+        # https://journals.ametsoc.org/view/journals/atot/24/12/2007jtecho511_1.xml
+
         # wavelet transform을 위한 데이터 전처리
         p = np.polyfit(np.arange(len(data)), data, 1)
         linear_trend = np.polyval(p, np.arange(len(data)))
@@ -246,26 +249,21 @@ for station in stations_kr:
         variance = std**2
         data_norm = data_noTrend / std
 
-        # FIXME AR(1) 모델을 사용하여 alpha 계산하는건데,
-        # 왜 조건을 거지같이 해놔서 에러반환하게 했는지 모르겠음
-        # Torrence & Compo (1998)의 방법론에 따르면, AR(1) 계수는 유의성 검정의
-        # 기준 스펙트럼을 정의하는 데 핵심적인 요소
-        # 함수는 데이터가 너무 짧거나 강한 추세가 존재하는 경우,
-        # 분산이 음수가 되어 계산이 실패할 수 있다
         try:
+            # Lag-1 autocorrelation for red noise
+            # Torrence & Compo (1998)의 방법론에 따르면, AR(1) 계수는 유의성 검정의
+            # 기준 스펙트럼을 정의하는 데 핵심적인 요소
+            # 근데 논문에서 제안한 수식이 안먹는 경우가 있어서 (루트안에 음수) 예외처리함
+            # 내가 추가한 수식이랑 큰 차이는 없어보임
             alpha, _, _ = wavelet.ar1(data_norm)
-            # print(
-            #     f"alpha1: {alpha}, alpha2 {np.corrcoef(data_norm[:-1], data_norm[1:])[0, 1]}"
-            # )
         except:
             alpha = np.corrcoef(data_norm[:-1], data_norm[1:])[0, 1]
-            # print(f"wavelet.ar1 failed, alpha2 {alpha}")
 
-        # ----------------------------------------------------------------------
         # Wavelet Transform 수행
-        dt = 1  # FIXME sampling interval, 시간해상도
-        dj = 1 / 12  # FIXME: scale resolution, 스케일 해상도
-        s0 = 2 * dt
+        # ======================================================================
+        dt = 1  # FIXME: sampling interval, 시간해상도
+        dj = 1 / 12  # FIXME scale resolution, 스케일 해상도
+        s0 = 2 * dt  # Starting scale
         # J = 7 / dj  # FIXME number of scales, 스케일의 개수
         # 전체 주기 범위를 다 포함하도록 재조정 (gpt추천, 왜 잘되는지는 모름 거의 모든 항 잘 맞히는듯!)
         J = int(np.log2(len(data) * dt / s0) / dj)
@@ -312,11 +310,23 @@ for station in stations_kr:
         # furier power spectrum: 주파수 영역에서의 에너지 분포
         fft_power = np.abs(fft) ** 2
         period = 1 / freqs
-        power /= scales[:, None]  # 스펙트럼 편향 보정
-        # 다양한 스케일에서 스펙트럼 비교, 통계적 유의성 검정에서도 일관된 기준 제공
+
+        # TODO FIXME
+        # 스펙트럼 편향 보정, 다양한 스케일에서 스펙트럼 비교,
+        # 통계적 유의성 검정에서도 일관된 기준 제공 ... 이라고 Liu et al. (2007)에서
+        # 제안한거를 반영한거임 근데, 적어도 총해수위 분석관점에서는 너무 영역이 보수적으로 나오는 느낌?
+        # 그렇다고 적용안하면 (주석처리하면) 너무 많은 영역이 유의미하다고 나옴
+        # https://github.com/regeirk/pycwt/issues/27
+        power /= scales[:, None]
 
         signif, fft_theor = wavelet.significance(
-            data_norm, dt, scales=scales, sigma_test=0, alpha=alpha, wavelet=mother
+            1.0,
+            dt,
+            scales=scales,
+            sigma_test=0,
+            alpha=alpha,
+            significance_level=0.95,
+            wavelet=mother,
         )
         # signif 값이 29.1이라는 것은 특정 스케일에서 웨이블릿 파워가 29.1을
         # 초과할 경우, 해당 파워가 통계적으로 (95% 신뢰수준에서) 유의미하다는 것을 의미.
@@ -331,7 +341,7 @@ for station in stations_kr:
         # mother wavelet의 에너지 정규화 상수, 웨이블릿 종류따라 다름
         # period 2분에서 60분 사이의 스케일만 선택
         # FIXME: 해양학적으로 의미있는 부분만 선택해야함: 태풍 / 기상해일 등 주요시기의 주기가 어떻게 되는지?
-        sel = np.nonzero(np.ravel((period >= 8) & (period <= 70)))[0]
+        sel = np.nonzero(np.ravel((period >= 2) & (period <= 128)))[0]
         Cdelta = wavelet.wavelet._check_parameter_wavelet(mother).cdelta
         # Calculate scale-averaged power, but mask out regions outside the cone of influence (coi)
         scale_avg = (scales * np.ones((len(data), 1))).transpose()
@@ -339,6 +349,7 @@ for station in stations_kr:
         scale_avg = variance * dj * dt / Cdelta * scale_avg[sel, :].sum(axis=0)
 
         # Mask out time points outside the cone of influence
+        # 추가한 코든데, 양 끝 shading부분이 너무 유의미하다고 구라치면 날려버림
         period_sel = period[sel]
         coi_mask = period_sel[:, None] <= coi  # shape: (len(sel), len(data))
         valid_mask = coi_mask.all(axis=0)  # shape: (len(data),)
@@ -403,7 +414,7 @@ for station in stations_kr:
             t,
             np.log2(period),
             sig95,
-            [-99, 1],  # FIXME: 원래 설정값: [-99, 1]
+            [-99, 1],  # FIXME 원래 설정값: [-99, 1]
             # : 1을 넘으면 sig95를 넘었으므로 유의미한 값이라는 뜻
             colors="k",
             linewidths=2,
