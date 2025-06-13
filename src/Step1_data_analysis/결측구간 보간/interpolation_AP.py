@@ -29,6 +29,7 @@ from statsmodels.tsa.arima.model import ARIMA
 from scipy.fft import fft, ifft
 from scipy.interpolate import Akima1DInterpolator
 
+print("패키지 불러오기 완료")
 
 # =============================================================================
 # 결측구간 식별

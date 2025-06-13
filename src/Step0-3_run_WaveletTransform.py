@@ -206,6 +206,7 @@ for station in stations_kr:
         if len(df_tmp2) == 0:
             continue
 
+        # TODO:FIXME: 결측을 대체해서 진행하면 더 많은 건수 볼 수 있음. 날라가는 비율 적지는 않은듯?
         data = df_tmp2["residual"].values
         if np.isnan(data).any():
             print(f"Skipping {station_en} at {surge_time} due to NaN values in data.")
