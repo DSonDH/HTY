@@ -52,6 +52,9 @@ def pipeline_DL_kfoldCV(
     print("dl additional data processing start")
 
     # deep learning model loading preparation
+    # cfg에서 hparams를 구우웆이 따로 떼서 쓰는 이유는,
+    # cfg는 여러 loop, site, model등을 거치면서 가능한 보존되어야하는 핵심정보들
+    # hparams는 tuning cycle 내에서 바뀔만한 값들만 따로 떼서 저장하는 용도
     hparams = {}
     if cfg.n_trials == 1:
         hparams = dict(cfg.default_params)
@@ -94,13 +97,6 @@ def pipeline_DL_kfoldCV(
             f"{cfg.log_path}/data_providers_cv{cv_idx}.h5",
         )
 
-        # input feature 있고 없고에 따라서 달라지므로 여기서 확인하기로 함
-        cfg.enc_in = dataset_tr.x.shape[-1]
-        cfg.dec_in = dataset_tr.x.shape[-1]
-        hparams["enc_in"] = cfg.enc_in
-        hparams["dec_in"] = cfg.dec_in
-        hparams["num_outputs"] = cfg.num_outputs
-
         obs_infer_allCV.index = dataloader_te.dataset.time_indices_final[
             : len(dataloader_te) * cfg.batch_size
         ]
@@ -114,7 +110,7 @@ def pipeline_DL_kfoldCV(
         class_weights = dataset_tr.get_class_weight()
 
         # load model
-        model = get_estimator(cfg, hparams)
+        model = get_estimator(cfg, hparams, dataset_tr=dataset_tr)
         model = model.cuda()
 
         earlyStopChecker_by_loss = EarlyStopping(
@@ -495,11 +491,12 @@ def get_evaluation_results_with_y(
     with torch.no_grad():
         idx = 0
         for batch_x_obs, batch_y, accessories, indices in dataLoader:
-            accessories_concat.update(accessories)
-            indices_concat.extend(indices.detach().cpu().numpy())
 
             if cfg.on_debug and idx == cfg.debug_N_trial:
                 break
+
+            accessories_concat.update(accessories)
+            indices_concat.extend(indices.detach().cpu().numpy())
 
             # if hasattr(cfg, "fill_missing_modal") and cfg.fill_missing_modal:
             #     pred = feedforward_one_batch(
@@ -1463,7 +1460,7 @@ def pipeline_clsfPretrain(
     hparams["num_class"] = len(np.unique(dataset_tr.class_label))
 
     # load model
-    model = get_estimator(cfg, hparams)
+    model = get_estimator(cfg, hparams, dataset_tr=dataset_tr)
     model = model.cuda()
 
     # automatic mixed precision training
@@ -1614,7 +1611,7 @@ def pipeline_self_supervised_learning(
     hparams["is_selfsupervised"] = True
 
     # load model
-    model = get_estimator(cfg, hparams)
+    model = get_estimator(cfg, hparams, dataset_tr=dataset_tr)
     model = model.cuda()
 
     # automatic mixed precision training

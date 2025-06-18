@@ -10,6 +10,18 @@ class GNNBlock(nn.Module):
     def __init__(
         self, c_out, d_model, z, gcn_depth, dropout, propalpha, seq_len, node_dim
     ):
+        """GNN Block for ForecastGrapher.
+        Args:
+            c_out: Number of output channels.
+            d_model: Dimension of the model.
+            z: ??? FIXME:
+            gcn_depth: Depth of the GCN.
+            dropout: Dropout rate.
+            propalpha: Propagation alpha value.
+            seq_len: Length of the input sequence.
+            node_dim: Dimension of the node features.
+        """
+
         super(GNNBlock, self).__init__()
 
         self.nodevec1 = nn.Parameter(torch.randn(c_out, node_dim), requires_grad=True)
@@ -34,6 +46,7 @@ class GNNBlock(nn.Module):
     # x in(B, conv, N, d_model)
     def forward(self, x, static_adj):
         if static_adj is None:
+            # use dynamic adjacency matrix,  mm: matrix multiplication
             adj = F.softmax(F.relu(torch.mm(self.nodevec1, self.nodevec2)), dim=1)
         else:
             adj = static_adj

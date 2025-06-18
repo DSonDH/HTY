@@ -31,8 +31,7 @@ stations_kr = [
     "서귀포",
 ]
 
-# TODO:FIXME: 1분간격, 10분간격, 1시간 간격으로 다양하게 보고 분석해야함
-
+# TODO:FIXME: 1분간격, 10분간격, 1시간 간격으로 다양하게 보고 분석해야함, 근데 1분간격은 too fine해서 물리적으로 해석하기는 힘듦.
 years = range(2013, 2025)
 
 img_WT_save_dir = "results/waveletTransform"
