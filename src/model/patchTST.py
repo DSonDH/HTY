@@ -9,7 +9,6 @@ from src.model.layers.PatchTST_backbone import PatchTST_backbone
 from src.model.layers.PatchTST_layers import series_decomp
 
 
-
 class Model(nn.Module):
     def __init__(
         self,
@@ -221,11 +220,17 @@ class Model(nn.Module):
                 **kwargs
             )
 
-    def forward(self, x, accessory: dict = None):  # x: [Batch, Input length, Channel]
-        
-        # FIXME: 태풍정보 따로떼서 lstm에 넣기 혹은 다른 모델에 넣기
-        
+    def forward(
+        self,
+        x,
+        x_mark_enc=None,
+        x_dec=None,
+        x_mark_dec=None,
+        mask=None,
+        accessory=None,
+    ):  # x: [Batch, Input length, Channel]
 
+        # FIXME: 태풍정보 따로떼서 lstm에 넣기 혹은 다른 모델에 넣기
 
         if self.decomposition:
             res_init, trend_init = self.decomp_module(x)
@@ -255,7 +260,7 @@ class Model(nn.Module):
             # x = x.reshape(batch_size, -1)
             # x = self.MM_module_merge(x)
             # x = x.view(batch_size, self.c_in, self.context_window)
-            
+
             # PatchTST backbone
             x = self.model(x, accessory)
 

@@ -38,6 +38,7 @@ from utils import (
     get_index_of_matching_substring,
     convert_infer_hourStr,
 )
+from src.model.utils.timefeatures import time_features
 
 pd.options.mode.copy_on_write = True
 
@@ -152,19 +153,30 @@ class Dataset_HTY_trValTe(Dataset):
         # fill_missing_modal이더라도 진행은 하되, y에 있는 nan은 허용하지 않음
         self.__remove_nan()
 
+        # 여기서부터 고치면 됨!!! 시간정보 주는 로직 수정하기
+        # TODO: FIXME: 아래 코드를 scaler적용한 뒤로 옮길지
+        # 아니면 lag / future 계산하는 모듈에서 추가할지
+        # 일단 아래로직은 2D로 나오는데, 3D로 나오게 바꿔야함 ㄷㄷㄷ
+        # DL 모듈에서는
+        # seq_x_mark = self.data_stamp[s_begin:s_end]
+        # seq_y_mark = self.data_stamp[r_begin:r_end]
+        # 이렇게 2차원으로 긁어서 BatchSize별로 stack해서 3차원으로 만든듯.
+        ㅁㄴㅇㄻㄴㅇㄻㄴㅇㄹ
+
+        # TSF DL연구들에서 쓰는 시간정보 주는 방식 추가
+        assert cfg.time_interval[-1] == "T", "cfg.time_interval should end with 'T'!"
+        freq_option = cfg.time_interval.replace("T", "min")
+        data_stamp = time_features(self.time_indices_final, freq=freq_option)
+        self.x_mark = data_stamp.transpose(1, 0)
+        # N x Time_related_features (day_of_week, hour_of_day, month_of_year, etc.)
+
+
+
+
         # ================ 미리 3d reshape하는게 성능상 좋음 ================
         # nan유무 관계없이 3d shape 만들어짐
         X_obs_2d = self.x
         self.time_indices_final = X_obs_2d.index
-
-        # xarray 쓰던 시절 (심지어 더 느림)
-        # X_obs_2d_dummy = X_obs_2d.copy()
-        # X_obs_2d_dummy.columns = get_multiColName_from_sinlgeCol(X_obs_2d.columns)
-        # xarray = X_obs_2d_dummy.stack(dropna=False).to_xarray().to_array()
-        # X_obs_3d_ = np.transpose(xarray.values, [1, 2, 0])
-        # X_obs_3d_ = X_obs_3d_[:, ::-1, :]  # 뒤집어줘야 시간순서 맞음!!
-        # cols_3d = list(xarray._indexes["variable"].to_pandas_index())
-        # X_obs_3d_ = X_obs_3d_.squeeze()
 
         feat_uniq = X_obs_2d.filter(like="lag00").columns
         cols_3d = [item.split("_")[0] for item in feat_uniq]
@@ -480,7 +492,7 @@ class Dataset_HTY_trValTe(Dataset):
 
         if self.cfg.fill_missing_modal:
             # drop_mask = y.isna().any(axis=1)
-            
+
             # 250514: TimeXer는 exo에 대한 missing을 0이나 random으로 채워서 씀
             # 다만 residual은 endo이므로 missing 허용하지 않음
             x_dummy = x.filter(like=self.cfg.infer_feature)
@@ -588,19 +600,19 @@ class Dataset_HTY_trValTe(Dataset):
         accessories = {}
 
         # missing을 그대로 batch에 살리고 모델 내부에서 자체적으로 보간하는 특이한 방식
-        # if hasattr(self.cfg, "fill_missing_modal") and self.cfg.fill_missing_modal:
-        #     # x: [lagging hours, Channel]
-        #     pairs = ~torch.isnan(x).any(axis=0)  # 이건 torch에서만 가능
-        #     x[:, ~pairs] = 0.0  # nan있는 특징은 모든 시간에 대해서 0으로 덮어버림
-        #     # FIXME:/home/sdh/HTY/src/utils_preprocess.py:583: UserWarning:
-        #     # masked_fill_ received a mask with dtype torch.uint8, this behavior
-        #     # is now deprecated,please use a mask with dtype torch.bool instead.
-        #     # (Triggered internally at ../aten/src/ATen/native/TensorAdvancedIndexing.cpp:1772.)
+        if hasattr(self.cfg, "fill_missing_modal") and self.cfg.fill_missing_modal:
+            # x: [lagging hours, Channel]
+            pairs = ~torch.isnan(x).any(axis=0)  # 이건 torch에서만 가능
+            x[:, ~pairs] = 0.0  # nan있는 특징은 모든 시간에 대해서 0으로 덮어버림
+            # UserWarning:
+            # masked_fill_ received a mask with dtype torch.uint8, this behavior
+            # is now deprecated,please use a mask with dtype torch.bool instead.
+            # (Triggered internally at ../aten/src/ATen/native/TensorAdvancedIndexing.cpp:1772.)
 
-        #     # TODO:FIXME: 이렇게 하나라도 missing이면 아예 날려버렸는데
-        #     # 그거 대신에 nan아닌게 있어도 전체 0으로 덮어버리는게 조금이라도 자료 살림.
-        #     # 더 최적화된 방법은 연구대상!!
-        #     accessories = {"pairs": pairs}
+            # TODO FIXME 이렇게 하나라도 missing이면 아예 날려버렸는데
+            # 그거 대신에 nan아닌게 있어도 전체 0으로 덮어버리는게 조금이라도 자료 살림.
+            # 더 최적화된 방법은 연구대상!!
+            accessories = {"pairs": pairs}
 
         if self.clsfPretrain_gen_dataloader:
             y = self.class_label[idx]
@@ -618,6 +630,13 @@ class Dataset_HTY_trValTe(Dataset):
                 # vision에서 randomflip같은건 미리 확률을 init할 때 걸어두고,
                 # 함수 내부에서 call 될때 결정함!
                 x, y = transform.generate(x, y)
+
+        # x_mark 로 시간정보를 넘겨주는 경우, accesories["x_mark"]에 저장
+        x_mark = self.x_mark[idx]  # dictionary 안에서 자동으로 BatchSize x C로 저장됨. 신기신기
+        y_mark = self.y.mark[idx]
+
+        accessories["x_mark"] = x_mark
+        accessories["y_mark"] = y_mark
 
         return x, y, accessories, idx
 
@@ -2177,7 +2196,7 @@ def get_meteo_using_code(cfg: OmegaConf, df_preprocessed: pd.DataFrame):
             wind_criteria=wind_criteria,
             residual_criteria=residual_criteria,
         )
-        
+
         if timestamps_or_None is not None:
             meteos.extend(timestamps_or_None)
 

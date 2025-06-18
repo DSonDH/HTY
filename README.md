@@ -246,8 +246,22 @@ step 2. get detailed test informations or visualize results : Step3 scripts
 
   - 천문조 성분 33개 지점 다시 추출해서 쓸 듯. utide 돌린거면 천문조 성분은 이미 다 빠진거라 하자. 환경적요인으로 파생패턴이 만들어진 것.
   
+  - 앞으로, 모든 시계열 class의 forward함수 signature를 
+    ``` Python3
+    forward(
+        self,
+        x_enc,
+        x_mark_enc=None,
+        x_dec=None,
+        x_mark_dec=None,
+        mask=None,
+        accessory=None,
+    )
+    ```  
+    로 통일함. (TODO: y_mark를 쓴다거나, LSTM, VanillaTransformer는 더 상세화 해야하는데, 나중에 필요하면 고민해보기)
+  - 
+  
 ## TODOs
-  - ForecastGrapher GNN구조 최신모델 추가 (성능이 아주 빼어나지는 않음, 최신 GNN은 연구 거의 안되는거같음...)  (https://github.com/YoZhibo/ForecastGrapher/tree/main)
   - 주파수 분석 반영한 모델 추가실험 (괜찮은거 있나? 여태 공부한거 확인해보기)
   - simple is best? 작년 로그에 DLinear나 LTSF모델 있는지 확인
   
@@ -262,8 +276,6 @@ step 2. get detailed test informations or visualize results : Step3 scripts
   - tuning option별 / trial 별로 성능그래프 자동으로 그리는 option 추가할까
 
   - 댐 자료에서 총방류량을 써야할듯? !!! 근데 api기반 실증에서는 수위자료로 잘 가져온거같음. 이런식으로 자료 정확하게 학습 때랑 검증때랑 같은지 확인 해야함!
-
-  - TODO:FIXME: 기상해일정의 : utils_preprocess.py에 get_meteo_using_code함수 활용
   
   - 조사원이나 부장님을 커버하기위해 가능한 쉽고 자세하게 설명하는 연습을 평소에 해놔야 함
   그래서 8월전 까지 진행한 내용들을 나한테 설명하도록 지도해야함

@@ -73,6 +73,15 @@ class Model(nn.Module):
         self.residual_proj = nn.Linear(seq_len, pred_len, bias=bias)
 
     def forward(self, lookback, dynamic):
+    #     self,
+    #     x_enc,
+    #     x_mark_enc=None,
+    #     x_dec=None,
+    #     x_mark_dec=None,
+    #     mask=None,
+    #     accessory=None,
+    # ):
+
 
         feature = self.feature_encoder(dynamic)
         hidden = self.encoders(

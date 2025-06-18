@@ -132,7 +132,15 @@ class Model(nn.Module):
 
         return out
 
-    def forward(self, x_enc, x_mark_enc=None, x_dec=None, x_mark_dec=None, mask=None):
+    def forward(
+        self,
+        x_enc,
+        x_mark_enc=None,
+        x_dec=None,
+        x_mark_dec=None,
+        mask=None,
+        accessory=None,
+    ):
         # FIXME: forward랑 forecast의 차이가 뭘까?
 
         dec_out = self.forecast(x_enc, x_mark_enc, x_dec, x_mark_dec)

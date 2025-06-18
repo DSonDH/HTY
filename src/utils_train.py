@@ -231,7 +231,9 @@ def pipeline_DL_kfoldCV(
                         model, batch_x, fill_missing_modal=True, accessory=accessories
                     )
                 else:
-                    infer_train = feedforward_one_batch(model, batch_x)
+                    infer_train = feedforward_one_batch(
+                        model, batch_x, accessory=accessories
+                    )
 
                 # if many-to-many, selec feature of interest
                 if infer_train.ndim == 3 and infer_train.shape[2] > 1:
@@ -444,19 +446,56 @@ def pipeline_DL_kfoldCV(
 def feedforward_one_batch(
     model: callable,
     batch_x: torch.tensor,
-    fill_missing_modal: bool = False,
     accessory: dict = None,
+    fill_missing_modal: bool = False,
 ) -> List[torch.tensor]:
     """get result of each batch
     체크할 것 : model 입력자료로 x만 들어가는지 / x, y 둘 다 들어가는지
+
+
+    Model class의 forward함수 signature를
+        forward(
+        self,
+        x_enc,
+        x_mark_enc=None,
+        x_dec=None,
+        x_mark_dec=None,
+        mask=None,
+        accessory=None,
+    )
+    로 통일함. TODO: y_mark를 쓴다거나, LSTM, VanillaTransformer는 더 상세화 해야하는데, 고민해보기
     """
     batch_x = batch_x.cuda()
-    # if fill_missing_modal:
-    #     # 모든 모델 class에서 이런 인터페이스가 구현안되있을 수 있으므로
-    #     # 여기서 분기하는게 맞는 설계인듯
-    #     infer = model(batch_x, accessory)
-    # else:
-    infer = model(batch_x)
+
+    x_mark = None
+    x_dec = None
+    x_mark_dec = None
+    mask = None
+    if accessory is not None and len(accessory) > 0:
+        if "x_mark" in accessory:
+            x_mark = accessory.pop("x_mark")
+            x_mark = x_mark.cuda()
+
+        if "x_dec" in accessory:
+            x_dec = accessory.pop("x_dec")
+            x_dec = x_dec.cuda()
+
+        if "x_mark_dec" in accessory:
+            x_mark_dec = accessory.pop("x_mark_dec")
+            x_mark_dec = x_mark_dec.cuda()
+
+        if "mask" in accessory:
+            mask = accessory.pop("mask")
+            mask = mask.cuda()
+
+    infer = model(
+        batch_x,
+        x_mark_enc=x_mark,
+        x_dec=x_dec,
+        x_mark_dec=x_mark_dec,
+        mask=mask,
+        accessory=accessory,
+    )
 
     return infer  # pred.detach().cpu().numpy()
 
@@ -503,7 +542,7 @@ def get_evaluation_results_with_y(
             #         model, batch_x_obs, fill_missing_modal=True, accessory=accessories
             #     )
             # else:
-            pred = feedforward_one_batch(model, batch_x_obs)
+            pred = feedforward_one_batch(model, batch_x_obs, accessory=accessories)
 
             if pred.ndim == 4:  # [bs x n_vars x num_patch x patch_len]
                 if output_concat is None:
@@ -1611,7 +1650,7 @@ def pipeline_self_supervised_learning(
     hparams["is_selfsupervised"] = True
 
     # load model
-    model = get_estimator(cfg, hparams, dataset_tr=dataset_tr)
+    model = get_estimator(cfg, hparams, dataset_tr=None)
     model = model.cuda()
 
     # automatic mixed precision training

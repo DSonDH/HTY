@@ -6,81 +6,39 @@ import torch
 import torch.nn.functional as F
 
 
-class GNNBlock(nn.Module):
-    def __init__(
-        self, c_out, d_model, z, gcn_depth, dropout, propalpha, seq_len, node_dim
-    ):
-        """GNN Block for ForecastGrapher.
+class GFC(nn.Module):
+
+    def __init__(self, c_in, c_out, gcn_depth=None, dropout=None, seg=4):
+        """Group Feature Convolution (GFC) layer for ForecastGrapher model.
         Args:
+            c_in: Number of input channels.
             c_out: Number of output channels.
-            d_model: Dimension of the model.
-            z: ??? FIXME:
             gcn_depth: Depth of the GCN.
             dropout: Dropout rate.
-            propalpha: Propagation alpha value.
-            seq_len: Length of the input sequence.
-            node_dim: Dimension of the node features.
+            seg: Number of segments to split the input channels into.
         """
 
-        super(GNNBlock, self).__init__()
-
-        self.nodevec1 = nn.Parameter(torch.randn(c_out, node_dim), requires_grad=True)
-        self.nodevec2 = nn.Parameter(torch.randn(node_dim, c_out), requires_grad=True)
-        self.gnn = GFC(z, z, gcn_depth, dropout)
-        # self.gnn = mixprop(z, z, gcn_depth, dropout, propalpha)
-        # self.gnn = GAT(d_model, d_model, d_model, dropout, 0.2, 1, z)
-        # self.gnn = GCN(d_model, d_model, d_model, dropout, z)
-        self.gelu = nn.GELU()
-
-        self.norm = nn.LayerNorm(d_model)
-        self._initialize_weights()
-
-    #
-    def _initialize_weights(self):
-        for m in self.modules():
-            if isinstance(m, nn.Conv2d):
-                nn.init.kaiming_normal_(m.weight, mode="fan_out", nonlinearity="relu")
-                if m.bias is not None:
-                    nn.init.constant_(m.bias, 0)
-
-    # x in(B, conv, N, d_model)
-    def forward(self, x, static_adj):
-        if static_adj is None:
-            # use dynamic adjacency matrix,  mm: matrix multiplication
-            adj = F.softmax(F.relu(torch.mm(self.nodevec1, self.nodevec2)), dim=1)
-        else:
-            adj = static_adj
-
-        out = self.gelu(self.gnn(x, adj))
-        return self.norm(x + out)
-
-
-class GFC(nn.Module):
-    def __init__(self, c_in, c_out, gcn_depth, dropout, seg=4):
         super(GFC, self).__init__()
         self.nconv = nconv()
         self.mlp = linear(c_in, c_out)
-        self.dropout = dropout
+        # self.dropout = dropout
         self.alpha = 0.5
         self.seg = seg
         self.seg_dim = c_in // self.seg
         self.pad = c_in % self.seg
+
+        self.kernels = [3, 5, 7]  # kernel sizes for separable convolutions
         self.agg = nn.ModuleList()
-        self.agg.append(
-            SeparableConv2d(
-                c_in // seg, c_in // seg, kernel_size=[1, 3], stride=1, padding=[0, 1]
+        for i, k in enumerate(self.kernels):
+            self.agg.append(
+                SeparableConv2d(
+                    c_in // self.seg,
+                    c_in // self.seg,
+                    kernel_size=[1, k],
+                    stride=1,
+                    padding=[0, i + 1],
+                )
             )
-        )
-        self.agg.append(
-            SeparableConv2d(
-                c_in // seg, c_in // seg, kernel_size=[1, 5], stride=1, padding=[0, 2]
-            )
-        )
-        self.agg.append(
-            SeparableConv2d(
-                c_in // seg, c_in // seg, kernel_size=[1, 7], stride=1, padding=[0, 3]
-            )
-        )
 
     # (B, c, N, d_model)
     def forward(self, x, adj):
@@ -110,8 +68,72 @@ class GFC(nn.Module):
                 out.append(h)
 
         out = torch.cat(out, dim=1)
+
         out = self.mlp(out)
+
         return out
+
+
+class GNNBlock(nn.Module):
+    def __init__(
+        self,
+        c_out,
+        d_model,
+        z,
+        gcn_depth=None,
+        dropout=None,
+        propalpha=None,
+        seq_len=None,
+        graph_node_dim=None,
+    ):
+        """GNN Block for ForecastGrapher.
+        Args:
+            c_out: Number of output channels.
+            d_model: Dimension of the model.
+            z: H_g,t = z/G X N X D 의 z (learnable scaler 라고 논문에 되어있지만 ...)
+            gcn_depth: Depth of the GCN.
+            dropout: Dropout rate.
+            propalpha: Propagation alpha value.
+            seq_len: Length of the input sequence.
+            graph_node_dim: Dimension of the graph nodes.
+        """
+
+        super(GNNBlock, self).__init__()
+        # FIXME: self.nodevec1, self.nodevec2 순서 바꿔서 N x N 행렬로 나오도록 함
+        self.nodevec1 = nn.Parameter(
+            torch.randn(graph_node_dim, c_out), requires_grad=True
+        )
+        self.nodevec2 = nn.Parameter(
+            torch.randn(c_out, graph_node_dim), requires_grad=True
+        )
+
+        self.gnn = GFC(z, z)
+        # self.gnn = mixprop(z, z, gcn_depth, dropout, propalpha)
+        # self.gnn = GAT(d_model, d_model, d_model, dropout, 0.2, 1, z)
+        # self.gnn = GCN(d_model, d_model, d_model, dropout, z)
+        self.gelu = nn.GELU()
+
+        self.norm = nn.LayerNorm(d_model)
+        self._initialize_weights()
+
+    #
+    def _initialize_weights(self):
+        for m in self.modules():
+            if isinstance(m, nn.Conv2d):
+                nn.init.kaiming_normal_(m.weight, mode="fan_out", nonlinearity="relu")
+                if m.bias is not None:
+                    nn.init.constant_(m.bias, 0)
+
+    # x in(B, conv, N, d_model)
+    def forward(self, x, static_adj):
+        if static_adj is None:
+            # use dynamic adjacency matrix,  mm: matrix multiplication
+            adj = F.softmax(F.relu(torch.mm(self.nodevec1, self.nodevec2)), dim=1)
+        else:
+            adj = static_adj
+
+        out = self.gelu(self.gnn(x, adj))
+        return self.norm(x + out)
 
 
 class mixprop(nn.Module):
@@ -430,6 +452,7 @@ class Predict(nn.Module):
             self.dropout = nn.Dropout(dropout)
 
     def forward(self, x):
+        # TODO: channel 독립을 의미하는건지?
         if self.individual:
             out = []
             for i in range(self.c_out):

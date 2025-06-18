@@ -14,7 +14,7 @@ class GNNLayer(nn.Module):
         Attributes:
             seq_len: Length of the input sequence.
             pred_len: Length of the prediction sequence.
-            k: ??? FIXME:
+            num_blocks: Number of GFC-GNN blocks in a layer.
             c_out: Number of output channels.
             gnn_blocks: List of GNN blocks.
             scaler: Convolutional layer for scaling input.
@@ -22,33 +22,31 @@ class GNNLayer(nn.Module):
         """
         self.seq_len = cfg.seq_len
         self.pred_len = cfg.pred_len
-        self.k = cfg.k
+        self.num_blocks = cfg.num_blocks
         self.c_out = cfg.num_outputs
+        self.z = cfg.z
+        self.d_model = cfg.d_model
+        self.graph_node_dim = cfg.graph_node_dim
 
         self.gnn_blocks = nn.ModuleList()
-        for i in range(self.k):
+        for i in range(self.num_blocks):
             self.gnn_blocks.append(
                 GNNBlock(
-                    cfg.c_out,
-                    cfg.d_model,
-                    cfg.z,
-                    cfg.gcn_depth,
-                    cfg.dropout,
-                    cfg.propalpha,
-                    cfg.seq_len,
-                    cfg.node_dim,
+                    self.c_out, self.d_model, self.z, graph_node_dim=self.graph_node_dim
                 )
             )
 
-        self.scaler = nn.Conv2d(1, cfg.z, (1, 1))
-        self.group_concatenate = nn.Conv2d(cfg.z, cfg.d_model, (1, cfg.d_model))
+        # 논문에서 reference달면서 제안한 learnable scaler로 conv2d를 사용함
+        self.scaler = nn.Conv2d(1, self.z, (1, 1))
+        self.group_concatenate = nn.Conv2d(self.z, self.d_model, (1, self.d_model))
 
     # (B, N, d_model)
     def forward(self, x, static_adj):
         out = x.unsqueeze(1)
         # (B, z, N, d_model)
         out = self.scaler(out)
-        for i in range(self.k):
+
+        for i in range(self.num_blocks):
             out = self.gnn_blocks[i](out, static_adj)
 
         out = self.group_concatenate(out).squeeze(-1)
@@ -62,9 +60,6 @@ class Model(nn.Module):
     def __init__(self, cfg):
         super(Model, self).__init__()
 
-        # TODO:FIXME: model parameter config에 설정하기
-        # model 추가하면서 하드코딩해야되는 부분 줄이는 방법 고민해보기 (1시간)
-
         self.cfg = cfg
         # self.task_name = cfg.task_name
         self.seq_len = cfg.seq_len
@@ -74,7 +69,7 @@ class Model(nn.Module):
         self.c_out = cfg.num_outputs
         self.use_norm = cfg.use_norm
 
-        self.static_adj = None  # FIXME: 이거의 쓰임새는?
+        self.static_adj = None
         if cfg.adj_path != None:
             try:
                 with open(cfg.adj_path, "rb") as f:
@@ -83,22 +78,33 @@ class Model(nn.Module):
                 print(e)
                 return
 
-        self.model = nn.ModuleList([GNNLayer(cfg) for _ in range(cfg.e_layers)])
         self.enc_embedding = DataEmbedding_GNN(
             cfg.seq_len, cfg.d_model, cfg.embed, cfg.freq, self.c_out, cfg.dropout
         )
         self.layer = cfg.e_layers
-        self.layer_norm = nn.LayerNorm(cfg.d_model)
-        self.predict_linear = nn.Linear(self.seq_len, self.pred_len + self.seq_len)
-        self.projection = nn.Linear(cfg.d_model, cfg.pred_len, bias=True)
-        self.seq2pred = Predict(
-            cfg.individual, cfg.c_out, cfg.seq_len, cfg.pred_len, cfg.dropout
+        self.model = nn.ModuleList(
+            [GNNLayer(cfg) for _ in range(cfg.e_layers)],
         )
+        self.layer_norm = nn.LayerNorm(cfg.d_model)
+
+        # self.predict_linear = nn.Linear(self.seq_len, self.pred_len + self.seq_len)
+        self.projection = nn.Linear(cfg.d_model, cfg.pred_len, bias=True)
+        # self.seq2pred = Predict(
+        #     cfg.individual, cfg.c_out, cfg.seq_len, cfg.pred_len, cfg.dropout
+        # )
 
         # self.times = 0
         # self.dtw_distance = torch.zeros((self.c_out, self.c_out))
 
-    def forward(self, x_enc, x_mark_enc, x_dec, x_mark_dec, mask=None):
+    def forward(
+        self,
+        x_enc,
+        x_mark_enc=None,
+        x_dec=None,
+        x_mark_dec=None,
+        mask=None,
+        accessory=None,
+    ):
         # Normalization from Non-stationary Transformer.
         if self.use_norm:
             means = x_enc.mean(1, keepdim=True).detach()
@@ -109,14 +115,18 @@ class Model(nn.Module):
             x_enc /= stdev
 
         enc_out = self.enc_embedding(x_enc, x_mark_enc)
+
+        # encoder
         for i in range(self.layer):
             enc_out = self.layer_norm(self.model[i](enc_out, self.static_adj))
 
+        # decoder
         # out (B, N, d_model)
         dec_out = self.projection(enc_out)
         dec_out = dec_out.transpose(2, 1)[:, :, : self.c_out]
         # dec_out = self.seq2pred(dec_out.transpose(1, 2)).transpose(1, 2)
 
+        # post-processing
         # De-Normalization from Non-stationary Transformer
         if self.use_norm:
             dec_out = dec_out * (

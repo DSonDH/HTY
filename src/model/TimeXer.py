@@ -168,7 +168,7 @@ class Model(nn.Module):
         # 내방식대로 바꿈
         # self.n_vars = 1 if configs.features == "MS" else configs.enc_in
         self.n_vars = configs.num_outputs
-        
+
         # Embedding
         self.en_embedding = EnEmbedding(
             self.n_vars, configs.d_model, self.patch_len, configs.dropout
@@ -314,11 +314,19 @@ class Model(nn.Module):
 
         return dec_out
 
-    def forward(self, x_enc, x_mark_enc=None, x_dec=None, x_mark_dec=None, mask=None):
+    def forward(
+        self,
+        x_enc,
+        x_mark_enc=None,
+        x_dec=None,
+        x_mark_dec=None,
+        mask=None,
+        accessory=None,
+    ):
         # x_enc, x_mark_enc, x_dec, x_mark_dec, mask=None
 
         # dec_out = self.forecast_multi(x_enc, x_mark_enc, x_dec, x_mark_dec)
-        
+
         # B x T x C
         dec_out = self.forecast(x_enc, x_mark_enc, x_dec, x_mark_dec)
 

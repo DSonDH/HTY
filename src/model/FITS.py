@@ -16,11 +16,10 @@ class Model(nn.Module):
         self.pred_len = configs.pred_len
         self.individual = configs.individual
         self.channels = configs.enc_in
-        
+
         if configs.cut_freq == 0:
             configs.cut_freq = (
-                int(configs.seq_len // configs.base_T + 1) * configs.H_order
-                + 10
+                int(configs.seq_len // configs.base_T + 1) * configs.H_order + 10
             )
 
         self.cut_freq = configs.cut_freq  # 720/24
@@ -31,14 +30,10 @@ class Model(nn.Module):
             self.freq_upsampler_imag = nn.ModuleList()
             for i in range(self.channels):
                 self.freq_upsampler_real.append(
-                    nn.Linear(
-                        self.cut_freq, int(self.cut_freq * self.length_ratio)
-                    )
+                    nn.Linear(self.cut_freq, int(self.cut_freq * self.length_ratio))
                 )
                 self.freq_upsampler_imag.append(
-                    nn.Linear(
-                        self.cut_freq, int(self.cut_freq * self.length_ratio)
-                    )
+                    nn.Linear(self.cut_freq, int(self.cut_freq * self.length_ratio))
                 )
 
         else:
@@ -52,7 +47,15 @@ class Model(nn.Module):
         # #self.Dlinear=DLinear.Model(configs)
         # pred_len=self.pred_len
 
-    def forward(self, x):
+    def forward(
+        self,
+        x_enc,
+        x_mark_enc=None,
+        x_dec=None,
+        x_mark_dec=None,
+        mask=None,
+        accessory=None,
+    ):
         # RIN
         x_mean = torch.mean(x, dim=1, keepdim=True)
         x = x - x_mean

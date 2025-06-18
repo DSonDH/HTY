@@ -12,7 +12,7 @@ random_seed: 2024
 # frequently changing parameters
 on_debug: true  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
 do_not_use_features: [wp, solar]  # FIXME wp, solar, rain, residual
-fill_missing_modal: true  # TODO:FIXME: default: true 
+fill_missing_modal: false  # TODO:FIXME: default: true 
 target_to_XorY: XY  # X, Y, XY, null FIXME
 stations: [
   Incheon, 
