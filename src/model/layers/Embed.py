@@ -328,27 +328,57 @@ class DataEmbedding_GNN(nn.Module):
         self.day_embed = nn.Parameter(torch.empty(7, d_model))
         nn.init.xavier_uniform_(self.day_embed)
 
-    def forward(self, x, x_mark):
+    def forward(self, x, x_mark, x_mark_colNames=None):
         x = x.permute(0, 2, 1)
         # x: [Batch Variate Time]
         B, N, T = x.shape
+
         node_emb = self.node_emb.unsqueeze(0).expand(B, -1, -1)
+
         # _, _, f = x_mark.shape
+        x = self.value_embedding(x) + node_emb
+
         if x_mark is not None:
-            # return (B,N,d_model)
+            # 차라리 for loop으로 x_mark모든 embed를 더하는게 나을...려나? 말이 되는건가?
+            # HourOfDay, DayOfWeek, DayOfMonth, DayOfYear
+            x_mark_colNames
+            idx_col1 = x_mark_colNames.index("HourOfDay")
+            idx_col2 = x_mark_colNames.index("DayOfWeek")
+
+
+            test3 = x_mark[:, :, idx_col1][:, 0]
+
+            test = x_mark[:, :, idx_col1].unsqueeze(-1).expand(-1, -1, N)[:, -1, :]
+            test.sum()
+            test2 = test.type(torch.LongTensor)
+
+            # TODO:FIXME: 왜 이렇게 값을 선택했는지 이해 못하겠고
+            # TODO:FIXME: 왜 LongTensor로 변환해서 다 0으로 날려버리는지 더더더모르겠음
+            # TODO:FIXME: issue 던지기?
+
+            # Autoformer, Informer에서 유사하게 쓴거같은데, 그걸 수정한 코드인지
+            # 결국 똑같은 로직인건지 확인 ...
+            
+
+            # hour_index = ((x_mark[:, :, idx_col1] + 0.5) * 23).round().long()  # shape: [B, T]
+            # day_index = ((x_mark[:, :, idx_col2] + 0.5) * 6).round().long()    # shape: [B, T]
+
             hour_embed = self.hour_embed[
-                (x_mark[:, :, 0].unsqueeze(-1).expand(-1, -1, N)[:, -1, :]).type(
+                (x_mark[:, :, idx_col1].unsqueeze(-1).expand(-1, -1, N)[:, -1, :]).type(
                     torch.LongTensor
                 )
             ]
+
             day_embed = self.day_embed[
-                (x_mark[:, :, 1].unsqueeze(-1).expand(-1, -1, N)[:, -1, :]).type(
+                (x_mark[:, :, idx_col2].unsqueeze(-1).expand(-1, -1, N)[:, -1, :]).type(
                     torch.LongTensor
                 )
             ]
-            x = self.value_embedding(x) + node_emb + day_embed + hour_embed
-        else:
-            x = self.value_embedding(x) + node_emb
+            x += day_embed + hour_embed
 
         # x: [Batch Variate d_model]
         return self.dropout(x)
+
+
+
+

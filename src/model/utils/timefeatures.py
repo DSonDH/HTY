@@ -42,21 +42,40 @@ class DayOfWeek(TimeFeature):
     """Hour of day encoded as value between [-0.5, 0.5]"""
 
     def __call__(self, index: pd.DatetimeIndex) -> np.ndarray:
-        return index.dayofweek / 6.0 - 0.5
+        # FIXME 원래는 말도안되는 로직으로 되어있었음 ...
+        # return index.dayofweek / 6.0 - 0.5 라고 ...
+        day_names = index.day_name()
+        day_numbers = day_names.map(
+            {
+                "Sunday": 0,
+                "Monday": 1,
+                "Tuesday": 2,
+                "Wednesday": 3,
+                "Thursday": 4,
+                "Friday": 5,
+                "Saturday": 6,
+            }
+        )
+        return day_numbers / 6.0 - 0.5
 
 
 class DayOfMonth(TimeFeature):
     """Day of month encoded as value between [-0.5, 0.5]"""
 
     def __call__(self, index: pd.DatetimeIndex) -> np.ndarray:
-        return (index.day - 1) / 30.0 - 0.5
+        # FIXME 원래는 말도안되는 로직으로 되어있었음 ...
+        # return (index.day - 1) / 30.0 - 0.5
+        return (index.day - 1) / (index.days_in_month - 1) - 0.5
 
 
 class DayOfYear(TimeFeature):
     """Day of year encoded as value between [-0.5, 0.5]"""
 
     def __call__(self, index: pd.DatetimeIndex) -> np.ndarray:
-        return (index.dayofyear - 1) / 365.0 - 0.5
+        # FIXME 원래는 말도안되는 로직으로 되어있었음 ...
+        # return (index.dayofyear - 1) / 365.0 - 0.5
+        daysEachYear = np.array([366 if t.is_leap_year else 365 for t in index])
+        return (index.dayofyear - 1) / (daysEachYear - 1) - 0.5
 
 
 class MonthOfYear(TimeFeature):
@@ -70,7 +89,21 @@ class WeekOfYear(TimeFeature):
     """Week of year encoded as value between [-0.5, 0.5]"""
 
     def __call__(self, index: pd.DatetimeIndex) -> np.ndarray:
-        return (index.isocalendar().week - 1) / 52.0 - 0.5
+        # FIXME 원래는 말도안되는 로직으로 되어있었음 ...
+        # return (index.isocalendar().week - 1) / 52.0 - 0.5
+        isocal = index.isocalendar()
+        weeks = isocal.week
+        years = isocal.year
+
+        # Calculate the maximum ISO week number (52 or 53) for each year
+        # 12월 28일은 항상 그 해의 마지막 ISO 주에 포함된다고 함
+        # 24년12월 29, 30, 31일은 다음 해의 첫 ISO 주에 포함됨
+        # ISO 8601 주 번호 체계의 명확한 규칙 때문이라고 함 (...?)
+        max_weeks_per_year = years.map(
+            lambda y: pd.Timestamp(f"{y}-12-28").isocalendar().week
+        )
+        max_weeks = max_weeks_per_year.values
+        return (weeks - 1) / (max_weeks - 1) - 0.5
 
 
 def time_features_from_frequency_str(freq_str: str) -> List[TimeFeature]:

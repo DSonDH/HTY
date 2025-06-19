@@ -100,6 +100,8 @@ class GNNBlock(nn.Module):
 
         super(GNNBlock, self).__init__()
         # FIXME: self.nodevec1, self.nodevec2 순서 바꿔서 N x N 행렬로 나오도록 함
+        # TODO: 내가 구현한걸로 잘 돌아가면, issue 던져보기
+        
         self.nodevec1 = nn.Parameter(
             torch.randn(graph_node_dim, c_out), requires_grad=True
         )

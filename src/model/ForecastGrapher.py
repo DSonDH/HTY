@@ -114,7 +114,9 @@ class Model(nn.Module):
             )
             x_enc /= stdev
 
-        enc_out = self.enc_embedding(x_enc, x_mark_enc)
+        x_mark_colNames = [item[0] for item in accessory["x_mark_colNames"]]
+
+        enc_out = self.enc_embedding(x_enc, x_mark_enc, x_mark_colNames=x_mark_colNames)
 
         # encoder
         for i in range(self.layer):

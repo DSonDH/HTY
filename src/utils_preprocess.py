@@ -153,29 +153,9 @@ class Dataset_HTY_trValTe(Dataset):
         # fill_missing_modal이더라도 진행은 하되, y에 있는 nan은 허용하지 않음
         self.__remove_nan()
 
-        # 여기서부터 고치면 됨!!! 시간정보 주는 로직 수정하기
-        # TODO: FIXME: 아래 코드를 scaler적용한 뒤로 옮길지
-        # 아니면 lag / future 계산하는 모듈에서 추가할지
-        # 일단 아래로직은 2D로 나오는데, 3D로 나오게 바꿔야함 ㄷㄷㄷ
-        # DL 모듈에서는
-        # seq_x_mark = self.data_stamp[s_begin:s_end]
-        # seq_y_mark = self.data_stamp[r_begin:r_end]
-        # 이렇게 2차원으로 긁어서 BatchSize별로 stack해서 3차원으로 만든듯.
-        ㅁㄴㅇㄻㄴㅇㄻㄴㅇㄹ
-
-        # TSF DL연구들에서 쓰는 시간정보 주는 방식 추가
-        assert cfg.time_interval[-1] == "T", "cfg.time_interval should end with 'T'!"
-        freq_option = cfg.time_interval.replace("T", "min")
-        data_stamp = time_features(self.time_indices_final, freq=freq_option)
-        self.x_mark = data_stamp.transpose(1, 0)
-        # N x Time_related_features (day_of_week, hour_of_day, month_of_year, etc.)
-
-
-
-
         # ================ 미리 3d reshape하는게 성능상 좋음 ================
         # nan유무 관계없이 3d shape 만들어짐
-        X_obs_2d = self.x
+        X_obs_2d = self.x  # 시간별로 {featureName}_lag{:02d}형태로 저장되어잇음
         self.time_indices_final = X_obs_2d.index
 
         feat_uniq = X_obs_2d.filter(like="lag00").columns
@@ -192,6 +172,10 @@ class Dataset_HTY_trValTe(Dataset):
             feat_cols = [col for col in X_obs_2d.columns if col.startswith(feat)]
             X_obs_3d[:, :, i] = X_obs_2d[feat_cols].values
 
+        # TSF deep learning에서 시간정보를 모델에 주는 방식
+        self.x_mark, self.x_mark_colNames = self.__make_time_mark()
+
+        # targetTime 찾기
         targetTime_whole = []
         if "Y" in self.cfg.target_to_XorY:
             _targetTimes = get_target_times(cfg)
@@ -541,6 +525,93 @@ class Dataset_HTY_trValTe(Dataset):
         self.x = X_nan_checked
         self.y = y_nan_checked
 
+    def __make_time_mark(self) -> Tuple[np.ndarray, List[str]]:
+        """TSF DL연구들에서 쓰는 시간정보 주는 방식 추가"""
+        assert (
+            self.cfg.time_interval[-1] == "T"
+        ), "cfg.time_interval should end with 'T'!"
+
+        time_indices_lag = set(self.time_indices_final)
+        for i in range(1, self.cfg.seq_len):
+            time_indices_lag |= set(
+                self.time_indices_final - pd.Timedelta(self.cfg.time_interval) * i
+            )
+        time_indices_lag = pd.DatetimeIndex(sorted(time_indices_lag))
+
+        if self.cfg.time_interval == "60T":
+            freq_option = "h"
+        elif self.cfg.time_interval == "10T":
+            freq_option = "10min"
+
+        data_stamp = time_features(time_indices_lag, freq=freq_option).T
+
+        features_by_offsets = {
+            # this information is from 'time_features' fucntion
+            "Week": ["DayOfMonth", "WeekOfYear"],
+            "Day": ["DayOfWeek", "DayOfMonth", "DayOfYear"],
+            "Hour": ["HourOfDay", "DayOfWeek", "DayOfMonth", "DayOfYear"],
+            "Minute": [
+                "MinuteOfHour",
+                "HourOfDay",
+                "DayOfWeek",
+                "DayOfMonth",
+                "DayOfYear",
+            ],
+            "Second": [
+                "SecondOfMinute",
+                "MinuteOfHour",
+                "HourOfDay",
+                "DayOfWeek",
+                "DayOfMonth",
+                "DayOfYear",
+            ],
+        }
+
+        if data_stamp.shape[1] == 2:
+            x_mark_2d = pd.DataFrame(
+                data_stamp, columns=features_by_offsets["Week"], index=time_indices_lag
+            )
+        elif data_stamp.shape[1] == 3:
+            x_mark_2d = pd.DataFrame(
+                data_stamp, columns=features_by_offsets["Day"], index=time_indices_lag
+            )
+        elif data_stamp.shape[1] == 4:
+            x_mark_2d = pd.DataFrame(
+                data_stamp, columns=features_by_offsets["Hour"], index=time_indices_lag
+            )
+        elif data_stamp.shape[1] == 5:
+            x_mark_2d = pd.DataFrame(
+                data_stamp,
+                columns=features_by_offsets["Minute"],
+                index=time_indices_lag,
+            )
+        elif data_stamp.shape[1] == 6:
+            x_mark_2d = pd.DataFrame(
+                data_stamp,
+                columns=features_by_offsets["Second"],
+                index=time_indices_lag,
+            )
+        else:
+            raise ValueError(
+                f"data_stamp shape {data_stamp.shape[1]} is not supported!"
+            )
+
+        x_mark_3d = np.zeros(
+            (self.x.shape[0], self.cfg.seq_len, x_mark_2d.shape[1]), dtype=np.float32
+        )
+        for lag in range(self.cfg.seq_len):
+            shifted_index = self.time_indices_final - pd.Timedelta(
+                self.cfg.time_interval
+            ) * (self.cfg.seq_len - 1 - lag)
+
+            assert set(shifted_index).issubset(
+                set(time_indices_lag)
+            ), f"Shifted indices at lag {i} are not all in time_indices_lag!"
+
+            x_mark_3d[:, lag, :] = x_mark_2d.loc[shifted_index].values
+
+        return x_mark_3d, x_mark_2d.columns.tolist()
+
     def __make_diff_residual(self):
         """nan값 걱정때문에 nan removal후에 처리함"""
         # x는 base는 필요없겠지만 .. 그럼 제일 과거 lag는 사라지게 됨.
@@ -632,11 +703,10 @@ class Dataset_HTY_trValTe(Dataset):
                 x, y = transform.generate(x, y)
 
         # x_mark 로 시간정보를 넘겨주는 경우, accesories["x_mark"]에 저장
-        x_mark = self.x_mark[idx]  # dictionary 안에서 자동으로 BatchSize x C로 저장됨. 신기신기
-        y_mark = self.y.mark[idx]
-
+        # dictionary 안에서 자동으로 BatchSize x C로 저장됨. 신기신기
+        x_mark = self.x_mark[idx]
         accessories["x_mark"] = x_mark
-        accessories["y_mark"] = y_mark
+        accessories["x_mark_colNames"] = self.x_mark_colNames
 
         return x, y, accessories, idx
 
