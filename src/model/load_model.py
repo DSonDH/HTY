@@ -190,6 +190,7 @@ def get_estimator(
         assert cfg.is_regressor, "This model is only for regression task!"
         model_params.update({"pred_len": cfg.pred_len})
         model_params.update({"seq_len": cfg.seq_len})
+        model_params.update({"graph_node_dim": model_params["enc_in"]})
 
         return ForecastGrapher.Model(DotDict(model_params))
 

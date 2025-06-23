@@ -526,7 +526,8 @@ class Dataset_HTY_trValTe(Dataset):
         self.y = y_nan_checked
 
     def __make_time_mark(self) -> Tuple[np.ndarray, List[str]]:
-        """TSF DL연구들에서 쓰는 시간정보 주는 방식 추가"""
+        """TSF DL연구들에서 쓰는 시간정보 주는 방식 추가
+        TODO: 이 함수 연산에 몇초나 걸리는데, 미리 저장해서 불러오도록 할까?"""
         assert (
             self.cfg.time_interval[-1] == "T"
         ), "cfg.time_interval should end with 'T'!"
@@ -608,6 +609,7 @@ class Dataset_HTY_trValTe(Dataset):
                 set(time_indices_lag)
             ), f"Shifted indices at lag {i} are not all in time_indices_lag!"
 
+            # 과거->현재 순서로 정렬 되어야함
             x_mark_3d[:, lag, :] = x_mark_2d.loc[shifted_index].values
 
         return x_mark_3d, x_mark_2d.columns.tolist()

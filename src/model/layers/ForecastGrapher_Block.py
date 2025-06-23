@@ -101,7 +101,8 @@ class GNNBlock(nn.Module):
         super(GNNBlock, self).__init__()
         # FIXME: self.nodevec1, self.nodevec2 순서 바꿔서 N x N 행렬로 나오도록 함
         # TODO: 내가 구현한걸로 잘 돌아가면, issue 던져보기
-        
+        # 기존에는, c_out x c_out 행렬로 나오도록 되어있었음: many-to-many task에서는 가능한 구현이지만
+        # many-to-one task에서는 부적합한 구현이었음
         self.nodevec1 = nn.Parameter(
             torch.randn(graph_node_dim, c_out), requires_grad=True
         )
@@ -454,7 +455,7 @@ class Predict(nn.Module):
             self.dropout = nn.Dropout(dropout)
 
     def forward(self, x):
-        # TODO: channel 독립을 의미하는건지?
+        # TODO channel 독립을 의미하는건지?
         if self.individual:
             out = []
             for i in range(self.c_out):

@@ -345,40 +345,50 @@ class DataEmbedding_GNN(nn.Module):
             idx_col1 = x_mark_colNames.index("HourOfDay")
             idx_col2 = x_mark_colNames.index("DayOfWeek")
 
+            # 다른 논문에선 class FixedEmbedding 같은 일반적인 encoder를 시/주/일/월 별로 추출해서 더해줌.
+            # 여기 논문에서만 특이하게 enrich node embedding할려고 추가했음.
+            # ablation study결과로 개선율 5% 미만이지만 개선은 됬다고 주장함.
+            # TODO FIXME 왜 LongTensor로 변환해서 다 0으로 날려버리는지 더더더모르겠음
 
-            test3 = x_mark[:, :, idx_col1][:, 0]
-
-            test = x_mark[:, :, idx_col1].unsqueeze(-1).expand(-1, -1, N)[:, -1, :]
-            test.sum()
-            test2 = test.type(torch.LongTensor)
-
-            # TODO:FIXME: 왜 이렇게 값을 선택했는지 이해 못하겠고
-            # TODO:FIXME: 왜 LongTensor로 변환해서 다 0으로 날려버리는지 더더더모르겠음
-            # TODO:FIXME: issue 던지기?
-
-            # Autoformer, Informer에서 유사하게 쓴거같은데, 그걸 수정한 코드인지
-            # 결국 똑같은 로직인건지 확인 ...
-            
-
-            # hour_index = ((x_mark[:, :, idx_col1] + 0.5) * 23).round().long()  # shape: [B, T]
-            # day_index = ((x_mark[:, :, idx_col2] + 0.5) * 6).round().long()    # shape: [B, T]
-
+            # FIXME 그래서 아래처럼 시간 인덱스를 추출할 수 있도록 복원하는 코드를 더함.
+            hour_index = (
+                ((x_mark[:, :, idx_col1] + 0.5) * 23).round().long()
+            )  # shape: [B, T]
             hour_embed = self.hour_embed[
-                (x_mark[:, :, idx_col1].unsqueeze(-1).expand(-1, -1, N)[:, -1, :]).type(
-                    torch.LongTensor
-                )
+                (hour_index.unsqueeze(-1).expand(-1, -1, N)[:, -1, :])
+                # [:, -1, :]를 한 이유는, lag00 (현재) 기준으로 시간정보를 줄려고
             ]
 
+            day_index = (
+                ((x_mark[:, :, idx_col2] + 0.5) * 6).round().long()
+            )  # shape: [B, T]
             day_embed = self.day_embed[
-                (x_mark[:, :, idx_col2].unsqueeze(-1).expand(-1, -1, N)[:, -1, :]).type(
-                    torch.LongTensor
-                )
+                (day_index.unsqueeze(-1).expand(-1, -1, N)[:, -1, :])
             ]
-            x += day_embed + hour_embed
+
+            # x_mark: # B x T x num_feat
+            # hour_index : B x T
+            # self.hour_embed : 24 x d_model
+            # hour_embed : B x N x d_model
+
+            # hour_embed = self.hour_embed[
+            #     (
+            #         x_mark[:, :, idx_col1]
+            #         .unsqueeze(-1)
+            #         .expand(-1, -1, N)[:, -1, :]
+            #         .type(torch.LongTensor)
+            #     )  #
+            # ]
+
+            # day_embed = self.day_embed[
+            #     (
+            #         x_mark[:, :, idx_col2]
+            #         .unsqueeze(-1)
+            #         .expand(-1, -1, N)[:, -1, :]
+            #         .type(torch.LongTensor)
+            #     )
+            # ]
+            x += hour_embed + day_embed
 
         # x: [Batch Variate d_model]
         return self.dropout(x)
-
-
-
-

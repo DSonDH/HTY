@@ -262,6 +262,8 @@ step 2. get detailed test informations or visualize results : Step3 scripts
   - 
   
 ## TODOs
+  - ForecastingGrapher, Mamba, BiaTCGNet (https://github.com/chenxiaodanhit/BiTGraph) 돌려보기
+  
   - 주파수 분석 반영한 모델 추가실험 (괜찮은거 있나? 여태 공부한거 확인해보기)
   - simple is best? 작년 로그에 DLinear나 LTSF모델 있는지 확인
   
