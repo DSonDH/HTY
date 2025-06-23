@@ -120,6 +120,10 @@ for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에�
         cfg.infer_feature = i_var.infer_feature
         cfg.model_name = i_var.model
 
+        # TODO: FIXME: 모델별로 다르게 설정
+        if cfg.model_name == "ForecastGrapher":
+            cfg.batch_size = 196
+
         if cfg.is_deeplearning:
             cfg.is_timeseries_forecast = True
             cfg.do_diff_input = True

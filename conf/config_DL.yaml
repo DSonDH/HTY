@@ -4,7 +4,7 @@ exp_name: predict_end2end_ForecastGrapher_72h
 
 # GPU
 use_gpu: true # use gpu
-gpu_index: 1 # FIXME:
+gpu_index: 2 # FIXME:
 use_multi_gpu: false # use multiple gpus
 # devices: 0 # device ids of multile gpus
 random_seed: 2024
@@ -99,7 +99,7 @@ class_weight_regulator: 1 # tuning parameter로 바꿈.
 
 # -----------------------  deep learning setting
 # deep learning augmentation setting
-batch_size: 192 # 96은 patchtst 안정적인 크기. 64(250701), 256, 2048
+batch_size: 256 # main함수에서 모델마다 다르게 쓰이도록 함. 96은 patchtst 안정적인 크기. 64(250701), 256, 2048
 num_workers: 15
 train_epochs: 100
 print_per_iter: 50
