@@ -31,7 +31,7 @@ stations: [
 ]
 
 infer_hours: [range(1_72_1)] # FIXME: [0, [1, 2, 3], range(1_24_1), range(1_48_1), range(1_72_1)]
-models: [ForecastGrapher,] 
+models: [Bit,] 
 # FIXME [TimeXer, lgb, patchtst, lstm, deformtime, lightts, tide, fits, TimeXer, ForecastGrapher,]
 
 test_with_GT: true

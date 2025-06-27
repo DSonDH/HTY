@@ -259,10 +259,11 @@ step 2. get detailed test informations or visualize results : Step3 scripts
     )
     ```  
     로 통일함. (TODO: y_mark를 쓴다거나, LSTM, VanillaTransformer는 더 상세화 해야하는데, 나중에 필요하면 고민해보기)
+  - ForecastGrapher 구현함. but 느림. 좀 무거움. 학습도 잘 안됨. 논문이랑 구현이랑 좀 따로노는게 몇군데 있음 (learnable z scalers, adjacency matrix만드는거 이상함, 시간embedding 추가한거 값도 이상함, 하드코딩도 여기저기) ... 안쓰는게 나을지도?
   - 
   
 ## TODOs
-  - ForecastingGrapher, Mamba, BiaTCGNet (https://github.com/chenxiaodanhit/BiTGraph) 돌려보기
+  - Mamba, BiaTCGNet (https://github.com/chenxiaodanhit/BiTGraph) 돌려보기
   
   - 주파수 분석 반영한 모델 추가실험 (괜찮은거 있나? 여태 공부한거 확인해보기)
   - simple is best? 작년 로그에 DLinear나 LTSF모델 있는지 확인

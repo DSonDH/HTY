@@ -31,7 +31,6 @@ stations_kr = [
     "서귀포",
 ]
 
-# TODO:FIXME: 1분간격, 10분간격, 1시간 간격으로 다양하게 보고 분석해야함, 근데 1분간격은 too fine해서 물리적으로 해석하기는 힘듦.
 years = range(2013, 2025)
 
 img_WT_save_dir = "results/waveletTransform"
@@ -204,7 +203,7 @@ for station in stations_kr:
         df_tmp2 = df.loc[start_time:end_time]
         if len(df_tmp2) == 0:
             continue
-
+        # TODO:FIXME: 10분 평균해서 진행하는게 해양학적으로 의미있는 주기를 확인할 수 있음 (1분간격은 too fine)
         # TODO:FIXME: 결측을 대체해서 진행하면 더 많은 건수 볼 수 있음. 날라가는 비율 적지는 않은듯?
         data = df_tmp2["residual"].values
         if np.isnan(data).any():
