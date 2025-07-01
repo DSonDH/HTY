@@ -411,7 +411,7 @@ for station in cfg.stations_kr:
                 continue
 
             dt_sec = (res_seg.index[1] - res_seg.index[0]).total_seconds()
-            pname = f"{station_en}_{win_s:%Y%m%d%H%M}_{win_e:%Y%m%d%H%M}"
+            pname = f"{station_en}_{buoy_kr_name}_{win_s:%Y%m%d%H%M}_{win_e:%Y%m%d%H%M}"
 
             # 부이 각 파라미터
             for kr, en in cfg.param_map.items():
