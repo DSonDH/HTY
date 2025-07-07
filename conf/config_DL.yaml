@@ -82,7 +82,7 @@ typhoon_by: KMA  # KMA or RSMC
 typhoon_period_by: waveheight  # distance
 typhoon_csv_path: ./data/typhoon_11year_forecast
 typhoon_times_to_use: range(0_72_12)
-typhoon_info_to_use: [AP, WS]
+typhoon_info_to_use: [AP, WS] # 중심기압, 최대풍속
 merging_each_site_fashion: column  # row, column 둘 중 하나.
 
 scaler_type: standard  # minmax, standard, distribution_transformers ...

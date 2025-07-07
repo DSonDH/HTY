@@ -129,7 +129,7 @@ def get_estimator(cfg: OmegaConf, _model_params: dict = None) -> object:
 
     elif cfg.model_name == "patchtst":
         assert cfg.is_regressor, "This model is only for regression task!"
-        model_params.update({"pred_len": cfg.pred_len})
+        model_params.update({"pred_len": cfg.pred_len}) # 
         model_params.update({"seq_len": cfg.seq_len})
         if (
             hasattr(model_params, "is_selfsupervised")

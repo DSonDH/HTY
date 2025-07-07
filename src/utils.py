@@ -247,7 +247,7 @@ def edit_params_to_optuna_style(
 
             selected_param = trial_method(key, args)
 
-        elif method_str == "suggest_float":
+        elif method_str == "suggest_float": #TODO:FIXME: 무슨 역할
             assert (
                 "low" in args and "high" in args
             ), "suggest_float argument nonsensical !"
@@ -313,7 +313,7 @@ def edit_params_to_optuna_style(
 
         new_param.update({key: selected_param})
 
-    return new_param
+    return new_param  
 
 
 def logging_callback(
@@ -667,7 +667,7 @@ def is_df_column_sorted_in_timeOrder(
     # warnings.simplefilter(action="ignore", category=pd.errors.PerformanceWarning)
 
     # warning에 맞춰서 sorting하는 순간, 시간순서가 의미없이 바뀔 수 있음
-    # 시간순서 관계없는 meta 제거
+    # 시간순서 관계없는 meta 제거 #TODO:FIXME: 삭제?
     for item in cfg.meta_types:
         if item in target:
             target = target.drop(item)
@@ -682,7 +682,7 @@ def is_df_column_sorted_in_timeOrder(
         time_info = [int(item.split("_")[1]) for item in target]
     else:
         raise ValueError("Unknown lagging marking format !")
-
+    #TODO:FIXME: 왜 두개로 구분했는지? 작은수에서 큰수로 가는게 현재에서 미래, 큰수에서 작은수가는게 미래에서 과거
     time_info_ascend = sorted(time_info, reverse=False)
     time_info_descend = sorted(time_info, reverse=True)
 
@@ -692,7 +692,7 @@ def is_df_column_sorted_in_timeOrder(
         # : 오름차순이 시간순서
 
         if time_info == time_info_ascend:
-            # 작수 -> 큰수 : 현재 -> 미래
+            # 작은수 -> 큰수 : 현재 -> 미래 #TODO:FIXME: lag48->lag0과 lag0->lag48의 차이도 있는가?
             return True
 
         elif time_info == time_info_descend:

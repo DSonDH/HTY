@@ -579,7 +579,7 @@ def pipeline_DL_kfoldCV(
         hparams = dict(cfg.default_params)
     else:
         # new suggested hparams는 cv밖에서 만들어서 cv별 동일하게 적용
-        hparams = edit_params_to_optuna_style(trial, deepcopy(cfg.tuning_params))
+        hparams = edit_params_to_optuna_style(trial, deepcopy(cfg.tuning_params)) #TODO:FIXME: 어떤역할
     hparams.update(cfg.fixed_params)
     hparams["device"] = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     cfg.class_weight_regulator = hparams["class_weight_regulator"]
@@ -589,12 +589,12 @@ def pipeline_DL_kfoldCV(
     cv_idx = 0
     scores_cv_list = []
     obs_infer_allCV = pd.DataFrame()
-    cv = Custom_kfold_CV(cfg)
-    for train_idx, valid_idx, test_idx in cv.split_kfold(indices=data_df.index):
-        cv_idx += 1
+    cv = Custom_kfold_CV(cfg) # cv_periods = 2022/1/1~2022/12/31
+    for train_idx, valid_idx, test_idx in cv.split_kfold(indices=data_df. index): #2013/1/1 00:00 ~ 2023/12/31 23:00
+        cv_idx += 1 #train :2013~2021, valid : 2023, test : 2022
         cfg.cv_idx = cv_idx
 
-        dataset_tr, dataloader_tr = data_provider(cfg, data_df, train_idx, "train")
+        dataset_tr, dataloader_tr = data_provider(cfg, data_df, train_idx, "train")#TODO:FIXME: 2013/1/1~2013/12/31?
         dataset_val, dataloader_val = data_provider(
             cfg, data_df, valid_idx, "val", scaler_from_tr=dataset_tr.scaler
         )
@@ -602,9 +602,9 @@ def pipeline_DL_kfoldCV(
             cfg, data_df, test_idx, "test", scaler_from_tr=dataset_tr.scaler
         )
 
-        # TODO:FIXME:
-        if "TyphoonOnly" in cfg.exp_name and len(dataset_val) == 0:
-            dataset_val.x = dataset_tr.x[:10]
+        
+        if "TyphoonOnly" in cfg.exp_name and len(dataset_val) == 0: #TODO:FIXME: TyphoonOnly = 폭풍해일?
+            dataset_val.x = dataset_tr.x[:10] #TODO:FIXME: 학습데이터에서 10개..?(입력 변수 10개)
             dataset_val.y = dataset_tr.y[:10]
 
         data_providers = {
@@ -638,17 +638,17 @@ def pipeline_DL_kfoldCV(
         class_weights = dataset_tr.get_class_weight()
 
         # load model
-        model = get_estimator(cfg, hparams)
+        model = get_estimator(cfg, hparams) #파라미터 설정
         model = model.cuda()
 
         earlyStopChecker_by_loss = EarlyStopping(
             patience=cfg.early_stop_rounds, checkLoss=True, verbose=cfg.earlyStopVerbose
         )
-
+        #optimizer = ADAMW
         optimizer = select_DL_optimizer(
             cfg.optimizer, model, hparams["lr"], weight_decay=cfg.weight_decay
         )
-
+        #LOSS=MSE
         loss_fn = select_DL_loss(cfg, class_weights)
 
         # automatic mixed precision training
@@ -713,7 +713,7 @@ def pipeline_DL_kfoldCV(
         # 새로운 가정: 그걸 깨면 scaler는 input feature, output feature 모두 가지곤 있어야함
         # col_input_idx, col_output_idx로 나눔
         idx_col_input = get_index_of_matching_substring(
-            keywords=dataset_tr.cols_3d, pool=dataset_tr.cols_3d
+            keywords=dataset_tr.cols_3d, pool=dataset_tr.cols_3d  #TODO:FIXME: pool?
         )
         idx_col_output = get_index_of_matching_substring(
             keywords=cfg.infer_features, pool=dataset_tr.cols_3d
@@ -828,7 +828,7 @@ def pipeline_DL_kfoldCV(
                 return trashScore_dict, obs_infer_allCV, model
 
             # select feature of interest
-            if infer_val.ndim == 3 and infer_val.shape[2] > 1:  # many-to-many
+            if infer_val.ndim == 3 and infer_val.shape[2] > 1:  # many-to-many #TODO:FIXME:  size가 [2,48,1]
                 infer_val = infer_val[..., idx_col_output]
             else:
                 infer_val = infer_val[..., -1]
@@ -1140,15 +1140,15 @@ def run_and_save_result(
     # save current running config.
     OmegaConf.save(cfg, f"{cfg.log_path}/config_params(barelyUsed).yaml")
 
-    if cfg.n_trials == 1:
+    if cfg.n_trials == 1:  #TODO:FIXME: 기본으로 2회
         main_for_optuna(0, cfg)
         return
 
-    # suppress message printed after each trial finished.
+    # suppress message printed after each trial finished. #TODO:FIXME:로그 저장하는 명령어?
     optuna.logging.set_verbosity(optuna.logging.WARN)
 
     study.optimize(
-        lambda trial: main_for_optuna(trial, cfg),
+        lambda trial: main_for_optuna(trial, cfg), #fft 사용
         n_trials=cfg.n_trials,
         n_jobs=1,
         gc_after_trial=True,
@@ -1174,7 +1174,7 @@ def run_and_save_result(
 
     # deep learning best model 저장
     if cfg.is_deeplearning and os.path.exists(
-        f"{cfg.log_path}/{study.best_trial.number}/best_model.pt"
+        f"{cfg.log_path}/{study.best_trial.number}/best_model.pt" #TODO:FIXME: best_trial.number 0과 1 구분, 무슨차이인지
     ):
         shutil.copy(
             f"{cfg.log_path}/{study.best_trial.number}/best_model.pt",
@@ -1382,19 +1382,19 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     # load preprocessed(step1) data
     print(f"[trial #{trial_number}] \nstep1 data loading start")
 
-    if not os.path.exists(cfg.processed_obs_Xy_path):
+    if not os.path.exists(cfg.processed_obs_Xy_path):#./data/processed/[지역]_태풍에 관한 pkl 파일유무 확인
         print("Merged dataset do not exist. Preprocess first!")
-        preprocess_pipeline_HTY_and_save(cfg)
+        preprocess_pipeline_HTY_and_save(cfg) #TODO:FIXME:  데이터 가공,
 
     df_merged = joblib.load(cfg.processed_obs_Xy_path)["data"]
 
     df_merged["residual"] = df_merged["TWH"] - df_merged["predTide"]
     
     
-    # TODO: fft로 주기성분의 주기들 지점별로 뽑아내기
+    # TODO: fft로 주기성분의 주기들 지점별로 뽑아내기(fast fourier transform 사용하여 주파수 분석)
     # Analyze each month starting from the starting year-month
-    start_year_month = df_merged.index.to_period('M').min()
-    end_year_month = df_merged.index.to_period('M').max()
+    start_year_month = df_merged.index.to_period('M').min() #데이터 중 최소 년-월
+    end_year_month = df_merged.index.to_period('M').max()#데이터 중 최대 년-월
 
     from scipy import fftpack
     import matplotlib.pyplot as plt
@@ -1405,10 +1405,12 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
         residual = monthly_data["residual"].values
 
         #FFT Power 계산
-        # The FFT of the signal
+        # The FFT of the signal #fft는 시간 도메인에서 신호를 주파수 도메인으로 변환. 
+        # 다양한 주파수 성분으로 분해하여 주파수 ㅅㅇ분의 크기와 위상을 분석
         sig_fft = fftpack.fft(residual)
 
-        # And the power (sig_fft is of complex dtype)
+        # And the power (sig_fft is of complex dtype) 
+        # 푸리에 결과로 나온 성분의 크기를 나타내는 그래프
         power = np.abs(sig_fft)
 
         # The corresponding frequencies
@@ -1427,10 +1429,10 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
         #          xytext=(sample_freq[peak], power[peak] + 0.05 * max(power)),
         #          arrowprops=dict(facecolor='black', shrink=0.05))
 
-        plt.savefig(f"results/fft/fft_power_{year_month}_{cfg.station}.png")
+        # plt.savefig(f"results/fft/fft_power_{year_month}_{cfg.station}.png")
         plt.close()
 
-    # Print the monthly analysis results
+    # Print the monthly analysis results # 암것도 안하는건가? 삭제?
     for month, periods in monthly_analysis.items():
         print(f"Top periods in the residual signal for {month}: {periods}")
 
