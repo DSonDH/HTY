@@ -9,6 +9,8 @@ use_multi_gpu: false # use multiple gpus
 # devices: 0 # device ids of multile gpus
 random_seed: 2024
 
+# remove it
+
 # frequently changing parameters
 on_debug: true  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
 do_not_use_features: [wp, solar]  # FIXME wp, solar, rain, residual
