@@ -24,6 +24,7 @@ from model import (
     FITS,
     TimeXer,
     ForecastGrapher,
+    BiaTCGNet,
     # TODO: FIXME: 모델 추가할 때마다 여기에 추가해야함 ...
 )
 from utils import DotDict
@@ -140,7 +141,7 @@ def get_estimator(
                 model_params, lstm_model, image_backbone_model
             )
 
-    elif cfg.model_name == "patchtst":
+    elif cfg.model_name == "PatchTST":
         assert cfg.is_regressor, "This model is only for regression task!"
         model_params.update({"pred_len": cfg.pred_len})
         model_params.update({"seq_len": cfg.seq_len})
@@ -193,6 +194,14 @@ def get_estimator(
         model_params.update({"graph_node_dim": model_params["enc_in"]})
 
         return ForecastGrapher.Model(DotDict(model_params))
+
+    elif cfg.model_name == "BiaTCGNet":
+        assert cfg.is_regressor, "This model is only for regression task!"
+        model_params.update({"pred_len": cfg.pred_len})
+        model_params.update({"seq_len": cfg.seq_len})
+        model_params.update({"graph_node_dim": model_params["enc_in"]})
+
+        return BiaTCGNet.Model(DotDict(model_params))
 
     else:
         # TODO: FIXME: 모델 추가할 때마다 여기에 추가해야함 ...

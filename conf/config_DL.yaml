@@ -1,4 +1,5 @@
-exp_name: predict_end2end_ForecastGrapher_72h
+exp_name: predict_end2end_PatchTST_72h
+# exp_name: predict_end2end_BiaTCGNet_72h
 # exp_name: predict_end2end_deformtime_tuneWeightReg_1channelOut
 # exp_name: predict_end2end_lightts_tuneWeightReg_1channelOut_vanillaMSE
 
@@ -8,8 +9,6 @@ gpu_index: 2 # FIXME:
 use_multi_gpu: false # use multiple gpus
 # devices: 0 # device ids of multile gpus
 random_seed: 2024
-
-# remove it
 
 # frequently changing parameters
 on_debug: true  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
@@ -33,7 +32,7 @@ stations: [
 ]
 
 infer_hours: [range(1_72_1)] # FIXME: [0, [1, 2, 3], range(1_24_1), range(1_48_1), range(1_72_1)]
-models: [Bit,] 
+models: [PatchTST,]   # FIXME:
 # FIXME [TimeXer, lgb, patchtst, lstm, deformtime, lightts, tide, fits, TimeXer, ForecastGrapher,]
 
 test_with_GT: true
@@ -135,7 +134,10 @@ input_features: [ap, ws, wh , rain, river, residual]
 input_feature_kor: [기압, 풍속, 파고, 강수량, 일사량, 강수위, residual]
 model_ai_type:
   ML: [cb, lgb, rf, xgb]
-  DL: [lstm, patchtst, transformer, lightts, deformtime, tide, fits, TimeXer, ForecastGrapher]  # FIXME
+  DL: [
+    lstm, PatchTST, transformer, lightts, deformtime, tide, fits, TimeXer, 
+    ForecastGrapher, BiaTCGNet
+  ]  # FIXME
 
 metrics: 
   clsf: [ACC, PAG_macro, POD_macro, F1_macro]

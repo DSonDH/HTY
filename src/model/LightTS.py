@@ -149,7 +149,7 @@ class Model(nn.Module):
         x_mark_enc=None,
         x_dec=None,
         x_mark_dec=None,
-        mask=None,
+        nan_mask=None,
         accessory=None,
     ):
         dec_out = self.forecast(x_enc, x_mark_enc, x_dec, x_mark_dec)

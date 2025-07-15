@@ -320,10 +320,10 @@ class Model(nn.Module):
         x_mark_enc=None,
         x_dec=None,
         x_mark_dec=None,
-        mask=None,
+        nan_mask=None,
         accessory=None,
     ):
-        # x_enc, x_mark_enc, x_dec, x_mark_dec, mask=None
+        # x_enc, x_mark_enc, x_dec, x_mark_dec, nan_mask=None
 
         # dec_out = self.forecast_multi(x_enc, x_mark_enc, x_dec, x_mark_dec)
 

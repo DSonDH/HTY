@@ -1,4 +1,3 @@
-
 # ─────────────────── 기본 모듈
 import os, sys
 import numpy as np
@@ -17,16 +16,17 @@ from data.recorded_station_codes import (
     khoa_tideObs_kr2en,
     kma_asos_kr2code,
     kma_buoy_kr2code,
-    khoa_buoy_kr2code, # 부이 관측소 명->코드
+    khoa_buoy_kr2code,  # 부이 관측소 명->코드
     khoa_tideObs_kr2code,
-) 
-from data.recorded_dates_24hRange import TYPHOON   # list[(start, end)]
+)
+from data.recorded_dates_24hRange import TYPHOON  # list[(start, end)]
+
 
 # ─────────────────── config
 class CFG:
-    years      = range(2013, 2024)
-    data_root  = "./data/model_input/2023"        # 연도별 조위, 부위 CSV 상위 폴더
-    out_dir    = "./src/wsy_test/results/"        # img save
+    years = range(2013, 2024)
+    data_root = "./data/model_input/2023"  # 연도별 조위, 부위 CSV 상위 폴더
+    out_dir = "./src/wsy_test/results/"  # img save
 
     stations_kr = [
         "인천",
@@ -43,7 +43,7 @@ class CFG:
         "성산포",
         "서귀포",
     ]
-    
+
     data_resources = {
         "Incheon": {
             "kma_buoy": [22101, 22108, 22102],
@@ -180,15 +180,16 @@ class CFG:
         "해운대해수욕장": "TW_0062",  # 	35.148	129.17	2024-09-03 18:50:00
     }
 
-    resample_rule = "30T"                 # 30‑minute (time interval) - 모델입력은 60T (1시간)
-    lead_lag_h = 24                       # 태풍 전·후 확장 시간 (h)
+    resample_rule = "30T"  # 30‑minute (time interval) - 모델입력은 60T (1시간)
+    lead_lag_h = 24  # 태풍 전·후 확장 시간 (h)
 
     # 부이 컬럼 매핑(한글 → 영문 라벨)
     param_map: Dict[str, str] = {
-        "기압": "pressure",          # "기압": "ap",
-        "풍속": "wind_speed",        # "풍속": "ws",
-        "유의파고": "wave_height",   # "유의파고": "wh",
+        "기압": "pressure",  # "기압": "ap",
+        "풍속": "wind_speed",  # "풍속": "ws",
+        "유의파고": "wave_height",  # "유의파고": "wh",
     }
+
 
 cfg = CFG()
 os.makedirs(cfg.out_dir, exist_ok=True)
@@ -199,10 +200,7 @@ os.makedirs(cfg.out_dir, exist_ok=True)
 def load_residual(station_kr) -> pd.Series:
     res_ = []
     data_path = os.listdir(cfg.data_root)
-    files = [
-        f for f in data_path
-        if "조위관측소" in f and station_kr in f 
-        ]
+    files = [f for f in data_path if "조위관측소" in f and station_kr in f]
     assert len(files) == 1
     df = (
         pd.read_csv(os.path.join(cfg.data_root, files[0]), encoding="euc-kr")
@@ -216,10 +214,12 @@ def load_residual(station_kr) -> pd.Series:
     res = pd.concat(res_).sort_index().resample(cfg.resample_rule).mean()
     return res.dropna()
 
+
 # KMA : 기상청, KHOA : 조사원
 # dict_features = cfg.data_resources[cfg.station] (ex. data_resources["Tongyeong"]["khoa_buoyNtide"]
 
-def load_khoa_buoy(station_en:str) -> dict:
+
+def load_khoa_buoy(station_en: str) -> dict:
     """
     각 부이별로 station에 맞는 부이 데이터프레임을 반환
     반환 형태: {부이 관측소명(한글): DataFrame, ...}
@@ -227,40 +227,48 @@ def load_khoa_buoy(station_en:str) -> dict:
     data_path = os.listdir(cfg.data_root)
     code_buoy = cfg.data_resources[station_en]["khoa_buoyNtide"]
     buoy_kr2code = cfg.khoa_buoy_kr2code
-    
+
     df_dict = {}
-    
+
     if not code_buoy:
         # 빈 리스트면 df_dict (빈 dict) 반환
         return df_dict
-    
+
     for code in code_buoy:
         # (1) 부이 코드 → 관측소명(한글) 매핑 체크
         kr_names = [k for k, v in buoy_kr2code.items() if v == code]
-        
-        assert len(kr_names) > 0, f"부이 코드 {code}에 해당하는 관측소명(kr_name)이 없음"
+
+        assert (
+            len(kr_names) > 0
+        ), f"부이 코드 {code}에 해당하는 관측소명(kr_name)이 없음"
         kr_name = kr_names[0]
-        
+
         # (2) 실제 파일 탐색
         files = [
-            f for f in data_path
-            if "조사원" in f and "부이" in f and str(code) in f # station별 해당 부이 code에 맞는 파일 탐색
+            f
+            for f in data_path
+            if "조사원" in f
+            and "부이" in f
+            and str(code) in f  # station별 해당 부이 code에 맞는 파일 탐색
         ]
-        assert len(files) == 1, f"부이 코드 {code} ({kr_name})에 해당하는 파일이 {len(files)}개입니다: {files}"
+        assert (
+            len(files) == 1
+        ), f"부이 코드 {code} ({kr_name})에 해당하는 파일이 {len(files)}개입니다: {files}"
 
         # (3) 파일 읽기 및 전처리
         df = pd.read_csv(
             os.path.join(cfg.data_root, files[0]),
             encoding="euc-kr",
             parse_dates=["시간"],
-            index_col="시간"
+            index_col="시간",
         )
         df.sort_index(inplace=True)
         df_proc = df[cfg.param_map.keys()].resample(cfg.resample_rule).mean()
 
         df_dict[kr_name] = df_proc
+
     return df_dict
-    
+
 
 def cross_correlation(x: np.ndarray, y: np.ndarray):
     """
@@ -274,23 +282,24 @@ def cross_correlation(x: np.ndarray, y: np.ndarray):
     lags = np.arange(-n + 1, n)
     return lags, corr
 
+
 def plot_xcorr(
     x_raw: np.ndarray,
     y_raw: np.ndarray,
     lags_sec: np.ndarray,
     corr_raw: np.ndarray,
-    time_index: pd.DatetimeIndex,     
+    time_index: pd.DatetimeIndex,
     station: str,
     buoy_kr_name: str,
     param_kr: str,
     param_en: str,
-    t_start: pd.Timestamp,  
+    t_start: pd.Timestamp,
     t_end: pd.Timestamp,
     save: str,
     unit: str = "hour",
-    z_conf: float =2.576,  # 99% CI
-    ):
-    
+    z_conf: float = 2.576,  # 99% CI
+):
+
     # --- 단위 및 시간축
     factor = 3600 if unit == "hour" else 60
     # xlabel = "Time [h]" if unit == "hour" else "Time [min]"
@@ -299,32 +308,36 @@ def plot_xcorr(
     # --- CI 계산
     N = len(corr_raw)
     ci = z_conf / np.sqrt(N)
-    
+
     # --- Figure & subplots: 마지막 subplot을 1.2배 크게
     fig, axs = plt.subplots(
-        3, 1,
+        3,
+        1,
         figsize=(10, 13),
-        gridspec_kw={'height_ratios': [1, 1, 1.2]}, # 3번째 subplot을 1.2배 크게
-        constrained_layout=True
+        gridspec_kw={"height_ratios": [1, 1, 1.2]},  # 3번째 subplot을 1.2배 크게
+        constrained_layout=True,
     )
     fig.suptitle(
         f"{station} 조위관측소 ↔ {buoy_kr_name} 부이 ({kr}) 상관분석 \n{t_start:%F %R} ~ {t_end:%F %R}",
-        fontsize=16, fontweight='bold'
+        fontsize=16,
+        fontweight="bold",
     )
 
     # 공통 날짜 포맷터
     locator = mdates.AutoDateLocator()
-    formatter = mdates.DateFormatter('%m/%d\n%H:%M') 
-    
+    formatter = mdates.DateFormatter("%m/%d\n%H:%M")
+
     # ── (1) 잔차 시계열
     axs[0].plot(time_index, x_raw, color="k", lw=1.5)
     axs[0].set_title(f"\n{station} 잔차 (Residual)", fontsize=13)
     # axs[0].set_xlabel(xlabel)
-    axs[0].set_ylabel("residual (cm)",fontsize=11)
+    axs[0].set_ylabel("residual (cm)", fontsize=11)
     axs[0].grid(True, ls="--", lw=0.8, alpha=0.6)
     axs[0].xaxis.set_major_locator(locator)
     axs[0].xaxis.set_major_formatter(formatter)
-    plt.setp(axs[0].get_xticklabels(), ha="center") # x-tick 레이블을 30° 회전 (rotation=30,)
+    plt.setp(
+        axs[0].get_xticklabels(), ha="center"
+    )  # x-tick 레이블을 30° 회전 (rotation=30,)
     # axs[0].xaxis.set_major_locator(mtick.MaxNLocator(7))
     # axs[0].yaxis.set_major_locator(mtick.MaxNLocator(5))
 
@@ -332,19 +345,27 @@ def plot_xcorr(
     axs[1].plot(time_index, y_raw, color="#ff7f00", lw=1.5)
     axs[1].set_title(f"\n{buoy_kr_name} {param_kr} ({param_en})", fontsize=13)
     # axs[1].set_xlabel(xlabel)
-    axs[1].set_ylabel(f"{param_en}", fontsize=11) # or f"{param_kr}")
+    axs[1].set_ylabel(f"{param_en}", fontsize=11)  # or f"{param_kr}")
     axs[1].grid(True, ls="--", lw=0.8, alpha=0.6)
     axs[1].xaxis.set_major_locator(locator)
     axs[1].xaxis.set_major_formatter(formatter)
-    plt.setp(axs[1].get_xticklabels(), ha="center") # x-tick 레이블을 30° 회전 (rotation=30,)/ ha: 글자 정렬렬
+    plt.setp(
+        axs[1].get_xticklabels(), ha="center"
+    )  # x-tick 레이블을 30° 회전 (rotation=30,)/ ha: 글자 정렬렬
 
     # ── (3) Cross-correlation
     lag_h = lags_sec / factor
-    axs[2].plot(lag_h, corr_raw, color="b", lw=2, alpha=0.95, label="cross-correlation(상관계수)")
-    axs[2].axhspan(-ci, ci, color="lightgrey", alpha=0.9) #, label="99% C")
+    axs[2].plot(
+        lag_h,
+        corr_raw,
+        color="b",
+        lw=2,
+        alpha=0.95,
+        label="cross-correlation(상관계수)",
+    )
+    axs[2].axhspan(-ci, ci, color="lightgrey", alpha=0.9)  # , label="99% C")
     axs[2].axhline(0, color="k", ls="--", lw=0.8)
-    
-    
+
     # 의미 있는 피크: max/min 둘 중 lag=0에 가까운 쪽
     idx_max, idx_min = np.argmax(corr_raw), np.argmin(corr_raw)
     val_max, val_min = corr_raw[idx_max], corr_raw[idx_min]
@@ -353,43 +374,57 @@ def plot_xcorr(
     # max, min 모두 저장
     peaks = [
         {"lag": lag_max, "corr": val_max, "color": "green", "label": "양(+)의 상관 = "},
-        {"lag": lag_min, "corr": val_min, "color": "red",   "label": "음(-)의 상관 = "}
+        {"lag": lag_min, "corr": val_min, "color": "red", "label": "음(-)의 상관 = "},
     ]
-    
+
     # 절댓값이 더 큰 것 중 lag=0에 가까운 쪽만 남기기
     # abs_max = max(peak_candidates, key=lambda d: abs(d["corr"]))["corr"] # corr 절댓값이 더 큰거
     # best_peaks = [d for d in peak_candidates if abs(d["corr"]) == abs(abs_max)]
-    
+
     # Lag가 0에 더 가까운 것
     best_peak = min(peaks, key=lambda d: abs(d["lag"]))
 
     # 강조!
-    axs[2].scatter([best_peak["lag"]], [best_peak["corr"]],
-                   color=best_peak["color"], s=70, zorder=3, label=f'{best_peak["label"]}{best_peak["corr"]:.2f}') #({best_peak["lag"]:.1f},
+    axs[2].scatter(
+        [best_peak["lag"]],
+        [best_peak["corr"]],
+        color=best_peak["color"],
+        s=70,
+        zorder=3,
+        label=f'{best_peak["label"]}{best_peak["corr"]:.2f}',
+    )  # ({best_peak["lag"]:.1f},
     axs[2].text(
         best_peak["lag"],
         best_peak["corr"] + (0.1 if best_peak["corr"] > 0 else -0.28),
         f'lag = {best_peak["lag"]:.1f}\ncorr = {best_peak["corr"]:.2f}',
-        color=best_peak["color"], fontsize=12, ha="center", fontweight="bold"
+        color=best_peak["color"],
+        fontsize=12,
+        ha="center",
+        fontweight="bold",
     )
-    
-    axs[2].set_title(f"\n{station} 잔차 vs {buoy_kr_name} {param_kr} 교차상관분석", fontsize=13, fontweight='bold') 
+
+    axs[2].set_title(
+        f"\n{station} 잔차 vs {buoy_kr_name} {param_kr} 교차상관분석",
+        fontsize=13,
+        fontweight="bold",
+    )
     axs[2].set_xlabel(f"지연시간(lag) ({'h' if unit=='hour' else 'min'})")
-    axs[2].set_ylabel("Norm. cross-correlation",fontsize=11) # 상관계수
+    axs[2].set_ylabel("Norm. cross-correlation", fontsize=11)  # 상관계수
     axs[2].set_ylim(-1.2, 1.2)
     axs[2].grid(True, ls="--", lw=0.8, alpha=0.8)
     # axs[2].xaxis.set_major_locator(mtick.MaxNLocator(8))
     # axs[2].yaxis.set_major_locator(mtick.MaxNLocator(5))
     axs[2].legend(frameon=True, fontsize=11, fancybox=True, framealpha=0.95)
-    
+
     # --- 저장
     fig.savefig(save, dpi=300)
     plt.close(fig)
-    
+
+
 # ─────────────────── 메인 태풍기간 x-corr 분석
-font_name = font_manager.FontProperties(fname="./malgun.ttf").get_name()
-rc('font', family=font_name)
-plt.rcParams['axes.unicode_minus'] = False
+# font_name = font_manager.FontProperties(fname="./malgun.ttf").get_name()
+# rc("font", family=font_name)
+# plt.rcParams["axes.unicode_minus"] = False
 
 lead = pd.Timedelta(hours=cfg.lead_lag_h)
 
@@ -397,16 +432,17 @@ for station in cfg.stations_kr:
     station_en = khoa_tideObs_kr2en[station]
     residual = load_residual(station)
     buoy_dict = load_khoa_buoy(station_en)
-    
-    if not buoy_dict: # buoy_dict가 false(빈 리스트)라면,
+
+    if not buoy_dict:  # buoy_dict가 false(빈 리스트)라면,
         print(f"[{station_en}] 부이 데이터 없음, 다음 station으로 넘어감")
         continue
-    
+
     for buoy_kr_name, buoy_df in buoy_dict.items():  # 여러 부이 파일 반복
         for t_start, t_end in TYPHOON:
-            p_s, p_e = pd.to_datetime(t_start), pd.to_datetime(t_end) 
-            win_s, win_e = p_s - lead, p_e + lead    # window
+            p_s, p_e = pd.to_datetime(t_start), pd.to_datetime(t_end)
+            win_s, win_e = p_s - lead, p_e + lead  # window
             res_seg = residual.loc[win_s:win_e].dropna()
+
             if len(res_seg) < 10:
                 continue
 
@@ -417,31 +453,45 @@ for station in cfg.stations_kr:
             for kr, en in cfg.param_map.items():
                 if kr not in buoy_df.columns:
                     continue
+
                 buoy_seg = buoy_df[kr].loc[win_s:win_e].dropna()
-                common = res_seg.index.intersection(buoy_seg.index) # 공통 시간 index 추출
+                common = res_seg.index.intersection(
+                    buoy_seg.index
+                )  # 공통 시간 index 추출
+
                 if len(common) < 10:
                     continue
+
                 # 잔차와 인덱스 동기화 및 정렬
-                res_w_common = pd.Series(res_seg, index=res_seg.index).loc[common].values
+                res_w_common = (
+                    pd.Series(res_seg, index=res_seg.index).loc[common].values
+                )
                 b_raw = buoy_seg.loc[common].astype(float)
-                b_dt = detrend(b_raw)  # 선형 추세만 제거
+                # b_dt = detrend(b_raw)  # 선형 추세만 제거
 
                 dt_sec = (common[1] - common[0]).total_seconds()
-                
+
                 x_arr = res_w_common
-                y_arr = b_dt
-                
+                y_arr = b_raw  # b_dt
+
                 lags, corr = cross_correlation(x_arr, y_arr)
+
                 plot_xcorr(
-                    x_arr, y_arr, lags*dt_sec, corr,
+                    x_arr,
+                    y_arr,
+                    lags * dt_sec,
+                    corr,
                     time_index=common,
                     station=station,
                     buoy_kr_name=buoy_kr_name,
-                    param_kr=kr, param_en=en, 
-                    t_start=win_s, t_end=win_e,
+                    param_kr=kr,
+                    param_en=en,
+                    t_start=win_s,
+                    t_end=win_e,
                     # title=f"{station_en} residual vs {en}\n{win_s:%F %R} ~ {win_e:%F %R}",
                     save=f"{cfg.out_dir}/{pname}_{en}_xcorr.png",
-                    unit="hour", z_conf=2.576  # 99% CI
+                    unit="hour",
+                    z_conf=2.576,  # 99% CI
                 )
-        
+
                 print(f"✔ {pname} {en} 완료")

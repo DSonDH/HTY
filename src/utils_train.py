@@ -460,7 +460,7 @@ def feedforward_one_batch(
         x_mark_enc=None,
         x_dec=None,
         x_mark_dec=None,
-        mask=None,
+        nan_mask=None,
         accessory=None,
     )
     로 통일함. TODO: y_mark를 쓴다거나, LSTM, VanillaTransformer는 더 상세화 해야하는데, 고민해보기
@@ -470,7 +470,7 @@ def feedforward_one_batch(
     x_mark = None
     x_dec = None
     x_mark_dec = None
-    mask = None
+    nan_mask = None
     if accessory is not None and len(accessory) > 0:
         if "x_mark" in accessory:
             x_mark = accessory.pop("x_mark")
@@ -484,16 +484,16 @@ def feedforward_one_batch(
             x_mark_dec = accessory.pop("x_mark_dec")
             x_mark_dec = x_mark_dec.cuda()
 
-        if "mask" in accessory:
-            mask = accessory.pop("mask")
-            mask = mask.cuda()
+        if "nan_mask" in accessory:
+            nan_mask = accessory.pop("nan_mask")
+            nan_mask = nan_mask.cuda()
 
     infer = model(
         batch_x,
         x_mark_enc=x_mark,
         x_dec=x_dec,
         x_mark_dec=x_mark_dec,
-        mask=mask,
+        nan_mask=nan_mask,
         accessory=accessory,
     )
 

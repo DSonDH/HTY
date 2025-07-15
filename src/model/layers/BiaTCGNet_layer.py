@@ -59,7 +59,7 @@ class nconv(nn.Module):
             .float()
         )
 
-    def forward(self, x, A, mask, k):
+    def forward(self, x, A, mask, k=None):
 
         B, C1, N, T = mask.shape
         B, C, N, T = x.shape
@@ -148,7 +148,7 @@ class mixprop(nn.Module):
         self.dropout = dropout
         self.alpha = alpha
 
-    def forward(self, x, adj, mask, k, flag=0):
+    def forward(self, x, adj, mask, k=None, flag=0):
 
         adj = adj + torch.eye(adj.size(0)).cuda()
         d = adj.sum(1)

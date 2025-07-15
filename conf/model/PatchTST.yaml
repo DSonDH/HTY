@@ -1,4 +1,4 @@
-model_name: patchtst
+model_name: PatchTST
 # hyper-parameters for multirun
 tuning_params: {
   # FIXME:

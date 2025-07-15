@@ -51,7 +51,7 @@ class LSTM(nn.Module):
     #     x_mark_enc=None,
     #     x_dec=None,
     #     x_mark_dec=None,
-    #     mask=None,
+    #     nan_mask=None,
     #     accessory=None,
     # ):
 

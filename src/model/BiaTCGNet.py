@@ -1,18 +1,21 @@
-from layers.BiaTCGNet_layer import *
 import torch.nn as nn
 import torch
+import torch.nn.functional as F
+
 from torch.nn.utils import weight_norm
+from model.layers.BiaTCGNet_layer import (
+    dilated_inception,
+    graph_constructor,
+    mixprop,
+    LayerNorm,
+)
 
 
 class Model(nn.Module):
     def __init__(
         self,
-        gcn_true,
-        buildA_true,
-        gcn_depth,
-        num_nodes,
-        kernel_set,
-        device,
+        cfg,
+        gcn_depth=2,
         predefined_A=None,
         static_feat=None,
         dropout=0.3,
@@ -23,7 +26,6 @@ class Model(nn.Module):
         residual_channels=32,
         skip_channels=64,
         end_channels=128,
-        seq_length=12,
         in_dim=2,
         out_len=12,
         out_dim=1,
@@ -33,10 +35,13 @@ class Model(nn.Module):
         layer_norm_affline=True,
     ):
         super(Model, self).__init__()
-        self.gcn_true = gcn_true  # true
-        self.buildA_true = buildA_true  # true
-        self.num_nodes = num_nodes  # 137
-        self.kernel_set = kernel_set
+        self.cfg = cfg
+        self.gcn_true = self.cfg.gcn_true  # true
+        self.buildA_true = self.cfg.buildA_true  # true
+        self.num_nodes = self.cfg.enc_in  # enc_in 크기로 노드 할당
+        self.kernel_set = self.cfg.kernel_set
+
+        self.gcn_depth = gcn_depth
         self.dropout = dropout
         self.predefined_A = predefined_A
         self.filter_convs = nn.ModuleList()
@@ -53,15 +58,17 @@ class Model(nn.Module):
             kernel_size=(1, 1),
         )
         self.gc = graph_constructor(
-            num_nodes,
+            self.num_nodes,
             subgraph_size,
             node_dim,
-            device,
+            self.cfg.device,
             alpha=tanhalpha,
             static_feat=static_feat,
         )
-        self.seq_length = seq_length
-        kernel_size = self.kernel_set[-1]  # 7
+
+        self.seq_length = self.cfg.seq_len  # TODO:
+        kernel_size = self.kernel_set[-1]  # 7  FIXME: 하드코딩됨 ...
+
         if dilation_exponential > 1:
             self.receptive_field = int(
                 1
@@ -96,15 +103,15 @@ class Model(nn.Module):
                 else:
                     rf_size_j = rf_size_i + j * (kernel_size - 1)
                 assert (
-                    seq_length - (kernel_size - 1) * j
+                    self.seq_length - (kernel_size - 1) * j
                 ) > 0, "Please decrease the kernel size or increase the input length"
-                dilationsize.append(seq_length - (kernel_size - 1) * j)
+                dilationsize.append(self.seq_length - (kernel_size - 1) * j)
 
                 self.filter_convs.append(
                     dilated_inception(
                         residual_channels,
                         conv_channels,
-                        kernel_set,
+                        self.kernel_set,
                         dilation_factor=new_dilation,
                     )
                 )
@@ -112,7 +119,7 @@ class Model(nn.Module):
                     dilated_inception(
                         residual_channels,
                         conv_channels,
-                        kernel_set,
+                        self.kernel_set,
                         dilation_factor=new_dilation,
                     )
                 )
@@ -145,11 +152,11 @@ class Model(nn.Module):
                         mixprop(
                             conv_channels,
                             residual_channels,
-                            gcn_depth,
+                            self.gcn_depth,
                             dropout,
                             propalpha,
                             dilationsize[j - 1],
-                            num_nodes,
+                            self.num_nodes,
                             self.seq_length,
                             out_len,
                         )
@@ -158,11 +165,11 @@ class Model(nn.Module):
                         mixprop(
                             conv_channels,
                             residual_channels,
-                            gcn_depth,
+                            self.gcn_depth,
                             dropout,
                             propalpha,
                             dilationsize[j - 1],
-                            num_nodes,
+                            self.num_nodes,
                             self.seq_length,
                             out_len,
                         )
@@ -173,7 +180,7 @@ class Model(nn.Module):
                         LayerNorm(
                             (
                                 residual_channels,
-                                num_nodes,
+                                self.num_nodes,
                                 self.seq_length - rf_size_j + 1,
                             ),
                             elementwise_affine=layer_norm_affline,
@@ -184,7 +191,7 @@ class Model(nn.Module):
                         LayerNorm(
                             (
                                 residual_channels,
-                                num_nodes,
+                                self.num_nodes,
                                 self.receptive_field - rf_size_j + 1,
                             ),
                             elementwise_affine=layer_norm_affline,
@@ -246,12 +253,25 @@ class Model(nn.Module):
                 )
             )
 
-        self.idx = torch.arange(self.num_nodes).cuda()  # to(device)
+        self.idx = torch.arange(self.num_nodes).cuda()  # to(self.cfg.device)
 
-    def forward(self, input, mask, k, idx=None):  # tx,id
+    def forward(
+        self,
+        input,
+        k=None,
+        x_mark_enc=None,
+        x_dec=None,
+        x_mark_dec=None,
+        accessory=None,
+        nan_mask=None,
+        idx=None,
+    ):  # tx,id
+
+        # FIXME:
+        # IndexError: Dimension out of range (expected to be in range of [-3, 2], but got 3)
 
         input = input.transpose(1, 3)
-        mask = mask.transpose(1, 3).float()
+        nan_mask = nan_mask.transpose(1, 3).float()
 
         input = input * mask
         seq_len = input.size(3)
@@ -288,9 +308,9 @@ class Model(nn.Module):
             skip = s + skip
 
             if self.gcn_true:
-                state1, mask = self.gconv1[i](x, adp, mask_filter, k, flag=0)
+                state1, mask = self.gconv1[i](x, adp, mask_filter, flag=0)
                 state2, mask2 = self.gconv2[i](
-                    x, adp.transpose(1, 0), mask_filter, k, flag=0
+                    x, adp.transpose(1, 0), mask_filter, flag=0
                 )
                 x = state1 + state2
             else:

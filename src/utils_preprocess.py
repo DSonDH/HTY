@@ -674,8 +674,11 @@ class Dataset_HTY_trValTe(Dataset):
 
         # missing을 그대로 batch에 살리고 모델 내부에서 자체적으로 보간하는 특이한 방식
         if hasattr(self.cfg, "fill_missing_modal") and self.cfg.fill_missing_modal:
+            nan_mask = np.isnan(x)
+            accessories["nan_mask"] = nan_mask
+
             # x: [lagging hours, Channel]
-            pairs = ~torch.isnan(x).any(axis=0)  # 이건 torch에서만 가능
+            pairs = ~nan_mask.any(axis=0)  # 이건 torch에서만 가능
             x[:, ~pairs] = 0.0  # nan있는 특징은 모든 시간에 대해서 0으로 덮어버림
             # UserWarning:
             # masked_fill_ received a mask with dtype torch.uint8, this behavior
