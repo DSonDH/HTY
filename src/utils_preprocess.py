@@ -36,7 +36,7 @@ from utils import (
     get_multiColName_from_sinlgeCol,
     get_singleColName_from_multiCol,
     get_index_of_matching_substring,
-    convert_infer_hourStr,
+    convert_forecastingHorizon_str_to_list,
 )
 from src.model.utils.timefeatures import time_features
 
@@ -1725,7 +1725,7 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
         assert cfg.typhoon_by == "KMA", "Unknown typhoon information source!"
         csv = pd.read_csv(f"{cfg.typhoon_csv_path}/{csv_name}", encoding="euc-kr")
         csv_obs = csv[csv["분석예측"] == 0]
-        times = convert_infer_hourStr(cfg.typhoon_times_to_use)
+        times = convert_forecastingHorizon_str_to_list(cfg.typhoon_times_to_use)
         features = cfg.typhoon_info_to_use + ["lat", "lon"]
 
         columns = [

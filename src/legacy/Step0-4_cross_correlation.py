@@ -276,10 +276,67 @@ def cross_correlation(x: np.ndarray, y: np.ndarray):
     """
     n = len(x)
     x0, y0 = x - x.mean(), y - y.mean()
-    full = signal.correlate(x0, y0, mode="full")
+
+    # y0 = y0[40:-40]
+
+    # x0: 145  # target
+    # y0: 65  # source
+    full = signal.correlate(x0, y0, mode="full")  # 209, x0 + y0 - 1
+    valid = signal.correlate(x0, y0, mode="valid")  # 81, x0 - y0 + 1
+    same = signal.correlate(x0, y0, mode="same")  # 145, x0의 모양을 따름
+
     denom = np.sqrt(np.sum(x0**2) * np.sum(y0**2))
     corr = full / denom
     lags = np.arange(-n + 1, n)
+    return lags, corr
+
+def cross_correlate_with_nan(x: np.ndarray, y: np.ndarray, mode="full"):
+    """
+    결측치(np.nan)가 포함된 두 시계열의 교차상관을 계산.
+    각 시프트(지연)마다 겹치는 구간에서 nan이 아닌 값만 사용하여 상관계수를 계산.
+    """
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
+    assert x.ndim == 1 and y.ndim == 1, "x, y must be 1D arrays"
+    n = len(x)
+    m = len(y)
+    if mode == "full":
+        out_len = n + m - 1
+        lags = np.arange(-m + 1, n)
+    elif mode == "same":
+        out_len = n
+        lags = np.arange(-(m // 2), n - m // 2)
+    elif mode == "valid":
+        out_len = max(n, m) - min(n, m) + 1
+        lags = np.arange(0, out_len)
+    else:
+        raise ValueError("mode must be 'full', 'same', or 'valid'")
+
+    corr = np.full(out_len, np.nan)
+    for i, lag in enumerate(lags):
+        if lag < 0:
+            x_slice = x[:lag]  # lag<0: x 앞부분, y 뒷부분
+            y_slice = y[-lag:]
+        elif lag > 0:
+            x_slice = x[lag:]
+            y_slice = y[:-lag]
+        else:
+            x_slice = x
+            y_slice = y
+
+        # nan이 아닌 값만 사용
+        mask = ~np.isnan(x_slice) & ~np.isnan(y_slice)
+        if np.sum(mask) < 2:
+            continue
+        x0 = x_slice[mask] - np.mean(x_slice[mask])
+        y0 = y_slice[mask] - np.mean(y_slice[mask])
+        
+        denom = np.sqrt(np.sum(x0**2) * np.sum(y0**2))
+        if denom == 0:
+            continue
+
+        corr[i] = np.sum(x0 * y0) / denom
+
     return lags, corr
 
 
@@ -299,7 +356,6 @@ def plot_xcorr(
     unit: str = "hour",
     z_conf: float = 2.576,  # 99% CI
 ):
-
     # --- 단위 및 시간축
     factor = 3600 if unit == "hour" else 60
     # xlabel = "Time [h]" if unit == "hour" else "Time [min]"

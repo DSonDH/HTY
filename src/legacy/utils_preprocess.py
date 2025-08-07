@@ -37,9 +37,8 @@ from utils import (
     get_multiColName_from_sinlgeCol,
     get_singleColName_from_multiCol,
     get_index_of_matching_substring,
-    convert_infer_hourStr,
+    convert_forecastingHorizon_str_to_list,
 )
-
 
 
 def preprocess_pipeline_HTY_columnWise_and_save(cfg: OmegaConf) -> None:

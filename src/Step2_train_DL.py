@@ -7,7 +7,7 @@ import torch
 
 from datetime import datetime
 from omegaconf import OmegaConf
-from utils import DotDict, convert_infer_hourStr
+from utils import DotDict, convert_forecastingHorizon_str_to_list
 from utils_train import manage_folders, run_and_save_result
 import pandas as pd
 
@@ -66,6 +66,9 @@ cfg_base.is_lagging_used = True if cfg_base.seq_len > 0 else False
 cfg_base.is_deeplearning = True
 cfg_base.is_step4 = False
 
+assert cfg_base.is_deeplearning
+assert cfg_base.is_timeseries_forecast == True
+assert cfg_base.y_keyword == "residual"
 assert cfg_base.best_criteria in cfg_base.metrics[roc]
 
 if cfg_base.best_criteria in ["mae", "mse", "rmse", "rmse_24h"]:
@@ -120,21 +123,8 @@ for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에�
         cfg.infer_feature = i_var.infer_feature
         cfg.model_name = i_var.model
 
-        # TODO: FIXME: 모델별로 다르게 설정
-        if cfg.model_name == "ForecastGrapher":
-            cfg.batch_size = 196
-
-        if cfg.is_deeplearning:
-            cfg.is_timeseries_forecast = True
-            cfg.do_diff_input = True
-            cfg.y_keyword = "residual"
-            cfg.data_obs_suffix = "pred_end2end_2024"
-            cfg.sites = ["allSite"]
-        else:
-            raise ValueError("Write your elegant code here!")
-
-        cfg.infer_hour = i_var.infer_hour
-        cfg.infer_hour_decoded = convert_infer_hourStr(cfg.infer_hour)
+        cfg.infer_time = i_var.infer_time
+        cfg.infer_time_decoded = convert_forecastingHorizon_str_to_list(cfg.infer_time)
         # [0, [1, 2, 3], range(1_24_1), range(1_48_1), range(1_72_1)]
         # 이런 다양한 형태를 모두 일반화해서 구현해야할까 ..
         # 입력문법을 강제하면 1, 2, 3 처럼 하나씩 간단하게 지정하는것도 복잡해짐
@@ -184,23 +174,6 @@ for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에�
             # run core function
             run_and_save_result(cfg, study_save_path)
 
-            # 아래는 학습 다 끝난 log바탕으로 testset가시화하는 코드
-            # from utils_visualize import draw_timeseries_plots
-            # import pandas as pd
-            # logs = [
-            #     "outputs/log_predict_end2end_patchTST_noWeight_head1DCNN_lag48_diff/Incheon/allSite/range(1_24_1)/residual/patchtst_rgrs/multirun/2024-06-04/09-37-43/obs_infer_allCV_best_allSite.csv",
-            #     "outputs/log_predict_end2end_patchTST_noWeight_head1DCNN_lag48_diff/Janghang/allSite/range(1_24_1)/residual/patchtst_rgrs/multirun/2024-06-11/03-55-08/obs_infer_allCV_best_allSite.csv",
-            #     "outputs/log_predict_end2end_patchTST_noWeight_head1DCNN_lag48_diff/Tongyeong/allSite/range(1_24_1)/residual/patchtst_rgrs/multirun/2024-06-10/18-07-37/obs_infer_allCV_best_allSite.csv",
-            # ]
-            # for log in logs:
-            #     log_parts = log.split("/")
-            #     cfg.station = log_parts[2]
-            #     cfg.exp_name = log_parts[1][4:]
-            #     obs_infer_allCV = pd.read_csv(log, index_col="Unnamed: 0")
-            #     obs_infer_allCV.index = pd.to_datetime(obs_infer_allCV.index)
-            #     draw_timeseries_plots(cfg, obs_infer_allCV)
-            #     print("done")
-
 # TODO:FIXME: summarize main station results
 stations = cfg_base.stations
 metrics = ["RMSE_avg", "corr_avg", "RMSE_24h", "corr_24h"]
@@ -212,7 +185,7 @@ for i, station in enumerate(stations):
     files = [
         f
         for f in Path(f"./outputs/log_{cfg_base.exp_name}/{station}").glob(
-            f"**/best_metrics_allSite*.yaml"
+            f"**/best_metrics*.yaml"
         )
     ]
     assert len(files) == 1, f"Multiple or no files found for station: {station}"

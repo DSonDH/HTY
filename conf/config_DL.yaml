@@ -5,7 +5,7 @@ exp_name: predict_end2end_PatchTST_72h
 
 # GPU
 use_gpu: true # use gpu
-gpu_index: 2 # FIXME:
+gpu_index: 1 # FIXME:
 use_multi_gpu: false # use multiple gpus
 # devices: 0 # device ids of multile gpus
 random_seed: 2024
@@ -31,7 +31,7 @@ stations: [
   Seogwipo, 
 ]
 
-infer_hours: [range(1_72_1)] # FIXME: [0, [1, 2, 3], range(1_24_1), range(1_48_1), range(1_72_1)]
+infer_times: [range(1_72_1)] # FIXME: [0, [1, 2, 3], range(1_24_1), range(1_48_1), range(1_72_1)]
 models: [PatchTST,]   # FIXME:
 # FIXME [TimeXer, lgb, patchtst, lstm, deformtime, lightts, tide, fits, TimeXer, ForecastGrapher,]
 
@@ -49,7 +49,7 @@ each_input_feature: false  # true: target과 동일한 feature만 입력으로 �
 
 # experiment setting
 infer_features: [residual, ] # all, ap, ws, wh , residual  # wp, 
-for_loop_items: [infer_features, models, infer_hours]
+for_loop_items: [infer_features, models, infer_times]
 time_interval: 60T  # 해무사업은 10T
 experiment_start_date: 2013-01-01 00:00
 experiment_end_date: 2024-01-01 00:00  # FIXME:
@@ -100,7 +100,7 @@ class_weight_regulator: 1 # tuning parameter로 바꿈.
 
 # -----------------------  deep learning setting
 # deep learning augmentation setting
-batch_size: 256 # main함수에서 모델마다 다르게 쓰이도록 함. 96은 patchtst 안정적인 크기. 64(250701), 256, 2048
+batch_size: 96 # main함수에서 모델마다 다르게 쓰이도록 함. 96은 patchtst 안정적인 크기. 64(250701), 256, 2048
 num_workers: 15
 train_epochs: 100
 print_per_iter: 50

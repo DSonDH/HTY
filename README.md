@@ -2,9 +2,8 @@ from 23/08/10
 written by Doo-Hwan Son
 
 # 특화 해양 예보 총수위 예측 (work of UST21)
-
 sea level (Tide, Total Wave Height, TWH) time-series forecasting using observation features.  
-48 or 72 hours with 1hour interval.  
+72 hours with 1hour or 10min interval.  
 This time interval can be changed in the future.  
 The prediction target of model is residual (Tide - Astronomical Tide (Astro. in abbreviation)).  
 The TWH for sevice must be reconstructed by adding future astro to the predicted residual.
@@ -52,7 +51,9 @@ step 2. get detailed test informations or visualize results : Step3 scripts
 
 ## 용어 정리
   * 모델결과를 나타내는 pred -> infer (예측task가 아닌데 pred라고 하기도 함. 
-  결과 뽑는걸 pred라고 하거든 그렇다면 예측수행하는걸 구분하기위해 forecasting이라고 명명)
+  결과 뽑는걸 pred라고 하거든. 그렇다면 예측수행하는걸 구분하기위해 forecasting이라고 명명)
+  즉, 모델 결과를 infer(inference)라 하고, 예측하는 행위를 forecasting이라 하자.
+
   * 예측조위 tide_pred -> tidePred (air_pressure -> airPressure, 
   즉 한 특징은 '_'로 구분하지 아니하여 변수명 parsing할 때 이상하게 분리되지 않도록 한다)
 
@@ -91,7 +92,7 @@ step 2. get detailed test informations or visualize results : Step3 scripts
     - infer 라고 하면 모델 결과라고 명확해짐
     - 정답 정보는 obs, 모델 결과는 infer
     - 단위를 표기할 필요가 있는 경우는 _in_~~ 로 표기하자  (df_in_cm, df_in_m, df_in_km, ... )
-    - 가능한 cm로 통일해서 단위 헷갈리지 않도록 하자. 아니면 위에처럼 단위를 표기하기
+    - 여기 단기조위예측에서는, 가능한 cm로 통일해서 단위 헷갈리지 않도록 하자. 아니면 위에처럼 단위를 표기하기
     
   ### 시계열 가시화/성능계산 할 때 조심할 것
     - instance를 구분할 때 쓰는 시간 정보와, 각 개체가 가지고 있는 실제 시간 정보는 다를 수 있다.  
@@ -104,19 +105,12 @@ step 2. get detailed test informations or visualize results : Step3 scripts
       
   ### 시계열 데이터 convention 정리
     - index를 시간으로 하기
-
     - df = df.sort_index()로 시간 순서 맞추기
-
     - 여러 지점 합치고 나서도 sort_index() 쓰기
-
     - 시간순서에 맞게 : lagging은 큰숫자부터 작은 숫자로, future은 작은숫자부터 큰 숫자로.
     
     - data transform (scaling) 주의 : 각 feature별로 모든 시간에 대해 동일한 처리를 해야한다. pred feature가 input feature에 없는 경우는 따로 처리해줘야한다. 
     모든 시간에대해 뭐를 기준으로 scaling할지 다른데, 가장 과거 시간을 기준으로해도 되고, 현재시간을 기준으로 해도 된다.
-
-    - 최적화 팁 : for loop 안에서 concat하지 말고, item들을 따로 list에 모은뒤에 나중에 한번에 pd.concat(items, axis=?)하기
-
-    - 시간 최적화 팁 : 호출 빈도가 낮은 함수에서 가장 무거운 작업 하고, 호출 빈도 높은 함수에서 가장 가벼운 작업 해야함. 그리고 함수 호출 수 적을 수록 좋다.
 
     - !!!!! 시간 빈게 있으면 shift, diff시 불균일한 시간점프를 할 수 있다. shift, diff전에는 무조건 모든 자료가 동일한 시간간격임을 assert해야함. 
     즉 전처리 단계에서 (nan 날리는 순간 전까지) 결측있다고 그 시간대를 날리는게 아니라, 그 시간 모든 데이터를 nan으로 하는게 바람직함.
@@ -131,6 +125,24 @@ step 2. get detailed test informations or visualize results : Step3 scripts
       ],
       axis=1,  # column이 늘어남
     ).loc[df.index]  # 다시 원래 index만 추출하려면 꼭 해야함
+
+  ### 시간관련해서, UTC인지 KST인지 파악해서 조정
+  
+  ### 시계열 예측 관련 성능 뻥튀기 하는법
+    - 예측 특징의 과거자료를 입력자료로 넣는다
+    - 예측 특징값 자체가 아닌, 잔차를 학습대상으로 삼는다
+    - lagging정보를 추가한다 (그러나 NaN값에 영향받을 확률이 커진다)
+
+  ### pd.Dataframe관련
+    - index 중복인거 제거하려면 boolean으로 혹은 arabic index번호로 접근해야한다. 
+      unique index뽑아 봤자 index사용하려고하면 중복된거 다 뽑아버리므로.
+    - 함수 인자로 넘긴 dataframe은 값복사 되서 함수 내에서 변경되도 호출자의 원본은 바뀌지 않는 것 같다. [관련설명](https://stackoverflow.com/questions/38895768/python-pandas-dataframe-is-it-pass-by-value-or-pass-by-reference)
+  
+
+  ### 기타 팁들
+    - 최적화 팁 : for loop 안에서 concat하지 말고, item들을 따로 list에 모은뒤에 나중에 한번에 pd.concat(items, axis=?)하기
+
+    - 시간 최적화 팁 : 호출 빈도가 낮은 함수에서 가장 무거운 작업 하고, 호출 빈도 높은 함수에서 가장 가벼운 작업 해야함. 그리고 함수 호출 수 적을 수록 좋다.
 
     - 이건 프로그래밍 전반적인건데, x.drop(columns=list(x.filter(regex="lag00").columns), inplace=True) 를
     실행한다고 했을 때, x가 함수 입력인자 중 하나였으면, 함수 호출자의 x 원본도 바뀌게 됨.
@@ -155,29 +167,17 @@ step 2. get detailed test informations or visualize results : Step3 scripts
 
     - pd.DateOffset()으로 현재 시간들 +1년 해서 미래시간 만드니깐, 현재연도가 윤년이면 다음 연도에 중복 기간 / 누락기간이 생김: 그냥 pd.date_range()로 만드는게 깔끔함
     
-
   ### 학습 전 데이터 확인 convention
     - 결측률 확인하여 이상한 점이 없는지 확인
     - 모든 feature 모든 시간에 대해 data 직접 그려보고 눈으로 이상한 점 없는지 확인하기
     - 여러 관측지점을 활용한다면, 각 관측지점 시계열 그려보고 이상한 패턴을 보이는 지점 없는지 확인
     - 입력자료 간격이 원하는 대로 일정하게 처리됬는지 확인. 필요하면 interpolation적용해서 빈시간대 정보 채우기.
 
-  ### 판별의 경우, confusion matrix가 row가 obs, column이 infer로 내부적을 정하자.
+  ### 판별의 경우, confusion matrix가 row가 obs, column이 infer로 정하자.
+    - 누구는 row가 infer 누구는 row가 obs 이러면 굉장히 헷갈림
     - scikit-learn도 기본적으로는 이렇게 작동함.
     - 그 외에 경우 transpose된 값으로 오해하지 않도록 주의해야함.
-
-  ### 시간관련해서, UTC인지 KST인지 파악해서 조정하는것도 필요함.
-  
-  ### 시계열 예측 관련 성능 뻥튀기 하는법
-    - 예측 특징의 과거자료를 입력자료로 넣는다
-    - 예측 특징값 자체가 아닌, 잔차를 학습대상으로 삼는다
-    - lagging정보를 추가한다
-
-  ### pd.Dataframe관련
-    - index 중복인거 제거하려면 boolean으로 혹은 arabic index번호로 접근해야한다. 
-      unique index뽑아 봤자 index사용하려고하면 중복된거 다 뽑아버리므로.
-    - 함수 인자로 넘긴 dataframe은 값복사 되서 함수 내에서 변경되도 호출자의 원본은 바뀌지 않는 것 같다. [관련설명](https://stackoverflow.com/questions/38895768/python-pandas-dataframe-is-it-pass-by-value-or-pass-by-reference)
-    
+ 
   ### 그리는 함수 이름을 draw~로 할지 plot~로 할지? visualize~는 이름길어서 별로
     - 그림 그리는 과정 시나리오 추상화:
     1. 자료를 불러온다. 2. 그리고픈 자료를 추출하는 전처리를 수행한다. 3. 필요한 자료로 그림 그리는 함수를 호출한다. 그림 그리는 함수 인자를 제어하여 원하는 그림 디테일을 완성한다. 그림을 보거나 저장한다.
@@ -230,7 +230,6 @@ step 2. get detailed test informations or visualize results : Step3 scripts
   - timeseries augmentation
     - to all instances (별 의미없음)
     - to target event instances (별 의미없음)
-  - 기상해일 기준이 24시간 사이 기압 15hPa떨어지고 파고 1m상승하는것임. 정량적인 기준이 있으니깐 항별로 전수조사해서 기간 새로 정함
   - residual이상한값 혹은 TWH이상한 값 QC추가
     
   - 조위잔차가 예측에 굉장히 중요한 인자임. 수치모델을 입력값으로 한다고해도 이거는 꼭 들어가야함. 없으면 성능 절반으로 떨어짐 ㅠㅠ (글로벌 추세도 절반정도로 맞힘. 튀는 분산은 엄두도 못냄)
@@ -263,10 +262,9 @@ step 2. get detailed test informations or visualize results : Step3 scripts
   - 
   
 ## TODOs
-  - Mamba, BiaTCGNet (https://github.com/chenxiaodanhit/BiTGraph) 돌려보기
-  
+  - FIXME: data/recorded_dates.py 에 주요기간 빠진것 추가해야함. 강 범람해서 residual튄 기간도 추가해야함.
+
   - 주파수 분석 반영한 모델 추가실험 (괜찮은거 있나? 여태 공부한거 확인해보기)
-  - simple is best? 작년 로그에 DLinear나 LTSF모델 있는지 확인
   
   - 에너지관점에서 예측할 수 있을까? wavelet transform이나 파주기 등이 얼마나 유용하려나? 파주기(wave period)는 단순한 딥러닝에서는 거의 의미가 없긴햇음.
   - 해양기상지진연구실에서 폭풍해일 신호 만들어서 배포하느것 같은 이런 2차원 자료를 보다보면 총해수위 특성이 어느정도 보이지 않을까?
@@ -292,11 +290,8 @@ step 2. get detailed test informations or visualize results : Step3 scripts
   https://www.mdpi.com/2076-3417/12/16/8028
   https://www.sciencedirect.com/science/article/abs/pii/S1568494622002174
 
-  - TODO: fft로 주기성분의 주기들 지점별로 뽑아내기 (utils_train.py에서 작업하다가 맘)
-
-  - 30분간격 예측으로 해야지 기상해일 추세를 잘 뽑을거라고?! 기상해일이 1시간 주기이니까 나이퀴스트 freq 발표
   - 성관씨 논문보면 기상해일은 30분 간격으로 샘플링해야지 신호를 찾을 수 있다고 함.
-  - FIXME: 논문에서는 기상해일 주기가 10~15분정도 된다고 함. 그리고 사례별로 주요 인자 추세도 파악해서 적용해야함 --> 기상해일 정량적 정의 뜯어고치기
+  - FIXME: 논문에서는 기상해일 주기가 10~15분정도 된다고 함. 
 
   - 재욱씨 코멘트1: ai모델링을 통한 보간방법 (기상해일, 태풍같은 기간 위주)
   Reconstruction of long-term sea-level data gaps of tide gauge records using a neural network operator, 이은주 외, Front.MarineScience 2022
@@ -304,19 +299,10 @@ step 2. get detailed test informations or visualize results : Step3 scripts
   - 재욱씨 코멘트2: 통계기법 기반 outlier detection: 평상시 튀는 기간을 체크해서, 학습시 가중치를 주거나 연구하거나 써먹을 수 있을듯 함
     비주석 재귀신경망 앙상블 모델을 기반으로 한 조위관측소 해수위의 준실시간 이상값 탐지, J. Korean Soc. Oceanogr. 2021
 
-
-  - FIXME: 태풍기간, 태풍 영향시기, 태풍정보입력인자 차이 헷갈림
-  - TODO:FIXME: 특히 recorded dates에 기록하 정보들이 너무 헷갈리고 빠진것도 있음!!! 수정해야함 !!!
-  
-  - 태풍기간만 학습하는 코드에서 input residual이 왜 다 0이지? 디버깅해서 다시돌리기
-  
-  - FIXME: MM모델이 결측이면 그냥 직선으로만 결과 뽑아버리네 .. 추상화를 더 해야하나?
-
   - FIXME: 학습자료에서도 태풍시기를 전혀 모르고 있음. 진짜 태풍을 알 수 밖에 없게 입력자료를 넣어야할듯. 일단 태풍정보 파일에서 불러올 수 있는거 다 때려넣어야할듯. 태풍 중심 좌표도 직접 넣고, 반경도 넣고. 좌반우 우반구도 계산해서 넣거나 2배 가중치 때리거나. weighted loss 랑 weighted sampling은 한계가 있었잖아. 마찬가지로 기상해일도 알 수 밖에없게끔
 
   - TODO: target specific loss를 mse loss에 더하고 early stop을 더 늦게되도록?
     - FIXME: 모든 target을 가시화해서, 우리가 원하는 시기인지 확인부터 해야함.
-
 
   - FIXME: recorded_dates.py에 TYPHOON변수에 기록한 기간 없애고 모델 입력자료 마지막에 있는 변수 column으로 해야하는거 아닌가? 지점별로 유의미한 태풍기간이 다르니깐?
   그런거 일일히 고려하기 싫으면 여기 이 기간을 rough하게 잡아서 사용하던지
@@ -353,15 +339,9 @@ step 2. get detailed test informations or visualize results : Step3 scripts
   - channel independence는 왜 안먹히는지 잘 모르겠네. 근데 다른 특징들간의 시공간적 관계를 모델이 보는거라면 independence 안쓰는게 나음
   - seasonality decomposition도 왜 안먹히는지 잘 모르겠네
 
-  - 결측치에 민감하게되므로 결측대체 방안이 먼저 생겨야할듯
-  
   - swin에서 그러하듯 여러 resolution으로 시계열을 자르면 되지않을까 short-term, long-term을 따로 보는게 decomposition이고 그게 성능에 유리하다고 경험적으로 밝혀짐! 그러면 더 다양한 pathway를 만들 수 있지 않을까?
-
-  - 다양한 lr scheduler pattern들 실험해보기 ? (좀 파격적인 변화가 있어야 할듯)
 
   - 물리적으로 해당 특징값이 크면 파고나 해수위에 어떤 영향을주는지 수식이 있다면 그거랑 연관해서 loss function / metric 만들면 좋을지도?
   
-  - 현업화: infer (predict) 함수 구현
-
   * dataset size 관련 논문 조사
     Are_Transformers_Effective_for_Time_Series_Forecasting, Ailing Zeng et al.에서 한 실험에 따르면, 데이터셋 규모가 작아으면 성능이 더 좋은 경우도 있다고 함! 무작정 데이터가 많을수록 좋은거는 아닌 듯 함.  
