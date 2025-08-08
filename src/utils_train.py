@@ -61,6 +61,7 @@ def pipeline_DL_kfoldCV(
     else:
         # new suggested hparams는 cv밖에서 만들어서 cv별 동일하게 적용
         hparams = edit_params_to_optuna_style(trial, deepcopy(cfg.tuning_params))
+
     hparams.update(cfg.fixed_params)
     hparams["device"] = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     cfg.class_weight_regulator = hparams["class_weight_regulator"]
@@ -146,38 +147,38 @@ def pipeline_DL_kfoldCV(
             "metric_val": [],
         }
 
-        # ⭐ self-supervised learning pipeline
-        if cfg.is_selfsupervised or cfg.is_clsfPretrain:
-            print(f"{cfg.exp_name}, {cfg.station} ongoing...")
+        # # ⭐ self-supervised learning pipeline
+        # if cfg.is_selfsupervised or cfg.is_clsfPretrain:
+        #     print(f"{cfg.exp_name}, {cfg.station} ongoing...")
 
-            if cfg.is_selfsupervised:
-                # do SSL first, then do fine-tuning
-                model_meta = pipeline_self_supervised_learning(
-                    cfg, hparams, dataloader_tr, dataloader_val
-                )
-            elif cfg.is_clsfPretrain:
-                # 얘는 regressor classification 이런식으로 task가 다르므로
-                # dataloader도 달라져야함 ...
-                model_meta = pipeline_clsfPretrain(
-                    cfg, hparams, data_df, train_idx, valid_idx
-                )
+        #     if cfg.is_selfsupervised:
+        #         # do SSL first, then do fine-tuning
+        #         model_meta = pipeline_self_supervised_learning(
+        #             cfg, hparams, dataloader_tr, dataloader_val
+        #         )
+        #     elif cfg.is_clsfPretrain:
+        #         # 얘는 regressor classification 이런식으로 task가 다르므로
+        #         # dataloader도 달라져야함 ...
+        #         model_meta = pipeline_clsfPretrain(
+        #             cfg, hparams, data_df, train_idx, valid_idx
+        #         )
 
-            # 기존 모델에 SSL weight 적용
-            transfer_weights(
-                model_meta, model, exclude_head=True, device=hparams["device"]
-            )
+        #     # 기존 모델에 SSL weight 적용
+        #     transfer_weights(
+        #         model_meta, model, exclude_head=True, device=hparams["device"]
+        #     )
 
-            # fintune the pretrained model.
-            # First, the entire model is freezed, only head is trained
-            # up to a freeze_epochs number.
-            # Then the model is unfreezed and the entire model is trained
+        #     # fintune the pretrained model.
+        #     # First, the entire model is freezed, only head is trained
+        #     # up to a freeze_epochs number.
+        #     # Then the model is unfreezed and the entire model is trained
 
-            # print("Finetune only the head")
-            # freeze(model, freeze_where="head")
-            # model, record = pipeline_turning_headOnly(
-            #     cfg, model, hparams, dataloader_tr, dataloader_val, record
-            # )
-            # unfreeze(model)
+        #     # print("Finetune only the head")
+        #     # freeze(model, freeze_where="head")
+        #     # model, record = pipeline_turning_headOnly(
+        #     #     cfg, model, hparams, dataloader_tr, dataloader_val, record
+        #     # )
+        #     # unfreeze(model)
 
         time_now = time.time()
 
@@ -202,12 +203,12 @@ def pipeline_DL_kfoldCV(
         if isinstance(idx_for_scaler, list):
             idx_for_scaler = idx_for_scaler[0]
 
-        # weighted loss setting
-        if cfg.loss_fn == "mse_weighted":
-            weight_threshold = (
-                cfg.mse_weight_criteria - dataset_tr.scaler.mean_[idx_for_scaler]
-            ) / dataset_tr.scaler.var_[idx_for_scaler]
-            loss_fn.weight_threshold = weight_threshold
+        # # weighted loss setting
+        # if cfg.loss_fn == "mse_weighted":
+        #     weight_threshold = (
+        #         cfg.mse_weight_criteria - dataset_tr.scaler.mean_[idx_for_scaler]
+        #     ) / dataset_tr.scaler.var_[idx_for_scaler]
+        #     loss_fn.weight_threshold = weight_threshold
 
         for epoch in range(cfg.train_epochs):
             if cfg.on_debug and epoch >= cfg.debug_N_epoch:
@@ -412,7 +413,7 @@ def pipeline_DL_kfoldCV(
 
         y_te = pd.DataFrame(
             y_te,
-            columns=[f"{cfg.infer_feature}_future{i}" for i in cfg.infer_hour_decoded],
+            columns=[f"{cfg.infer_feature}_future{i}" for i in cfg.infer_time_decoded],
         )
 
         # merge each CV metrics and outputs
@@ -647,7 +648,7 @@ def run_and_save_result(
 ) -> None:
     study = optuna.create_study(
         study_name=(
-            f"{cfg.station}_{cfg.site}_{cfg.infer_hour}_{cfg.infer_feature}_"
+            f"{cfg.station}_{cfg.infer_time}_{cfg.infer_feature}_"
             + f"{cfg.model_name}_{cfg.roc}_{cfg.run_mode}"
         ),
         direction=cfg.direction,
@@ -683,11 +684,11 @@ def run_and_save_result(
     OmegaConf.save(cfg, f"{cfg.log_path}/used_params.yaml")
     OmegaConf.save(
         study.best_params,
-        f"{cfg.log_path}/best_params_{cfg.site}.yaml",
+        f"{cfg.log_path}/best_params.yaml",
     )
     shutil.copy(
-        f"{cfg.log_path}/{study.best_trial.number}/metrics_{cfg.site}.yaml",
-        f"{cfg.log_path}/best_metrics_{cfg.site}_bestNumber({study.best_trial.number}).yaml",
+        f"{cfg.log_path}/{study.best_trial.number}/metrics.yaml",
+        f"{cfg.log_path}/best_metrics_bestNumber({study.best_trial.number}).yaml",
     )
 
     # deep learning best model 저장
@@ -696,7 +697,7 @@ def run_and_save_result(
     ):
         shutil.copy(
             f"{cfg.log_path}/{study.best_trial.number}/best_model.pt",
-            f"{cfg.log_path}/best_model_{cfg.site}.pt",
+            f"{cfg.log_path}/best_model.pt",
         )
         if cfg.is_selfsupervised:
             shutil.copy(
@@ -900,29 +901,32 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     # load preprocessed(step1) data
     print(f"[trial #{trial_number}] \nstep1 data loading start")
 
-    if not os.path.exists(cfg.processed_obs_Xy_path):
+    if not os.path.exists(
+        f"{cfg.processed_obs_Xy_path}/{cfg.merged_csv_suffix}_{cfg.station}.pkl"
+    ):
         print("Merged dataset do not exist. Preprocess first!")
         preprocess_pipeline_HTY_and_save(cfg)
 
-    df_merged = joblib.load(cfg.processed_obs_Xy_path)["data"]
+    df_merged = joblib.load(
+        f"{cfg.processed_obs_Xy_path}/{cfg.merged_csv_suffix}_{cfg.station}.pkl"
+    )["data"]
 
     df_merged["residual"] = df_merged["TWH"] - df_merged["predTide"]
 
     # TODO 입력자료 모든 특징 별 모든 시간 가시화
-    
-    # 실험 초창기에 meteo기간 따로 수집
-    if not os.path.exists(f"./data/processed/meteo_{cfg.station}.csv"):
-        print(f"{cfg.station} Meteo data do not exist. Preprocess first!")
-        get_meteo_using_code(cfg, df_merged)
 
-    suffix = f"_{cfg.site}"
+    # # 실험 초창기에 meteo기간 따로 수집
+    # if not os.path.exists(f"./data/processed/meteo_{cfg.station}.csv"):
+    #     print(f"{cfg.station} Meteo data do not exist. Preprocess first!")
+    #     get_meteo_using_code(cfg, df_merged)
+
     # result save 저장 위치 설정
     if cfg.n_trials == 1:
-        metrics_save_path = f"{cfg.log_path}/metrics{suffix}.yaml"
-        cfg.params_save_dir = f"{cfg.log_path}/params{suffix}.yaml"
+        metrics_save_path = f"{cfg.log_path}/metrics.yaml"
+        cfg.params_save_dir = f"{cfg.log_path}/params.yaml"
     else:  # multirun mode
-        metrics_save_path = f"{cfg.log_path}/{trial_number}/metrics{suffix}.yaml"
-        params_save_dir = f"{cfg.log_path}/{trial_number}/params{suffix}.yaml"
+        metrics_save_path = f"{cfg.log_path}/{trial_number}/metrics.yaml"
+        params_save_dir = f"{cfg.log_path}/{trial_number}/params.yaml"
         cfg.params_save_dir = f"{cfg.log_path}/{trial_number}"
 
     # ======== run kfold training, evaluation code ========
@@ -947,15 +951,15 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     # 기존꺼 삭제하고 내꺼 저장하고
     if cfg.save_obs_infer:
         if trial_number == 0:
-            obs_infer_allCV.to_csv(f"{cfg.log_path}/obs_infer_allCV_best{suffix}.csv")
+            obs_infer_allCV.to_csv(f"{cfg.log_path}/obs_infer_allCV_best.csv")
 
         elif is_improved_score(
             direction=cfg.direction,
             before=trial.study.best_value,
             after=scores_dict[cfg.best_criteria],
         ):
-            os.remove(f"{cfg.log_path}/obs_infer_allCV_best{suffix}.csv")
-            obs_infer_allCV.to_csv(f"{cfg.log_path}/obs_infer_allCV_best{suffix}.csv")
+            os.remove(f"{cfg.log_path}/obs_infer_allCV_best.csv")
+            obs_infer_allCV.to_csv(f"{cfg.log_path}/obs_infer_allCV_best.csv")
 
     # save trVal curve png
     if cfg.is_deeplearning:
@@ -1010,7 +1014,7 @@ def calculate_loss(
     if hasattr(cfg, "clsfPretrain_gen_dataloader") and cfg.clsfPretrain_gen_dataloader:
         return loss_fn(infer_train, batch_y.cuda())
 
-    if len(cfg.infer_hour_decoded) > 1:
+    if len(cfg.infer_time_decoded) > 1:
         # if cfg.loss_fn == "mse_custom":
         #     timeIndices_minibatch = dataloader.dataset.time_indices_final[indices]
         #     return loss_fn(infer_train, batch_y, timeIndices_minibatch)
@@ -1293,7 +1297,7 @@ def pipeline_ML_kfoldCV(
     #         model = load_chain_ML(cfg.model_name, edited_params)
 
     #     elif (
-    #         cfg.num_outputs > 1 or isinstance(cfg.infer_hour, str)
+    #         cfg.num_outputs > 1 or isinstance(cfg.infer_time, str)
     #     ) and cfg.head_mechanism == "once":
     #         model = load_multioutput_ML(cfg.model_name, edited_params)
 
@@ -1359,7 +1363,7 @@ def pipeline_ML_kfoldCV(
     #     scores_cv_list.append(scores)
 
     #     # update df_debug of one CV
-    #     for_debug_record = {"name": f"{cfg.station}_{cfg.infer_hour}H_cv{cv_idx}"}
+    #     for_debug_record = {"name": f"{cfg.station}_{cfg.infer_time}H_cv{cv_idx}"}
     #     for_debug_record.update(scores)
     #     df_debug = pd.concat(
     #         [df_debug, pd.DataFrame([for_debug_record])], ignore_index=True

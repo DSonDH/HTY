@@ -67,8 +67,6 @@ cfg_base.is_deeplearning = True
 cfg_base.is_step4 = False
 
 assert cfg_base.is_deeplearning
-assert cfg_base.is_timeseries_forecast == True
-assert cfg_base.y_keyword == "residual"
 assert cfg_base.best_criteria in cfg_base.metrics[roc]
 
 if cfg_base.best_criteria in ["mae", "mse", "rmse", "rmse_24h"]:
@@ -125,56 +123,69 @@ for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에�
 
         cfg.infer_time = i_var.infer_time
         cfg.infer_time_decoded = convert_forecastingHorizon_str_to_list(cfg.infer_time)
-        # [0, [1, 2, 3], range(1_24_1), range(1_48_1), range(1_72_1)]
-        # 이런 다양한 형태를 모두 일반화해서 구현해야할까 ..
-        # 입력문법을 강제하면 1, 2, 3 처럼 하나씩 간단하게 지정하는것도 복잡해짐
+        cfg.merged_csv_suffix = f"merged_csv_ver{cfg.experiment_end_date.split('-')[0]}"
 
-        cfg.pred_len = len(cfg.infer_hour_decoded)
-        cfg.processed_obs_Xy_path += f"/{station}_{cfg.data_obs_suffix}.pkl"
+        # Check if input data period and infer_time_decoded are regular and continuous
+        if len(cfg.infer_time_decoded) > 1:
+            intervals = np.diff([int(x) for x in cfg.infer_time_decoded])
+            is_regular = np.all(intervals == intervals[0])
+            is_continuous = np.all(intervals == 1)
+            cfg.is_timeseries_forecast = bool(is_regular and is_continuous)
+        else:
+            cfg.is_timeseries_forecast = False
+
+        cfg.pred_len = len(cfg.infer_time_decoded)
         cfg.run_mode = run_mode
 
         # =================
-        for site in cfg.sites:
-            print(f"\n\n{'=' * 20} now experimenting {'=' * 20}")
-            print(f"exp_name : {cfg.exp_name}")
-            print(f"station : {cfg.station}")
-            for k, v in i_var.items():
-                print(f"{k} : {v}")
-            print(f"site : {site}")
-            print(f"{'=' * 60}")
+        # legacy: 인천 지점 내에서 여러 부이별로 forecasting을 각각 할 때
+        # sites라는 이름으로 각 부이 지점을 명명했었음.
+        # 근데 이제는 조위관측소만 예측하니깐 없어져도 됨.
+        # allSite라고 이름지어줄 필요도 없음
 
-            cfg.site = site
+        # for site in cfg.sites:
+        print(f"\n\n{'=' * 20} now experimenting {'=' * 20}")
+        print(f"exp_name : {cfg.exp_name}")
+        print(f"station : {cfg.station}")
+        for k, v in i_var.items():
+            print(f"{k} : {v}")
+        # print(f"site : {site}")
+        print(f"{'=' * 60}")
 
-            # log path 아래에 저장하도록 설계함
-            log_prefix = (
-                f"./outputs/log_{cfg.exp_name}/{cfg.station}/{cfg.site}/"
-                + f"{cfg.infer_hour}"
-            )
+        # cfg.site = site
 
-            # 학습의 시간 흐름을 보기 위해서 for loop 안에서 시간 측정 !
-            criteria_time = datetime.today()
-            str_YMD = criteria_time.strftime("%Y-%m-%d")
-            str_HMS = criteria_time.strftime("%H-%M-%S")
+        # log path 아래에 저장하도록 설계함
+        log_prefix = f"./outputs/log_{cfg.exp_name}/{cfg.station}/{cfg.infer_time}"
+        # log_prefix = (
+        #     f"./outputs/log_{cfg.exp_name}/{cfg.station}/{cfg.site}/"
+        #     + f"{cfg.infer_time}"
+        # )
 
-            yaml_path = (
-                f"{log_prefix}/{cfg.infer_feature}/{cfg.model_name}_{cfg.roc}/"
-                + f"{cfg.run_mode}/{str_YMD}/{str_HMS}"
-            )
-            cfg.log_path = yaml_path
+        # 학습의 시간 흐름을 보기 위해서 for loop 안에서 시간 측정 !
+        criteria_time = datetime.today()
+        str_YMD = criteria_time.strftime("%Y-%m-%d")
+        str_HMS = criteria_time.strftime("%H-%M-%S")
 
-            study_save_path = (
-                f"./outputs/log_{cfg_base.exp_name}/"
-                f"study_{cfg_base.exp_name}_{cfg.run_mode}.db"
-            )
+        yaml_path = (
+            f"{log_prefix}/{cfg.infer_feature}/{cfg.model_name}_{cfg.roc}/"
+            + f"{cfg.run_mode}/{str_YMD}/{str_HMS}"
+        )
+        cfg.log_path = yaml_path
 
-            check = manage_folders(cfg, log_prefix, study_save_path)
-            if check == "skip_loop":
-                continue
+        study_save_path = (
+            f"./outputs/log_{cfg_base.exp_name}/"
+            f"study_{cfg_base.exp_name}_{cfg.run_mode}.db"
+        )
 
-            # run core function
-            run_and_save_result(cfg, study_save_path)
+        check = manage_folders(cfg, log_prefix, study_save_path)
+        if check == "skip_loop":
+            continue
+
+        # run core function
+        run_and_save_result(cfg, study_save_path)
 
 # TODO:FIXME: summarize main station results
+# 그때그때 확인 / 저장하고픈 정보들 추리기
 stations = cfg_base.stations
 metrics = ["RMSE_avg", "corr_avg", "RMSE_24h", "corr_24h"]
 results = pd.DataFrame(index=stations, columns=metrics)

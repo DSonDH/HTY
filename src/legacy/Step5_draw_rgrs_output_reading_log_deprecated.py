@@ -101,11 +101,11 @@ for dataSet in [
                 )
 
                 for infer_hour_idx, infer_hour in enumerate(infer_hours):
-                    cfg.infer_hour = infer_hour
-                    cfg.infer_hour_decoded = cfg.infer_hours_decoded[infer_hour_idx]
+                    cfg.infer_time = infer_hour
+                    cfg.infer_time_decoded = cfg.infer_times_decoded[infer_hour_idx]
                     # if cfg.infer_feature == "residual":
-                    #     cfg.infer_hour = 0
-                    #     cfg.infer_hour_decoded = [0]
+                    #     cfg.infer_time = 0
+                    #     cfg.infer_time_decoded = [0]
                     df_record = visualize_using_log(cfg, roc, df_record)
 
     # Janghang riverHeight 예외처리
@@ -125,8 +125,8 @@ for dataSet in [
             cfg.site = site
 
             for infer_hour_idx, infer_hour in enumerate(infer_hours):
-                cfg.infer_hour = infer_hour
-                cfg.infer_hour_decoded = cfg.infer_hours_decoded[infer_hour_idx]
+                cfg.infer_time = infer_hour
+                cfg.infer_time_decoded = cfg.infer_times_decoded[infer_hour_idx]
                 df_record = visualize_using_log(cfg, roc, df_record)
 
 print(df_record)

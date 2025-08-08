@@ -77,7 +77,7 @@ def reproduce_using_prediction_readingLog(cfg: Union[DictConfig, OmegaConf]) -> 
 
                 target_predict = (
                     f"./outputs/log_{cfg.step4.exp_name_predict}/{cfg.station}/{site}/"
-                    + f"{cfg.infer_hour}/{feature}/{cfg.models[0]}_{cfg.roc}"
+                    + f"{cfg.infer_time}/{feature}/{cfg.models[0]}_{cfg.roc}"
                 )
 
                 # model
@@ -140,11 +140,11 @@ def reproduce_using_prediction_readingLog(cfg: Union[DictConfig, OmegaConf]) -> 
     cfg.sites = sites
     cfg.site = sites[0]
     cfg.infer_feature = "residual"
-    cfg.infer_hour = 0
+    cfg.infer_time = 0
 
     target_predict = (
         f"./outputs/log_{cfg.step4.exp_name_reproduce}/{cfg.station}/{cfg.site}/"
-        + f"{cfg.infer_hour}/{cfg.infer_feature}/{cfg.models[0]}_{cfg.roc}"
+        + f"{cfg.infer_time}/{cfg.infer_feature}/{cfg.models[0]}_{cfg.roc}"
     )
 
     cfg.log_path = list((Path(target_predict)).glob(f"**/model_{cfg.site}.h5"))[
@@ -334,7 +334,7 @@ def reproduce_using_prediction_readingLog(cfg: Union[DictConfig, OmegaConf]) -> 
             scores = calculate_metrics_regression(gt=obs, infer=infer_test)
 
             # update df_debug
-            for_debug_record = {"name": f"{cfg.station}_{cfg.infer_hour}H_cv{cv_idx}"}
+            for_debug_record = {"name": f"{cfg.station}_{cfg.infer_time}H_cv{cv_idx}"}
             for_debug_record.update(scores)
             df_debug = pd.concat(
                 [df_debug, pd.DataFrame([for_debug_record])], ignore_index=True
@@ -406,7 +406,7 @@ def replace_yhat_with_NM(cfg: OmegaConf, X: pd.DataFrame, when_NM_replace_AIpred
     df_nm_dummy = pd.concat(
         [
             df_nm.shift(periods=-pred, freq="60T").add_suffix(f"_future{pred:02d}")
-            for pred in cfg.infer_hour_decoded
+            for pred in cfg.infer_time_decoded
         ],
         axis=1,  # column이 늘어남
     )

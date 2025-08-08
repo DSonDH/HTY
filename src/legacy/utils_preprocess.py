@@ -599,12 +599,12 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
             df_lag.shift(periods=-int(pred), freq=cfg.time_interval).add_suffix(
                 f"_future{int(pred):02d}"
             )
-            for pred in cfg.infer_hour_decoded
+            for pred in cfg.infer_time_decoded
         ],
         axis=1,  # column이 늘어남
     )
 
-    if "0" not in cfg.infer_hour_decoded:
+    if "0" not in cfg.infer_time_decoded:
         x_future.loc[idx_original[-1]] = np.nan
     # 현재 정보가 없으면, 마지막 인덱스 자료는 따로 처리해야함.
     # 마지막 인덱스 외에도, lagging시간보다 더 길게 결측이 연속되면 새로만들어진 y_dummy
@@ -666,7 +666,7 @@ def get_TWHfuture(cfg: OmegaConf, df_TWH_tidePred: pd.DataFrame) -> tuple:
 
     TideRes: TWH - predTide
     """
-    infer_hours = [0] + [int(item) for item in cfg.infer_hour_decoded]
+    infer_hours = [0] + [int(item) for item in cfg.infer_time_decoded]
 
     # shift연산 전에 규칙적인 시간간격인지 반드시 check!
     assert is_equivalent_time_interval(

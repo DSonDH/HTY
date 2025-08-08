@@ -34,14 +34,14 @@ def select_and_inverseTransform_onlyResidual(cfg, infer, gt, dataset):
     # inverse transform
     # gt_dummy = torch.zeros((len(gt), cfg.pred_len, cfg.fixed_params.enc_in))
     gt_dummy = torch.zeros(
-        (len(gt), len(cfg.infer_hour_decoded), dataloader_te.dataset.df.shape[1])
+        (len(gt), len(cfg.infer_time_decoded), dataloader_te.dataset.df.shape[1])
     )  # B x T x C
     gt_dummy[..., residual_idx] = infer
     infer_rescaled = dataset.inverse_transform(gt_dummy)[..., residual_idx]
 
     # selec feature of interest
     y_te_dummy = torch.zeros(
-        (len(gt), len(cfg.infer_hour_decoded), dataloader_te.dataset.df.shape[1])
+        (len(gt), len(cfg.infer_time_decoded), dataloader_te.dataset.df.shape[1])
     )  # B x T x C
     y_te_dummy[..., residual_idx] = gt
     gt_rescaled = dataset.inverse_transform(y_te_dummy)[..., residual_idx]

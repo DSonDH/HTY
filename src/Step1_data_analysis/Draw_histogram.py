@@ -174,14 +174,14 @@ def preprocess(cfg: OmegaConf) -> None:
         axis=1,  # column이 늘어남
     )
 
-    if isinstance(cfg.infer_hours[0], str):
-        values = cfg.infer_hours[0][6:-1]
+    if isinstance(cfg.infer_times[0], str):
+        values = cfg.infer_times[0][6:-1]
         from_ = int(values.split("_")[0])
         to_ = int(values.split("_")[1])
         interval_ = int(values.split("_")[2])
         infer_hours = np.arange(from_, to_ + 1, interval_)
     else:
-        infer_hours = cfg.infer_hours
+        infer_hours = cfg.infer_times
 
     y = pd.concat(
         [df.shift(-1 * pred).add_prefix(f"pred_{pred:02d}_") for pred in infer_hours],

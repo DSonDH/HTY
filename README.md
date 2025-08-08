@@ -48,6 +48,11 @@ step 1. (main training script) Step2_train_DL.py
 step 2. get detailed test informations or visualize results : Step3 scripts
   - with the meta files at output folder generated from the step1, load model and test data and get results we want
   
+## update note (250808)
+  - exp_name에 end_to_end 뺌 (기본이 endToend이고, end2end 등 다양한 네이밍 헷갈릴거 염려됨)
+  - infer_hour_decoded -> infer_time_decoded
+  - infer_hour -> infer_time
+
 
 ## 용어 정리
   * 모델결과를 나타내는 pred -> infer (예측task가 아닌데 pred라고 하기도 함. 

@@ -61,8 +61,8 @@ for dataSet in [
 
         cfg = cfg_base.copy()
         # 어차피 예측시간 1개니깐 하드코딩함
-        cfg.infer_hour = cfg.infer_hours[0]
-        cfg.infer_hour_decoded = cfg.infer_hours_decoded[0]
+        cfg.infer_time = cfg.infer_times[0]
+        cfg.infer_time_decoded = cfg.infer_times_decoded[0]
 
         if not os.path.exists(
             f"{cfg.meta_save_path}/df_TWHbyPredAIModel_{cfg.station}_{dataSet}.csv"

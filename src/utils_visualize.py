@@ -99,6 +99,8 @@ def draw_timeseries_plots(cfg: OmegaConf, obs_pred_allCV: pd.DataFrame):
         draw_one_type(date_range, "typhoon", save_path)
 
     # 대표 case이미지 추출
+    # TODO:FIXME: 이거 기간 바꿔야함!
+
     if cfg.station == "Incheon":
         sample_typhoon = pd.to_datetime(
             ["2022-09-06 09:00:00", "2022-09-05 09:00:00", "2022-09-05 21:00:00"]
@@ -119,7 +121,7 @@ def draw_timeseries_plots(cfg: OmegaConf, obs_pred_allCV: pd.DataFrame):
         sample_toht = pd.to_datetime(["2022-08-11 04:00:00", "2022-08-12 00:00:00"])
         sample_normal = pd.to_datetime(["2022-01-01 00:00:00", "2022-03-01 12:00:00"])
     else:
-        # TODO:FIXME: 
+        # TODO:FIXME:
         # 직접 일일히 가시화하면서 골라야... 할듯?
         # meteo는 정량적으로 뽑은 시기 중에서 골라야하고
         # toht도 추출한 기간에 대해서
@@ -856,7 +858,7 @@ def draw_timeseries_one_instance_and_save(
     plt.savefig(
         (
             f"{cfg.save_dir}/{cfg.station}_{feature_name}_"
-            + f"timeSeries_from{time_idx}_pred[{cfg.infer_hours}]_"
+            + f"timeSeries_from{time_idx}_pred[{cfg.infer_times}]_"
             + f"site{idx_instance}_{save_suffix}.jpg"
         ),
         dpi=200,
@@ -1671,7 +1673,7 @@ def plot_score_per_prediciton_time_scatter(
     plt.savefig(
         (
             f"{cfg.save_dir}/metrics_timeSeries_{port_name}_{feature_name}_"
-            + f"pred[{cfg.infer_hours}]{save_suffix}.jpg"
+            + f"pred[{cfg.infer_times}]{save_suffix}.jpg"
         ),
         dpi=200,
     )

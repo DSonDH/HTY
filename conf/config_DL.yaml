@@ -1,7 +1,7 @@
-exp_name: predict_end2end_PatchTST_72h
-# exp_name: predict_end2end_BiaTCGNet_72h
-# exp_name: predict_end2end_deformtime_tuneWeightReg_1channelOut
-# exp_name: predict_end2end_lightts_tuneWeightReg_1channelOut_vanillaMSE
+exp_name: predict_PatchTST_72h
+# exp_name: predict_BiaTCGNet_72h
+# exp_name: predict_deformtime_tuneWeightReg_1channelOut
+# exp_name: predict_lightts_tuneWeightReg_1channelOut_vanillaMSE
 
 # GPU
 use_gpu: true # use gpu
@@ -63,7 +63,6 @@ data_path: data/model_input
 processed_obs_Xy_path: ./data/processed
 data_collection_until: 2023  # FIXME:TODO: 위에 experiment_end_date로 대체는 가능하지만 일단 살림
 
-do_codeBasedQC: false # FIXME
 is_selfsupervised: false # FIXME
 freeze_epochs : 10
 mask_ratio : 0.6  # FIXME
@@ -71,7 +70,7 @@ do_augmentation: false  # FIXME
 aug_target: false  # FIXME
 aug_prob: 0.5  # FIXME
 
-is_diff_residual: false  # FIXME 23년에는 설정했지만, DL에서는 학습이 이상하게 됨.
+# is_diff_residual: false  # FIXME 23년에는 설정했지만, DL에서는 학습이 이상하게 됨.
 residual_outlier_threshold: 100  # (100cm 이상은 outlier로 처리)
 preprocess_ws_window_in_hour: 6
 min_periods: 1
