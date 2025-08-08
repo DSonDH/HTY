@@ -213,9 +213,9 @@ def select_targets_and_draw_various_plots(
 
             if "reproduce" in cfg.exp_name:
                 print(
-                    "for i in range(len(cfg.infer_hour_decoded)): [0]으로 도는거 맞음? {i + 1:02d}인덱스가 이상함. 그냥 i만 있어야할듯?"
+                    "for i in range(len(cfg.infer_time_decoded)): [0]으로 도는거 맞음? {i + 1:02d}인덱스가 이상함. 그냥 i만 있어야할듯?"
                 )
-            for i in range(len(cfg.infer_hour_decoded)):
+            for i in range(len(cfg.infer_time_decoded)):
                 obs_one_time = obs.filter(like=f"{i + 1:02d}")
                 infer_ai_one_time = infer_ai.filter(like=f"{i + 1:02d}")
                 infer_nm_one_time = infer_nm.filter(like=f"{i + 1:02d}")
@@ -239,7 +239,7 @@ def select_targets_and_draw_various_plots(
 
             save_path = (
                 f"{cfg.save_dir}/metrics_timeSeries_{cfg.station}-{cfg.site}_"
-                + f"{cfg.infer_feature}_pred[{cfg.infer_hour}]_{dataset}.jpg"
+                + f"{cfg.infer_feature}_pred[{cfg.infer_time}]_{dataset}.jpg"
             )
             plot_score_per_prediciton_time_2barGraph(
                 x,
@@ -300,9 +300,9 @@ def select_targets_and_draw_various_plots(
 
             if "reproduce" in cfg.exp_name:
                 print(
-                    "for i in range(len(cfg.infer_hour_decoded)): [0]으로 도는거 맞음? {i + 1:02d}인덱스가 이상함. 그냥 i만 있어야할듯?"
+                    "for i in range(len(cfg.infer_time_decoded)): [0]으로 도는거 맞음? {i + 1:02d}인덱스가 이상함. 그냥 i만 있어야할듯?"
                 )
-            for i in range(len(cfg.infer_hour_decoded)):
+            for i in range(len(cfg.infer_time_decoded)):
                 if "predict" in cfg.exp_name:
                     obs_one_time = obs.filter(like=f"{i + 1:02d}")
                     infer_ai_one_time = infer_ai.filter(like=f"{i + 1:02d}")
@@ -323,7 +323,7 @@ def select_targets_and_draw_various_plots(
             xticklabels = [f"{i + 1}h" for i in x_ticks]
             save_path = (
                 f"{cfg.save_dir}/metrics_timeSeries_{cfg.station}-{cfg.site}_"
-                + f"{cfg.infer_feature}_pred[{cfg.infer_hour}]_{dataset}.jpg"
+                + f"{cfg.infer_feature}_pred[{cfg.infer_time}]_{dataset}.jpg"
             )
 
             plot_score_per_prediciton_time_1barGraph(
@@ -696,7 +696,7 @@ def visualize_using_log(
 
     # best model 추려서 결과 확인
     target_prefix = (
-        f"./outputs/log_{cfg.exp_name}/{cfg.station}/{cfg.site}/{cfg.infer_hour}/"
+        f"./outputs/log_{cfg.exp_name}/{cfg.station}/{cfg.site}/{cfg.infer_time}/"
         + f"{cfg.infer_feature}/"
     )
     target_suffix = f"_{roc}"
@@ -870,7 +870,7 @@ def visualize_using_log(
     recalc_selected_metrics = [recalc_metrics[item] for item in metrics]
 
     df_record.loc[len(df_record), :] = (
-        [f"{cfg.station}-{cfg.site}-{cfg.infer_feature}", cfg.infer_hour, dataset]
+        [f"{cfg.station}-{cfg.site}-{cfg.infer_feature}", cfg.infer_time, dataset]
         + recalc_selected_metrics
         + [best_model_name]
     )
@@ -892,7 +892,7 @@ def visualize_using_log(
     # plot many things
     bargraph_path = (
         f"{cfg.save_dir}/metrics_timeSeries_{cfg.station}-{cfg.site}_"
-        + f"{cfg.infer_feature}_pred[{cfg.infer_hour}]_{dataset}.jpg"
+        + f"{cfg.infer_feature}_pred[{cfg.infer_time}]_{dataset}.jpg"
     )
 
     if os.path.exists(bargraph_path):
@@ -1355,7 +1355,7 @@ def draw_time_indices_obs_pred_and_others_reportVersion(
         save_path = (
             f"{cfg.save_dir}/timeSeriesPlot/{flag}/timeSeries_{flag}"
             + f"_{cfg.station}-{cfg.site}_{target}"
-            + f"_pred[{cfg.infer_hour}]_{dataSet_name}_{time_idx}.jpg"
+            + f"_pred[{cfg.infer_time}]_{dataSet_name}_{time_idx}.jpg"
         )
 
         if cfg.station == "Janghang" and flag == "riverHeight":
@@ -1593,7 +1593,7 @@ def draw_time_indices_obs_pred_and_others_presentationVer(
         save_path = (
             f"{cfg.save_dir}/timeSeriesPlot/{flag}/timeSeries_{flag}"
             + f"_{cfg.station}-{cfg.site}_{target}"
-            + f"_pred[{cfg.infer_hour}]_{dataSet}_{time_idx}.jpg"
+            + f"_pred[{cfg.infer_time}]_{dataSet}_{time_idx}.jpg"
         )
 
         draw_time_series_data_and_save(
@@ -2118,9 +2118,7 @@ def step4_plot_score_per_prediciton_3or4barGraph(
             if len(gt) == sum(mask):  # all data includes nan
                 continue
 
-            score_gt_ai = calculate_metrics_regression(
-                gt=gt[~mask], infer=infer[~mask]
-            )
+            score_gt_ai = calculate_metrics_regression(gt=gt[~mask], infer=infer[~mask])
             score_gt_mohid = calculate_metrics_regression(
                 gt=TWH_gt_whole.loc[itsct][~mask], infer=mohid[~mask]
             )
@@ -2264,6 +2262,7 @@ def step4_plot_score_per_prediciton_3or4barGraph(
             do_not_label_index=do_not_label_index,
         )
         # print(infos)
+
 
 # def step4_plot_score_per_prediciton_3barGraph(
 #     cfg: OmegaConf,

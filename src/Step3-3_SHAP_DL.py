@@ -41,7 +41,7 @@ def select_and_inverseTransform_onlyResidual(cfg, infer, dataset):
     # inverse transform
     # gt_dummy = torch.zeros((len(gt), cfg.pred_len, cfg.fixed_params.enc_in))
     gt_dummy = np.zeros(
-        (1, len(cfg.infer_hour_decoded), dataloader_te.dataset.df.shape[1])
+        (1, len(cfg.infer_time_decoded), dataloader_te.dataset.df.shape[1])
     )  # B x T x C
     gt_dummy[..., residual_idx] = infer
     infer_rescaled = dataset.inverse_transform(gt_dummy)[..., residual_idx]

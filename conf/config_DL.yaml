@@ -1,12 +1,12 @@
-exp_name: predict_end2end_PatchTST_72h
-# exp_name: predict_end2end_BiaTCGNet_72h
-# exp_name: predict_end2end_deformtime_tuneWeightReg_1channelOut
-# exp_name: predict_end2end_lightts_tuneWeightReg_1channelOut_vanillaMSE
+exp_name: predict_PatchTST_72h
+# exp_name: predict_BiaTCGNet_72h
+# exp_name: predict_deformtime_tuneWeightReg_1channelOut
+# exp_name: predict_lightts_tuneWeightReg_1channelOut_vanillaMSE
 
 # GPU
 use_gpu: true # use gpu
 gpu_index: 1 # FIXME:
-use_multi_gpu: true # use multiple gpus
+use_multi_gpu: false # use multiple gpus
 # devices: 0 # device ids of multile gpus
 random_seed: 2024
 
@@ -31,7 +31,7 @@ stations: [
   Seogwipo, 
 ]
 
-infer_hours: [range(1_72_1)] # FIXME: [0, [1, 2, 3], range(1_24_1), range(1_48_1), range(1_72_1)]
+infer_times: [range(1_72_1)] # FIXME: [0, [1, 2, 3], range(1_24_1), range(1_48_1), range(1_72_1)]
 models: [PatchTST,]   # FIXME:
 # FIXME [TimeXer, lgb, patchtst, lstm, deformtime, lightts, tide, fits, TimeXer, ForecastGrapher,]
 
@@ -49,8 +49,8 @@ each_input_feature: false  # true: target과 동일한 feature만 입력으로 �
 
 # experiment setting
 infer_features: [residual, ] # all, ap, ws, wh , residual  # wp, 
-for_loop_items: [infer_features, models, infer_hours]
-time_interval: 10T #기존 :60T  # 해무사업은 10T
+for_loop_items: [infer_features, models, infer_times]
+time_interval: 60T  # 해무사업은 10T
 experiment_start_date: 2013-01-01 00:00
 experiment_end_date: 2024-01-01 00:00  # FIXME:
 val_split_ratio: 5 # 1/N 의 N을 뜻함. default: 5 (20%)
@@ -63,7 +63,6 @@ data_path: data/model_input
 processed_obs_Xy_path: ./data/processed
 data_collection_until: 2023  # FIXME:TODO: 위에 experiment_end_date로 대체는 가능하지만 일단 살림
 
-do_codeBasedQC: false # FIXME
 is_selfsupervised: false # FIXME
 freeze_epochs : 10
 mask_ratio : 0.6  # FIXME
@@ -71,7 +70,7 @@ do_augmentation: false  # FIXME
 aug_target: false  # FIXME
 aug_prob: 0.5  # FIXME
 
-is_diff_residual: false  # FIXME 23년에는 설정했지만, DL에서는 학습이 이상하게 됨.
+# is_diff_residual: false  # FIXME 23년에는 설정했지만, DL에서는 학습이 이상하게 됨.
 residual_outlier_threshold: 100  # (100cm 이상은 outlier로 처리)
 preprocess_ws_window_in_hour: 6
 min_periods: 1
@@ -100,7 +99,7 @@ class_weight_regulator: 1 # tuning parameter로 바꿈.
 
 # -----------------------  deep learning setting
 # deep learning augmentation setting
-batch_size: 96 #256 # main함수에서 모델마다 다르게 쓰이도록 함. 96은 patchtst 안정적인 크기. 64(250701), 256, 2048
+batch_size: 96 # main함수에서 모델마다 다르게 쓰이도록 함. 96은 patchtst 안정적인 크기. 64(250701), 256, 2048
 num_workers: 15
 train_epochs: 100
 print_per_iter: 50

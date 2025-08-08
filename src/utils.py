@@ -60,7 +60,7 @@ def function_for_transferring_data(
             "x": df_XtrVal,
             "y": y_trVal,
         },
-        f"data/processed/step2_meta/{mode}_{cfg.station}_{cfg.site}_XYTrainVal.pkl",
+        f"data/processed/step2_meta/{mode}_{cfg.station}_XYTrainVal.pkl",
     )
 
     df_Xte = pd.DataFrame(index=y_te_dummy.index, columns=cols)
@@ -71,7 +71,7 @@ def function_for_transferring_data(
             "x": df_Xte,
             "y": y_te_dummy,
         },
-        f"data/processed/step2_meta/{mode}_{cfg.station}_{cfg.site}_XYTest.pkl",
+        f"data/processed/step2_meta/{mode}_{cfg.station}_XYTest.pkl",
     )
     return
 
@@ -82,7 +82,6 @@ def get_best_model_results(
     """search all yaml speicified in target_path and return best results"""
     assert target_prefix is not None, "specify metrics.yaml path!"
     assert target_suffix is not None, "specify metrics.yaml path!"
-    assert cfg.site is not None, "specify site in config!"
 
     best_value = np.inf if cfg.is_regressor else -np.inf
     best_model_name = None
@@ -90,7 +89,7 @@ def get_best_model_results(
 
     for model in cfg.models:
         target = f"{target_prefix}/{model}{target_suffix}"
-        all_metric_yamls = list((Path(target)).glob(f"**/metrics_{cfg.site}.yaml"))
+        all_metric_yamls = list((Path(target)).glob(f"**/metrics.yaml"))
 
         # TODO best model, best param 존재하면 그거 읽고 넘기기.
 
@@ -143,7 +142,7 @@ def get_ordinary_time_indices(
     return ordinary
 
 
-def convert_infer_hourStr(items: any) -> List[Union[int, str]]:
+def convert_forecastingHorizon_str_to_list(items: any) -> List[Union[int, str]]:
     """convert string to infer_hour (ndarray)
 
     이미 메인파일에서 for loop으로 아이템 하나씩 끄집어내진 상태라고 가정
@@ -153,8 +152,14 @@ def convert_infer_hourStr(items: any) -> List[Union[int, str]]:
         test case 2
             infer_hour_cfg = ["category(0_1_3_6)", "category(1_3_6)", 1, 3, 6, "range(1_24_1)"]
 
-    여러 시간을 한번에 예측하는 모델이던, 한 시간마다 각각 예측하는 모델이던
+    여러 시점을 한번에 예측하는 모델이던, 각 시점마다 각각 예측하는 모델이던
     일반화해서 표현할려면 모두 list안에 정보를 담아야 함.
+
+    TODO
+    [0, [1, 2, 3], range(1_24_1), range(1_48_1), range(1_72_1)]
+    이런 다양한 형태를 모두 일반화해서 구현해야할까 ..
+    입력문법을 강제하면 1, 2, 3 처럼 하나씩 간단하게 지정하는것도 복잡해짐
+
     """
     if isinstance(items, list) or isinstance(items, omegaconf.listconfig.ListConfig):
         return items
@@ -173,9 +178,9 @@ def convert_infer_hourStr(items: any) -> List[Union[int, str]]:
             to_ = int(values_edit.split("_")[1])
             interval_ = int(values_edit.split("_")[2])
 
-            infer_hours = np.arange(from_, to_ + 1, interval_)
+            infer_times = np.arange(from_, to_ + 1, interval_)
 
-            return [str(item) for item in infer_hours]
+            return [str(item) for item in infer_times]
 
         if "category" in items:
             values_edit = items[9:-1]

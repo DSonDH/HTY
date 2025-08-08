@@ -81,21 +81,21 @@ for station in cfg_base.stations:
                 "reproduce 과정은 N가지 특징으로 1가지 특징 예측하는건데, "
                 + "iter / chain 방식으로는 불가능함 ! 즉 each model로 Nto1만 상식적인 구현"
             )
-            cfg.infer_hours = [0]
+            cfg.infer_times = [0]
             cfg.infer_features = ["residual"]
             cfg.is_timeseries_forecast = False
             cfg.do_diff_input = False
             cfg.y_keyword = "residual"
             cfg.data_obs_suffix += "_reproduce"
         else:  # prediction
-            cfg.infer_hours = ["range(1_24_1)"]
+            cfg.infer_times = ["range(1_24_1)"]
             cfg.infer_features = ["ap", "wh", "ws", "residual"]
             cfg.is_timeseries_forecast = True
             cfg.do_diff_input = True
             cfg.y_keyword = "buoyKMA"
             cfg.data_obs_suffix += "_predict"
 
-        cfg.infer_hour = i_var.infer_hour
+        cfg.infer_time = i_var.infer_hour
         cfg.processed_obs_Xy_path = (
             cfg.processed_obs_Xy_path + f"/{station}_{cfg.data_obs_suffix}.pkl"
         )
@@ -125,7 +125,7 @@ for station in cfg_base.stations:
             # log path도 추가로 파고 그 아래에 저장하도록 설계해야함 !!
             log_prefix = (
                 f"./outputs/log_{cfg.exp_name}/{cfg.station}/{cfg.site}/"
-                + f"{cfg.infer_hour}"
+                + f"{cfg.infer_time}"
             )
 
             # 학습의 시간 흐름을 보기 위해서 for loop 안에서 시간 측정 !
@@ -160,7 +160,7 @@ if "predict" in cfg_base.exp_name and "Janghang" in cfg_base.stations:
 
     cfg = OmegaConf.merge(cfg_base, cfg_model)
     cfg.model_name = "lgb"
-    cfg.infer_hour = "range(1_24_1)"
+    cfg.infer_time = "range(1_24_1)"
 
     cfg.station = "Janghang"
     cfg.infer_feature = "river"
@@ -189,7 +189,7 @@ if "predict" in cfg_base.exp_name and "Janghang" in cfg_base.stations:
         # log path도 추가로 파고 그 아래에 저장하도록 설계해야함 !!
         log_prefix = (
             f"./outputs/log_{cfg_base.exp_name}/{cfg.station}/{site}/"
-            + f"{cfg.infer_hour}"
+            + f"{cfg.infer_time}"
         )
 
         # 학습의 시간 흐름을 보기 위해서 for loop 안에서 시간 측정 !

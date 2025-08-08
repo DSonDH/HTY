@@ -43,14 +43,14 @@ if "reproduce" in cfg.exp_name:
         "reproduce 과정은 N가지 특징으로 1가지 특징 예측하는건데, "
         + "iter / chain 방식으로는 불가능함 ! 즉 each model로 Nto1만 상식적인 구현"
     )
-    cfg.infer_hours = [0]
+    cfg.infer_times = [0]
     cfg.infer_features = ["residual"]
     cfg.is_timeseries_forecast = False
     cfg.do_diff_input = False
     cfg.y_keyword = "residual"
     cfg.data_obs_suffix += "_reproduce"
 else:  # prediction
-    cfg.infer_hours = ["range(1_24_1)"]
+    cfg.infer_times = ["range(1_24_1)"]
     cfg.infer_features = ["ap", "wh", "ws", "residual"]
     cfg.is_timeseries_forecast = True
     cfg.do_diff_input = True
@@ -58,10 +58,10 @@ else:  # prediction
     cfg.data_obs_suffix += "_predict"
 
 for station in cfg.stations:
-    for infer_hour in cfg.infer_hours:
+    for infer_hour in cfg.infer_times:
         # 항별로 예외가 있어서 itertool에서 빼냄
         cfg.station = station
-        cfg.infer_hour = infer_hour
+        cfg.infer_time = infer_hour
 
         cfg.processed_obs_Xy_path = (
             f"data/processed/{station}_{cfg.data_obs_suffix}.pkl"
