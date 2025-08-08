@@ -216,7 +216,7 @@ class CFG:
     }
 
     resample_rule = "30T"                 # 30‑minute (time interval) - 모델입력은 60T (1시간)
-    lead_lag_h = 48                       # 태풍 전·후 확장 시간 (h)
+    lead_lag_h = 24 #48 [h] lag관찰       # 해일고 중앙값 전·후 확장 시간 (h)
 
     # 부이 컬럼 매핑(한글 → 영문 라벨)
     param_map: Dict[str, str] = {
