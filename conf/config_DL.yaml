@@ -1,38 +1,39 @@
-exp_name: predict_end2end_patchTST_2023updated_48h_noSolar_TyphoonOnly_removeit
+exp_name: predict_end2end_PatchTST_72h
+# exp_name: predict_end2end_BiaTCGNet_72h
 # exp_name: predict_end2end_deformtime_tuneWeightReg_1channelOut
 # exp_name: predict_end2end_lightts_tuneWeightReg_1channelOut_vanillaMSE
-
-# FIXME: Step2_train_DL.py에서 하드코딩한 부분 : data suffix로 moreTyphoon 추가
 
 # GPU
 use_gpu: true # use gpu
 gpu_index: 1 # FIXME:
-use_multi_gpu: false # use multiple gpus
+use_multi_gpu: true # use multiple gpus
 # devices: 0 # device ids of multile gpus
 random_seed: 2024
-
-fill_missing_modal: false  # TODO:FIXME: default: true 
-# 이제는 기본으로 깔고가...기엔 아직 23년데이터 업데이트하고 성능이 이상해짐
-# 게다가 MM방식이 too rough함.
-is_clsfPretrain: false # TODO:FIXME:
 
 # frequently changing parameters
 on_debug: true  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
 do_not_use_features: [wp, solar]  # FIXME wp, solar, rain, residual
+fill_missing_modal: false  # TODO:FIXME: default: true 
 target_to_XorY: XY  # X, Y, XY, null FIXME
 stations: [
-  Incheon, 
-  Janghang, 
-  Tongyeong, 
-  # Yeonggwang, Mokpo, 
-  # Jindo, Wando, 
-  # Yeosu, Sokcho, 
-  # Busan, Jeju, 
-  # Seongsanpo, Seogwipo, 
+  # Incheon, 
+  # Janghang, 
+  # Tongyeong, 
+  # Yeonggwang, 
+  # Mokpo, 
+  # Jindo, 
+  # Wando, 
+  Yeosu, 
+  Sokcho, 
+  # Busan, 
+  # Jeju, 
+  # Seongsanpo, 
+  Seogwipo, 
 ]
 
-infer_hours: [range(1_48_1)] # FIXME: [0, range(1_24_1), range(1_48_1), range(1_72_1)]
-models: [patchtst] # FIXME [lgb, patchtst, lstm, deformtime, lightts, tide, fits]
+infer_hours: [range(1_72_1)] # FIXME: [0, [1, 2, 3], range(1_24_1), range(1_48_1), range(1_72_1)]
+models: [PatchTST,]   # FIXME:
+# FIXME [TimeXer, lgb, patchtst, lstm, deformtime, lightts, tide, fits, TimeXer, ForecastGrapher,]
 
 test_with_GT: true
 n_trials: 10  # FIXME: default: 10, n_trials == 1 : single_trial
@@ -41,37 +42,36 @@ n_trials: 10  # FIXME: default: 10, n_trials == 1 : single_trial
 seq_len: 49 # 25, 49, 73 input sequence length (lagging 포함 24 + 1)
 label_len: 12 # start token length # vanilla transformer에서 사용하는 파라미터
 is_regressor: true
-num_class: 1
-num_outputs: 1 # chain, iter모드에서 multi-output이면 1초과
+num_class: 1 # classification일때
+num_outputs: 1 # 출력 종류(수온, 해수위 등)이 몇개인지. chain, iter모드에서 multi-output이면 1초과
 head_mechanism: once  # [once, chain, iterative]
 each_input_feature: false  # true: target과 동일한 feature만 입력으로 사용
 
 # experiment setting
 infer_features: [residual, ] # all, ap, ws, wh , residual  # wp, 
 for_loop_items: [infer_features, models, infer_hours]
-time_interval: 60T
+time_interval: 10T #기존 :60T  # 해무사업은 10T
 experiment_start_date: 2013-01-01 00:00
-experiment_end_date: 2024-01-01 00:00 
+experiment_end_date: 2024-01-01 00:00  # FIXME:
 val_split_ratio: 5 # 1/N 의 N을 뜻함. default: 5 (20%)
 cv_periods: [
-  [2022-01-01 00:00, 2022-12-31 23:59],  # TODO 작년 실험과 비교하려고 test기간 고정
+  [2022-01-01 00:00, 2022-12-31 23:59],  # 작년 실험과 비교하려고 test기간 고정
 ]
 
 # data loading related settings!
 data_path: data/model_input
 processed_obs_Xy_path: ./data/processed
-data_collection_until: 2023
+data_collection_until: 2023  # FIXME:TODO: 위에 experiment_end_date로 대체는 가능하지만 일단 살림
 
 do_codeBasedQC: false # FIXME
 is_selfsupervised: false # FIXME
 freeze_epochs : 10
 mask_ratio : 0.6  # FIXME
-weight_decay: 0.001  # FIXME
 do_augmentation: false  # FIXME
 aug_target: false  # FIXME
 aug_prob: 0.5  # FIXME
 
-is_diff_residual: False  # FIXME
+is_diff_residual: false  # FIXME 23년에는 설정했지만, DL에서는 학습이 이상하게 됨.
 residual_outlier_threshold: 100  # (100cm 이상은 outlier로 처리)
 preprocess_ws_window_in_hour: 6
 min_periods: 1
@@ -91,7 +91,7 @@ meta_types: [typhoon, datetime]  # site는 TWH - column 방향 stack에선 의�
 give_weight_by:
   # default_dist: -100
   weight_style: noWeight # FIXME: function, constant, noWeight
-  thresh_dict: {ap: 995, ws: 15, wh: 4, wp: 999, residual: 30, river: 3.5}  # FIXME:
+  thresh_dict: {ap: 995, ws: 15, wh: 4, wp: 999, residual: 30, river: 3.5}  # FIXME
   thresh_NMresidual_dict: {ap: 0.9, ws: 2, wh: 0.17}
   weight: 10 # 3  FIXME 높게 잡아봤자 성능이 안좋아지기만 했었음.
   weight_typhoon: 100
@@ -100,16 +100,18 @@ class_weight_regulator: 1 # tuning parameter로 바꿈.
 
 # -----------------------  deep learning setting
 # deep learning augmentation setting
-batch_size: 96 # 96은 patchtst 안정적인 크기. 64(250701), 256, 2048
+batch_size: 96 #256 # main함수에서 모델마다 다르게 쓰이도록 함. 96은 patchtst 안정적인 크기. 64(250701), 256, 2048
 num_workers: 15
 train_epochs: 100
 print_per_iter: 50
-valid_score_early_break_N_epoch: 10
+valid_score_early_break_N_epoch: 10  # 아래 regression_earlystop_score를 기준으로 초과하면 break
 early_stop_rounds: 10  # ml에 적용안됨.
 regression_earlystop_score: 200  # FIXME 임의로 정한 값임
 earlyStopVerbose: false
 use_amp: true # automatic mixed precision training.
 lrAdjOpt: 1 # learning rate adjust two option (1st: ratio, 2nd: designated value)
+
+is_clsfPretrain: false # TODOFIXME
 
 loss_fn: mse # mse, cross_entropy, mse_custom, mse_weighted
 mse_weight: 2  # FIXME mse니까 제곱배로 적용됨
@@ -119,6 +121,7 @@ mse_weight_criteria: 40  #TODO 실제 몇 cm이상 차이나면 가중치 줄건
 # 코드 내에서 scaler적용해서 사용함
 
 optimizer: Adam # Adam, AdamW, SGD(비추)
+weight_decay: 0.001  # FIXME
 pct_start: 0.3 # pct_start; null or 0.3
 
 # tuning related settings
@@ -131,7 +134,10 @@ input_features: [ap, ws, wh , rain, river, residual]
 input_feature_kor: [기압, 풍속, 파고, 강수량, 일사량, 강수위, residual]
 model_ai_type:
   ML: [cb, lgb, rf, xgb]
-  DL: [lstm, patchtst, transformer, lightts, deformtime, tide, fits]
+  DL: [
+    lstm, PatchTST, transformer, lightts, deformtime, tide, fits, TimeXer, 
+    ForecastGrapher, BiaTCGNet
+  ]  # FIXME
 
 metrics: 
   clsf: [ACC, PAG_macro, POD_macro, F1_macro]
@@ -168,7 +174,8 @@ refit: false
 khoa_buoy_features: [ws, ap, wh]
 kma_buoy_features: [ws, ap, wh]
 data_resources:
-  # 조위관측소: 1분간격, 해양관측부이: 10분간격
+  # 조위관측소: 1분간격, 
+  # 해양관측부이: 10분간격
   # 해양기상부이: 30분 간격
   # 종관기상관측소: 1시간 간격
   # 홍수통제소: 1시간 간격
@@ -179,47 +186,47 @@ data_resources:
     khoa_buoyNtide: []
     tide_station: DT_0001  # 인천
 
-  Janghang:
-    kma_buoy: [22108, 22102]  # 외연도, 칠발도
-    kma_asos_rain: [140]  # 군산
-    river: [3014690, 3014650]  # 금강하구둑(내)-3014690, 부여군(입포리)-3014650
-    khoa_buoyNtide: []
-    tide_station: DT_0024  # 장항
+  # Janghang:
+  #   kma_buoy: [22108, 22102]  # 외연도, 칠발도
+  #   kma_asos_rain: [140]  # 군산
+  #   river: [3014690, 3014650]  # 금강하구둑(내)-3014690, 부여군(입포리)-3014650
+  #   khoa_buoyNtide: []
+  #   tide_station: DT_0024  # 장항
 
-  Tongyeong:
-    kma_buoy: [22103, 22104]  # 거문도, 거제도
-    kma_asos_rain: [162]  # 통영
-    river: []
-    khoa_buoyNtide: [KG_0025]  # 남해동부
-    tide_station: DT_0014  # 통영
+  # Tongyeong:
+  #   kma_buoy: [22103, 22104]  # 거문도, 거제도
+  #   kma_asos_rain: [162]  # 통영
+  #   river: []
+  #   khoa_buoyNtide: [KG_0025]  # 남해동부
+  #   tide_station: DT_0014  # 통영
 
-  Yeonggwang:
-    kma_buoy: [22107, 22102]  # 마라도, 칠발도
-    kma_asos_rain: [252]  # 영광군
-    river: []
-    khoa_buoyNtide: []
-    tide_station: DT_0003  # 영광
+  # Yeonggwang:
+  #   kma_buoy: [22107, 22102]  # 마라도, 칠발도
+  #   kma_asos_rain: [252]  # 영광군
+  #   river: []
+  #   khoa_buoyNtide: []
+  #   tide_station: DT_0003  # 영광
 
-  Mokpo:
-    kma_buoy: [22103, 22107]  # 거문도, 마라도
-    kma_asos_rain: [165]  # 목포
-    river: [5008690, 5004698]  # 하구언(내)-5008690, 죽산보(하류)-5004698
-    khoa_buoyNtide: []
-    tide_station: DT_0007  # 목포
+  # Mokpo:
+  #   kma_buoy: [22103, 22107]  # 거문도, 마라도
+  #   kma_asos_rain: [165]  # 목포
+  #   river: [5008690, 5004698]  # 하구언(내)-5008690, 죽산보(하류)-5004698
+  #   khoa_buoyNtide: []
+  #   tide_station: DT_0007  # 목포
 
-  Jindo:
-    kma_buoy: [22107, 22102]  # 마라도, 칠발도
-    kma_asos_rain: [175]  # 진도
-    river: []
-    khoa_buoyNtide: []
-    tide_station: DT_0028  # 진도
+  # Jindo:
+  #   kma_buoy: [22107, 22102]  # 마라도, 칠발도
+  #   kma_asos_rain: [175]  # 진도
+  #   river: []
+  #   khoa_buoyNtide: []
+  #   tide_station: DT_0028  # 진도
 
-  Wando:
-    kma_buoy: [22103, 22107]  # 거문도, 마라도
-    kma_asos_rain: [170]  # 완도
-    river: []
-    khoa_buoyNtide: []
-    tide_station: DT_0027  # 완도
+  # Wando:
+  #   kma_buoy: [22103, 22107]  # 거문도, 마라도
+  #   kma_asos_rain: [170]  # 완도
+  #   river: []
+  #   khoa_buoyNtide: []
+  #   tide_station: DT_0027  # 완도
 
   Yeosu:
     kma_buoy: [22103, 22107]  # 거문도, 마라도
@@ -228,12 +235,12 @@ data_resources:
     khoa_buoyNtide: [KG_0025]  # 남해동부
     tide_station: DT_0016  # 여수
 
-  Busan:
-    kma_buoy: [22104]  # 거제도
-    kma_asos_rain: [159]  # 부산
-    river: []
-    khoa_buoyNtide: [KG_0025, TW_0062]  # 남해동부, 해운대해수욕장
-    tide_station: DT_0005  # 부산
+  # Busan:
+  #   kma_buoy: [22104]  # 거제도
+  #   kma_asos_rain: [159]  # 부산
+  #   river: []
+  #   khoa_buoyNtide: [KG_0025, TW_0062]  # 남해동부, 해운대해수욕장
+  #   tide_station: DT_0005  # 부산
 
   Sokcho:
     kma_buoy: [22105, 21229, 22106]  # 동해, 울릉도, 포항
@@ -242,19 +249,19 @@ data_resources:
     khoa_buoyNtide: []
     tide_station: DT_0012  # 속초
 
-  Jeju:
-    kma_buoy: [22107]  # 마라도
-    kma_asos_rain: [184]  # 제주
-    river: []
-    khoa_buoyNtide: []
-    tide_station: DT_0004  # 제주
+  # Jeju:
+  #   kma_buoy: [22107]  # 마라도
+  #   kma_asos_rain: [184]  # 제주
+  #   river: []
+  #   khoa_buoyNtide: []
+  #   tide_station: DT_0004  # 제주
 
-  Seongsanpo:
-    kma_buoy: [22107]  # 마라도
-    kma_asos_rain: [188]  # 성산
-    river: []
-    khoa_buoyNtide: []
-    tide_station: DT_0022  # 성산포
+  # Seongsanpo:
+  #   kma_buoy: [22107]  # 마라도
+  #   kma_asos_rain: [188]  # 성산
+  #   river: []
+  #   khoa_buoyNtide: []
+  #   tide_station: DT_0022  # 성산포
 
   Seogwipo:
     kma_buoy: [22107]  # 마라도
@@ -262,3 +269,143 @@ data_resources:
     river: []
     khoa_buoyNtide: []
     tide_station: DT_0010  # 서귀포
+
+  # Ansan:
+  #   kma_buoy: []
+  #   kma_asos_rain: []
+  #   river: []
+  #   khoa_buoyNtide: []
+  #   tide_station: DT_0008  # 안산
+
+  # Pyeongtaek:
+  #   kma_buoy: []
+  #   kma_asos_rain: []
+  #   river: []
+  #   khoa_buoyNtide: []
+  #   tide_station: DT_0002  # 평택
+
+  # Daesan:
+  #   kma_buoy: []
+  #   kma_asos_rain: []
+  #   river: []
+  #   khoa_buoyNtide: []
+  #   tide_station: DT_0017  # 대산
+
+  # Anheung:
+  #   kma_buoy: []
+  #   kma_asos_rain: []
+  #   river: []
+  #   khoa_buoyNtide: []
+  #   tide_station: DT_0067  # 안흥
+
+  # Boryeong:
+  #   kma_buoy: []
+  #   kma_asos_rain: []
+  #   river: []
+  #   khoa_buoyNtide: []
+  #   tide_station: DT_0025  # 보령
+
+  # Eocheongdo:
+  #   kma_buoy: []
+  #   kma_asos_rain: []
+  #   river: []
+  #   khoa_buoyNtide: []
+  #   tide_station: DT_0037  # 어청도
+
+  # Gunsan:
+  #   kma_buoy: []
+  #   kma_asos_rain: []
+  #   river: []
+  #   khoa_buoyNtide: []
+  #   tide_station: DT_0018  # 군산
+
+  # Wido:
+  #   kma_buoy: []
+  #   kma_asos_rain: []
+  #   river: []
+  #   khoa_buoyNtide: []
+  #   tide_station: DT_0068  # 위도
+
+  # Heuksando:
+  #   kma_buoy: []
+  #   kma_asos_rain: []
+  #   river: []
+  #   khoa_buoyNtide: []
+  #   tide_station: DT_0035  # 흑산도
+
+  # Geomundo:
+  #   kma_buoy: []
+  #   kma_asos_rain: []
+  #   river: []
+  #   khoa_buoyNtide: []
+  #   tide_station: DT_0031  # 거문도
+
+  # Goheungbalpo:
+  #   kma_buoy: []
+  #   kma_asos_rain: []
+  #   river: []
+  #   khoa_buoyNtide: []
+  #   tide_station: DT_0026  # 고흥발포
+
+  # Geojedo:
+  #   kma_buoy: []
+  #   kma_asos_rain: []
+  #   river: []
+  #   khoa_buoyNtide: []
+  #   tide_station: DT_0029  # 거제도
+
+  # Masan:
+  #   kma_buoy: []
+  #   kma_asos_rain: []
+  #   river: []
+  #   khoa_buoyNtide: []
+  #   tide_station: DT_0062  # 마산
+
+  # Moseulpo:
+  #   kma_buoy: []
+  #   kma_asos_rain: []
+  #   river: []
+  #   khoa_buoyNtide: []
+  #   tide_station: DT_0023  # 모슬포
+
+  # Chujado:
+  #   kma_buoy: []
+  #   kma_asos_rain: []
+  #   river: []
+  #   khoa_buoyNtide: []
+  #   tide_station: DT_0021  # 추자도
+
+  # Ulsan:
+  #   kma_buoy: []
+  #   kma_asos_rain: []
+  #   river: []
+  #   khoa_buoyNtide: []
+  #   tide_station: DT_0020  # 울산
+
+  # Pohang:
+  #   kma_buoy: []
+  #   kma_asos_rain: []
+  #   river: []
+  #   khoa_buoyNtide: []
+  #   tide_station: DT_0091  # 포항
+
+  # Hupo:
+  #   kma_buoy: []
+  #   kma_asos_rain: []
+  #   river: []
+  #   khoa_buoyNtide: []
+  #   tide_station: DT_0011  # 후포
+
+  # Mukho:
+  #   kma_buoy: []
+  #   kma_asos_rain: []
+  #   river: []
+  #   khoa_buoyNtide: []
+  #   tide_station: DT_0006  # 묵호
+
+  # Ulleungdo:
+  #   kma_buoy: []
+  #   kma_asos_rain: []
+  #   river: []
+  #   khoa_buoyNtide: []
+  #   tide_station: DT_0013  # 울릉도

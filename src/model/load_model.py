@@ -1,4 +1,5 @@
 import lightgbm
+
 # import xgboost as xgb
 
 from omegaconf import OmegaConf
@@ -21,12 +22,18 @@ from model import (
     LightTS,
     TiDE,
     FITS,
+    TimeXer,
+    ForecastGrapher,
+    BiaTCGNet,
+    # TODO: FIXME: 모델 추가할 때마다 여기에 추가해야함 ...
 )
 from utils import DotDict
 from copy import deepcopy
 
 
-def get_estimator(cfg: OmegaConf, _model_params: dict = None) -> object:
+def get_estimator(
+    cfg: OmegaConf, _model_params: dict = None, dataset_tr: object = None
+) -> object:
     """
     !!!!! 각 알고리즘의 document를 잘 읽어보고 (특히 class imbalance 부분의 옵션)
     weight 조절하는 argument를 잘 주어야지 예상치 못한 버그를 예방할 수 있음.
@@ -35,6 +42,13 @@ def get_estimator(cfg: OmegaConf, _model_params: dict = None) -> object:
 
     if model_params is None:
         model_params = {}
+
+    # TODO FIXME 데이터에 따라서 동적으로 바뀌는 모델 파라미터는 여기서 정의
+    # input feature 갯수 따라서 달라짐
+    if dataset_tr is not None:
+        model_params["enc_in"] = dataset_tr.x.shape[-1]
+        model_params["dec_in"] = dataset_tr.x.shape[-1]
+        model_params["num_outputs"] = cfg.num_outputs
 
     if cfg.model_name == "rf":
         if cfg.is_regressor:
@@ -127,7 +141,7 @@ def get_estimator(cfg: OmegaConf, _model_params: dict = None) -> object:
                 model_params, lstm_model, image_backbone_model
             )
 
-    elif cfg.model_name == "patchtst":
+    elif cfg.model_name == "PatchTST":
         assert cfg.is_regressor, "This model is only for regression task!"
         model_params.update({"pred_len": cfg.pred_len}) # 
         model_params.update({"seq_len": cfg.seq_len})
@@ -166,7 +180,33 @@ def get_estimator(cfg: OmegaConf, _model_params: dict = None) -> object:
 
         return FITS.Model(DotDict(model_params))
 
+    elif cfg.model_name == "TimeXer":
+        assert cfg.is_regressor, "This model is only for regression task!"
+        model_params.update({"pred_len": cfg.pred_len})
+        model_params.update({"seq_len": cfg.seq_len})
+
+        return TimeXer.Model(DotDict(model_params))
+
+    elif cfg.model_name == "ForecastGrapher":
+        assert cfg.is_regressor, "This model is only for regression task!"
+        model_params.update({"pred_len": cfg.pred_len})
+        model_params.update({"seq_len": cfg.seq_len})
+        model_params.update({"graph_node_dim": model_params["enc_in"]})
+
+        return ForecastGrapher.Model(DotDict(model_params))
+
+    elif cfg.model_name == "BiaTCGNet":
+        assert cfg.is_regressor, "This model is only for regression task!"
+        model_params.update({"pred_len": cfg.pred_len})
+        model_params.update({"seq_len": cfg.seq_len})
+        model_params.update({"graph_node_dim": model_params["enc_in"]})
+
+        return BiaTCGNet.Model(DotDict(model_params))
+
     else:
+        # TODO: FIXME: 모델 추가할 때마다 여기에 추가해야함 ...
+        # 궂이 여기서 정의한 이유는 ... 모델 specific하게 하드코딩한 부분은
+        # pipeline_DL_kfoldCV 에 하드코딩하지 말고, 여기서 하라는 의미 ... 맞나?
         assert 0, "Error in model.load_model.py: no such model name !"
 
 

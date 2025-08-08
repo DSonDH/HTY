@@ -24,6 +24,36 @@ matplotlib.font_manager.fontManager.ttflist.insert(0, fe)
 plt.rcParams["axes.unicode_minus"] = False
 plt.rcParams["font.family"] = FONT_NAME
 
+# 입력자료 특징별로 모든시간 가시화
+# import matplotlib.pyplot as plt
+# for station in ["Incheon", "Janghang", "Tongyeong"]:
+#     cfg.station = station
+#     cfg.processed_obs_Xy_path = f"./data/processed/{station}_pred_end2end_2024.pkl"
+#     if not os.path.exists(cfg.processed_obs_Xy_path):
+#         print("Merged dataset do not exist. Preprocess first!")
+#         preprocess_pipeline_HTY_and_save(cfg)
+
+#     df_merged = joblib.load(cfg.processed_obs_Xy_path)["data"]
+#     plt.ioff()
+#     # Create a directory to save the plots if it doesn't exist
+#     plot_dir = f"./results/input_time_series_plots/{cfg.station}"
+#     os.makedirs(plot_dir, exist_ok=True)
+
+#     cols = []
+#     # cols = [item for item in df_merged.columns if "typhoon" not in item]
+#     cols += ["residual"]
+#     df_merged["residual"] = df_merged["TWH"] - df_merged["predTide"]
+#     for column in cols:
+#         for start_time in df_merged.index.to_period('M').unique():
+#             plt.figure(figsize=(12, 6))
+#             plt.plot(df_merged.loc[start_time.start_time:start_time.end_time, column])
+#             plt.title(f"Time Series Plot for {column} - {start_time}")
+#             plt.xlabel("Date")
+#             plt.ylabel(column)
+#             plt.grid(True)
+#             plt.savefig(f"{plot_dir}/{column}_time_series_plot_{start_time}.png")
+#             plt.close()
+
 
 def draw_timeseries_plots(cfg: OmegaConf, obs_pred_allCV: pd.DataFrame):
     from utils_visualize import draw_time_series_data_and_save

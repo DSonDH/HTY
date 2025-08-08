@@ -27,6 +27,7 @@ def get_index_of_matching_substring(keywords: List[str], pool: List[str]) -> Lis
         for i, name_pool in enumerate(pool):
             if name in name_pool:
                 indices.append(i)
+
     return indices
 
 
@@ -142,55 +143,48 @@ def get_ordinary_time_indices(
     return ordinary
 
 
-def convert_infer_hourStr(items: str) -> List[str]:
-    """convert string to infer_hour (ndarray)"""
-    if isinstance(items, list):
-        items = items[0]
-    elif isinstance(items, omegaconf.listconfig.ListConfig):
-        items = items[0]
+def convert_infer_hourStr(items: any) -> List[Union[int, str]]:
+    """convert string to infer_hour (ndarray)
 
-    if "range" in items:
-        values_edit = items[6:-1]
-        from_ = int(values_edit.split("_")[0])
-        to_ = int(values_edit.split("_")[1])
-        interval_ = int(values_edit.split("_")[2])
-        infer_hours = np.arange(from_, to_ + 1, interval_)
-        return [str(item) for item in infer_hours]
+    이미 메인파일에서 for loop으로 아이템 하나씩 끄집어내진 상태라고 가정
+        test case 1
+            infer_hour_cfg = ["category(1_2_4_8)", 1, 3, 6, "range(0_24_1)"]
 
-    elif "category" in items:
-        values_edit = items[9:-1]
-        splits = values_edit.split("_")
-        return [item for item in splits]
+        test case 2
+            infer_hour_cfg = ["category(0_1_3_6)", "category(1_3_6)", 1, 3, 6, "range(1_24_1)"]
+
+    여러 시간을 한번에 예측하는 모델이던, 한 시간마다 각각 예측하는 모델이던
+    일반화해서 표현할려면 모두 list안에 정보를 담아야 함.
+    """
+    if isinstance(items, list) or isinstance(items, omegaconf.listconfig.ListConfig):
+        return items
+
+    if isinstance(items, np.ndarray):
+        return [int(item) for item in items]
+
+    if isinstance(items, int):
+        return [items]
+
+    if isinstance(items, str):
+        if "range" in items:
+            values_edit = items[6:-1]
+
+            from_ = int(values_edit.split("_")[0])
+            to_ = int(values_edit.split("_")[1])
+            interval_ = int(values_edit.split("_")[2])
+
+            infer_hours = np.arange(from_, to_ + 1, interval_)
+
+            return [str(item) for item in infer_hours]
+
+        if "category" in items:
+            values_edit = items[9:-1]
+            splits = values_edit.split("_")
+            return [item for item in splits]
+
+        raise ValueError
 
     raise ValueError
-
-
-def convert_infer_hoursList(
-    infer_hours_cfg: List[Union[str, int]]
-) -> Union[int, np.ndarray]:
-    """range나 category로 여러 시간대 표기한 것 시간 정보 뽑아내기.
-    그냥 숫자 표기했으면 그 숫자 반환
-
-    test case 1
-        infer_hour_cfg = ["category(1_2_4_8)", 1, 3, 6, "range(0_24_1)"]
-
-    test case 2
-        infer_hour_cfg = ["category(0_1_3_6)", "category(1_3_6)", 1, 3, 6, "range(1_24_1)"]
-    """
-    all_times = []
-    for value in infer_hours_cfg:
-        if isinstance(value, str):
-            infer_hours = convert_infer_hourStr(value)
-
-        elif isinstance(value, int):
-            infer_hours = [value]
-
-        if isinstance(infer_hours, np.ndarray):
-            infer_hours = [int(item) for item in infer_hours]
-
-        all_times.append(infer_hours)
-
-    return all_times
 
 
 class DotDict(dict):
@@ -247,7 +241,7 @@ def edit_params_to_optuna_style(
 
             selected_param = trial_method(key, args)
 
-        elif method_str == "suggest_float": #TODO:FIXME: 무슨 역할
+        elif method_str == "suggest_float":  # TODO:FIXME: 무슨 역할
             assert (
                 "low" in args and "high" in args
             ), "suggest_float argument nonsensical !"
@@ -313,7 +307,7 @@ def edit_params_to_optuna_style(
 
         new_param.update({key: selected_param})
 
-    return new_param  
+    return new_param
 
 
 def logging_callback(
@@ -682,9 +676,13 @@ def is_df_column_sorted_in_timeOrder(
         time_info = [int(item.split("_")[1]) for item in target]
     else:
         raise ValueError("Unknown lagging marking format !")
-    #TODO:FIXME: 왜 두개로 구분했는지? 작은수에서 큰수로 가는게 현재에서 미래, 큰수에서 작은수가는게 미래에서 과거
-    time_info_ascend = sorted(time_info, reverse=False)
-    time_info_descend = sorted(time_info, reverse=True)
+    # TODO:FIXME: 왜 두개로 구분했는지? 작은수에서 큰수로 가는게 현재에서 미래, 큰수에서 작은수가는게 미래에서 과거
+    time_info_ascend = sorted(
+        time_info, reverse=False
+    )  # 오름차순 작은 lag-> 큰 lag(현재 -> 과거/미래)
+    time_info_descend = sorted(
+        time_info, reverse=True
+    )  # 내림차순 큰 lag -> 작은 lag(과거/미래 -> 현재)
 
     # check ascending order
     if is_future:

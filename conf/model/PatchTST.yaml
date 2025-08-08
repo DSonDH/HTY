@@ -1,4 +1,4 @@
-model_name: patchtst
+model_name: PatchTST
 # hyper-parameters for multirun
 tuning_params: {
   # FIXME:
@@ -10,6 +10,7 @@ tuning_params: {
     suggest_float: {low: 0.01, high: 10.} # FIXME: high: 10.0
     # suggest_float: {low: 0.00001, high: 0.001}
   },
+  
 }
 
 # hyper-parameters for singlerun

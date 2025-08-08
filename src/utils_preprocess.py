@@ -14,7 +14,7 @@ from pathlib import Path
 from omegaconf import OmegaConf
 from typing import List, Union
 from sklearn.model_selection import StratifiedGroupKFold, KFold
-from data.recorded_latlon import LAT_LON_DICT_tideObservatory
+from data.recorded_station_codes import LAT_LON_DICT_tideObservatory
 from data.recorded_station_codes import (
     kma_asos_kr2code,
     kma_buoy_kr2code,
@@ -38,6 +38,7 @@ from utils import (
     get_index_of_matching_substring,
     convert_infer_hourStr,
 )
+from src.model.utils.timefeatures import time_features
 
 pd.options.mode.copy_on_write = True
 
@@ -89,22 +90,22 @@ class Dataset_HTY_trValTe(Dataset):
             self.clsfPretrain_gen_dataloader = False
 
         # 순서주의!
-        df = df.iloc[idx_TrValTe] # 전체에서 범위별(train, val, test) 구분
+        df = df.iloc[idx_TrValTe]  # 전체에서 범위별(train, val, test) 구분
 
         if not is_equivalent_time_interval(df.index, pd.Timedelta(cfg.time_interval)):
             # 이제 22년을 test로 쓰고 나머지는 학습으로써서
             # 21년말에서 23년으로 이어지니깐 시간순서가 점프하게 됨.
             # 임시로 빈 시간대 채움
             # CAUTION: random shuffle해서 tr, val 추출하면 tr사이사이가 비어서
-            # lagging까지 적용하면 tr전체가 nan이되는 마법을 볼 수 있음. #TODO:FIXME: 마법이라니.. 음성지원 ㅁㅊㄷ
+            # lagging까지 적용하면 tr전체가 nan이되는 마법을 볼 수 있음.
             df = df.asfreq(pd.Timedelta(cfg.time_interval))
 
-        self.df_TWH_predTide = df.loc[:, ["TWH", "predTide"]] #TODO:FIXME: 2013/1/1~2021/12/31의 TWH,predTide만 따로 빼는 이유는 총해수위 예측을 위함? 어떻게 사용하는지
+        self.df_TWH_predTide = df.loc[:, ["TWH", "predTide"]]
 
-        df["residual"] = df["TWH"] - df["predTide"] # TODO:FIXME:residual 생성 후 총해수위와 예측조위 삭제해서 위의 남긴건가?
+        df["residual"] = df["TWH"] - df["predTide"]
         # df.describe().round(2).to_csv(f"./data/describe_{cfg.station}.csv")
         self.df = df.drop(columns=["TWH", "predTide"])
-        self.__check_outlier_by_residual() #TODO:FIXME: 실질적으로 하는것 없는것같음.
+        self.__check_outlier_by_residual()  # TODO:FIXME: 실질적으로 하는것 없는것같음.
 
         self.cols_3d = None
 
@@ -141,20 +142,22 @@ class Dataset_HTY_trValTe(Dataset):
 
         # get scaler from only from the training set
         if self.flag == "train":
-            self.__set_scaler() 
+            self.__set_scaler()
         else:
             assert scaler_from_tr is not None, "scaler should be set in train flag!"
-            self.scaler = scaler_from_tr #TODO:FIXME: standardscalaer
-        self.__apply_scaler() # 스케일링
+            self.scaler = scaler_from_tr  # TODO:FIXME: standardscalaer
+        self.__apply_scaler()  # 스케일링
 
-        self.__set_lag_future_data()
+        self.__set_lag_future_data()  # TODO:FIXME: x_lag, y(residual), TWH_future  => 해수위를 따로 저장한이유
 
         # fill_missing_modal이더라도 진행은 하되, y에 있는 nan은 허용하지 않음
         self.__remove_nan()
 
         # ================ 미리 3d reshape하는게 성능상 좋음 ================
         # nan유무 관계없이 3d shape 만들어짐
-        X_obs_2d = self.x #TODO:FIXME: NAN을 제외한 값들인건가?
+        X_obs_2d = (
+            self.x
+        )  # TODO:FIXME: 입력데이터와 타겟 데이터에서 nan이 포함된 행을 모두 삭제(결측치 없는 데이터만 남김)
         self.time_indices_final = X_obs_2d.index
 
         # xarray 쓰던 시절 (심지어 더 느림)
@@ -166,23 +169,27 @@ class Dataset_HTY_trValTe(Dataset):
         # cols_3d = list(xarray._indexes["variable"].to_pandas_index())
         # X_obs_3d_ = X_obs_3d_.squeeze()
 
-        feat_uniq = X_obs_2d.filter(like="lag00").columns #TODO:FIXME: columns명이 'lag00'인것들만 남김 왜?
-        cols_3d = [item.split("_")[0] for item in feat_uniq] # 3d에 만들 columns값 생성
+        feat_uniq = X_obs_2d.filter(like="lag00").columns
+        cols_3d = [item.split("_")[0] for item in feat_uniq]  # 3d에 만들 columns값 생성
 
         assert (
-            self.cfg.seq_len * len(cols_3d) == X_obs_2d.shape[1]
+            self.cfg.seq_len * len(cols_3d) == X_obs_2d.shape[1]  # 49*25
         ), "X_obs_2d shape is wrong!"
-        #TODO:FIXME: 3차원을 만드는 이유(시간축, 채널축?)
-        X_obs_3d = np.zeros( 
+        # TODO:FIXME: 3차원을 만드는 이유(시간축, 채널축?)
+        X_obs_3d = np.zeros(
             (X_obs_2d.shape[0], self.cfg.seq_len, len(cols_3d)), dtype=np.float32
-        ) # (15287, 49,25)
-        for i, feat in enumerate(cols_3d): 
+        )
+        for i, feat in enumerate(cols_3d):
             feat_cols = [col for col in X_obs_2d.columns if col.startswith(feat)]
             X_obs_3d[:, :, i] = X_obs_2d[feat_cols].values
 
+        # TSF deep learning에서 시간정보를 모델에 주는 방식
+        self.x_mark, self.x_mark_colNames = self.__make_time_mark()
+
+        # targetTime 찾기
         targetTime_whole = []
         if "Y" in self.cfg.target_to_XorY:
-            _targetTimes = get_target_times(cfg) #meteo와 총해수위 날짜 병합
+            _targetTimes = get_target_times(cfg)  # meteo와 총해수위 날짜 병합
             targets1 = []
             for item in _targetTimes:
                 _time = [
@@ -195,13 +202,15 @@ class Dataset_HTY_trValTe(Dataset):
             _bool = pd.DatetimeIndex(targets1).isin(
                 self.time_indices_final
             )  # 학습데이터에 있는 시간인지
-            targets1 = [item for i, item in enumerate(targets1) if _bool[i]] 
+            targets1 = [item for i, item in enumerate(targets1) if _bool[i]]
             targetTime_whole.extend(targets1)
 
         if "X" in self.cfg.target_to_XorY:
             # y가 target인걸 못살리는 코드임 #TODO:FIXME: <-무슨말인지
             targetTimes2 = get_target_times(cfg)
-            testYear = int(cfg.cv_periods[cfg.cv_idx - 1][0].split("-")[0])
+            testYear = int(
+                cfg.cv_periods[cfg.cv_idx - 1][0].split("-")[0]
+            )  # 2022년도 테스트 기간 추출
             targetTimes2 = [item for item in targetTimes2 if item.year != testYear]
             targetTime_whole.extend(targetTimes2)
 
@@ -297,22 +306,22 @@ class Dataset_HTY_trValTe(Dataset):
             self.columns_ylag = self.y.columns
             self.y = self.y.values.astype(np.float32)
 
-        if "TyphoonOnly" in self.cfg.exp_name:
-            # TODO:FIXME: 폭풍해일같은 주요 기간만 추출해서 성능평가하는거
-            # 이거 학습 잘안됬는데 어떻게든 성공시켜봐야 할듯...
-            dict_targets = get_target_times_dict(cfg)
+        # if "TyphoonOnly" in self.cfg.exp_name:
+        #     # TODO:FIXME: 폭풍해일같은 주요 기간만 추출해서 성능평가하는거
+        #     # 이거 학습 잘안됬는데 어떻게든 성공시켜봐야 할듯...
+        #     dict_targets = get_target_times_dict(cfg)
 
-            _itsct = self.time_indices_final.intersection(dict_targets["TYPHOON"]) #TODO:FIXME: self.time_indices_final은 학습데이터의 시간?과 typhoon의 교집합을 왜 구하지
-            new_idx = [
-                i for i, item in enumerate(self.time_indices_final) if item in _itsct
-            ]
-            self.time_indices_final = _itsct 
-            self.x = X_obs_3d[new_idx]
-            self.y = self.y[new_idx]
-            self.is_targetTime = self.is_targetTime[new_idx]
-            self.is_springTide = self.is_springTide[new_idx]
-            if flag == "train":
-                self.class_weight = self.class_weight[new_idx]
+        #     _itsct = self.time_indices_final.intersection(dict_targets["TYPHOON"])
+        #     new_idx = [
+        #         i for i, item in enumerate(self.time_indices_final) if item in _itsct
+        #     ]
+        #     self.time_indices_final = _itsct
+        #     self.x = X_obs_3d[new_idx]
+        #     self.y = self.y[new_idx]
+        #     self.is_targetTime = self.is_targetTime[new_idx]
+        #     self.is_springTide = self.is_springTide[new_idx]
+        #     if flag == "train":
+        #         self.class_weight = self.class_weight[new_idx]
 
         # clsfPretrain_gen_dataloader이면 class종류별로 0~4 매기기 #TODO:FIXME: CLASS로 나누는 이유?, class 별 이름?
         if self.clsfPretrain_gen_dataloader:
@@ -324,13 +333,17 @@ class Dataset_HTY_trValTe(Dataset):
                 self.class_label[self.time_indices_final.isin(item)] = label
                 label += 1
 
-    def __check_outlier_by_residual(self): #TODO:FIXME: TWH,predTide가 없어진 상태의 테이블
+    def __check_outlier_by_residual(
+        self,
+    ):  # TODO:FIXME: TWH,predTide가 없어진 상태의 테이블
         df = self.df
         idx_outlier = []
 
-        if self.cfg.do_codeBasedQC: #TODO:FIXME:False임 언제 쓰는건지?
+        if self.cfg.do_codeBasedQC:  # TODO:FIXME:False임 언제 쓰는건지?
             # residual 값 자체가 이상한 경우
-            criteria = df["residual"].abs() > 2 * self.cfg.residual_outlier_threshold #outlier_threshold가 100? 근거
+            criteria = (
+                df["residual"].abs() > 2 * self.cfg.residual_outlier_threshold
+            )  # outlier_threshold가 100? 근거
             idx_outlier = list(df.index[criteria])
 
             # residual 값 변화가 이상한 경우
@@ -355,7 +368,9 @@ class Dataset_HTY_trValTe(Dataset):
         idx_outlier_tmp = self.df.index.intersection(idx_outlier)
         self.df.loc[idx_outlier_tmp] = np.nan
 
-    def __calc_class_weight(self, df: pd.DataFrame): #TODO:FIXME: residual 데이터에 대해서 weight를 계산하는거?
+    def __calc_class_weight(
+        self, df: pd.DataFrame
+    ):  # TODO:FIXME: residual 데이터에 대해서 weight를 계산하는거?
         """
         weight의 의미가 ml, dl 다름
             ml : tree 분기에 class weight를 주는 의미. label 0인 개체 weight 덜주기
@@ -373,24 +388,34 @@ class Dataset_HTY_trValTe(Dataset):
         ], "weight style is given wrong!"
         # FIXME 하드코딩: residual만을 대상으로 코딩함.
         # 미래 예측시간대의 residual 최댓값을 가중치 대상으로 삼음!
-        df = df.filter(like="residual") #TODO:FIXME: residual 데이터만을 다룸
-        df_target_value = pd.concat( #TODO:FIXME: shift를 왜하지? #미래값 예측을 위함?
+        df = df.filter(like="residual")  # TODO:FIXME: residual 데이터만을 다룸
+        df_target_value = pd.concat(  # TODO:FIXME: df_target_value에서 2021-12-31 23:00:00의 값이 없어짐(feature01 nan이 되어야할텐데) -> 실제로 값은 변함이 없으니 넘어감
             [
                 df.shift(periods=-int(pred), freq=self.cfg.time_interval).add_suffix(
                     f"_future{int(pred):02d}"
                 )
-                for pred in self.cfg.infer_hour_decoded 
+                for pred in self.cfg.infer_hour_decoded
             ],
-            axis=1,  # column이 늘어남
+            axis=1,
         )
-        df_target_value = df_target_value.fillna(0).abs() # 결측값(Nan)을 0으로 바꾸고 절대값취함
-        target_value = np.nanmax(df_target_value.values, axis=1) #TODO:FIXME:결측값을 제외한 값 중 각 행에서 최댓값 반환하는 이유 -> 미래값을 예측하기 위함
+        df_target_value = df_target_value.fillna(
+            0
+        ).abs()  # 결측값(Nan)을 0으로 바꾸고 절대값취함
+        target_value = np.nanmax(
+            df_target_value.values, axis=1
+        )  # TODO:FIXME:결측값을 제외한 값 중 각 행에서 최댓값 반환하는 이유 -> 미래값을 예측하기 위함
 
         # give less weight in y==0 samples
-        class_weight = np.ones_like(df_target_value.iloc[:, 0]) # TODO:FIXME: 기존 residual 값의 2013~2021년까지의 값을 1로? class_weight 기본 가중치를 1로 준건가? 기존의 df를 1로 바꾸는건 아니겠지?
+        class_weight = np.ones_like(
+            df_target_value.iloc[:, 0]
+        )  # TODO:FIXME: 기존 residual 값의 2013~2021년까지의 값을 1로? class_weight 기본 가중치를 1로 준건가? 기존의 df를 1로 바꾸는건 아니겠지?
 
-        threshold = self.cfg.give_weight_by.thresh_dict[self.cfg.infer_feature] #residual의 threshold, #TODO:FIXME: residual의 threshold을 구하는 이유는 residual의 값이 30보다 높으면 가중치를 더 주어 특징을 살펴보기 위함?? 근데 왜 30임?
-        if self.cfg.give_weight_by.weight_style == "function": #TODO:FIXME: 여긴 뭘하는 부분??
+        threshold = self.cfg.give_weight_by.thresh_dict[
+            self.cfg.infer_feature
+        ]  # residual의 threshold, #TODO:FIXME: residual의 threshold을 구하는 이유는 residual의 값이 30보다 높으면 가중치를 더 주어 특징을 살펴보기 위함?? 근데 왜 30임?
+        if (
+            self.cfg.give_weight_by.weight_style == "function"
+        ):  # TODO:FIXME: 여긴 뭘하는 부분??
             value = np.clip(target_value - threshold, 0, None)
             class_weight = value + 1
             # class_weight = (
@@ -419,7 +444,7 @@ class Dataset_HTY_trValTe(Dataset):
     def __set_scaler(self):
         """get scaler using df_train"""
         assert self.flag == "train", "scaler should be set only in train flag!"
-        scaler = get_scaler_transformer(self.cfg.scaler_type) #standard
+        scaler = get_scaler_transformer(self.cfg.scaler_type)  # standard
 
         # 240701일 수정내역: nan있어도 scaler적용됨. self.outlier_value_based를
         # 미리 nan처리해서 outlier없이 scaler를 만드는게 상식적임!
@@ -440,19 +465,25 @@ class Dataset_HTY_trValTe(Dataset):
         """get lagging and future data for each flag
         y feature는 residual만 있다고 가정함 (2023년 ML모델 호환은 아직 구현 안함)"""
         df = self.df
-        x_lag, x_future = get_Xlag_Xfuture(self.cfg, df) #TODO:FIXME: 왜 구현했는지? x_lag : 과거 데이터를 기반으로 한 입력 특성 생성, x_future : 미래 데이터를 기반으로 한 입력 특성 생성
-        TWH_future = get_TWHfuture(self.cfg, self.df_TWH_predTide) #TODO:FIXME: X_future와 차이? 정답데이터?
+        x_lag, x_future = get_Xlag_Xfuture(
+            self.cfg, df
+        )  # 모든 feature간의 lag/future 생성
+        TWH_future = get_TWHfuture(
+            self.cfg, self.df_TWH_predTide
+        )  # 성능평가용(astro는 더하지않음?)
 
         # outlier qc
         nan_mask = pd.Index(self.outlier_value_based).intersection(df.index)
         df.loc[nan_mask] = np.nan
         TWH_future.loc[nan_mask] = np.nan
 
-        TWH_future.drop(columns="TWH_future00", inplace=True)  #TODO:FIXME: 왜 한거지?, columns을 없애려고한건지? 입력자료로 들어와서?
+        TWH_future.drop(columns="TWH_future00", inplace=True)
         # TODO 일단은 단일 예측변수만 지원하는 코딩을 했는데, 일반화 되야하면 어떡하지?
         # 그냥 단순히 many-to-many로 입력자료 그대로 예측하는 경우가 대부분일것 같음
         # 그렇다면 단순히 timeIndex만 잘 조정하면 됨
-        y = x_future.filter(like=self.cfg.infer_features[0]) #'residual'문자열이 포함된 컬럼만 필터링(many to one), #FIXME: 만약 many to many를 하려면 x_future의 모든것을!!
+        y = x_future.filter(
+            like=self.cfg.infer_features[0]
+        )  #'residual'문자열이 포함된 컬럼만 필터링(many to one), #FIXME: 만약 many to many를 하려면 x_future의 모든것을!!
 
         if self.cfg.is_timeseries_forecast and not is_df_column_sorted_in_timeOrder(
             self.cfg, y, is_future=True
@@ -460,40 +491,51 @@ class Dataset_HTY_trValTe(Dataset):
             y = y.iloc[:, ::-1]
             TWH_future = TWH_future.iloc[:, ::-1]
 
-        assert len(x_lag) == len(y), "x_lag, y의 길이가 다름!" #TODO:FIXME: x_lag는 과거 데이터로 미래 예측할 때 사용, y는 실제 true값?
+        assert len(x_lag) == len(
+            y
+        ), "x_lag, y의 길이가 다름!"  # TODO:FIXME: x_lag는 과거 데이터로 미래 예측할 때 사용, y는 실제 true값?
 
-        #TODO:FIXME: 입력자료에서 빼내기 ('wp','solar(일사량)')
+        # TODO:FIXME: 입력자료에서 빼내기 ('wp','solar(일사량)')
         for col in self.cfg.do_not_use_features:
             for _col in x_lag.columns:
-                if col in _col:                
+                if col in _col:
                     x_lag = x_lag.drop(columns=_col)
 
         self.x = x_lag
-        self.y = y #residual만 남은거 
-        self.TWH_future = TWH_future #TODO:FIXME: residual과 TWH를 같이 남긴다..?
+        self.y = y  # residual만 남은거
+        self.TWH_future = TWH_future  # TODO:FIXME: residual과 TWH를 같이 남긴다..?
 
     def __remove_nan(self):
         # remove nan
         # fill_missing_modal이더라도 진행은 하되, y에 있는 nan은 허용하지 않음
-        x = self.x 
+        x = self.x
         y = self.y
 
-        if not self.cfg.fill_missing_modal:
-            bool1 = x.isna().any(axis=1) # nan값이 true이며 any(axis=1)는 각 행에서 ture(nan)값이 있으면 true반환 
-            bool2 = y.isna().any(axis=1)
-            drop_mask = bool1 | bool2
-        else:
-            drop_mask = y.isna().any(axis=1)
+        if self.cfg.fill_missing_modal:
+            # drop_mask = y.isna().any(axis=1)
 
-        if self.class_weight is not None:  # for only train
-            self.class_weight = self.class_weight[np.flatnonzero(~drop_mask)] #false만 추출하여 1로 반환(15287개)
+            # 250514: TimeXer는 exo에 대한 missing을 0이나 random으로 채워서 씀
+            # 다만 residual은 endo이므로 missing 허용하지 않음
+            x_dummy = x.filter(like=self.cfg.infer_feature)
+            x = x.fillna(0)
+            x[x_dummy.columns] = x_dummy.values
+
+        bool1 = x.isna().any(axis=1)
+        bool2 = y.isna().any(axis=1)
+        drop_mask = bool1 | bool2
+
+        if self.class_weight is not None:  # for only train [1,1,1,1,1,1 ..]
+            self.class_weight = self.class_weight[
+                np.flatnonzero(~drop_mask)
+            ]  # false만 추출하여 1로 반환(15287개)
             assert (
                 len(self.class_weight) > 0
             ), "all input data contains nan! Debugging is needed!"
 
         X_nan_checked = x.iloc[np.flatnonzero(~drop_mask)]
         y_nan_checked = y.iloc[np.flatnonzero(~drop_mask)]
-        #TODO:FIXME: 결측에 대한 데이터
+
+        # TODO:FIXME: 결측에 대한 데이터
         missing_ratio_df = pd.DataFrame(
             {"missing_ratio": [sum(drop_mask) / len(x) * 100]}, index=[self.cfg.station]
         )
@@ -520,6 +562,95 @@ class Dataset_HTY_trValTe(Dataset):
 
         self.x = X_nan_checked
         self.y = y_nan_checked
+
+    def __make_time_mark(self) -> Tuple[np.ndarray, List[str]]:
+        """TSF DL연구들에서 쓰는 시간정보 주는 방식 추가
+        TODO: 이 함수 연산에 몇초나 걸리는데, 미리 저장해서 불러오도록 할까?"""
+        assert (
+            self.cfg.time_interval[-1] == "T"
+        ), "cfg.time_interval should end with 'T'!"
+
+        time_indices_lag = set(self.time_indices_final)
+        for i in range(1, self.cfg.seq_len):
+            time_indices_lag |= set(
+                self.time_indices_final - pd.Timedelta(self.cfg.time_interval) * i
+            )
+        time_indices_lag = pd.DatetimeIndex(sorted(time_indices_lag))
+
+        if self.cfg.time_interval == "60T":
+            freq_option = "h"
+        elif self.cfg.time_interval == "10T":
+            freq_option = "10min"
+
+        data_stamp = time_features(time_indices_lag, freq=freq_option).T
+
+        features_by_offsets = {
+            # this information is from 'time_features' fucntion
+            "Week": ["DayOfMonth", "WeekOfYear"],
+            "Day": ["DayOfWeek", "DayOfMonth", "DayOfYear"],
+            "Hour": ["HourOfDay", "DayOfWeek", "DayOfMonth", "DayOfYear"],
+            "Minute": [
+                "MinuteOfHour",
+                "HourOfDay",
+                "DayOfWeek",
+                "DayOfMonth",
+                "DayOfYear",
+            ],
+            "Second": [
+                "SecondOfMinute",
+                "MinuteOfHour",
+                "HourOfDay",
+                "DayOfWeek",
+                "DayOfMonth",
+                "DayOfYear",
+            ],
+        }
+
+        if data_stamp.shape[1] == 2:
+            x_mark_2d = pd.DataFrame(
+                data_stamp, columns=features_by_offsets["Week"], index=time_indices_lag
+            )
+        elif data_stamp.shape[1] == 3:
+            x_mark_2d = pd.DataFrame(
+                data_stamp, columns=features_by_offsets["Day"], index=time_indices_lag
+            )
+        elif data_stamp.shape[1] == 4:
+            x_mark_2d = pd.DataFrame(
+                data_stamp, columns=features_by_offsets["Hour"], index=time_indices_lag
+            )
+        elif data_stamp.shape[1] == 5:
+            x_mark_2d = pd.DataFrame(
+                data_stamp,
+                columns=features_by_offsets["Minute"],
+                index=time_indices_lag,
+            )
+        elif data_stamp.shape[1] == 6:
+            x_mark_2d = pd.DataFrame(
+                data_stamp,
+                columns=features_by_offsets["Second"],
+                index=time_indices_lag,
+            )
+        else:
+            raise ValueError(
+                f"data_stamp shape {data_stamp.shape[1]} is not supported!"
+            )
+
+        x_mark_3d = np.zeros(
+            (self.x.shape[0], self.cfg.seq_len, x_mark_2d.shape[1]), dtype=np.float32
+        )
+        for lag in range(self.cfg.seq_len):
+            shifted_index = self.time_indices_final - pd.Timedelta(
+                self.cfg.time_interval
+            ) * (self.cfg.seq_len - 1 - lag)
+
+            assert set(shifted_index).issubset(
+                set(time_indices_lag)
+            ), f"Shifted indices at lag {i} are not all in time_indices_lag!"
+
+            # 과거->현재 순서로 정렬 되어야함
+            x_mark_3d[:, lag, :] = x_mark_2d.loc[shifted_index].values
+
+        return x_mark_3d, x_mark_2d.columns.tolist()
 
     def __make_diff_residual(self):
         """nan값 걱정때문에 nan removal후에 처리함"""
@@ -577,21 +708,25 @@ class Dataset_HTY_trValTe(Dataset):
     def __getitem__(self, idx):
         x = self.x[idx, ...]  # lagging hours x n_features
 
+        accessories = {}
+
+        # missing을 그대로 batch에 살리고 모델 내부에서 자체적으로 보간하는 특이한 방식
         if hasattr(self.cfg, "fill_missing_modal") and self.cfg.fill_missing_modal:
+            nan_mask = np.isnan(x)
+            accessories["nan_mask"] = nan_mask
+
             # x: [lagging hours, Channel]
-            pairs = ~torch.isnan(x).any(axis=0)  # 이건 torch에서만 가능
+            pairs = ~nan_mask.any(axis=0)  # 이건 torch에서만 가능
             x[:, ~pairs] = 0.0  # nan있는 특징은 모든 시간에 대해서 0으로 덮어버림
-            # FIXME:/home/sdh/HTY/src/utils_preprocess.py:583: UserWarning:
+            # UserWarning:
             # masked_fill_ received a mask with dtype torch.uint8, this behavior
             # is now deprecated,please use a mask with dtype torch.bool instead.
             # (Triggered internally at ../aten/src/ATen/native/TensorAdvancedIndexing.cpp:1772.)
 
-            # TODO:FIXME: 이렇게 하나라도 missing이면 아예 날려버렸는데
+            # TODO FIXME 이렇게 하나라도 missing이면 아예 날려버렸는데
             # 그거 대신에 nan아닌게 있어도 전체 0으로 덮어버리는게 조금이라도 자료 살림.
             # 더 최적화된 방법은 연구대상!!
             accessories = {"pairs": pairs}
-        else:
-            accessories = {}
 
         if self.clsfPretrain_gen_dataloader:
             y = self.class_label[idx]
@@ -609,6 +744,12 @@ class Dataset_HTY_trValTe(Dataset):
                 # vision에서 randomflip같은건 미리 확률을 init할 때 걸어두고,
                 # 함수 내부에서 call 될때 결정함!
                 x, y = transform.generate(x, y)
+
+        # x_mark 로 시간정보를 넘겨주는 경우, accesories["x_mark"]에 저장
+        # dictionary 안에서 자동으로 BatchSize x C로 저장됨. 신기신기
+        x_mark = self.x_mark[idx]
+        accessories["x_mark"] = x_mark
+        accessories["x_mark_colNames"] = self.x_mark_colNames
 
         return x, y, accessories, idx
 
@@ -897,7 +1038,9 @@ def preprocess_pipeline_HTY_and_save(cfg: OmegaConf):
     23년에는 한 함수에서 일괄처리했는데,
     올해는 각 feature별로 함수를 나눠서 처리함.
     """
-    dict_features = cfg.data_resources[cfg.station] #지점에 대한 정보(조위관측소, 해양관측부이, 해양기상부이, 종관기상관측, 홍수통제소 )
+    dict_features = cfg.data_resources[
+        cfg.station
+    ]  # 지점에 대한 정보(조위관측소, 해양관측부이, 해양기상부이, 종관기상관측, 홍수통제소 )
 
     # main csv
     df = pd.DataFrame(
@@ -915,7 +1058,7 @@ def preprocess_pipeline_HTY_and_save(cfg: OmegaConf):
     year = cfg.data_collection_until
     items_input_all = []
     for key in dict_features.keys():
-        if key == "kma_buoy": #1분간격 데이터, 1시간 평균, 유의파고 단위 수정
+        if key == "kma_buoy":  # 1분간격 데이터, 1시간 평균, 유의파고 단위 수정
             for code_kmaBuoy in dict_features["kma_buoy"]:
                 kma_buoys = read_kma_buoy(cfg, str(code_kmaBuoy), year=year)
                 items_input_all.append(kma_buoys)
@@ -941,9 +1084,13 @@ def preprocess_pipeline_HTY_and_save(cfg: OmegaConf):
                 and len(dict_features["tide_station"]) == 7
             ), "tide_station은 하나여야 함"
 
-            khoa_tide, khoa_tide_astro = read_khoa_tide_and_astro(cfg, year=year) #TODO:FIXME: 함수에서 residual에 대해서 데이터 만들었는데 왜 return안했는지 추후에 만들텐데? 
+            khoa_tide, khoa_tide_astro = read_khoa_tide_and_astro(
+                cfg, year=year
+            )  # TODO:FIXME: 함수에서 residual에 대해서 데이터 만들었는데 왜 return안했는지 추후에 만들텐데?
             items_input_all.append(khoa_tide)
-            items_input_all.append(khoa_tide_astro) #TODO:FIXME: read_khoa_tide_and_astro 함수에서 predtide와 TWH를 return했는데 predTide변수명이 astro라고 해서 헷갈림
+            items_input_all.append(
+                khoa_tide_astro
+            )  # TODO:FIXME: read_khoa_tide_and_astro 함수에서 predtide와 TWH를 return했는데 predTide변수명이 astro라고 해서 헷갈림
 
         else:
             raise ValueError(f"Unknown type {key}")
@@ -956,8 +1103,12 @@ def preprocess_pipeline_HTY_and_save(cfg: OmegaConf):
 
     # FIXME incheon 2019-09-07 16:00:00 근처에 빈 기간 interpolation해서 태풍기간
     if cfg.station == "Incheon":
-        _tmp = df.loc["2019-09-07 11:00:00":"2019-09-07 21:00:00"]["TWH"] # 각 기간의 태풍
-        _tmp = _tmp.interpolate(method="linear", limit_direction="forward") # 결측값을 보간 법 interpolate사용하여 보간
+        _tmp = df.loc["2019-09-07 11:00:00":"2019-09-07 21:00:00"][
+            "TWH"
+        ]  # 각 기간의 태풍
+        _tmp = _tmp.interpolate(
+            method="linear", limit_direction="forward"
+        )  # 결측값을 보간 법 interpolate사용하여 보간
         df.loc["2019-09-07 11:00:00":"2019-09-07 21:00:00", "TWH"] = _tmp.values
 
     """ residual statistical analysis
@@ -991,7 +1142,9 @@ def preprocess_pipeline_HTY_and_save(cfg: OmegaConf):
     plt.savefig(f"data_analysis_pacf_plot_residuals_{cfg.station}.png")
     plt.close()
     """
-    residual = df["TWH"] - df["predTide"]#조위 - 예측조위: residual, #TODO:FIXME: def read_khoa_tide_and_Astro에서 return으로 residual가져왔음 되지않나? 결측치 대체하는것때문인가? residual 값이 다르긴함
+    residual = (
+        df["TWH"] - df["predTide"]
+    )  # 조위 - 예측조위: residual, #TODO:FIXME: def read_khoa_tide_and_Astro에서 return으로 residual가져왔음 되지않나? 결측치 대체하는것때문인가? residual 값이 다르긴함
     print("residual statistics:\n", residual.describe())
 
     assert is_equivalent_time_interval(
@@ -1032,20 +1185,19 @@ def preprocess_pipeline_HTY_and_save(cfg: OmegaConf):
     for col in df_typhoon.columns:
         df[col] = df_typhoon[col]
         mask = df.index[df[col].isna()]
-        df.loc[mask, col] = 0
+        df.loc[mask, col] = 0  # loc[행,열]확인
         assert df[col].isna().sum() == 0
 
     print(f"{len(df_typhoon)} hours of typhoon informations updated !")
 
     # save
-    if not cfg.processed_obs_Xy_path.endswith(".pkl"): #./data/processed
+    if not cfg.processed_obs_Xy_path.endswith(".pkl"):  # ./data/processed
         save_fullPath = (
             f"{cfg.processed_obs_Xy_path}/{cfg.station}_{cfg.data_obs_suffix}.pkl"
         )
     else:
         save_fullPath = cfg.processed_obs_Xy_path
 
-    
     #  데이터 저장시 폴더가 없으므로 에러, 폴더 없을경우 생성하는 코드로 수정
     save_dir = os.path.dirname(save_fullPath)
 
@@ -1054,6 +1206,7 @@ def preprocess_pipeline_HTY_and_save(cfg: OmegaConf):
 
     # 데이터 저장
     joblib.dump({"data": df}, save_fullPath)
+
 
 def read_kma_buoy(cfg: OmegaConf, code: str, year: int = 2023):
     # if "debug" in cfg.exp_name:
@@ -1071,10 +1224,10 @@ def read_kma_buoy(cfg: OmegaConf, code: str, year: int = 2023):
         "유의파고": "wh",  # "유의파고(m)": "wh",
     }
 
-    # laod buoyKMA 
-    csvs = os.listdir(f"{cfg.data_path}/{year}") # 학습 데이터 폴더
-    csvs = [csv for csv in csvs if "해양기상부이" in csv] #해양기상부이 파일
-    csvs = [csv for csv in csvs if code in csv]# 해양기상부이 파일 중 코드파일 추출
+    # laod buoyKMA
+    csvs = os.listdir(f"{cfg.data_path}/{year}")  # 학습 데이터 폴더
+    csvs = [csv for csv in csvs if "해양기상부이" in csv]  # 해양기상부이 파일
+    csvs = [csv for csv in csvs if code in csv]  # 해양기상부이 파일 중 코드파일 추출
 
     assert len(csvs) == 1, "Invalid number of buoyKMA csv files!"
 
@@ -1088,14 +1241,19 @@ def read_kma_buoy(cfg: OmegaConf, code: str, year: int = 2023):
     new_name_buoyKMA_dict = {
         item: value for item, value in zip(RENAMER_KMA.values(), new_name_buoyKMA)
     }
-    csv_buoyKMA = csv_buoyKMA.rename(columns=RENAMER_KMA)[RENAMER_KMA.values()]# 한국어 -> 영어
-    csv_buoyKMA = csv_buoyKMA.rename(columns=new_name_buoyKMA_dict)# 영어 => ex) KMA-buoy-22101-ws
+    csv_buoyKMA = csv_buoyKMA.rename(columns=RENAMER_KMA)[
+        RENAMER_KMA.values()
+    ]  # 한국어 -> 영어
+    csv_buoyKMA = csv_buoyKMA.rename(
+        columns=new_name_buoyKMA_dict
+    )  # 영어 => ex) KMA-buoy-22101-ws
 
     # set index as datetime and sort ascending order
     csv_buoyKMA.datetime = pd.to_datetime(csv_buoyKMA.datetime)
     csv_buoyKMA = csv_buoyKMA.set_index("datetime")
     csv_buoyKMA.sort_index(inplace=True)
-    csv_buoyKMA = csv_buoyKMA[~csv_buoyKMA.index.isna()] #TODO:FIXME:null값 삭제(행의 줄을 전체 삭제)?
+    csv_buoyKMA = csv_buoyKMA[~csv_buoyKMA.index.isna()]
+    # TODO:FIXME: 이거 왜 필요하지?
 
     # if "debug" in cfg.exp_name:
     #     csv_buoyKMA = csv_buoyKMA.drop_duplicates()
@@ -1104,9 +1262,9 @@ def read_kma_buoy(cfg: OmegaConf, code: str, year: int = 2023):
         csv_buoyKMA.index.drop_duplicates(keep="last")
     ), "There are duplicated index!"
 
-    csv_buoyKMA = csv_buoyKMA.resample(cfg.time_interval).mean() #1시간 평균
+    csv_buoyKMA = csv_buoyKMA.resample(cfg.time_interval).mean()  # 1시간 평균
     for ft in csv_buoyKMA.columns:
-        if "wh" in ft:  # m to cm (유의파고) 
+        if "wh" in ft:  # m to cm (유의파고)
             csv_buoyKMA[ft] = csv_buoyKMA[ft] * 100
 
     return csv_buoyKMA
@@ -1115,14 +1273,16 @@ def read_kma_buoy(cfg: OmegaConf, code: str, year: int = 2023):
 def read_kma_asos(cfg: OmegaConf, code: str, year: int = 2023):
     # laod buoyKMA
     csvs = os.listdir(f"{cfg.data_path}/{year}")
-    csvs = [csv for csv in csvs if "ASOS" in csv] # 파일에서 ASOS 파일 찾기
-    csvs = [csv for csv in csvs if f"({code})" in csv] # ASOS파일에서 CODE있는 파일 찾기
+    csvs = [csv for csv in csvs if "ASOS" in csv]  # 파일에서 ASOS 파일 찾기
+    csvs = [
+        csv for csv in csvs if f"({code})" in csv
+    ]  # ASOS파일에서 CODE있는 파일 찾기
 
     assert len(csvs) == 1, "Invalid number of buoyKMA csv files!"
 
     csv_asos = pd.read_csv(f"{cfg.data_path}/{year}/{csvs[0]}", encoding="euc_kr")
     # csv_hongsu.index = pd.to_datetime(csv_hongsu.index)
-    csv_asos = csv_asos.replace(" ", np.nan) #비어있는 값 => NAN값으로 변경
+    csv_asos = csv_asos.replace(" ", np.nan)  # 비어있는 값 => NAN값으로 변경
     # if "debug" in cfg.exp_name:
     #     csv_asos.일시 = pd.to_datetime(csv_asos.일시)
     #     csv_asos.rename(columns={"일시": "시간"}, inplace=True)
@@ -1175,7 +1335,7 @@ def read_kma_asos(cfg: OmegaConf, code: str, year: int = 2023):
     csv_asos = csv_asos.resample(cfg.time_interval).mean()
 
     cols = [col for col in csv_asos.columns if "KMA-asos" in col]
-    csv_asos = csv_asos[cols] # 거의 다 nan값인데 모델에 도움이 될까?
+    csv_asos = csv_asos[cols]  # 거의 다 nan값인데 모델에 도움이 될까?
     return csv_asos
 
 
@@ -1338,12 +1498,13 @@ def read_khoa_tide_and_astro(cfg: OmegaConf, year: int = 2023):
     df = df.set_index("timestamp")  # record_time
     df.index = pd.to_datetime(df.index)
     df = df.sort_index()
-    print(df.describe().round(3)) #세번째 자리 올림
+    print(df.describe().round(3))  # 세번째 자리 올림
 
     residual = df["조위"] - df["예측조위"]
     import matplotlib.pyplot as plt
+
     # 연도별 그림으로 residual 데이터 표출
-    unique_years = residual.index.year.unique() #residual 변수에서 연도만 추출
+    unique_years = residual.index.year.unique()  # residual 변수에서 연도만 추출
     for year in unique_years:
         plt.ioff()
         plt.figure(figsize=(20, 10))
@@ -1356,15 +1517,17 @@ def read_khoa_tide_and_astro(cfg: OmegaConf, year: int = 2023):
             fontsize=20,
         )
         plt.legend()
-        #저장경로 구성
-        save_fig_dir = "/home/kjh/share/HTY/results/residual_plot_each_year" 
+        # 저장경로 구성
+        save_fig_dir = "/home/kjh/share/HTY/results/residual_plot_each_year"
         os.makedirs(save_fig_dir, exist_ok=True)
-        save_fig_dir_path = os.path.join(save_fig_dir,f"{cfg.station}_{year}.jpg" )
+        save_fig_dir_path = os.path.join(save_fig_dir, f"{cfg.station}_{year}.jpg")
         # plt.savefig(save_fig_dir_path)
         # plt.savefig(f"./results/residual_plot_each_year/{cfg.station}_{year}.jpg") #FIXME 폴더가 없는데 무시?
         plt.close()
 
-    to_remove = [] #TODO:FIXME: 각 지역에 residual thereshold 범위 밖이면 nan값으로 처리?  값 산정 기준?
+    to_remove = (
+        []
+    )  # TODO:FIXME: 각 지역에 residual thereshold 범위 밖이면 nan값으로 처리?  값 산정 기준?
     if cfg.station == "Incheon":
         times_below_threshold = residual[(residual <= -100) | (residual >= 400)].index
         to_remove.extend(times_below_threshold)
@@ -1412,8 +1575,8 @@ def read_khoa_tide_and_astro(cfg: OmegaConf, year: int = 2023):
     #     to_remove = [item for item in to_remove if item in df.index]
 
     df.loc[to_remove] = np.nan
-    #한시간 resample 
-    df = df.resample(cfg.time_interval).mean() 
+    # 한시간 resample
+    df = df.resample(cfg.time_interval).mean()
     # window size에 아무 index도 매칭되지 않으면 nan처리됨
 
     assert is_equivalent_time_interval(
@@ -1433,7 +1596,9 @@ class Custom_kfold_CV:
 
     def __init__(self, cfg: OmegaConf):
         self.cfg = cfg
-        self.cv_periods = cfg.cv_periods #2022년 1월1일~2022년 12월31일까지(테스트 기간)
+        self.cv_periods = (
+            cfg.cv_periods
+        )  # 2022년 1월1일~2022년 12월31일까지(테스트 기간)
 
         # validation set도 마찬가지로, 1년치 혹은 1 / 5 로 통째로 나누는게
         # 시계열 추세를 헝크리지 않고 확인하기 좋은것같다.
@@ -1451,29 +1616,31 @@ class Custom_kfold_CV:
         #     # random_state=cfg.random_seed,
         # )
 
-        self.split_method = "lastYear" #TODO:FIXME: lastyear가 아닌 2022아닌가? test면
-        # self.split_method = "debug"  # TODO FIXME
+        self.split_method = "lastYear"
+        # self.split_method = "debug"
 
     def split_kfold(
         self,
         indices: pd.core.indexes.datetimes.DatetimeIndex,
         X: pd.DataFrame = None,
-        y_dummy:pd.DataFrame = None,
+        y_dummy: pd.DataFrame = None,
     ) -> Generator[list, list, list]:
         for period in self.cv_periods:
-            test_mask = np.logical_and(period[0] <= indices, indices <= period[1]) #96408개
+            test_mask = np.logical_and(
+                period[0] <= indices, indices <= period[1]
+            )  # 96408개
 
-            indices_test = np.flatnonzero(test_mask)
-            indices_trVal = np.flatnonzero(~test_mask)
+            indices_test = np.flatnonzero(test_mask)  # 2022년 기간
+            indices_trVal = np.flatnonzero(~test_mask)  # 2013년~2023년(2022년 제외)
 
             if isinstance(self.split_method, StratifiedGroupKFold):
                 X_trainVal = X.iloc[indices_trVal]
                 # class없는 regression task에서 그룹설정 하기위한 꼼수
-                y_dummy= np.random.randint(0, 4, len(indices))
+                y_dummy = np.random.randint(0, 4, len(indices))
                 groups = indices.year * 366 + indices.dayofyear
 
                 idices_train, idices_valid = list(
-                    self.split_method.split(X_trainVal, y_dummy,groups=groups)
+                    self.split_method.split(X_trainVal, y_dummy, groups=groups)
                 )[0]
             elif isinstance(self.split_method, KFold):
                 idices_train, idices_valid = list(
@@ -1483,8 +1650,12 @@ class Custom_kfold_CV:
                 ]  # 마지막 split만 사용
             elif self.split_method == "lastYear":
                 lastYear = sorted(indices[indices_trVal].year.unique())[-1]
-                idices_train = np.flatnonzero(indices[indices_trVal].year != lastYear)
-                idices_valid = np.flatnonzero(indices[indices_trVal].year == lastYear)
+                idices_train = np.flatnonzero(
+                    indices[indices_trVal].year != lastYear
+                )  # 2013~2022년
+                idices_valid = np.flatnonzero(
+                    indices[indices_trVal].year == lastYear
+                )  # 2023년
 
             elif self.split_method == "debug":
                 remaining_years = sorted(indices[indices_trVal].year.unique())
@@ -1546,11 +1717,11 @@ class Custom_kfold_CV:
                 idices_valid = np.array([0, 1])
             else:
                 # class없는 regression task에서 그룹설정 하기위한 꼼수
-                y_dummy= np.random.randint(0, 4, len(y_train))
+                y_dummy = np.random.randint(0, 4, len(y_train))
                 groups = y_train.index.year * 366 + y_train.index.dayofyear
 
                 idices_train, idices_valid = list(
-                    self.SGKFold.split(X_train, y_dummy,groups=groups)
+                    self.SGKFold.split(X_train, y_dummy, groups=groups)
                 )[0]
 
                 idices_train = trVal_idx[idices_train]
@@ -1602,7 +1773,7 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
 
     csvs = [item for item in csvs if item.endswith("csv")]
 
-    if cfg.typhoon_by == "RSMC": #RSMC는 세계기상기구에서 지정한 지역별 전문 기상센터
+    if cfg.typhoon_by == "RSMC":  # RSMC는 세계기상기구에서 지정한 지역별 전문 기상센터
         rsmc_info = joblib.load(
             "data/typhoon_10year_forecast/typhoon_info.pkl"
         )  # FIXME hardcoding!!!
@@ -1633,10 +1804,12 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
         assert cfg.typhoon_by == "KMA", "Unknown typhoon information source!"
         csv = pd.read_csv(f"{cfg.typhoon_csv_path}/{csv_name}", encoding="euc-kr")
         csv_obs = csv[csv["분석예측"] == 0]
-        times = convert_infer_hourStr(cfg.typhoon_times_to_use)#['0', '12', '24', '36', '48', '60', '72']
+        times = convert_infer_hourStr(
+            cfg.typhoon_times_to_use
+        )  # ['0', '12', '24', '36', '48', '60', '72']
         features = cfg.typhoon_info_to_use + ["lat", "lon"]
-        #리스트 comprehension 방식
-        columns = [ 
+        # 리스트 comprehension 방식
+        columns = [
             f"typhoon-{feature}{int(time):02d}"
             for feature in features
             for time in times
@@ -1664,8 +1837,10 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
             csv_obs["경도"],
         )
 
-        #TODO:FIXME: 800km 초과면 inf로 처리해서 태풍영향 0로 해보기 => 이 기준은 어떤 래퍼런스인지?
-        typhoon_dist[typhoon_dist > cfg.typhoon_dist_criteria] = np.inf #cfg.typhoon_dist_criteria= 800km
+        # TODO:FIXME: 800km 초과면 inf로 처리해서 태풍영향 0로 해보기 => 이 기준은 어떤 래퍼런스인지?
+        typhoon_dist[typhoon_dist > cfg.typhoon_dist_criteria] = (
+            np.inf
+        )  # cfg.typhoon_dist_criteria= 800km
         typhoon_dist = pd.Series(typhoon_dist)
         typhoon_dist.name = "typhoon_dist"
         typhoon_dist.index = csv_processed.index
@@ -1711,8 +1886,8 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
 
         csv_processed = csv_processed.astype(float)
 
-        # WS와 AP는 크고 작음에 따른 물리적 의미가 반대이므로 다르게 처리 
-        APs = csv_processed.filter(like="AP").columns #AP관련된 컬럼
+        # WS와 AP는 크고 작음에 따른 물리적 의미가 반대이므로 다르게 처리
+        APs = csv_processed.filter(like="AP").columns  # AP관련된 컬럼
         WSs = csv_processed.filter(like="WS").columns
         lats = csv_processed.filter(like="lat").columns
         lons = csv_processed.filter(like="lon").columns
@@ -1721,8 +1896,9 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
         for row in csv_processed.index:
             if sum(~csv_processed.loc[row, APs].isna()) > 1:
                 csv_processed.loc[row, APs] = csv_processed.loc[row, APs].interpolate(
-                    method="linear", limit=1 #limit 1은 연속된 nan값을 하나까지만 보간하겠다. 하나만 nan값이면 추정하지않고 부분적 보간만 허용
-                )                            # limit을 안쓸경우 모든 값이 보간됨.
+                    method="linear",
+                    limit=1,  # limit 1은 연속된 nan값을 하나까지만 보간하겠다. 하나만 nan값이면 추정하지않고 부분적 보간만 허용
+                )  # limit을 안쓸경우 모든 값이 보간됨.
             if sum(~csv_processed.loc[row, WSs].isna()) > 1:
                 csv_processed.loc[row, WSs] = csv_processed.loc[row, WSs].interpolate(
                     method="linear", limit=1
@@ -1738,12 +1914,17 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
 
         for idx in csv_processed.index:
             # 1050 기준으로 얼마나 떨어지는지 보기
-            ap_delta = 1050 - csv_processed.loc[idx, APs] #TODO:FIXME: 1050은 뭐지? 기준기압? 최대? 모르겠다.. #태풍의 강도 정량화, 다른 변수와 조합하여 활용?
+            ap_delta = (
+                1050 - csv_processed.loc[idx, APs]
+            )  # TODO:FIXME: 1050은 뭐지? 기준기압? 최대? 모르겠다.. #태풍의 강도 정량화, 다른 변수와 조합하여 활용?
             ap_delta[ap_delta == 1050] = 0
             assert sum(ap_delta < 0) == 0, "ap over 1050 is exist !!!!"
-            #TODO:FIXME: 태풍 거리에 따른 가중치? 가까울수록 커짐, 래퍼런스..
-            multiplier = 1 + np.exp( 
-                -typhoon_dist[idx] / (cfg.typhoon_dist_criteria * 4) # 왜 4? 컬럼 4개여서?
+            # TODO:FIXME: 태풍 거리에 따른 가중치? 가까울수록 커짐, 래퍼런스..
+            multiplier = 1 + np.exp(
+                -typhoon_dist[idx]
+                / (
+                    cfg.typhoon_dist_criteria * 4
+                )  # TODO:FIXME: 4를 곱한이유, 가중치가 급격하기 줄지 않기를 위함?
             )
             csv_processed.loc[idx, APs] = ap_delta * multiplier
 
@@ -1788,9 +1969,11 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
         x_tmp = x.loc[intersect].filter(like="residual")
 
         toi_highRes_all = []
-        for x_tmp_col in x_tmp: # x_tmp: 태풍 residual
-            criteria_time = x_tmp.index[x_tmp[x_tmp_col].argmax()] # residual이 가장 클떄? 왜
-            
+        for x_tmp_col in x_tmp:  # x_tmp: 태풍 residual
+            criteria_time = x_tmp.index[
+                x_tmp[x_tmp_col].argmax()
+            ]  # residual이 가장 클떄? 왜
+
             toi_highWH = pd.date_range(
                 criteria_time - pd.Timedelta("12H"),
                 criteria_time + pd.Timedelta("12H"),
@@ -1813,28 +1996,29 @@ def get_typhoon_information(cfg: OmegaConf, x: pd.DataFrame) -> List[pd.Index]:
 
 def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
     """index, column변경하기, lagging 변수 추가 등"""
-
-    # assert is_equivalent_time_interval(
-    #     df.index, pd.Timedelta(cfg.time_interval)
-    # ), "There is missing timepoint. shift method will lead to nonsensical value!"
-
     idx_original = df.index.copy()
-    #cfg.input_features=['ap', 'ws', 'wh', 'rain', 'river', 'residual']
-    col_select = get_index_of_matching_substring(cfg.input_features, df.columns) #TODO:FIXME: cfg에 작성한 입력 파라미터들 선택(인덱스로)하여 내생변수,외생변수 구별? 과거 참고할자료인지 아닌지 구분?
+    # cfg.input_features=['ap', 'ws', 'wh', 'rain', 'river', 'residual']
+    col_select = get_index_of_matching_substring(
+        cfg.input_features, df.columns
+    )  # TODO:FIXME: cfg에 작성한 입력 파라미터들 선택(인덱스로)하여 내생변수,외생변수 구별? 과거 참고할자료인지 아닌지 구분?
 
     # lagging 들어가는게 있고, lagging 안하는게 있고, 아예 빼는게 있고  #TODO:FIXME: 이유
-    df_lag = df.drop(columns=df.columns.drop(df.columns[col_select])) # col_select 변수, df[df.columns[col_select]] 이게 더 직관적 
-    df_nolag = df.drop(columns=df.columns[col_select]) # col_select 제외 변수
+    df_lag = df.drop(
+        columns=df.columns.drop(df.columns[col_select])
+    )  # col_select 변수, df[df.columns[col_select]] 이게 더 직관적
+    df_nolag = df.drop(columns=df.columns[col_select])  # col_select 제외 변수
 
     x_lag = pd.concat(
         [
             df_lag.shift(periods=lag, freq=cfg.time_interval).add_suffix(
-                f"_lag{lag:02d}"#새로운 컬럼명에 _lag명 추가
+                f"_lag{lag:02d}"  # 새로운 컬럼명에 _lag명 추가
             )
             for lag in range(cfg.seq_len - 1, -1, -1)
         ],  # 양수 shift는 현재 자료를 미래로 보냄 (미래 입장에서 과거 자료를 가지게 되므로 lagging임)
-        axis=1,  # column이 늘어남
-    ).loc[idx_original] #시간은 그대로, 
+        axis=1,
+    ).loc[
+        idx_original
+    ]  # 시간은 그대로,
 
     # 미래 자료는 양수에, 낮은 index부터 높은 index가 시간순서에 맞음
     x_future = pd.concat(
@@ -1842,19 +2026,25 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
             df_lag.shift(periods=-int(pred), freq=cfg.time_interval).add_suffix(
                 f"_future{int(pred):02d}"
             )
-            for pred in cfg.infer_hour_decoded 
+            for pred in cfg.infer_hour_decoded
         ],
-        axis=1,  # column이 늘어남
-    ) #=> x_future는 2021/12/31 23:00 데이터가 없음. 그 이유는 cfg.infer_hour_decoded에서 현재 입력값을 주지 않았기 때문에 왜냐면 현재값은 기본 입력값으로 들어오기때문에
+        axis=1,
+    )  # TODO:FIXME: => x_future는 2021/12/31 23:00 데이터가 없음. 그 이유는 cfg.infer_hour_decoded에서 현재 입력값을 주지 않았기 때문에 왜냐면 현재값은 기본 입력값으로 들어오기때문에
 
-    if "0" not in cfg.infer_hour_decoded: #현재는 이미 입력으로 들어오기때문에 0은 제외
-        x_future.loc[idx_original[-1]] = np.nan #2021/12/31 23:00 데이터가 없으므로 추가
+    if (
+        "0" not in cfg.infer_hour_decoded
+    ):  # 현재는 이미 입력으로 들어오기때문에 0은 제외
+        x_future.loc[idx_original[-1]] = (
+            np.nan
+        )  # 2021/12/31 23:00 데이터가 없으므로 추가
     # 현재 정보가 없으면, 마지막 인덱스 자료는 따로 처리해야함.
     # 마지막 인덱스 외에도, lagging시간보다 더 길게 결측이 연속되면 새로만들어진 y_dummy에 자료가 없게된다. 이럴경우는 미리 이런 인덱스 찾아서 예외처리 해도되고,
     # 그냥 나중에 결과적으로 나오는 인덱스를 예외처리해도 됨.
     # 일단 후자로 처리함.
     not_exis_idx = df.index.difference(x_future.index)
-    x_future_final = x_future.loc[idx_original.difference(not_exis_idx)] #가공하기 전 df의 index를 x_future에 적용
+    x_future_final = x_future.loc[
+        idx_original.difference(not_exis_idx)
+    ]  # 가공하기 전 df의 index를 x_future에 적용
     for idx in not_exis_idx:
         x_future_final.loc[idx] = np.nan
     x_future_final.sort_index(inplace=True)
@@ -1877,7 +2067,7 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
             df_nolag.add_suffix(f"_lag{lag:02d}")
             for lag in range(cfg.seq_len - 1, -1, -1)
         ],  # 양수 shift는 현재 자료를 미래로 보냄 (미래 입장에서 과거 자료를 가지게 되므로 lagging임)
-        axis=1,  # column이 늘어남
+        axis=1,
     )
 
     # x_nolag.columns = get_multiColName_from_sinlgeCol(x_nolag.columns)
@@ -1889,16 +2079,19 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
     # merge x_lag, x_nolag
     x_lag = pd.concat([x_lag, x_nolag], axis=1)
 
-    # 추후 inverse_scale등 작업 쉽게하려고 column 순서 바로잡기
+    # 추후 inverse_scale등 작업 쉽게하려고 column 순서 바로잡기, 각 특징의 과거 데이터 48-> 1시간 순서로 나열
     new_cols = []
-    for i in range(len(df.columns)): #26
+    for i in range(len(df.columns)):  # 26
         cols = x_lag.filter(like=df.columns[i]).columns
         cols = sorted(cols, reverse=True)
         new_cols.extend(cols)
     x_lag_columnReordered = x_lag[new_cols]
     assert x_lag.shape == x_lag_columnReordered.shape, "column order has some bug !!!"
 
-    return x_lag_columnReordered, x_future_final #학습데이터?(과거 48시간부터 현재시간까지의 데이터?), 정답데이터
+    return (
+        x_lag_columnReordered,
+        x_future_final,
+    )
 
 
 def get_TWHfuture(cfg: OmegaConf, df_TWH_tidePred: pd.DataFrame) -> tuple:
@@ -1908,7 +2101,9 @@ def get_TWHfuture(cfg: OmegaConf, df_TWH_tidePred: pd.DataFrame) -> tuple:
 
     TideRes: TWH - predTide
     """
-    infer_hours = [0] + [int(item) for item in cfg.infer_hour_decoded] # 전체 시간(0~48)
+    infer_hours = [0] + [
+        int(item) for item in cfg.infer_hour_decoded
+    ]  # 1 +전체 시간(0~72)
 
     # shift연산 전에 규칙적인 시간간격인지 반드시 check!
     assert is_equivalent_time_interval(
@@ -1927,7 +2122,7 @@ def get_TWHfuture(cfg: OmegaConf, df_TWH_tidePred: pd.DataFrame) -> tuple:
             .add_suffix(f"_future{pred:02d}")
             for pred in infer_hours
         ],
-        axis=1,  # column이 늘어남
+        axis=1,
     ).loc[idx_original]
 
     # y_res = pd.concat(
@@ -1937,7 +2132,7 @@ def get_TWHfuture(cfg: OmegaConf, df_TWH_tidePred: pd.DataFrame) -> tuple:
     #         )  # 미래의 정보를 현재로
     #         for pred in infer_hours
     #     ],
-    #     axis=1,  # column이 늘어남
+    #     axis=1,
     # ).loc[idx_original]
 
     if not is_df_column_sorted_in_timeOrder(cfg, y_TWH, is_future=True):
@@ -2086,23 +2281,27 @@ def _find_meteo_or_None(
     for ax in axs:
         ax.grid(True)
         ax.legend(loc="upper right")
-    
-    #폴더 생성
-    newMeteo_save_dir = '/home/kjh/share/HTY/results/newMeteo'
+
+    # 폴더 생성
+    newMeteo_save_dir = "/home/kjh/share/HTY/results/newMeteo"
     os.makedirs(newMeteo_save_dir, exist_ok=True)
-    
-    timestamp_str = df_tmp.index[0].strftime("%Y-%m-%d_%H-%M-%S")
-    newMeteo_save_fig = os.path.join(newMeteo_save_dir,f'meteo_event_{cfg.station}_{timestamp_str}.png')
-    
-    #디버깅 모드에만 사용
-    if not os.path.exists(newMeteo_save_fig):
-        # plt.savefig(newMeteo_save_fig)
-        print(f"Figure saved as {newMeteo_save_fig}")
-    else:
-        print(f"File {newMeteo_save_fig} already exists. Skipping save.")
-    
-    # plt.savefig(newMeteo_save_fig)
+
+    plt.savefig(f"./results/newMeteo/meteo_event_{cfg.station}_{df_tmp.index[0]}.png")
     plt.close()
+    # timestamp_str = df_tmp.index[0].strftime("%Y-%m-%d_%H-%M-%S")
+    # newMeteo_save_fig = os.path.join(
+    #     newMeteo_save_dir, f"meteo_event_{cfg.station}_{timestamp_str}.png"
+    # )
+
+    # 디버깅 모드에만 사용
+    # if not os.path.exists(newMeteo_save_fig):
+    #     # plt.savefig(newMeteo_save_fig)
+    #     print(f"Figure saved as {newMeteo_save_fig}")
+    # else:
+    #     print(f"File {newMeteo_save_fig} already exists. Skipping save.")
+
+    # plt.savefig(newMeteo_save_fig)
+    # plt.close()
 
     # residual이 높아지는 순간까지 포함시키자
     assert df_tmp.index[0] < residual.index[residual_argmax]
@@ -2113,6 +2312,7 @@ def _find_meteo_or_None(
     return list(timstamps)
 
 
+# TODO: FIXME: Wavelet transform을 이용할거기에 상관 x
 def get_meteo_using_code(cfg: OmegaConf, df_preprocessed: pd.DataFrame):
     """
     241111일 작업: 조위관측조 해당지점의 ws, ap, wh, residual만으로 판단하기로 함 => residual 1과 residual 차이
@@ -2189,7 +2389,7 @@ def get_meteo_using_code(cfg: OmegaConf, df_preprocessed: pd.DataFrame):
 
         dates_typhoon = get_target_times_dict(cfg)["TYPHOON"]
 
-        timestamps_or_None = _find_meteo_or_None( #기상해일 발생 여부 판단?
+        timestamps_or_None = _find_meteo_or_None(  # 기상해일 발생 여부 판단?
             cfg,
             df_tmp,
             dates_typhoon,
@@ -2198,9 +2398,10 @@ def get_meteo_using_code(cfg: OmegaConf, df_preprocessed: pd.DataFrame):
             wind_criteria=wind_criteria,
             residual_criteria=residual_criteria,
         )
+
         if timestamps_or_None is not None:
             meteos.extend(timestamps_or_None)
-        
+
     meteos = list(set(meteos))
     meteos.sort()
 

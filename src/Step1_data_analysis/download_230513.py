@@ -1,22 +1,24 @@
 import getKhoa
 import pandas as pd
 
-#own_key='xNAVVwgQvVuKaZv/VRqZOA=='
-key='BehDhlIyPwKozERUb2BYQ=='
+# own_key='xNAVVwgQvVuKaZv/VRqZOA=='
+# AyfcMaL4eDGUeC1/Kamw==  # 손두환 바다누리 openapi 키
+key = "BehDhlIyPwKozERUb2BYQ=="
 # key = 'wldhxng34hkddbsgm81lwldhxng34hkddbsgm81l=='  # 조위관측소 api
 
 # df, status_code 하니깐 안되네 ?? ...
 # 조위관측소 자료 다운로드
-obj = getKhoa.GetData(key=key,
-                    station_type_list=['조위관측소'],
-                    # ['조위관측소', '해양관측소', '해양관측부이', 
-                    #                  '해양과학기지', '해양기상부이', '등표기상관측', 
-                    #                  '파고부이']
-                    )
+obj = getKhoa.GetData(
+    key=key,
+    station_type_list=["조위관측소"],
+    # ['조위관측소', '해양관측소', '해양관측부이',
+    #                  '해양과학기지', '해양기상부이', '등표기상관측',
+    #                  '파고부이']
+)
 
 stations = obj.stations
 
-#힌남노 : 22년 9월 6일에 한반도 상륙
+# 힌남노 : 22년 9월 6일에 한반도 상륙
 # remaining query : 16678/20000
 # DT_0062 tideObsPre 20190203 (1440, 2)
 # remaining query : 13821/20000
@@ -27,16 +29,16 @@ stations = obj.stations
 # DT_0062 tideObs 20210130 (1440, 2)
 
 df_out, err = obj.downloadApi(
-                            #   start_date='20140729',
-                              start_date='20210908',
-                              end_date='20220908',
-                              station_list=['DT_0062'],
-                              data_type_list=['tideObs'],  # 'tideObsPre', 'tideObs'
-                              time_type='min' 
-                              )
+    #   start_date='20140729',
+    start_date="20210908",
+    end_date="20220908",
+    station_list=["DT_0062"],
+    data_type_list=["tideObs"],  # 'tideObsPre', 'tideObs'
+    time_type="min",
+)
 print(df_out)
-save_pth = 'D:/2023/HTY/Data'
-df_out.to_csv(f'{save_pth}/DT_0062_manyYears_tideObs2.csv', index=False)
+save_pth = "D:/2023/HTY/Data"
+df_out.to_csv(f"{save_pth}/DT_0062_manyYears_tideObs2.csv", index=False)
 
 
 """

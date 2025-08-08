@@ -1,7 +1,7 @@
 import os
 import sys
 
-sys.path.append("/home/sdh/HTY")
+sys.path.append("/home/kjh/share/HTY")
 import torch
 import pandas as pd
 import joblib
@@ -35,7 +35,7 @@ def select_and_inverseTransform_onlyResidual(cfg, infer, gt, dataset):
     # gt_dummy = torch.zeros((len(gt), cfg.pred_len, cfg.fixed_params.enc_in))
     gt_dummy = torch.zeros(
         (len(gt), len(cfg.infer_hour_decoded), dataloader_te.dataset.df.shape[1])
-    )  # B x T x C
+    )  # TODO:FIXME:  B x T x C(148000, 72, 26) => 전체 시계열?, 예측기간, feature
     gt_dummy[..., residual_idx] = infer
     infer_rescaled = dataset.inverse_transform(gt_dummy)[..., residual_idx]
 
@@ -139,11 +139,18 @@ def visualize_RMSE(
             lambda x: x**2
         ) ** 0.5
 
+        # #기존
+        # x = np.arange(len(infer_rmse))
+        # x_ticks = np.arange(0, len(x), 8)
+        # x_ticks = np.append(x_ticks, 47)
+        # x_tick_labels = np.arange(1, 49, 1)[x_ticks]  # FIXME 시간 하드코딩
+
+        # 수정
         x = np.arange(len(infer_rmse))
         x_ticks = np.arange(0, len(x), 8)
-        x_ticks = np.append(x_ticks, 47)
-        x_tick_labels = np.arange(1, 49, 1)[x_ticks]  # FIXME 시간 하드코딩
-
+        if (len(x) - 1) not in x_ticks:
+            x_ticks = np.append(x_ticks, len(x) - 1)
+        x_tick_labels = np.arange(1, len(x) + 1)[x_ticks]
         fig, axs = plt.subplots(nrows=1, figsize=(9, 3))  # , sharex=True
 
         axs.plot(x, infer_rmse, label=f"AImodel", c="b")
@@ -164,8 +171,10 @@ def visualize_RMSE(
         if save_path is not None:
             plt.savefig(f"{save_path}/{time}_{str_trValTe}_{category}_RMSEplot.jpg")
         else:
+            # 저장시 정확한 파일명으로 저장이 안되므로, 수정
+            safe_time_str = str(time).replace(":", "-").replace(" ", "_")
             plt.savefig(
-                f"results/AllYearPlot/{exp_name}/{site}/{category}/{time}_{str_trValTe}_{category}_RMSEplot.jpg"
+                f"results/AllYearPlot/{exp_name}/{site}/{category}/{safe_time_str}_{str_trValTe}_{category}_RMSEplot.jpg"
             )
         plt.close()
 
@@ -255,20 +264,17 @@ def visualize_with_input(
 if __name__ == "__main__":
 
     # "Incheon", "Janghang", "Tongyeong" #FIXME:
-    stations = [
-        "Janghang",
-        "Incheon",
-        "Tongyeong",
-    ]
+    stations = ["Incheon", "Sokcho", "Seogwipo", "yeosu"]
 
     # FIXME: experiment log name
-    exp_name = "predict_end2end_patchTST_2023updated_48h_no3hInterp_MM"
+    # exp_name = "predict_end2end_patchTST_2023updated_48h_no3hInterp_MM"
+    exp_name = "predict_end2end_PatchTST_72h"
 
     # Analyze test results for each site
     for station in stations:
         if not os.path.exists(f"./data/Step3/{exp_name}_Step3Meta_{station}.pkl"):
             # FIXME: 24시간인지 48시간인지 하드코딩함
-            _log_path = f"outputs/log_{exp_name}/{station}/allSite/range(1_48_1)/residual/patchtst_rgrs/multirun/"
+            _log_path = f"outputs/log_{exp_name}/{station}/allSite/range(1_72_1)/residual/PatchTST_rgrs/multirun/"
 
             files = [
                 config_file
@@ -291,8 +297,13 @@ if __name__ == "__main__":
                 {"device": torch.device("cuda" if torch.cuda.is_available() else "cpu")}
             )
             # TODO FIXME hardcoding (training step에서도 이렇게 바꿨으니.. 일괄 바꿔야할듯)
-            hparams["enc_in"] = cfg.enc_in
-            hparams["dec_in"] = cfg.dec_in
+            hparams["enc_in"] = (
+                25  # 수정함 기존 : cfg.enc_in, 수정 : cfg.fixed_params.enc_in
+            )
+
+            hparams["dec_in"] = (
+                25  # # 수정함 기존 : cfg.dec_in, 수정 : cfg.fixed_params.dec_in
+            )
 
             # load model
             model = get_estimator(cfg, hparams)
@@ -307,9 +318,6 @@ if __name__ == "__main__":
             dataloader_tr = _data["dataloader_tr"]
             dataloader_val = _data["dataloader_val"]
             dataloader_te = _data["dataloader_te"]
-
-            if "TyphoonOnly" in exp_name and len(dataset_val.time_indices_final) == 0:
-                dataset_val.time_indices_final = dataset_tr.time_indices_final[:10]
 
             # testset results
             df_obsInfer_testSet = pd.read_csv(files[0], index_col="Unnamed: 0")
@@ -335,6 +343,7 @@ if __name__ == "__main__":
                 pin_memory=True,
                 num_workers=cfg.num_workers,
             )
+            os.makedirs("./data/Step3", exist_ok=True)
 
             if not os.path.exists(
                 f"./data/Step3/{exp_name}_Step3Meta_{station}_trainSetEvalResults.pkl"
@@ -512,25 +521,25 @@ if __name__ == "__main__":
 
         target_dict = get_target_times_dict(None, station_or_None=station)
 
-        visualize_RMSE(
-            df_TWH_gt_tr,
-            df_TWH_infer_tr,
-            df_astro_tr,
-            exp_name,
-            station,
-            "tr",
-            target_dict,
-        )
+        # visualize_RMSE(
+        #     df_TWH_gt_tr,
+        #     df_TWH_infer_tr,
+        #     df_astro_tr,
+        #     exp_name,
+        #     station,
+        #     "tr",
+        #     target_dict,
+        # )
 
-        visualize_RMSE(
-            df_TWH_gt_val,
-            df_TWH_infer_val,
-            df_astro_val,
-            exp_name,
-            station,
-            "val",
-            target_dict,
-        )
+        # visualize_RMSE(
+        #     df_TWH_gt_val,
+        #     df_TWH_infer_val,
+        #     df_astro_val,
+        #     exp_name,
+        #     station,
+        #     "val",
+        #     target_dict,
+        # )
 
         visualize_RMSE(
             df_TWH_gt_te,
@@ -596,3 +605,26 @@ if __name__ == "__main__":
         # 입력자료 residual도 가시화할수있으면 한다.
         # target time이면 suffix와 타이틀에 명시한다.
         # 그러고는 항별로 병렬로 이미지 뽑는다
+
+# typhoon_2022 = [t for t in target_dict["TYPHOON"] if t.year == 2022]
+# print(
+#     f"{station}: {len(typhoon_2022)}개 - {typhoon_2022[:2] if typhoon_2022 else '없음'}"
+# )
+
+# # df_TWH_infer와 비교
+# try:
+#     meta_path = f"./data/Step3/{exp_name}_Step3Meta_{station}.pkl"
+#     meta_data = joblib.load(meta_path)
+#     df_TWH_infer = meta_data["df_TWH_infer_te"]  # 테스트 데이터만 확인
+
+#     matches = [t for t in typhoon_2022 if t in df_TWH_infer.index]
+#     coverage = len(matches) / len(typhoon_2022) * 100 if len(typhoon_2022) > 0 else 0
+
+#     print(
+#         f"         df_TWH_infer_te 매칭: {len(matches)}/{len(typhoon_2022)} ({coverage:.1f}%)"
+#     )
+
+# except Exception as e:
+#     print(f"         ❌ 확인 불가: {e}")
+
+# print()

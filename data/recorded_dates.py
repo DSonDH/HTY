@@ -5,7 +5,103 @@ import datetime
 from typing import List, Tuple
 from omegaconf import OmegaConf
 from korean_lunar_calendar import KoreanLunarCalendar
-import glob
+
+
+long_term_sea_level_increase_recent10years_in_mmPerYear = {
+    # FIXME: 나처럼 산술평균 하는게 아니라, 조시차 / 조고비를 활용한 해양학적으로
+    # 의미있는 값 변경 같은 더 엄밀한 작업이 필요함
+    "인천": 4.63,
+    "장항": 6.63,  # FIXME 보고서에 값이 없어서 근처 값 평균해서 채움: 군산값 활용
+    "통영": 2.88,
+    "영광": 6.96,  # FIXME 보고서에 값이 없어서 근처 값 평균해서 채움: 위도값 활용
+    "목포": 6.57,
+    "진도": 5.27,  # FIXME 보고서에 값이 없어서 근처 값 평균해서 채움: 목포, 추자도 평균
+    "완도": 3.10,
+    "여수": 3.34,
+    "부산": 5.45,
+    "속초": 5.18,
+    "제주": 5.82,
+    "성산포": 5.68,  # FIXME 보고서에 값이 없어서 근처 값 평균해서 채움: 제주, 서귀포 평균
+    "서귀포": 5.54,
+    "안산": 4.63,  # FIXME 보고서에 값이 없어서 근처 값 평균해서 채움: 인천값 활용
+    "평택": 2.95,
+    "대산": 6.82,  # FIXME 보고서에 값이 없어서 근처 값 평균해서 채움: 안흥값 활용
+    "안흥": 6.82,
+    "보령": 4.83,
+    "어청도": 6.31,  # FIXME 보고서에 값이 없어서 근처 값 평균해서 채움: 안흥, 보령, 군산, 위도 평균
+    "군산": 6.63,
+    "위도": 6.96,
+    "흑산도": 5.75,
+    "거문도": 3.27,
+    "고흥발포": 3.24,  # FIXME 보고서에 값이 없어서 근처 값 평균해서 채움: 완도, 거문도, 여수 평균
+    "거제도": 2.86,  # FIXME 보고서에 값이 없어서 근처 값 평균해서 채움: 통영, 가덕도 평균
+    "마산": 2.84,  # FIXME 보고서에 값이 없어서 근처 값 평균해서 채움: 가덕도값
+    "모슬포": 5.68,  # FIXME 보고서에 값이 없어서 근처 값 평균해서 채움: 제주, 서귀포 평균
+    "추자도": 3.97,
+    "울산": 3.30,
+    "포항": 4.40,
+    "후포": 4.37,  # FIXME 보고서에 값이 없어서 근처 값 평균해서 채움: 묵호, 포항 평균
+    "묵호": 4.34,
+    "울릉도": -1.01,
+    "가덕도": 2.84,
+}
+
+
+def get_longTerm_sea_level_increase(
+    station_kr: str,
+    start_date: str = "2013-01-01",
+    end_date: str = "2025-12-31",
+    freq: str = "T",
+) -> pd.DataFrame:
+    """
+    With 2013 year as reference year,
+    Get the long-term sea level increase per given frequency at the given station.
+    T: minute, D: day, H: hour, M: month
+
+    cf: long_term_sea_level_increase_recent10years_in_mmPerYear 값이 보고서에
+    제시되어있지 않으면, 근처 available station의 값을 평균하여 사용함.
+    """
+    assert station_kr in long_term_sea_level_increase_recent10years_in_mmPerYear
+
+    time_stamps = pd.date_range(start_date, end_date, freq=freq)
+    increase = (
+        long_term_sea_level_increase_recent10years_in_mmPerYear.get(station_kr) * 0.1
+    )  # mm to cm
+
+    # if freq == "T":
+    #     increas_per_freq = increase / (365 * 24 * 60)
+    #     timeflow = (
+    #         time_stamps - pd.Timestamp("2013-01-01")
+    #     ).total_seconds() / 60  # minutes
+    # elif freq == "D":
+    #     increas_per_freq = increase / 365
+    #     timeflow = (time_stamps - pd.Timestamp("2013-01-01")).days  # days
+    # elif freq == "H":
+    #     increas_per_freq = increase / (365 * 24)
+    #     timeflow = (
+    #         time_stamps - pd.Timestamp("2013-01-01")
+    #     ).total_seconds() / 3600  # hours
+    # elif freq == "M":
+    #     increas_per_freq = increase / 12
+    #     timeflow = (time_stamps.year - 2013) * 12 + (time_stamps.month - 1)  # months
+    # else:
+    #     raise ValueError(
+    #         f"Unsupported frequency: {freq}. Supported frequencies are 'M', 'D', and 'H'."
+    #     )
+
+    # sea_level_increase = timeflow * increas_per_freq
+
+    # TODO:FIXME:
+    diff_year = time_stamps.year - 2013
+    sea_level_increase = diff_year * increase  # cm
+
+    df_out = pd.DataFrame(
+        {"timestamp": time_stamps, "long_term_sea_level_increase": sea_level_increase}
+    )
+
+    df_out.set_index("timestamp", inplace=True)
+    return df_out
+
 
 # {
 #     "KHANUN": ("2023-08-09", "2023-08-11"),
@@ -31,7 +127,6 @@ TYPHOON = [
     # 지점별로 유의미한 태풍기간이 다르니깐?
     # 그런거 일일히 고려하기 싫으면 여기 이 기간을 rough하게 잡아서 사용하던지
     # 둘중 하나만 사용하기 .. ?
-    
     # 22년 난마돌은 피해사례 없으므로 빠짐
     # 피해 안준것들은 다 제거하는게 맞는건가
     # 예측시간이 길어질수록 이 기간도 더 넓게 잡아야하나 ? 아니!!!
@@ -73,7 +168,7 @@ TYPHOON_NAMES = [
     "KHANUN",
 ]
 
-TYPHOON_TIMES = {  
+TYPHOON_TIMES = {
     # 상륙 전후 3일로 보는게 좋다고 생각했지만, 유효한 시간은 훨씬 짧음
     # 그래서 위에 TYPHOON변수를 따로 만듦.
     "HINNAMNOR": ["20220903", "20220907"],
@@ -105,6 +200,7 @@ TOHT = [  # Time of High Tide
     ("2021-08-21 00:00:00", "2021-08-23 00:00:00"),
     ("2022-08-11 00:00:00", "2022-08-13 00:00:00"),
     ("2023-08-29 00:00:00", "2023-08-31 00:00:00"),
+    # FIXME: 24년부터 추가
     # ("2024-08-17 00:00:00", "2023-08-18 00:00:00"),
     # 해수면의 조고가 연중 최대로 높아지는 음력 7월 15일 전후 3~4일간의 사리
 ]

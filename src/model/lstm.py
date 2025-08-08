@@ -45,6 +45,16 @@ class LSTM(nn.Module):
         #         nn.init.zeros_(model.bias_ih_l0)
 
     def forward(self, x: torch.tensor, seq_lengths: List[int] = None):
+
+    #     self,
+    #     x_enc,
+    #     x_mark_enc=None,
+    #     x_dec=None,
+    #     x_mark_dec=None,
+    #     nan_mask=None,
+    #     accessory=None,
+    # ):
+
         if seq_lengths is not None:
             x = torch.nn.utils.rnn.pack_padded_sequence(
                 x,

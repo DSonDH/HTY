@@ -1,0 +1,41 @@
+model_name: ForecastGrapher
+# hyper-parameters for multirun
+tuning_params: {
+  # FIXME:
+  lr: {
+    suggest_float: {low: 0.0001, high: 0.0009}
+    # suggest_float: {low: 0.00001, high: 0.001}
+  },
+}
+
+# hyper-parameters for singlerun
+default_params:
+  lr: 0.0005 # optimizer learning rate
+
+fixed_params:
+  class_weight_regulator: 1.0
+  
+  # ForecastGrapher
+  fill_missing_modal:  # it will be changed during runtime
+
+  individual: 0 # individual head; default: 0
+
+  # DLinear with --individual, use this hyperparameter as the number of channels
+  enc_in: 0  # it will be changed during runtime
+  dec_in: 0  # it will be changed during runtime
+  graph_node_dim: 0  # FIXME number of graph node, it will be changed during runtime
+  c_out: 1 # output size
+
+  use_norm: false  # embedding전에 norm할지 여부 (논문에서도 입력자료 미리 norm처리함)
+  d_model: 512 # 128 256 FIXME dimension of model, default: 512
+  e_layers: 6 # FIXME num of encoder layers, default: 3
+
+  num_blocks: 3
+  z: 32  # FIXME
+  propalpha: 0.5
+
+  # gcn_depth:  # ???
+
+  dropout: 0.05 #FIXME dropout after MHS attention, add and norm, default: 0.05
+  embed: timeF # time features encoding, options:[timeF, fixed, learned]
+

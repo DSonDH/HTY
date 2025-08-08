@@ -111,6 +111,15 @@ class Model(nn.Module):
         dec_self_mask=None,
         dec_enc_mask=None,
     ):
+    #     forward(
+    #     self,
+    #     x_enc,
+    #     x_mark_enc=None,
+    #     x_dec=None,
+    #     x_mark_dec=None,
+    #     mask=None,
+    #     accessory=None,
+    # ):
 
         enc_out = self.enc_embedding(x_enc, x_mark_enc)
         enc_out, attns = self.encoder(enc_out, attn_mask=enc_self_mask)

@@ -293,19 +293,102 @@ class Local_Temporal_Embedding(nn.Module):
         B, L, C = x.shape
         x = self.padding_patch_layer(x)
         x = x.unfold(dimension=-1, size=self.sub_seqlen, step=self.sub_seqlen)
-        
+
         # b l g c -> (b g) l c
-        x =  x.permute(0, 2, 1, 3)
+        x = x.permute(0, 2, 1, 3)
         x = x.reshape(-1, x.shape[2], x.shape[3])
 
         # x = x.permute(0, 2, 1)
         x = self.value_embedding(x)
         # .permute(0, 2, 1)
-        
-        # x = rearrange(x, "(b g) l c -> b l (g c)", b=B)[:, :, : self.d_model]      
-        x = x.reshape(B, x.shape[0]// B, x.shape[1], x.shape[2])
-        x =  x.permute(0, 2, 1, 3)
+
+        # x = rearrange(x, "(b g) l c -> b l (g c)", b=B)[:, :, : self.d_model]
+        x = x.reshape(B, x.shape[0] // B, x.shape[1], x.shape[2])
+        x = x.permute(0, 2, 1, 3)
         x = x.reshape(x.shape[0], x.shape[1], -1)[:, :, : self.d_model]
 
         x = x + self.position_embedding(x)
+        return self.dropout(x)
+
+
+class DataEmbedding_GNN(nn.Module):
+    def __init__(
+        self, c_in, d_model, embed_type="fixed", freq="h", num_nodes=7, dropout=0.1
+    ):
+        super(DataEmbedding_GNN, self).__init__()
+        self.d_model = d_model
+        self.value_embedding = nn.Linear(c_in, d_model)
+        self.dropout = nn.Dropout(p=dropout)
+
+        # spatial embeddings
+        self.node_emb = nn.Parameter(torch.empty(num_nodes, self.d_model))
+        nn.init.xavier_uniform_(self.node_emb)
+        self.hour_embed = nn.Parameter(torch.empty(24, d_model))
+        nn.init.xavier_uniform_(self.hour_embed)
+        self.day_embed = nn.Parameter(torch.empty(7, d_model))
+        nn.init.xavier_uniform_(self.day_embed)
+
+    def forward(self, x, x_mark, x_mark_colNames=None):
+        x = x.permute(0, 2, 1)
+        # x: [Batch Variate Time]
+        B, N, T = x.shape
+
+        node_emb = self.node_emb.unsqueeze(0).expand(B, -1, -1)
+
+        # _, _, f = x_mark.shape
+        x = self.value_embedding(x) + node_emb
+
+        if x_mark is not None:
+            # 차라리 for loop으로 x_mark모든 embed를 더하는게 나을...려나? 말이 되는건가?
+            # HourOfDay, DayOfWeek, DayOfMonth, DayOfYear
+            x_mark_colNames
+            idx_col1 = x_mark_colNames.index("HourOfDay")
+            idx_col2 = x_mark_colNames.index("DayOfWeek")
+
+            # 다른 논문에선 class FixedEmbedding 같은 일반적인 encoder를 시/주/일/월 별로 추출해서 더해줌.
+            # 여기 논문에서만 특이하게 enrich node embedding할려고 추가했음.
+            # ablation study결과로 개선율 5% 미만이지만 개선은 됬다고 주장함.
+            # TODO FIXME 왜 LongTensor로 변환해서 다 0으로 날려버리는지 더더더모르겠음
+
+            # FIXME 그래서 아래처럼 시간 인덱스를 추출할 수 있도록 복원하는 코드를 더함.
+            hour_index = (
+                ((x_mark[:, :, idx_col1] + 0.5) * 23).round().long()
+            )  # shape: [B, T]
+            hour_embed = self.hour_embed[
+                (hour_index.unsqueeze(-1).expand(-1, -1, N)[:, -1, :])
+                # [:, -1, :]를 한 이유는, lag00 (현재) 기준으로 시간정보를 줄려고
+            ]
+
+            day_index = (
+                ((x_mark[:, :, idx_col2] + 0.5) * 6).round().long()
+            )  # shape: [B, T]
+            day_embed = self.day_embed[
+                (day_index.unsqueeze(-1).expand(-1, -1, N)[:, -1, :])
+            ]
+
+            # x_mark: # B x T x num_feat
+            # hour_index : B x T
+            # self.hour_embed : 24 x d_model
+            # hour_embed : B x N x d_model
+
+            # hour_embed = self.hour_embed[
+            #     (
+            #         x_mark[:, :, idx_col1]
+            #         .unsqueeze(-1)
+            #         .expand(-1, -1, N)[:, -1, :]
+            #         .type(torch.LongTensor)
+            #     )  #
+            # ]
+
+            # day_embed = self.day_embed[
+            #     (
+            #         x_mark[:, :, idx_col2]
+            #         .unsqueeze(-1)
+            #         .expand(-1, -1, N)[:, -1, :]
+            #         .type(torch.LongTensor)
+            #     )
+            # ]
+            x += hour_embed + day_embed
+
+        # x: [Batch Variate d_model]
         return self.dropout(x)
