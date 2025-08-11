@@ -920,11 +920,6 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
 
     # TODO 입력자료 모든 특징 별 모든 시간 가시화
 
-    # 실험 초창기에 meteo기간 따로 수집
-    if not os.path.exists(f"./data/processed/meteo_{cfg.station}.csv"):
-        print(f"{cfg.station} Meteo data do not exist. Preprocess first!")
-        get_meteo_using_code(cfg, df_merged)
-
     # # 실험 초창기에 meteo기간 따로 수집
     # if not os.path.exists(f"./data/processed/meteo_{cfg.station}.csv"):
     #     print(f"{cfg.station} Meteo data do not exist. Preprocess first!")

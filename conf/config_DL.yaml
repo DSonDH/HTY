@@ -1,4 +1,4 @@
-exp_name: predict_PatchTST_72h
+exp_name: predict_TimeXer_72h
 # exp_name: predict_BiaTCGNet_72h
 # exp_name: predict_deformtime_tuneWeightReg_1channelOut
 # exp_name: predict_lightts_tuneWeightReg_1channelOut_vanillaMSE
@@ -13,30 +13,30 @@ random_seed: 2024
 # frequently changing parameters
 on_debug: true  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
 do_not_use_features: [wp, solar]  # FIXME wp, solar, rain, residual
-fill_missing_modal: false  # TODO:FIXME: default: true 
+fill_missing_modal: false  # TODO FIXME default: true 
 target_to_XorY: XY  # X, Y, XY, null FIXME
 stations: [
-  # Incheon, 
+  Incheon, 
   # Janghang, 
   # Tongyeong, 
   # Yeonggwang, 
   # Mokpo, 
   # Jindo, 
   # Wando, 
-  Yeosu, 
-  Sokcho, 
-  # Busan, 
-  # Jeju, 
-  # Seongsanpo, 
-  Seogwipo, 
+  # Yeosu, 
+  # Sokcho, 
+  # # Busan, 
+  # # Jeju, 
+  # # Seongsanpo, 
+  # Seogwipo, 
 ]
 
-infer_times: [range(1_72_1)] # FIXME: [0, [1, 2, 3], range(1_24_1), range(1_48_1), range(1_72_1)]
-models: [PatchTST,]   # FIXME:
+infer_times: [range(1_72_1)] # FIXME [0, [1, 2, 3], range(1_24_1), range(1_48_1), range(1_72_1)]
+models: [TimeXer,]   # FIXME:
 # FIXME [TimeXer, lgb, patchtst, lstm, deformtime, lightts, tide, fits, TimeXer, ForecastGrapher,]
 
 test_with_GT: true
-n_trials: 10  # FIXME: default: 10, n_trials == 1 : single_trial
+n_trials: 10  # FIXME default: 10, n_trials == 1 : single_trial
 
 # forecasting task setting
 seq_len: 49 # 25, 49, 73 input sequence length (lagging 포함 24 + 1)
@@ -129,8 +129,8 @@ debug_N_trial: 2 # debug면 dl train, val 횟수 1회씩, n_trials 2회로 바�
 debug_N_epoch: 4
 debug_N_iter: 100
 
-input_features: [ap, ws, wh , rain, river, residual]
-input_feature_kor: [기압, 풍속, 파고, 강수량, 일사량, 강수위, residual]
+input_features: [ap, ws, wh , rain, river, typhoon, residual]
+input_feature_kor: [기압, 풍속, 파고, 강수량, 유량, 태풍, 잔차]
 model_ai_type:
   ML: [cb, lgb, rf, xgb]
   DL: [

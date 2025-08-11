@@ -1886,6 +1886,7 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
     # 마지막 인덱스 외에도, lagging시간보다 더 길게 결측이 연속되면 새로만들어진 y_dummy에 자료가 없게된다. 이럴경우는 미리 이런 인덱스 찾아서 예외처리 해도되고,
     # 그냥 나중에 결과적으로 나오는 인덱스를 예외처리해도 됨.
     # 일단 후자로 처리함.
+    
     not_exis_idx = df.index.difference(x_future.index)
     x_future_final = x_future.loc[
         idx_original.difference(not_exis_idx)
@@ -1906,23 +1907,23 @@ def get_Xlag_Xfuture(cfg: OmegaConf, df: pd.DataFrame) -> tuple:
         x_future_final.index != x_lag.index
     ).sum() == 0, "index processing has some bug !!!"
 
-    # no_lag 데이터는 따로 dl model path를 따지 않고, 모든 lagging 시간에 동일하게 넣음
-    x_nolag = pd.concat(
-        [
-            df_nolag.add_suffix(f"_lag{lag:02d}")
-            for lag in range(cfg.seq_len - 1, -1, -1)
-        ],  # 양수 shift는 현재 자료를 미래로 보냄 (미래 입장에서 과거 자료를 가지게 되므로 lagging임)
-        axis=1,
-    )
+    # # no_lag 데이터는 따로 dl model path를 따지 않고, 모든 lagging 시간에 동일하게 넣음
+    # x_nolag = pd.concat(
+    #     [
+    #         df_nolag.add_suffix(f"_lag{lag:02d}")
+    #         for lag in range(cfg.seq_len - 1, -1, -1)
+    #     ],  # 양수 shift는 현재 자료를 미래로 보냄 (미래 입장에서 과거 자료를 가지게 되므로 lagging임)
+    #     axis=1,
+    # )
 
     # x_nolag.columns = get_multiColName_from_sinlgeCol(x_nolag.columns)
 
-    # ML이랑 입력자료 종류 차이를 만들고싶지 않으면 TWH, 예측조위 lagging은 없애야함 !
-    x_nolag.drop(columns=list(x_nolag.filter(regex="TWH").columns), inplace=True)
-    x_nolag.drop(columns=list(x_nolag.filter(regex="predTide").columns), inplace=True)
+    # # ML이랑 입력자료 종류 차이를 만들고싶지 않으면 TWH, 예측조위 lagging은 없애야함 !
+    # x_nolag.drop(columns=list(x_nolag.filter(regex="TWH").columns), inplace=True)
+    # x_nolag.drop(columns=list(x_nolag.filter(regex="predTide").columns), inplace=True)
 
-    # merge x_lag, x_nolag
-    x_lag = pd.concat([x_lag, x_nolag], axis=1)
+    # # merge x_lag, x_nolag
+    # x_lag = pd.concat([x_lag, x_nolag], axis=1)
 
     # 추후 inverse_scale등 작업 쉽게하려고 column 순서 바로잡기, 각 특징의 과거 데이터 48-> 1시간 순서로 나열
     new_cols = []
@@ -2114,7 +2115,7 @@ def _find_meteo_or_None(
         ax.legend(loc="upper right")
 
     # 폴더 생성
-    newMeteo_save_dir = "/home/kjh/share/HTY/results/newMeteo"
+    newMeteo_save_dir = "./results/newMeteo"
     os.makedirs(newMeteo_save_dir, exist_ok=True)
 
     plt.savefig(f"./results/newMeteo/meteo_event_{cfg.station}_{df_tmp.index[0]}.png")
@@ -2238,5 +2239,5 @@ def get_meteo_using_code(cfg: OmegaConf, df_preprocessed: pd.DataFrame):
 
     df_meteos = pd.DataFrame(data=meteos, columns=["timestamp"])
     df_meteos.to_csv(
-        f"/home/kjh/share/HTY/data/processed/meteo_{cfg.station}.csv", index=False
+        f"./data/processed/meteo_{cfg.station}.csv", index=False
     )

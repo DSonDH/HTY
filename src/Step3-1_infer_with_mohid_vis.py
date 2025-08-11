@@ -165,13 +165,13 @@ def plot_rmse_by_region(df, category, save_path, title):
 # toht_path = "/home/kjh/share/HTY/results/RMSE_Category_vis/toht_rmse_by_region.png"
 # normal_path = "/home/kjh/share/HTY/results/RMSE_Category_vis/normal_rmse_by_region.png"
 meteo_path = (
-    "/home/kjh/share/HTY/results/RMSE_Category_vis/meteo_rmse_by_region_2025.png"
+    "./results/RMSE_Category_vis/meteo_rmse_by_region_2025.png"
 )
 
 
 # df_plot을 csv로 저장
 df_plot.to_csv(
-    "/home/kjh/share/HTY/results/RMSE_Category_vis/rmse_by_region_2025.csv",
+    "./results/RMSE_Category_vis/rmse_by_region_2025.csv",
     index=False,
     encoding="cp949",
 )
