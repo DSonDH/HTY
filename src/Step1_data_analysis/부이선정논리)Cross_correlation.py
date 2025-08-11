@@ -1,13 +1,24 @@
 '''
+# 250714
+# 1. corr함수 Nan처리 추가 + mode는 same으로 (lag는 +/- 24h) ✔
+# 2. surge기간을 구간으로 구해서 (start, end)로 저장하지 말고, 중간값(샘플 기준 중간 시점(int)) 하나만 뽑고 window를 전/후 24h 시각화 ✔
+# 3. best_peak 뽑는 로직 수정 -> 기압은 (-)상관 중 abs가 가장 큰 값/ 나머지는 (+)상관 중 abs가 가장 큰 값 (local optimun) 구하도록 ✔
+
 # 250721
 1. 해일고 기간 중 중앙값 추출 및 전후 48시간 잔차 및 부이 시계열 시각화, x-corr 결과 시각화는 mode=='same'으로 
 2. 부이 선정 논리 전, 잔차+부이feature+CC 결과 시각화 (subplot)
-3. 모든 해일고 기간에 대해서, (조위-부이 상관도 scatter 찍기 전,) 전체 best_peak의 mean?계산-> scalar 로 해당 부이의 상관계수 선정
 
 # 250728
 1. 모든 부이 × 모든 feature × 모든 surge_period 루프 돌면서, 각각의 best_peak 정보를 csv파일에 저장 (summary)
 csv 파일에 해일고 기간별 cc값 저장
-(TODO 2. 부이 상관도 scatter 시각화 )
+
+#250807
+1. plot 시각화는 수행 X, 결과 모두 csv만 저장하도록
+
+# TODO 2. 조위-부이 상관도(feature별) scatter 시각화 (csv 저장된 값을 바탕으로 ! )
+# TODO 3. 최종 부이 상관계수 (mean) 스칼라로 저장 ! -> 해당 부이의 상관계수
+#     (3. 모든 해일고 기간에 대해서, 전체 best_peak의 mean!계산-> scalar 로 해당 부이의 상관계수 선정 )
+# TODO는 2025년 확대 관측소에 대한 csv 모두 저장 후 수행
 '''
 
 # ─────────────────── 기본 모듈
@@ -19,10 +30,13 @@ import matplotlib.dates as mdates
 from typing import List, Tuple, Dict
 from matplotlib import font_manager, rc
 
+# FIXME : 수행 환경(sys.path) 수정 필요 
 sys.path.append("/home/wsy/share/hty2025")
 from data.recorded_station_codes import khoa_tideObs_kr2en 
-from config_CC_test import CFG, filename
 
+# FIXME : test config 파일 -> 데이터 전처리 시 수정 및 fix 필요 
+# (out_dir 및 filename함수 규칙 확인 - base_dir : sys.path 기반)
+from config_CC_test import CFG, filename
 cfg = CFG()
 out_dir = CFG.get_out_dir()
 os.makedirs(out_dir, exist_ok=True)
@@ -345,7 +359,7 @@ for station in cfg.stations_kr: # 모든 조위관측소에 대해
         if df is None or df.empty:
             continue   
         
-        # 저장 경로 구성 
+        # FIXME: 저장 경로 구성 (코드 돌릴 때 config -> out_dir 확인) 
         # (1) 관측소 / 부이 하위폴더 경로
         sub_dir = os.path.join(out_dir, station, buoy_kr)
         os.makedirs(sub_dir, exist_ok=True)
@@ -382,7 +396,9 @@ for station in cfg.stations_kr: # 모든 조위관측소에 대해
                 if best is not None:
                     summary_rows.append({
                         'station': station,
+                        'residual': x,
                         'buoy': buoy_kr,
+                        'buoy_seg': y,
                         'param_kr': kr,
                         'surge_idx': surge_idx,
                         'mid_time': mid_time,
@@ -390,7 +406,8 @@ for station in cfg.stations_kr: # 모든 조위관측소에 대해
                         'corr(optimal)': best['corr']
                     })
 
-                # (2) plot 저장 파일명: mid_time 기준 타임스탬프 사용
+                # print(summary_rows)
+                '''# (2) plot 저장 파일명: mid_time 기준 타임스탬프 사용
                 ts  = mid_time.strftime("%Y%m%d%H%M")
                 save_name = (
                     f"{station}_{buoy_kr}_{kr}_surge{surge_idx}_{ts}.png"
@@ -408,15 +425,13 @@ for station in cfg.stations_kr: # 모든 조위관측소에 대해
                     surge_thr_dict=surge_dict,    
                 )                                   
                 print(f"✔ {buoy_kr} {kr} {en} surge{surge_idx} 완료, 저장: {save_path}")
-                
-                # 1. corr함수 Nan처리 추가 + mode는 same으로 (lag는 +/- 48h) ✔
-                # 2. surge기간을 구간으로 구해서 (start, end)로 저장하지 말고, 중간값(샘플 기준 중간 시점(int)) 하나만 뽑고 window를 전/후 48h 시각화 ✔
-                # 3. best_peak 뽑는 로직 수정 -> 기압은 (-)상관 중 abs가 가장 큰 값/ 나머지는 (+)상관 중 abs가 가장 큰 값 (local optimun) 구하도록 ✔
+                '''
                 
         # 부이별 x-corr 결과 csv 저장 
         if summary_rows:
-            cols = ['station', 'buoy', 'param_kr', 'surge_idx', 'mid_time', 'lag_h(optimal)', 'corr(optimal)']
+            cols = ['station', 'residual', 'buoy', 'buoy_seg', 'param_kr', 'surge_idx', 'mid_time', 'lag_h(optimal)', 'corr(optimal)']
             df_buoy = pd.DataFrame(summary_rows, columns=cols)
+            # FIXME : sub_dir 수정 필요 
             csv_path = os.path.join(sub_dir, f"{station}_{buoy_kr}_surge_X-corr_summary.csv")
             df_buoy.to_csv(csv_path, index=False, encoding='euc-kr')
             print(f"✔ Saved summary CSV: {csv_path}")
