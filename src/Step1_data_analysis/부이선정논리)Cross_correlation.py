@@ -235,6 +235,15 @@ def best_peak(corr: np.ndarray, lags_h: np.ndarray, param_kr: str):
     best = min(filtered, key=lambda d: abs(d["lag"]))
     return best
 
+def best_peak2(corr: np.ndarray, lags_h: np.ndarray):
+    idx_max, idx_min = np.argmax(corr), np.argmin(corr)
+    candidates = [
+        {"corr": corr[idx_max], "lag": lags_h[idx_max],  "color": "green", "label": "양(+)의 상관 = "},
+        {"corr": corr[idx_min], "lag": lags_h[idx_min],  "color": "red",   "label": "음(-)의 상관 = "},
+    ]
+    # lag=0에 가장 가까운 피크 선택
+    return min(candidates, key=lambda d: abs(d["lag"]))
+
 
 # ── 2) 시각화  ─────────────────────
 def plot_xcorr(
@@ -309,7 +318,7 @@ def plot_xcorr(
     axs[2].axhline(0, color="k", ls="--", lw=0.8)
 
     # local optimum 
-    best = best_peak(corr_raw, lag_h, param_kr)# min(peaks, key=lambda d: abs(d["lag"]))
+    best = best_peak2(corr_raw, lag_h, param_kr)# min(peaks, key=lambda d: abs(d["lag"]))
     if best is not None:
         # 강조!
         axs[2].scatter([best["lag"]], [best["corr"]],
@@ -390,7 +399,7 @@ for station in cfg.stations_kr: # 모든 조위관측소에 대해
                 dt_sec = (common[1] - common[0]).total_seconds()
                 
                 lag_h = lags * dt_sec / 3600
-                best = best_peak(corr, lag_h, kr)
+                best = best_peak2(corr, lag_h, kr)
                 
                 # Append summary (csv 저장을 위해서)
                 if best is not None:
