@@ -1,5 +1,5 @@
-exp_name: predict_weightThresh30_removeit  # predict / reproduce / 
-# exp_name: step4_weightThresh30_removeit  # predict / reproduce / 
+exp_name: predict_weightThresh30  # predict / reproduce / 
+# exp_name: step4_weightThresh30  # predict / reproduce / 
 
 # FIXME: experiment name
 gpu_index: 1 #FIXME:

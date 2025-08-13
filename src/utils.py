@@ -27,6 +27,7 @@ def get_index_of_matching_substring(keywords: List[str], pool: List[str]) -> Lis
         for i, name_pool in enumerate(pool):
             if name in name_pool:
                 indices.append(i)
+
     return indices
 
 
@@ -59,7 +60,7 @@ def function_for_transferring_data(
             "x": df_XtrVal,
             "y": y_trVal,
         },
-        f"data/processed/step2_meta/{mode}_{cfg.station}_{cfg.site}_XYTrainVal.pkl",
+        f"data/processed/step2_meta/{mode}_{cfg.station}_XYTrainVal.pkl",
     )
 
     df_Xte = pd.DataFrame(index=y_te_dummy.index, columns=cols)
@@ -70,7 +71,7 @@ def function_for_transferring_data(
             "x": df_Xte,
             "y": y_te_dummy,
         },
-        f"data/processed/step2_meta/{mode}_{cfg.station}_{cfg.site}_XYTest.pkl",
+        f"data/processed/step2_meta/{mode}_{cfg.station}_XYTest.pkl",
     )
     return
 
@@ -81,7 +82,6 @@ def get_best_model_results(
     """search all yaml speicified in target_path and return best results"""
     assert target_prefix is not None, "specify metrics.yaml path!"
     assert target_suffix is not None, "specify metrics.yaml path!"
-    assert cfg.site is not None, "specify site in config!"
 
     best_value = np.inf if cfg.is_regressor else -np.inf
     best_model_name = None
@@ -89,7 +89,7 @@ def get_best_model_results(
 
     for model in cfg.models:
         target = f"{target_prefix}/{model}{target_suffix}"
-        all_metric_yamls = list((Path(target)).glob(f"**/metrics_{cfg.site}.yaml"))
+        all_metric_yamls = list((Path(target)).glob(f"**/metrics.yaml"))
 
         # TODO best model, best param 존재하면 그거 읽고 넘기기.
 
@@ -142,55 +142,54 @@ def get_ordinary_time_indices(
     return ordinary
 
 
-def convert_infer_hourStr(items: str) -> List[str]:
-    """convert string to infer_hour (ndarray)"""
-    if isinstance(items, list):
-        items = items[0]
-    elif isinstance(items, omegaconf.listconfig.ListConfig):
-        items = items[0]
+def convert_forecastingHorizon_str_to_list(items: any) -> List[Union[int, str]]:
+    """convert string to infer_hour (ndarray)
 
-    if "range" in items:
-        values_edit = items[6:-1]
-        from_ = int(values_edit.split("_")[0])
-        to_ = int(values_edit.split("_")[1])
-        interval_ = int(values_edit.split("_")[2])
-        infer_hours = np.arange(from_, to_ + 1, interval_)
-        return [str(item) for item in infer_hours]
+    이미 메인파일에서 for loop으로 아이템 하나씩 끄집어내진 상태라고 가정
+        test case 1
+            infer_hour_cfg = ["category(1_2_4_8)", 1, 3, 6, "range(0_24_1)"]
 
-    elif "category" in items:
-        values_edit = items[9:-1]
-        splits = values_edit.split("_")
-        return [item for item in splits]
+        test case 2
+            infer_hour_cfg = ["category(0_1_3_6)", "category(1_3_6)", 1, 3, 6, "range(1_24_1)"]
+
+    여러 시점을 한번에 예측하는 모델이던, 각 시점마다 각각 예측하는 모델이던
+    일반화해서 표현할려면 모두 list안에 정보를 담아야 함.
+
+    TODO
+    [0, [1, 2, 3], range(1_24_1), range(1_48_1), range(1_72_1)]
+    이런 다양한 형태를 모두 일반화해서 구현해야할까 ..
+    입력문법을 강제하면 1, 2, 3 처럼 하나씩 간단하게 지정하는것도 복잡해짐
+
+    """
+    if isinstance(items, list) or isinstance(items, omegaconf.listconfig.ListConfig):
+        return items
+
+    if isinstance(items, np.ndarray):
+        return [int(item) for item in items]
+
+    if isinstance(items, int):
+        return [items]
+
+    if isinstance(items, str):
+        if "range" in items:
+            values_edit = items[6:-1]
+
+            from_ = int(values_edit.split("_")[0])
+            to_ = int(values_edit.split("_")[1])
+            interval_ = int(values_edit.split("_")[2])
+
+            infer_times = np.arange(from_, to_ + 1, interval_)
+
+            return [str(item) for item in infer_times]
+
+        if "category" in items:
+            values_edit = items[9:-1]
+            splits = values_edit.split("_")
+            return [item for item in splits]
+
+        raise ValueError
 
     raise ValueError
-
-
-def convert_infer_hoursList(
-    infer_hours_cfg: List[Union[str, int]]
-) -> Union[int, np.ndarray]:
-    """range나 category로 여러 시간대 표기한 것 시간 정보 뽑아내기.
-    그냥 숫자 표기했으면 그 숫자 반환
-
-    test case 1
-        infer_hour_cfg = ["category(1_2_4_8)", 1, 3, 6, "range(0_24_1)"]
-
-    test case 2
-        infer_hour_cfg = ["category(0_1_3_6)", "category(1_3_6)", 1, 3, 6, "range(1_24_1)"]
-    """
-    all_times = []
-    for value in infer_hours_cfg:
-        if isinstance(value, str):
-            infer_hours = convert_infer_hourStr(value)
-
-        elif isinstance(value, int):
-            infer_hours = [value]
-
-        if isinstance(infer_hours, np.ndarray):
-            infer_hours = [int(item) for item in infer_hours]
-
-        all_times.append(infer_hours)
-
-    return all_times
 
 
 class DotDict(dict):
@@ -247,7 +246,7 @@ def edit_params_to_optuna_style(
 
             selected_param = trial_method(key, args)
 
-        elif method_str == "suggest_float":
+        elif method_str == "suggest_float":  # TODO:FIXME: 무슨 역할
             assert (
                 "low" in args and "high" in args
             ), "suggest_float argument nonsensical !"
@@ -388,7 +387,7 @@ def get_scaler_transformer(fn_name: str) -> object:
 #     y_featureNames: list,
 # ) -> tuple:
 #     """Apply inverse transform for each feature only for test y set
-#     # TODO: 세번째 인자로 들어가는 값이 참조형으로 들어가서 원본까지 변경된다
+#     # TODO 세번째 인자로 들어가는 값이 참조형으로 들어가서 원본까지 변경된다
 #     scaling 대상의 어떤 인덱스가 어떤 특징인지 모르니까
 #     그걸 알기위해 y_feature를 함께 활용함
 #     y_features ['ap-buoyKMA1-future01', ..., 'ap-buoyKMA1-future24']
@@ -667,7 +666,7 @@ def is_df_column_sorted_in_timeOrder(
     # warnings.simplefilter(action="ignore", category=pd.errors.PerformanceWarning)
 
     # warning에 맞춰서 sorting하는 순간, 시간순서가 의미없이 바뀔 수 있음
-    # 시간순서 관계없는 meta 제거
+    # 시간순서 관계없는 meta 제거 #TODO:FIXME: 삭제?
     for item in cfg.meta_types:
         if item in target:
             target = target.drop(item)
@@ -682,9 +681,13 @@ def is_df_column_sorted_in_timeOrder(
         time_info = [int(item.split("_")[1]) for item in target]
     else:
         raise ValueError("Unknown lagging marking format !")
-
-    time_info_ascend = sorted(time_info, reverse=False)
-    time_info_descend = sorted(time_info, reverse=True)
+    # TODO:FIXME: 왜 두개로 구분했는지? 작은수에서 큰수로 가는게 현재에서 미래, 큰수에서 작은수가는게 미래에서 과거
+    time_info_ascend = sorted(
+        time_info, reverse=False
+    )  # 오름차순 작은 lag-> 큰 lag(현재 -> 과거/미래)
+    time_info_descend = sorted(
+        time_info, reverse=True
+    )  # 내림차순 큰 lag -> 작은 lag(과거/미래 -> 현재)
 
     # check ascending order
     if is_future:
@@ -692,7 +695,7 @@ def is_df_column_sorted_in_timeOrder(
         # : 오름차순이 시간순서
 
         if time_info == time_info_ascend:
-            # 작수 -> 큰수 : 현재 -> 미래
+            # 작은수 -> 큰수 : 현재 -> 미래 #TODO:FIXME: lag48->lag0과 lag0->lag48의 차이도 있는가?
             return True
 
         elif time_info == time_info_descend:

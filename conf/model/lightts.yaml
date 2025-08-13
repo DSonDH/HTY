@@ -24,7 +24,7 @@ fixed_params:
   enc_in: 0  # it will be changed during runtime
   dec_in: 0  # it will be changed during runtime
   
-  d_model: 4096 # FIXME: dimension of model, default: 32
+  d_model: 4096 # FIXME dimension of model, default: 32
 
   dropout: 0.0 # default: 0.0
 

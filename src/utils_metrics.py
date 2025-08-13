@@ -14,7 +14,11 @@ from sklearn.metrics import (
 
 
 def calculate_correlation(obs: np.ndarray, infer: np.ndarray) -> float:
-    """calculate Pearson Correlation Coefficient"""
+    """calculate Pearson Correlation Coefficient
+    1D: BatchSize
+    2D: BatchSize x pred_hours (or num_features)
+    3D: BatchSize x pred_hours x num_features
+    """
 
     def calc_an_intance(obs: np.ndarray, infer: np.ndarray) -> float:
         """this actual correlation calculating function takes 1d data and returns a scalar
@@ -23,6 +27,8 @@ def calculate_correlation(obs: np.ndarray, infer: np.ndarray) -> float:
             단순 err의 덧셈/평균은 수학적으로 개별 평균의 평균 == 전체 평균 이므로
             간단히 계산하는데, corr 수식상으로는 그렇지 않으므로 따로 떼서 계산함.
             여기서는 공통 특성을 가지는 모든 instance들을 모아서 corr 계산하는 의미.
+            !! validation / test set 전체를 obs, infer로 집어 넣은 상황인것임.
+            GPT한테 물어보면 조금 개선의 여지 (엄밀함)는 있는거 같음.
         """
         assert (
             obs.ndim == 1
@@ -51,13 +57,13 @@ def calculate_correlation(obs: np.ndarray, infer: np.ndarray) -> float:
     if obs.ndim == 1:
         return calc_an_intance(obs, infer)
 
-    elif obs.ndim == 2:
+    elif obs.ndim == 2:  # BatchSize x pred_hours (or num_features)
         corrs = np.zeros(obs.shape[1])
         for i in range(obs.shape[1]):
             corrs[i] = calc_an_intance(obs[:, i], infer[:, i])
         return corrs.mean()
 
-    elif obs.ndim == 3:
+    elif obs.ndim == 3:  # BatchSize x pred_hours x num_features
         corrs = np.zeros(obs.shape[1] * obs.shape[2])
 
         count = 0
@@ -146,17 +152,19 @@ def calculate_metrics_regression(
         mse=np.mean((infer - gt) ** 2),
         # 주의 : 1차원 인데 squeeze안되서 ** 2 하면 element-wise가 아니라,
         # N x 1 * 1 X N = N x N 으로 결과 나와버림 !!
+        corr=calculate_correlation(gt, infer),
         rmse=np.sqrt(np.mean((infer - gt) ** 2)),
         # rmse는 개별로 루트 씌우는게 아님.
         # 주의 : 1차원 인데 squeeze안되서 ** 2 하면 element-wise가 아니라,
         # N x 1 * 1 X N = N x N 으로 결과 나와버림 !!
     )
-    if not is_selfsupervised:
-        result_dict["r2"] = r2_score(y_true=gt, y_pred=infer)
-        result_dict["corr"] = calculate_correlation(gt, infer)
-        result_dict["TWH_improvement_percentage"] = (
-            calculate_TWH_improvement_percentage(tideResidual=gt, infer=infer)
-        )
+    # if not is_selfsupervised:
+    #     result_dict[f"rmse_astro"] = np.sqrt(np.mean((gt) ** 2))
+    #     result_dict["TWH_improvement_percentage"] = (
+    #         calculate_TWH_improvement_percentage(tideResidual=gt, infer=infer)
+    #     )
+    #     result_dict["corr"] = calculate_correlation(gt, infer)
+    #     result_dict["r2"] = r2_score(y_true=gt, y_pred=infer)
 
     if calc_for_each24h and gt.shape[1] > 24:  # 24h 단위로 계산
         for i in range(gt.shape[1] // 24):
@@ -167,16 +175,16 @@ def calculate_metrics_regression(
             result_dict[f"mae_{hour}h"] = np.mean(np.abs(_infer - _gt))
             result_dict[f"mse_{hour}h"] = np.mean((_infer - _gt) ** 2)
             result_dict[f"rmse_{hour}h"] = np.sqrt(np.mean((_infer - _gt) ** 2))
-            result_dict[f"r2_{hour}h"] = r2_score(y_true=_gt, y_pred=_infer)
             result_dict[f"corr_{hour}h"] = calculate_correlation(_gt, _infer)
+            result_dict[f"rmse_astro_{hour}h"] = np.sqrt(np.mean((_gt) ** 2))
             result_dict[f"TWH_improvement_percentage_{hour}h"] = (
                 calculate_TWH_improvement_percentage(tideResidual=_gt, infer=_infer)
             )
+            result_dict[f"r2_{hour}h"] = r2_score(y_true=_gt, y_pred=_infer)
 
     # if infer2 is not None:
     #     assert False, "write your elegant code here!"
     #     # TODO: 시계열 3종류 (gt, model_infer, model2_infer로 relative error계산하는 옵션 추가하기)
-
     for k, v in result_dict.items():
         result_dict[k] = np.round(v, rgrs_decimal_limit)
 

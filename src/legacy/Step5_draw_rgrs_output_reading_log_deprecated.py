@@ -3,7 +3,7 @@ import pandas as pd
 import argparse
 
 from omegaconf import DictConfig, OmegaConf
-from utils import convert_infer_hourStr
+from utils import convert_forecastingHorizon_str_to_list
 from utils_visualize import visualize_using_log
 
 
@@ -37,7 +37,7 @@ elif "predict" in cfg_base.exp_name:
 else:
     raise ValueError()
 
-cfg_base.infer_hours_decoded = convert_infer_hourStr(infer_hours)
+cfg_base.infer_hours_decoded = convert_forecastingHorizon_str_to_list(infer_hours)
 
 # meta_types 이름 수정 (Omegaconfig 문법으로 안되는 부분이 있더라 ...)
 roc = "rgrs"
@@ -101,11 +101,11 @@ for dataSet in [
                 )
 
                 for infer_hour_idx, infer_hour in enumerate(infer_hours):
-                    cfg.infer_hour = infer_hour
-                    cfg.infer_hour_decoded = cfg.infer_hours_decoded[infer_hour_idx]
+                    cfg.infer_time = infer_hour
+                    cfg.infer_time_decoded = cfg.infer_times_decoded[infer_hour_idx]
                     # if cfg.infer_feature == "residual":
-                    #     cfg.infer_hour = 0
-                    #     cfg.infer_hour_decoded = [0]
+                    #     cfg.infer_time = 0
+                    #     cfg.infer_time_decoded = [0]
                     df_record = visualize_using_log(cfg, roc, df_record)
 
     # Janghang riverHeight 예외처리
@@ -125,8 +125,8 @@ for dataSet in [
             cfg.site = site
 
             for infer_hour_idx, infer_hour in enumerate(infer_hours):
-                cfg.infer_hour = infer_hour
-                cfg.infer_hour_decoded = cfg.infer_hours_decoded[infer_hour_idx]
+                cfg.infer_time = infer_hour
+                cfg.infer_time_decoded = cfg.infer_times_decoded[infer_hour_idx]
                 df_record = visualize_using_log(cfg, roc, df_record)
 
 print(df_record)

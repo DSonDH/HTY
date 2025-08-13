@@ -1,7 +1,7 @@
 import os
 import argparse
 from omegaconf import OmegaConf
-from utils import convert_infer_hourStr
+from utils import convert_forecastingHorizon_str_to_list
 from legacy.utils_step4 import reproduce_using_prediction_readingLog
 
 
@@ -26,7 +26,9 @@ assert (
     and cfg_base.step4.exp_name_reproduce is not None
 ), "this code is only for step4: reproduce TWH with predicted features"
 cfg_base.infer_hours = ["range(1_24_1)"]
-cfg_base.infer_hours_decoded = convert_infer_hourStr(cfg_base.infer_hours)
+cfg_base.infer_hours_decoded = convert_forecastingHorizon_str_to_list(
+    cfg_base.infer_hours
+)
 
 roc = "rgrs"
 cfg_base.roc = roc
@@ -59,8 +61,8 @@ for dataSet in [
 
         cfg = cfg_base.copy()
         # 어차피 예측시간 1개니깐 하드코딩함
-        cfg.infer_hour = cfg.infer_hours[0]
-        cfg.infer_hour_decoded = cfg.infer_hours_decoded[0]
+        cfg.infer_time = cfg.infer_times[0]
+        cfg.infer_time_decoded = cfg.infer_times_decoded[0]
 
         if not os.path.exists(
             f"{cfg.meta_save_path}/df_TWHbyPredAIModel_{cfg.station}_{dataSet}.csv"
