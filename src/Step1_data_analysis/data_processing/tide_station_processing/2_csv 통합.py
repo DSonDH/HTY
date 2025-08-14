@@ -33,7 +33,7 @@ for station_name in os.listdir(input_base):
         # 연도 추출 (e.g. "2014년 08월 위도 조위관측소.csv")
         match = re.search(r'(\d{4})년', file_name)
         if not match:
-            print(f"⚠️ 연도 추출 실패: {file_name}")
+            print(f"연도 추출 실패: {file_name}")
             continue
 
         year = match.group(1)
@@ -59,6 +59,7 @@ for station_name in os.listdir(input_base):
             writer = csv.writer(f)
             writer.writerow(TARGET_COLUMNS)
             writer.writerows(rows)
-        print(f"✅ 저장 완료: {output_file}")
+        print(f"저장 완료: {output_file}")
 
-print("🎉 연도별 통합 CSV 저장 완료")
+print("연도별 통합 CSV 저장 완료")
+
