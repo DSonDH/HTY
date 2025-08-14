@@ -42,6 +42,7 @@ for root, dirs, files in os.walk(base_dir):
             csv_path = os.path.join(output_dir, csv_name)
 
             convert_txt_to_csv(txt_path, csv_path)
-            print(f"✅ 변환 완료: {csv_path}")
+            print(f"변환 완료: {csv_path}")
 
-print("🎉 모든 파일 변환 완료 (조위관측_csv 폴더에 저장됨)")
+print("모든 파일 변환 완료 (조위관측_csv 폴더에 저장됨)")
+
