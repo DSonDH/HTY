@@ -44,6 +44,7 @@ for file_name in os.listdir(input_dir):
             writer.writerow(new_headers)
             writer.writerows(filtered_rows)
 
-        print(f"✅ 최종 저장 완료: {output_path}")
+        print(f"최종 저장 완료: {output_path}")
 
-print("🎉 최종 열 추출 및 저장 완료 (최종 디렉터리)")
+print("최종 열 추출 및 저장 완료 (최종 디렉터리)")
+
