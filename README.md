@@ -1,4 +1,4 @@
-from 23/08/10
+from 23/08/10 
 written by Doo-Hwan Son
 
 # 특화 해양 예보 총수위 예측 (work of UST21)
