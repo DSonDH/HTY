@@ -1,0 +1,225 @@
+import os
+import argparse
+import itertools
+import random
+import numpy as np
+import torch
+
+from datetime import datetime
+from omegaconf import OmegaConf
+from utils import DotDict, convert_forecastingHorizon_str_to_list
+from utils_train import manage_folders, run_and_save_result
+import pandas as pd
+
+# # TODO:FIXME: multi gpu를 위한 셋팅
+# import torch.distributed as dist
+# from torch.nn.parallel import DistributedDataParallel as DDP
+
+
+"""HTY training code using Optuna.
+1. read / select config to read
+    The config file contains all parameters needed for an experiments.
+    Additionally read another config for each model.
+2. This code is mainly coupled with the Optuna framework.
+3. using values in the config, the training / validation / test behavior changes.
+"""
+parser = argparse.ArgumentParser(description="HTY tuning code")
+parser.add_argument(
+    "--config_name",
+    type=str,
+    default=f"config_DL.yaml",
+    help="config for an experiment",
+)
+args = parser.parse_args()
+
+cfg_base = OmegaConf.load(f"./conf/{args.config_name}")
+
+fix_seed = cfg_base.random_seed
+random.seed(fix_seed)
+torch.manual_seed(fix_seed)
+np.random.seed(fix_seed)
+
+# caching model configures
+model_cfgs_to_run = []
+for model_name in cfg_base.models:
+    assert (
+        model_name in cfg_base.model_ai_type["DL"]
+    ), "model name should be in the DL list!"
+
+    _cfg_model = OmegaConf.load(f"./conf/model/{model_name}.yaml")
+    model_cfgs_to_run.append(_cfg_model)
+
+assert (
+    "predict" in cfg_base.exp_name
+), "In DL experiment, exp_name should contain 'predict'"
+
+
+# # TODO:FIXME: multi gpu를 위한 셋팅
+# def setup_distributed():
+#     dist.init_process_group(backend="nccl")
+#     local_rank = int(os.environ["LOCAL_RANK"])
+#     torch.cuda.set_device(local_rank)
+#     return local_rank
+
+
+# TODO multigpu쓰는 정확한 방법 공부해서 써야함
+# if cfg_base.use_gpu and cfg_base.use_multi_gpu:
+#     cfg_base.dvices = cfg_base.devices.replace(" ", "")
+#     device_ids = cfg_base.devices.split(",")
+#     cfg_base.device_ids = [int(id_) for id_ in device_ids]
+#     cfg_base.gpu = cfg_base.device_ids[0]
+
+# os.system(f'export CUDA_VISIBLE_DEVICES="{cfg_base.gpu_index}"')
+os.environ["CUDA_VISIBLE_DEVICES"] = f"{cfg_base.gpu_index}"
+
+roc = "rgrs" if cfg_base.is_regressor else "clsf"
+cfg_base.roc = roc  # regression or classification
+cfg_base.best_criteria = cfg_base.best_criteria[roc]
+cfg_base.is_lagging_used = True if cfg_base.seq_len > 0 else False
+cfg_base.is_deeplearning = True
+cfg_base.is_step4 = False
+
+assert cfg_base.is_deeplearning
+assert cfg_base.best_criteria in cfg_base.metrics[roc]
+
+if cfg_base.best_criteria in ["mae", "mse", "rmse", "rmse_24h"]:
+    cfg_base.direction = "minimize"
+else:
+    cfg_base.direction = "maximize"
+
+if cfg_base.on_debug:
+    cfg_base.n_trials = cfg_base.debug_N_trial
+
+# models -> model, sites -> site, features -> feature
+var_names = [item[:-1] for item in cfg_base.for_loop_items]
+
+for station in cfg_base.stations:  # 항별로 예외가 있어서 itertool에서 빼냄
+
+    iteration_items = [cfg_base[item] for item in cfg_base.for_loop_items]
+    for item in itertools.product(*iteration_items):
+        # iteration variable setting
+        i_var = DotDict(dict(zip(var_names, item)))
+
+        run_mode = "singlerun" if cfg_base.n_trials == 1 else "multirun"
+        if cfg_base.on_debug:
+            run_mode += "_debug"
+
+        model_idx = cfg_base.models.index(i_var.model)
+        cfg_model = model_cfgs_to_run[model_idx]
+
+        # option 조합 sanity check
+        cfg_model.fixed_params.fill_missing_modal = cfg_base.fill_missing_modal
+        print(
+            f"cfg_model.fixed_params.fill_missing_modal is changed to {cfg_base.fill_missing_modal}"
+        )
+        # 설명 필요
+        if cfg_model.model_name == "patchtst":
+            if cfg_model.fixed_params.revin:
+                assert (
+                    cfg_model.fixed_params.affine == 1
+                ), "RevIn should be used with Affine"
+                assert (
+                    cfg_model.fixed_params.abstract_nvars is None
+                ), "abstract_nvar should not be used with Affine"
+            else:
+                assert (
+                    cfg_model.fixed_params.affine == 0
+                ), "RevIn should be used with Affine"
+                assert (
+                    cfg_model.fixed_params.abstract_nvars is not None
+                ), "abstract_nvar should not be used with Affine"
+
+        cfg = OmegaConf.merge(cfg_base, cfg_model)
+        cfg.station = station
+        cfg.infer_feature = i_var.infer_feature
+        cfg.model_name = i_var.model
+
+        cfg.infer_time = i_var.infer_time
+        cfg.infer_time_decoded = convert_forecastingHorizon_str_to_list(cfg.infer_time)
+        cfg.merged_csv_suffix = f"merged_csv_ver{cfg.experiment_end_date.split('-')[0]}"
+
+        # Check if input data period and infer_time_decoded are regular and continuous
+        if len(cfg.infer_time_decoded) > 1:
+            intervals = np.diff([int(x) for x in cfg.infer_time_decoded])
+            is_regular = np.all(intervals == intervals[0])
+            is_continuous = np.all(intervals == 1)
+            cfg.is_timeseries_forecast = bool(is_regular and is_continuous)
+        else:
+            cfg.is_timeseries_forecast = False
+
+        cfg.pred_len = len(cfg.infer_time_decoded)
+        cfg.run_mode = run_mode
+
+        # =================
+        # legacy: 인천 지점 내에서 여러 부이별로 forecasting을 각각 할 때
+        # sites라는 이름으로 각 부이 지점을 명명했었음.
+        # 근데 이제는 조위관측소만 예측하니깐 없어져도 됨.
+        # allSite라고 이름지어줄 필요도 없음
+
+        # for site in cfg.sites:
+        print(f"\n\n{'=' * 20} now experimenting {'=' * 20}")
+        print(f"exp_name : {cfg.exp_name}")
+        print(f"station : {cfg.station}")
+        for k, v in i_var.items():
+            print(f"{k} : {v}")
+        # print(f"site : {site}")
+        print(f"{'=' * 60}")
+
+        # cfg.site = site
+
+        # log path 아래에 저장하도록 설계함
+        log_prefix = f"./outputs/log_{cfg.exp_name}/{cfg.station}/{cfg.infer_time}"
+        # log_prefix = (
+        #     f"./outputs/log_{cfg.exp_name}/{cfg.station}/{cfg.site}/"
+        #     + f"{cfg.infer_time}"
+        # )
+
+        # 학습의 시간 흐름을 보기 위해서 for loop 안에서 시간 측정 !
+        criteria_time = datetime.today()
+        str_YMD = criteria_time.strftime("%Y-%m-%d")
+        str_HMS = criteria_time.strftime("%H-%M-%S")
+
+        yaml_path = (
+            f"{log_prefix}/{cfg.infer_feature}/{cfg.model_name}_{cfg.roc}/"
+            + f"{cfg.run_mode}/{str_YMD}/{str_HMS}"
+        )
+        cfg.log_path = yaml_path
+
+        study_save_path = (
+            f"./outputs/log_{cfg_base.exp_name}/"
+            f"study_{cfg_base.exp_name}_{cfg.run_mode}.db"
+        )
+
+        check = manage_folders(cfg, log_prefix, study_save_path)
+        if check == "skip_loop":
+            continue
+
+        # run core function
+        run_and_save_result(cfg, study_save_path)
+
+# TODO:FIXME: summarize main station results
+# 그때그때 확인 / 저장하고픈 정보들 추리기
+stations = cfg_base.stations
+metrics = ["RMSE_avg", "corr_avg", "RMSE_24h", "corr_24h"]
+results = pd.DataFrame(index=stations, columns=metrics)
+
+from pathlib import Path
+
+for i, station in enumerate(stations):
+    files = [
+        f
+        for f in Path(f"./outputs/log_{cfg_base.exp_name}/{station}").glob(
+            f"**/best_metrics*.yaml"
+        )
+    ]
+    assert len(files) == 1, f"Multiple or no files found for station: {station}"
+    yaml_path = files[0]
+
+    scores = OmegaConf.load(yaml_path)
+    results.loc[station, "RMSE_avg"] = np.round(scores["rmse"], 2)
+    results.loc[station, "corr_avg"] = np.round(scores["corr"], 3)
+    results.loc[station, "RMSE_24h"] = np.round(scores["rmse_24h"], 2)
+    results.loc[station, "corr_24h"] = np.round(scores["corr_24h"], 3)
+
+results.to_csv(f"./outputs/log_{cfg_base.exp_name}/summary.csv")
+print(results)

@@ -270,11 +270,11 @@ if __name__ == "__main__":
 
                     shap_df.loc[feat, :] = np.abs(impact_feat_avg.squeeze())
 
-                # TODO:FIXME: solarRadiation, wp 효과 가리기 ...
-                for feat in feature_unique:
-                    if feat == "solarRadiation" or feat == "wp":
-                        shap_df.loc["residual", :] += shap_df.loc[feat, :]
-                        shap_df.drop(feat, inplace=True)
+                # # TODO:FIXME: solarRadiation, wp 효과 가리기 ...
+                # for feat in feature_unique:
+                #     if feat == "solarRadiation" or feat == "wp":
+                #         shap_df.loc["residual", :] += shap_df.loc[feat, :]
+                #         shap_df.drop(feat, inplace=True)
 
                 assert (shap_df >= 0).all().all(), "negetive shape value encountered!"
 

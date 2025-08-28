@@ -1099,7 +1099,7 @@ def preprocess_pipeline_HTY_and_save(cfg: OmegaConf):
     # !!!! TWH와 predTide는 보간하니깐 residual이 매우 미쳐날뛰더라
     # 게다가 3시간 선형보간해서 ap, wh, ws를 살리는게 의미가 있을지는
     # 추가 데이터분석이 필요한데 시간이 걸릴듯함.
-    # df = df.interpolate(method="linear", limit_direction="both", axis=0, limit=3)
+    df = df.interpolate(method="linear", limit_direction="both", axis=0, limit=3)
 
     # if "debug" in cfg.exp_name:
     #     df.loc[:, df.columns.str.contains("solar|rain")] = df.loc[

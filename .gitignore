@@ -9,7 +9,7 @@ __pycache__/
 
 # addons
 catboost_info
-.vscode
+.vscode/*
 
 # processed data
 !data/
